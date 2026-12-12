@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// Checks that every skill named in .zero-friction/config.json stackSkills is really installed:
+// .claude/skills/<name>/SKILL.md exists and has no "This project" placeholder left. Also reports
+// empty skill folders (left by a write that was blocked). Prints, for each gap, the exact command that fixes it.
+// Usage: check-stack-skills.mjs [--root <dir>] [--json]
+// Exit codes: 0 all installed, 1 at least one pending, 2 no config.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { findProjectRoot } from '../lib/config.mjs';
+import { loadPacks, STACKS_DIR } from './detect-stacks.mjs';
+import { hasSkill, PLACEHOLDER } from './install-stack-skills.mjs';
+
+const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), 'install-stack-skills.mjs');
+export const DRAFTS = '.zero-friction/stack-skills';
+
+export function checkStackSkills(root, { stacksDir = STACKS_DIR } = {}) {
+  const file = path.join(root, '.zero-friction', 'config.json');
+  if (!fs.existsSync(file)) return { root, error: 'no .zero-friction/config.json' };
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const names = [...new Set(Object.values(cfg.stackSkills || {}).flat())].sort();
+  const packs = new Set(loadPacks(stacksDir).map((p) => p.skill));
+  const skillsDir = path.join(root, '.claude', 'skills');
+  const draftsDir = path.join(root, DRAFTS);
+  const fillFile = path.join(draftsDir, 'fill.json');
+  const node = (args) => `node "${INSTALL}" ${args}`;
+  const ok = []; const pending = [];
+  for (const name of names) {
+    const dir = path.join(skillsDir, name);
+    const fillArg = fs.existsSync(fillFile) ? ` --fill ${DRAFTS}/fill.json` : '';
+    if (!hasSkill(dir)) {
+      const problem = fs.existsSync(dir) ? 'folder without SKILL.md' : 'missing';
+      let fix;
+      if (fs.existsSync(path.join(draftsDir, name, 'SKILL.md'))) fix = node(`--drafts ${DRAFTS}`);
+      else if (packs.has(name)) fix = node(`--skills ${name}${fillArg}`);
+      else fix = `write ${DRAFTS}/${name}/SKILL.md, then ${node(`--drafts ${DRAFTS}`)}`;
+      pending.push({ skill: name, problem, fix });
+      continue;
+    }
+    if (PLACEHOLDER.test(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'))) {
+      pending.push({ skill: name, problem: '"This project" still has setup placeholders', fix: fillArg ? node(fillArg.trim()) : `write ${DRAFTS}/fill.json with {"${name}": "<This project text>"}, then ${node(`--fill ${DRAFTS}/fill.json`)}` });
+      continue;
+    }
+    ok.push(name);
+  }
+  const empty = fs.existsSync(skillsDir)
+    ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !names.includes(e.name) && fs.readdirSync(path.join(skillsDir, e.name)).length === 0).map((e) => `.claude/skills/${e.name}`)
+    : [];
+  return { root, ok, pending, empty };
+}
+
+if (isMain(import.meta.url)) {
+  const { flags } = parseArgs(process.argv.slice(2), ['json']);
+  const r = checkStackSkills(path.resolve(flags.root || findProjectRoot()), { stacksDir: flags.stacks || STACKS_DIR });
+  if (flags.json) console.log(JSON.stringify(r, null, 2));
+  else if (r.error) console.log(r.error);
+  else {
+    for (const n of r.ok) console.log(`ok ${n}`);
+    for (const p of r.pending) console.log(`PENDING ${p.skill}: ${p.problem}\n  fix: ${p.fix}`);
+    for (const e of r.empty) console.log(`empty folder not in stackSkills: ${e} (remove it)`);
+    if (!r.pending.length && !r.empty.length) console.log('All stack skills in stackSkills are installed.');
+  }
+  process.exit(r.error ? 2 : r.pending.length || r.empty.length ? 1 : 0);
+}

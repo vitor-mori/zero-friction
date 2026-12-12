@@ -67,4 +67,4 @@ Map each skill to the globs where it applies, for example `{ "libs/**/*.ts": ["w
 
 - The file parses: `node -e "JSON.parse(require('fs').readFileSync('.zero-friction/config.json','utf8'))"`.
 - Every command runs: `checking-health` runs each one on a sample file.
-- Every name in `stackSkills` has a folder under `.claude/skills/`.
+- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.

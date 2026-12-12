@@ -6,7 +6,7 @@ Cases that prove the plugin's behavior, from a one-line color change to a batch 
 - `fixtures/acme-ui/legacy-docs`: OpenSpec plus mattpocock-style docs (`.scratch/`, `GLOSSARY.md`, `docs/adr/`), for setup and migration.
 - `fixtures/acme-ui/zf-config` and `zf-docs`: the same project after setup, with living specs and History tables.
 - `fixtures/new-project`: an almost empty app.
-- `fixtures/nx-angular`, `spring-api`, `flutter-app`: one project per stack pack, for the setup detection cases (`setup-stack-*`).
+- `fixtures/nx-angular`, `spring-api`, `flutter-app`: one project per stack pack, for the setup detection cases (`setup-stack-*`). `setup-stack-spring-generate` runs setup past the briefing on `spring-api` and checks that every name in `stackSkills` has a `SKILL.md` written through `install-stack-skills.mjs`, with no placeholder or empty folder left.
 - `cases/<case>/`: `prompt.md`, `graders/*.md`, `setup.json` (fixture layers and git steps), optional `files/` (open deliveries) and `mock.json` (what Workflow returns).
 
 ## Running

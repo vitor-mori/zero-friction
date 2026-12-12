@@ -55,7 +55,8 @@ test('detect-stacks finds Flutter and Widgetbook but not a Dart-only package', (
 test('install-stack-skills copies the chosen packs without stack.json and suggests stackSkills', () => {
   const root = tmp();
   const r = run('stacks/install-stack-skills.mjs', { args: ['--json', '--root', root, '--skills', 'working-in-nx,working-in-angular'] });
-  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.code, 3, 'exits 3 while "This project" placeholders are unfilled');
+  assert.deepEqual(r.json.unfilled, ['working-in-nx', 'working-in-angular']);
   assert.deepEqual(r.json.installed.map((i) => i.skill), ['working-in-nx', 'working-in-angular']);
   assert.ok(fs.existsSync(path.join(root, '.claude/skills/working-in-nx/SKILL.md')));
   assert.ok(fs.existsSync(path.join(root, '.claude/skills/working-in-nx/references')));
@@ -82,4 +83,55 @@ test('install-stack-skills --dry-run writes nothing and needs --skills', () => {
   assert.match(r.stdout, /would install working-in-nx/);
   assert.ok(!fs.existsSync(path.join(root, '.claude')));
   assert.equal(run('stacks/install-stack-skills.mjs', { args: ['--root', root] }).code, 2);
+});
+
+test('install-stack-skills --fill writes "This project", --drafts installs from-scratch skills and removes the drafts', () => {
+  const root = tmp();
+  write(root, '.claude/skills/working-in-spring-boot/.keep', '');
+  fs.rmSync(path.join(root, '.claude/skills/working-in-spring-boot/.keep'));
+  write(root, '.zero-friction/stack-skills/fill.json', JSON.stringify({ 'working-in-spring-boot': '- Pattern files: `src/main/java/App.java`\n- Commands: `./gradlew test`\n- Declined: Spotless' }));
+  write(root, '.zero-friction/stack-skills/writing-sql/SKILL.md', '---\nname: writing-sql\ndescription: x\n---\n# SQL\n');
+  const r = run('stacks/install-stack-skills.mjs', { args: ['--json', '--root', root, '--skills', 'working-in-spring-boot', '--fill', '.zero-friction/stack-skills/fill.json', '--drafts', '.zero-friction/stack-skills'] });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.json.installed.map((i) => i.skill), ['working-in-spring-boot', 'writing-sql'], 'an empty folder counts as not installed');
+  const md = fs.readFileSync(path.join(root, '.claude/skills/working-in-spring-boot/SKILL.md'), 'utf8');
+  assert.match(md, /## This project\n\n- Pattern files: `src\/main\/java\/App.java`\n- Commands: `.\/gradlew test`\n- Declined: Spotless\n\n## Examples/);
+  assert.doesNotMatch(md, /<!-- setup:/);
+  assert.ok(fs.existsSync(path.join(root, '.claude/skills/writing-sql/SKILL.md')));
+  assert.ok(!fs.existsSync(path.join(root, '.zero-friction/stack-skills')), 'drafts removed');
+  assert.ok(!fs.readdirSync(path.join(root, '.claude/skills')).some((d) => d.endsWith('.zf-tmp')));
+});
+
+test('install-stack-skills --fill on a skill that is not installed is an error', () => {
+  const root = tmp();
+  write(root, 'fill.json', JSON.stringify({ 'working-in-nx': 'x' }));
+  const r = run('stacks/install-stack-skills.mjs', { args: ['--json', '--root', root, '--fill', 'fill.json'] });
+  assert.equal(r.code, 1);
+  assert.match(r.json.errors[0], /working-in-nx, which is not installed/);
+});
+
+test('check-stack-skills reports missing, empty, unfilled and stray folders with the exact fix, and passes when all are in', () => {
+  const root = tmp();
+  write(root, '.zero-friction/config.json', JSON.stringify({ stackSkills: { 'src/**/*.java': ['working-in-spring-boot', 'writing-sql'], '**/*.dart': ['working-in-flutter'] } }));
+  fs.mkdirSync(path.join(root, '.claude/skills/working-in-spring-boot'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.claude/skills/stray'), { recursive: true });
+  run('stacks/install-stack-skills.mjs', { args: ['--root', root, '--skills', 'working-in-flutter'] });
+  let r = run('stacks/check-stack-skills.mjs', { args: ['--json', '--root', root] });
+  assert.equal(r.code, 1);
+  const byName = Object.fromEntries(r.json.pending.map((p) => [p.skill, p]));
+  assert.equal(byName['working-in-spring-boot'].problem, 'folder without SKILL.md');
+  assert.match(byName['working-in-spring-boot'].fix, /install-stack-skills\.mjs" --skills working-in-spring-boot$/);
+  assert.equal(byName['writing-sql'].problem, 'missing');
+  assert.match(byName['writing-sql'].fix, /^write \.zero-friction\/stack-skills\/writing-sql\/SKILL\.md, then node ".*" --drafts/);
+  assert.match(byName['working-in-flutter'].problem, /placeholders/);
+  assert.deepEqual(r.json.empty, ['.claude/skills/stray']);
+
+  write(root, '.zero-friction/stack-skills/fill.json', JSON.stringify({ 'working-in-spring-boot': '- Commands: `mvn test`', 'working-in-flutter': '- Commands: `flutter test`' }));
+  write(root, '.zero-friction/stack-skills/writing-sql/SKILL.md', '---\nname: writing-sql\ndescription: x\n---\n# SQL\n');
+  fs.rmSync(path.join(root, '.claude/skills/stray'), { recursive: true });
+  assert.equal(run('stacks/install-stack-skills.mjs', { args: ['--root', root, '--skills', 'working-in-spring-boot', '--fill', '.zero-friction/stack-skills/fill.json', '--drafts', '.zero-friction/stack-skills'] }).code, 0);
+  r = run('stacks/check-stack-skills.mjs', { args: ['--root', root] });
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout, /All stack skills in stackSkills are installed/);
+  assert.equal(run('stacks/check-stack-skills.mjs', { args: ['--root', tmp()] }).code, 2);
 });
