@@ -3,14 +3,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { findProjectRoot } from '../lib/config.mjs';
+import { findProjectRoot, loadConfig } from '../lib/config.mjs';
 
 const ex = (root, p) => fs.existsSync(path.join(root, p));
 const dirs = (root, p) => (ex(root, p) ? fs.readdirSync(path.join(root, p), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []);
 const files = (root, p, rx = /\.md$/) => (ex(root, p) ? fs.readdirSync(path.join(root, p)).filter((f) => rx.test(f)).sort() : []);
 
+// The ADR folder zero-friction writes to: paths.decisions (default docs/adr). In a project already set up it is
+// the project's own, not a format to migrate; docs/decisions was the default before 0.3.4.
+export function decisionsDir(root) {
+  try { return String(loadConfig(root).config.paths?.decisions || 'docs/adr').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, ''); }
+  catch { return 'docs/adr'; }
+}
+
 export function detectDocs(root) {
   const formats = [];
+  const configured = ex(root, '.zero-friction/config.json');
+  const ours = configured ? decisionsDir(root) : null;
   if (ex(root, 'openspec')) {
     const specs = dirs(root, 'openspec/specs').filter((d) => ex(root, `openspec/specs/${d}/spec.md`));
     const changes = dirs(root, 'openspec/changes').filter((d) => d !== 'archive');
@@ -19,7 +28,7 @@ export function detectDocs(root) {
   }
   const scratch = dirs(root, '.scratch').filter((d) => ex(root, `.scratch/${d}/spec.md`) || ex(root, `.scratch/${d}/issues`));
   const glossary = ['GLOSSARY.md', 'CONTEXT.md'].filter((f) => ex(root, f));
-  const adrDir = ['docs/adr', 'adr', 'doc/adr'].find((d) => ex(root, d));
+  const adrDir = ['docs/adr', 'adr', 'doc/adr'].find((d) => d !== ours && ex(root, d));
   const adrs = adrDir ? files(root, adrDir) : [];
   if (scratch.length || adrs.length || (glossary.length && (scratch.length || adrs.length))) {
     const signals = [scratch.length && '.scratch/', ...glossary, adrDir && `${adrDir}/`].filter(Boolean);
@@ -32,7 +41,7 @@ export function detectDocs(root) {
   if (ex(root, '.zero-friction/config.json') || ex(root, 'docs/specs')) {
     formats.push({ format: 'zero-friction', signals: ['docs/specs/', '.zero-friction/'].filter((p) => ex(root, p)), counts: {} });
   }
-  const claimed = new Set(['openspec', '.scratch', 'specs', '.specify', 'docs/specs', 'docs/decisions', adrDir].filter(Boolean));
+  const claimed = new Set(['openspec', '.scratch', 'specs', '.specify', 'docs/specs', 'docs/decisions', ours, adrDir].filter(Boolean));
   const custom = [];
   for (const base of ['', 'docs/', 'doc/']) {
     for (const name of ['spec', 'specs', 'requirements', 'adr', 'adrs', 'decisions', 'glossary', 'rfcs', 'design']) {

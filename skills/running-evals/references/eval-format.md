@@ -96,7 +96,7 @@ Graders, one file each:
 ```markdown
 ---
 type: file_exists
-path: docs/decisions/*.md
+path: docs/adr/*.md
 exists: false
 ---
 ```

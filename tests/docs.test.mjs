@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, write, run } from './helpers.mjs';
+import { repo, write, run, PLUGIN } from './helpers.mjs';
 
 function openspecProject() {
   const root = repo();
@@ -75,17 +75,53 @@ test('migrate-docs merges a second spec into an existing target and renumbers AD
   const root = repo();
   write(root, '.scratch/select/spec.md', '# Select\n\n- keyboard navigation\n');
   write(root, 'docs/specs/components/select.md', '# Select\n\n- single selection\n\n## History\n\n| Date | Change | Reason | Issue |\n|---|---|---|---|\n');
-  write(root, 'docs/adr/0001-oxlint.md', '# Oxlint\n');
-  write(root, 'docs/decisions/0001-tokens.md', '# Tokens\n');
+  write(root, 'doc/adr/0001-oxlint.md', '# Oxlint\n');
+  write(root, 'docs/adr/0001-tokens.md', '# Tokens\n');
   write(root, '.zero-friction/migration.json', JSON.stringify({ entries: [
     { kind: 'spec', source: '.scratch/select/spec.md', target: 'docs/specs/components/select.md' },
-    { kind: 'decision', source: 'docs/adr/0001-oxlint.md', target: 'docs/decisions/0001-oxlint.md' },
+    { kind: 'decision', source: 'doc/adr/0001-oxlint.md', target: 'docs/adr/0001-oxlint.md' },
   ] }));
   assert.equal(run('docs/migrate-docs.mjs', { args: ['--apply'], cwd: root }).code, 0);
   const s = fs.readFileSync(path.join(root, 'docs/specs/components/select.md'), 'utf8');
   assert.ok(s.indexOf('keyboard navigation') < s.indexOf('## History'));
-  assert.ok(fs.existsSync(path.join(root, 'docs/decisions/0002-oxlint.md')));
+  assert.ok(fs.existsSync(path.join(root, 'docs/adr/0002-oxlint.md')));
   assert.ok(!fs.existsSync(path.join(root, '.scratch')));
+});
+
+test('the ADR folder of a set-up project (paths.decisions, default docs/adr) is not a format to migrate', () => {
+  const root = repo({ version: 1 });
+  write(root, 'docs/adr/0001-tokens.md', '# Tokens\n');
+  let r = run('docs/detect-docs.mjs', { args: ['--json'], cwd: root });
+  assert.deepEqual(r.json.formats.map((f) => f.format), ['zero-friction']);
+  const legacy = repo({ version: 1, paths: { decisions: 'docs/decisions' } });
+  write(legacy, 'docs/decisions/0001-tokens.md', '# Tokens\n');
+  r = run('docs/detect-docs.mjs', { args: ['--json'], cwd: legacy });
+  assert.deepEqual(r.json.formats.map((f) => f.format), ['zero-friction'], 'an older project keeps docs/decisions through the config');
+});
+
+test('migrate-docs keeps foreign ADRs already in docs/adr and moves others into paths.decisions', () => {
+  const fresh = repo();
+  write(fresh, 'docs/adr/0001-use-signals.md', '# Use signals\n');
+  let r = run('docs/migrate-docs.mjs', { args: ['--plan', '--json'], cwd: fresh });
+  assert.deepEqual(r.json.entries.map((e) => `${e.kind}:${e.source}`), ['keep:docs/adr/0001-use-signals.md']);
+  const legacy = repo({ version: 1, paths: { decisions: 'docs/decisions' } });
+  write(legacy, 'adr/0001-use-signals.md', '# Use signals\n');
+  r = run('docs/migrate-docs.mjs', { args: ['--plan', '--json'], cwd: legacy });
+  assert.equal(r.json.entries.find((e) => e.kind === 'decision').target, 'docs/decisions/0001-use-signals.md');
+  const set = repo({ version: 1 });
+  write(set, 'docs/adr/0001-tokens.md', '# Tokens\n');
+  write(set, '.scratch/select/spec.md', '# Select\n');
+  r = run('docs/migrate-docs.mjs', { args: ['--plan', '--json'], cwd: set });
+  assert.ok(r.json.entries.some((e) => e.kind === 'keep' && e.source === 'docs/adr/0001-tokens.md'), 'own ADRs are listed for review during a migration');
+  const quiet = repo({ version: 1 });
+  write(quiet, 'docs/adr/0001-tokens.md', '# Tokens\n');
+  assert.deepEqual(run('docs/migrate-docs.mjs', { args: ['--plan', '--json'], cwd: quiet }).json.entries, [], 'nothing to migrate, nothing listed');
+});
+
+test('the config template writes ADRs to docs/adr and leaves the languages to setup', () => {
+  const t = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'templates/config.json'), 'utf8'));
+  assert.equal(t.paths.decisions, 'docs/adr');
+  assert.deepEqual(t.languages, { specs: '', release: '' });
 });
 
 test('migrate-docs --apply without a mapping refuses', () => {

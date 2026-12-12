@@ -7,7 +7,7 @@
   },
   "paths": {
     "specs": "docs/specs",
-    "decisions": "docs/decisions",
+    "decisions": "docs/adr",
     "glossary": "docs/GLOSSARY.md",
     "deliveries": ".zero-friction/deliveries",
     "evidence": ".zero-friction/evidence"

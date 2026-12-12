@@ -6,7 +6,7 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
 import { appendHistoryRow, HEADINGS, sectionRange } from '../lib/specs.mjs';
-import { detectDocs } from './detect-docs.mjs';
+import { detectDocs, decisionsDir } from './detect-docs.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const read = (root, p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -20,7 +20,8 @@ function summaryOf(text) {
 
 export function planMigration(root, onlyFormat) {
   const entries = [];
-  for (const f of detectDocs(root).formats) {
+  const formats = detectDocs(root).formats;
+  for (const f of formats) {
     if (onlyFormat && f.format !== onlyFormat) continue;
     if (f.format === 'openspec') {
       for (const cap of f.items.specs) entries.push({ kind: 'spec', source: `openspec/specs/${cap}/spec.md`, target: `docs/specs/${cap}.md`, note: 'choose the area folder (components, shared, foundations, packages, project)' });
@@ -45,7 +46,8 @@ export function planMigration(root, onlyFormat) {
         }
       }
       for (const g of f.items.glossary) entries.push({ kind: 'glossary', source: g, target: 'docs/GLOSSARY.md', note: 'terms used by one subject move to that spec' });
-      for (const a of f.items.adrs) entries.push({ kind: 'decision', source: `${f.items.adrDir}/${a}`, target: `docs/decisions/${a}`, note: 'an ADR about one subject becomes a History row instead (kind history)' });
+      const adrTarget = decisionsDir(root);
+      if (f.items.adrDir !== adrTarget) for (const a of f.items.adrs) entries.push({ kind: 'decision', source: `${f.items.adrDir}/${a}`, target: `${adrTarget}/${a}`, note: 'an ADR about one subject becomes a History row instead (kind history)' });
     }
     if (f.format === 'speckit') {
       if (f.counts.constitution) entries.push({ kind: 'spec', source: '.specify/memory/constitution.md', target: 'docs/specs/project/conventions.md' });
@@ -55,6 +57,14 @@ export function planMigration(root, onlyFormat) {
       }
     }
     if (f.format === 'custom') for (const folder of f.items.folders) entries.push({ kind: 'keep', source: `${folder}/`, note: 'unknown format: show a sample and ask what it is' });
+  }
+  // ADRs already in paths.decisions stay, but a migration is when each one gets reviewed: one about a single subject becomes a History row.
+  if (entries.length || formats.some((f) => f.format !== 'zero-friction' && (!onlyFormat || f.format === onlyFormat))) {
+    const adrTarget = decisionsDir(root);
+    const dir = path.join(root, adrTarget);
+    if (fs.existsSync(dir)) for (const a of fs.readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
+      entries.push({ kind: 'keep', source: `${adrTarget}/${a}`, note: 'already in paths.decisions; if it is about one subject, change to kind history on that spec' });
+    }
   }
   return { root, created: today(), entries };
 }

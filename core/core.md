@@ -14,10 +14,14 @@ These rules replace caveman, ponytail and mattpocock's style rules. They apply t
 
 Ask all questions at once, numbered, each with your recommended answer, so that "yes" accepts all of them. Ask only questions whose answer changes what will be done. A fact you can find yourself is never a question. Write questions in the language the person writes in.
 
+## Language
+
+Everything written for people (answers, questions, specs, history rows, decisions, PRs, commits, changelogs, release text) is in the person's language: `languages.specs` and `languages.release` from the config, or, when they are empty, the language the person writes in. Plugin files, skills, folder and file names, config keys and code stay in English.
+
 ## Where things live
 
 - Specs: one living spec per subject under `docs/specs/<area>/<subject>.md`, with a history table at the end. Edit the existing spec; never create a spec per request.
-- Cross-subject decisions: `docs/decisions/NNNN-<title>.md`. A decision about one subject goes in that spec's history, not in an ADR.
+- Cross-subject decisions (ADRs): `paths.decisions`, default `docs/adr/NNNN-<title>.md`. A decision about one subject goes in that spec's history, not in an ADR.
 - Glossary: terms live in each spec's "Terms" section; `docs/GLOSSARY.md` only holds project-wide terms and an index.
 - Deliveries in progress: `.zero-friction/deliveries/<id>/plan.md` plus one `<block>.md` per block. Read them before continuing any delivery; they are the handoff between sessions, agents and models.
 - Project settings: `.zero-friction/config.json` (commands, size criteria, tracker, git host, languages).

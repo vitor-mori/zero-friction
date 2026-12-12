@@ -26,7 +26,7 @@ Ask an item only when its answer changes what gets generated; skip it, or state 
 | 1 | Tracker and how to connect it (official MCP, CLI or API, with cost) | The tracker found in commits, through its official MCP when one exists | No issue keys anywhere and the person never mentioned one: state "no tracker" |
 | 2 | PR per delivery, or a delivery branch integrated by script | PR when the remote is on a known host and a connection option works; delivery branch otherwise | Never skipped |
 | 3 | Delivery plans in git or ignored | Ignored (cleaner); in git only when the person continues work on another machine | Never skipped |
-| 4 | Language of specs and history, and of release text and PRs | The language of the existing docs, otherwise the language the person writes in | Existing docs are all in one language and the person writes in it: state it |
+| 4 | Language of specs and history, and of release text and PRs | The language the person writes in, as a code such as `pt-BR` (not English by default) | Almost always: state it as a fact ("specs and release text in Portuguese, the language you write in"). Ask only when the person's language cannot be told (for example a one-word message). When existing docs are in another language, state that new text follows the person's language and old docs stay as they are |
 | 5 | Is it a library used by other projects (offers `authoring-skills` for usage skills and the changelog flow) | What the code shows (publish config, library build target) | The code makes it obvious: state it |
 | 6 | Playgrounds and what each covers (shell, routes, federation) | The apps found, each mapped to what it renders | No UI, or no app besides the library |
 | 7 | Design system source and how often to sweep it (on the machine, cloud routine, pipeline job) | The source found; weekly sweep on the machine | No UI |
@@ -41,22 +41,21 @@ State as facts, not questions: the commands that will go into the config, the st
 
 ## New empty project
 
-Keep items 2, 3, 4, 5 and 1, in that order of importance. Everything else waits until the project has code; a rerun of setup picks it up.
+Keep items 2, 3, 5 and 1, in that order of importance, and state item 4 as a fact. Everything else waits until the project has code; a rerun of setup picks it up.
 
 ## Example
 
-> **Found:** pnpm, Nx 21 with 3 Angular libraries and 1 app (`apps/showcase`), Vitest, ESLint and Prettier, Storybook 9, remote on Bitbucket, Jira keys like PRT-123, `openspec/` with 8 specs and 15 changes.
+> **Found:** pnpm, Nx 21 with 3 Angular libraries and 1 app (`apps/showcase`), Vitest, ESLint and Prettier, Storybook 9, remote on Bitbucket, Jira keys like PRT-123, `openspec/` with 8 specs and 15 changes. Specs, history and release text in Portuguese, the language you write in.
 >
-> **I'll generate:** `.zero-friction/config.json`; stack skills from the plugin's packs `working-in-nx`, `working-in-angular`, `linting-and-formatting`, `using-component-workshops`, filled with this project's files and commands; `.worktreeinclude`; `docs/specs/` (foundations, shared, components, packages, project), `docs/decisions/`, `docs/GLOSSARY.md`; the zero-friction block in `AGENTS.md`. codegraph gets installed for this project only.
+> **I'll generate:** `.zero-friction/config.json`; stack skills from the plugin's packs `working-in-nx`, `working-in-angular`, `linting-and-formatting`, `using-component-workshops`, filled with this project's files and commands; `.worktreeinclude`; `docs/specs/` (foundations, shared, components, packages, project), `docs/adr/`, `docs/GLOSSARY.md`; the zero-friction block in `AGENTS.md`. codegraph gets installed for this project only.
 >
 > 1. Jira through the Atlassian MCP? Recommended: yes, the same connection serves Bitbucket.
 > 2. One PR per delivery, opened and merged through the Atlassian MCP? Recommended: yes.
 > 3. Keep delivery plans out of git? Recommended: yes, unless you continue work on another machine.
-> 4. Specs and history in Portuguese, release text in Portuguese? Recommended: yes, like the current docs.
-> 5. `apps/showcase` is the playground for the shell and routes? Recommended: yes.
-> 6. Design system source: the tokens in `libs/tokens/src/tokens.json`, swept weekly on this machine? Recommended: yes.
-> 7. Install RTK? It changes settings for every project on this machine. Recommended: no for now.
-> 8. OpenSpec: migrate (shown as a list for your OK first), keep as reference, or leave alone? Recommended: migrate.
+> 4. `apps/showcase` is the playground for the shell and routes? Recommended: yes.
+> 5. Design system source: the tokens in `libs/tokens/src/tokens.json`, swept weekly on this machine? Recommended: yes.
+> 6. Install RTK? It changes settings for every project on this machine. Recommended: no for now.
+> 7. OpenSpec: migrate (shown as a list for your OK first), keep as reference, or leave alone? Recommended: migrate.
 > 9. Suggestions from the stack packs: (a) Nx tags and the module-boundary rule, about an hour plus fixing current violations; (b) Oxlint in front of ESLint, minutes, faster per-file hook; (c) Angular zoneless, a migration per app. Recommended: adopt b now, a and c later.
 > 10. Official MCP servers for Nx and Angular? Recommended: yes.
 >

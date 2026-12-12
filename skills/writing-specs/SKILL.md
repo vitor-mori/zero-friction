@@ -19,7 +19,7 @@ Found → edit it. Not found → create it (below). A request is never a reason 
 
 ## Language
 
-Read `languages.specs` from `.zero-friction/config.json`. The spec's text and its section titles are written in that language; this skill and the templates stay in English. Title mapping for the common cases:
+Read `languages.specs` from `.zero-friction/config.json` (empty means the language the person writes in). The spec's text and its section titles are written in that language; this skill and the templates stay in English. Title mapping for the common cases:
 
 | en | pt-BR |
 |---|---|

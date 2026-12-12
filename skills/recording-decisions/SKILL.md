@@ -22,7 +22,7 @@ Test: name the subjects whose specs would change. One subject → History row. A
 
 ## Writing the ADR
 
-1. Find the next number: list `paths.decisions` (default `docs/decisions`) and take the highest `NNNN` plus one, four digits. Check no other file already uses that number; duplicated numbers make links ambiguous.
+1. Find the next number: list `paths.decisions` (default `docs/adr`) and take the highest `NNNN` plus one, four digits. Check no other file already uses that number; duplicated numbers make links ambiguous.
 2. Copy `${CLAUDE_PLUGIN_ROOT}/templates/decision.md` to `<paths.decisions>/NNNN-<kebab-title>.md`.
 3. Fill it in the language of `languages.specs` (section titles included):
    - Context: why a decision was needed, naming the subjects it crosses.
@@ -51,7 +51,7 @@ ADRs are not edited after they are accepted. Write a new ADR whose Context says 
 
 ## Examples
 
-1. "We're moving from ESLint to oxlint." → `docs/decisions/0001-oxlint-instead-of-eslint.md`, History rows in the specs of every subject whose tooling or rules change, config commands updated by the delivery. Acceptance: one ADR, each affected spec links it.
+1. "We're moving from ESLint to oxlint." → `docs/adr/0001-oxlint-instead-of-eslint.md`, History rows in the specs of every subject whose tooling or rules change, config commands updated by the delivery. Acceptance: one ADR, each affected spec links it.
 2. "Make the select's radius 4 px." → No ADR; one History row in the select spec. Acceptance: nothing under the decisions folder changes.
 3. "The outline border should apply to the select too." → Rule moves to `shared/form-field.md`, both specs point to it. Acceptance: no ADR file.
 

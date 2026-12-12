@@ -32,9 +32,9 @@ Use `researching`: the code answers most of step 1; the web (through the `resear
 
 One message, in the person's language, with three parts: what you found (short facts, so a wrong guess gets corrected), what you will generate (say that writing the stack skills into `.claude/skills/` and any change to `.claude/settings.json` run through a plugin script, which Claude Code may ask them to approve), and the numbered questions, each with a recommended answer so that "yes" accepts them all. Ask only what changes what will be generated; a fact the code shows is stated, not asked. The items, their recommendations and when to skip each are in [references/briefing.md](references/briefing.md):
 
-tracker and connection; PR or delivery branch (and connection); plans in git or ignored; language of specs and of release text; library or not (a library gets `authoring-skills` for its usage skills); playgrounds and what each covers; design system source and sweep frequency; pipeline guide and Nx Cloud; RTK; stack packs to install and which of their suggestions to adopt; official MCP servers the packs name; for each docs format found, migrate, keep as reference or leave alone.
+tracker and connection; PR or delivery branch (and connection); plans in git or ignored; language of specs and of release text (stated as the language the person writes in, asked only when that cannot be told); library or not (a library gets `authoring-skills` for its usage skills); playgrounds and what each covers; design system source and sweep frequency; pipeline guide and Nx Cloud; RTK; stack packs to install and which of their suggestions to adopt; official MCP servers the packs name; for each docs format found, migrate, keep as reference or leave alone.
 
-For a new empty project the briefing keeps only: languages, library or app, PR or delivery branch (and host), plans in git or ignored, tracker.
+For a new empty project the briefing keeps only: library or app, PR or delivery branch (and host), plans in git or ignored, tracker; the languages are stated as facts.
 
 ## 4. Generate (after the answers)
 
@@ -77,7 +77,7 @@ Commit the setup on its own branch and hand it to `delivering`. Then one short m
 ## Examples
 
 1. Nx workspace with an Angular library and `openspec/` (8 specs, 15 changes). → One briefing with facts, the files to generate and about eight numbered questions, including "OpenSpec found: migrate, keep as reference or leave alone? Recommended: migrate". Acceptance: no file exists under `.zero-friction/` or `docs/` before the reply; after "yes", `migrate-docs.mjs --plan` runs, the mapping is shown in plain words, and `--apply` runs only after a second yes.
-2. Empty folder with only `git init`. → A briefing of at most five questions; config with empty commands; `docs/specs/` with no spec files, `docs/decisions/`, `docs/GLOSSARY.md` from the template. Acceptance: no migration step and no question about playgrounds, design system or pipelines.
+2. Empty folder with only `git init`. → A briefing of at most five questions; config with empty commands; `docs/specs/` with no spec files, `docs/adr/`, `docs/GLOSSARY.md` from the template. Acceptance: no migration step and no question about playgrounds, design system or pipelines.
 3. Person answers "no" to RTK. → codegraph is installed for the project; `rtk` is never run. Acceptance: the global `~/.claude/settings.json` is unchanged.
 
 ## Maintenance

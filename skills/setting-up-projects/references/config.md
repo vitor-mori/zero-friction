@@ -14,7 +14,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/templates/config.json` and replace every value
 | Field | Where the signal lives | Value |
 |---|---|---|
 | `projectType` | publish config in `package.json`, library build targets, `pom.xml` packaging | `library` or `app` (or what the project is, in one word) |
-| `languages.specs`, `languages.release` | briefing item 4 | language code, such as `en` or `pt-BR` |
+| `languages.specs`, `languages.release` | the language the person writes in (briefing item 4); the template leaves them empty so English is never kept by default | language code, such as `pt-BR` or `en` |
 | `paths.*` | keep the template paths unless docs already live elsewhere and the person kept them | paths relative to the root |
 | `deliveriesInGit` | briefing item 3 | `true` or `false` |
 | `staleDeliveryDays` | template | keep 3 unless the person said otherwise |
