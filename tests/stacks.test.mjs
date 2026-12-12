@@ -102,6 +102,22 @@ test('install-stack-skills --fill writes "This project", --drafts installs from-
   assert.ok(!fs.readdirSync(path.join(root, '.claude/skills')).some((d) => d.endsWith('.zf-tmp')));
 });
 
+test('placeDir copies into the target when the rename fails with EPERM (Windows, folder held open)', async () => {
+  const { placeDir } = await import('../scripts/stacks/install-stack-skills.mjs');
+  const root = tmp();
+  const target = path.join(root, '.claude/skills/working-in-nx');
+  fs.mkdirSync(target, { recursive: true });
+  write(root, '.claude/skills/working-in-nx/stale.md', 'old');
+  const eperm = () => { const e = new Error('EPERM: operation not permitted, rename'); e.code = 'EPERM'; throw e; };
+  placeDir((d) => { write(d, 'SKILL.md', '---\nname: working-in-nx\n---\n'); write(d, 'references/a.md', 'a'); }, target, { rename: eperm });
+  assert.ok(fs.existsSync(path.join(target, 'SKILL.md')));
+  assert.ok(fs.existsSync(path.join(target, 'references/a.md')));
+  assert.ok(!fs.existsSync(path.join(target, 'stale.md')), 'old content replaced');
+  assert.ok(!fs.existsSync(`${target}.zf-tmp`), 'staging removed');
+  assert.throws(() => placeDir(() => {}, path.join(root, '.claude/skills/x'), { rename: eperm }), /no SKILL.md/);
+  assert.ok(!fs.existsSync(path.join(root, '.claude/skills/x')), 'no empty folder on failure');
+});
+
 test('install-stack-skills --fill on a skill that is not installed is an error', () => {
   const root = tmp();
   write(root, 'fill.json', JSON.stringify({ 'working-in-nx': 'x' }));

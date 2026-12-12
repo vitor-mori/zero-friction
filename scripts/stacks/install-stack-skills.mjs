@@ -40,15 +40,31 @@ export function fillThisProject(md, body) {
   return [...lines.slice(0, start + 1), '', ...(text ? text.split('\n') : []), '', ...lines.slice(end)].join('\n');
 }
 
+const emptyDir = (dir) => { for (const e of fs.readdirSync(dir)) fs.rmSync(path.join(dir, e), { recursive: true, force: true }); };
+
 // Writes a folder next to the target first and swaps it in, so a failure never leaves an empty or half-written skill.
-function placeDir(fill, target) {
+// On Windows the rename can fail with EPERM when something holds the target folder open (an editor, a file watcher,
+// the Nx daemon); then the target is emptied in place and the staged files are copied into it.
+export function placeDir(fill, target, { rename = fs.renameSync } = {}) {
   const staging = `${target}.zf-tmp`;
   fs.rmSync(staging, { recursive: true, force: true });
   try {
     fill(staging);
     if (!hasSkill(staging)) throw new Error(`no SKILL.md in ${staging}`);
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.renameSync(staging, target);
+    try {
+      fs.rmSync(target, { recursive: true, force: true });
+      rename(staging, target);
+    } catch (e) {
+      if (!['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY', 'EEXIST', 'EXDEV'].includes(e.code)) throw e;
+      try {
+        if (fs.existsSync(target)) emptyDir(target);
+        copyDir(staging, target);
+        if (!hasSkill(target)) throw new Error(`copy into ${target} left no SKILL.md`);
+      } catch (copyError) {
+        if (fs.existsSync(target) && !hasSkill(target)) { try { fs.rmSync(target, { recursive: true, force: true }); } catch { /* left for check-stack-skills to report */ } }
+        throw copyError;
+      }
+    }
   } finally { fs.rmSync(staging, { recursive: true, force: true }); }
 }
 
