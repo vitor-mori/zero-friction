@@ -1,0 +1,118 @@
+---
+name: delivering
+description: Takes a finished delivery to the base branch. Runs the pre-PR checks, opens one pull request per delivery with a summary and the issue key, watches the pipeline and fixes up to three failures after classifying each as flaky, infrastructure or code, groups review comments, waits for the person's OK before merging, then moves the delivery summary into the specs' History and deletes the plan with close-plan. In branch-only mode it assembles the delivery branch and integrates it after the OK. Use when a delivery's checks pass, when run-delivery returns with a PR, or when the person says "open the PR", "ship it", "merge", "the pipeline failed" or "answer the review comments". Not for reviewing someone else's PR (reviewing), writing the changelog (writing-changelogs), planning or implementing the work (planning-deliveries, implementing), or making the pipeline faster (tuning-pipelines).
+---
+
+# Delivering
+
+One delivery becomes one PR, or one `delivery/<id>` branch in branch-only mode, and this skill follows it until it is merged and its plan is closed. Settings come from `.zero-friction/config.json`: `gitHost.kind`, `gitHost.mode`, `gitHost.baseBranch`, `gitHost.connection`, `tracker`, `deliveriesInGit`, `languages`.
+
+Load the reference for the host before the first host call; it has the exact commands for each step below:
+
+- `gitHost.mode: "branch-only"` or `gitHost.kind: "none"` → [references/branch-only.md](references/branch-only.md) (replaces steps 3 to 8)
+- `github` → [references/github.md](references/github.md)
+- `gitlab` → [references/gitlab.md](references/gitlab.md)
+- `bitbucket` → [references/bitbucket.md](references/bitbucket.md)
+
+## Where to start
+
+- **run-delivery returned `done` with a PR:** the workflow already ran the checks and the review and opened the PR. Start at step 4.
+- **A small request finished in the session:** start at step 1. There is no plan folder, and the History row is already in the spec (`writing-specs`), so step 2 is only `close-plan.mjs --check` and step 7 is skipped.
+- **Continuing after a pause:** read `.zero-friction/deliveries/<id>/plan.md` and the PR's current state (pipeline, comments, mergeability) before doing anything. They say where it stopped; do not ask the person to recap.
+
+## 1. Checks pass
+
+The Stop hook already ran `commands.affectedChecks` on the changed files. Before pushing, run `commands.affectedTests` with the files from `git diff --name-only origin/<base>...HEAD`. Do not run `commands.fullCheck` locally; the pipeline runs the full suite.
+
+If any block file or the session reported `Public API changed: yes`, confirm two things before going on: the person's OK for the breaking change is recorded in the plan or the conversation, and, in a library, the changelog entry with migration steps exists (`writing-changelogs`). Either missing → stop and get it first (base rule 4).
+
+Verify: both commands exit 0 on the current `HEAD`.
+
+## 2. Plan folder out of the branch
+
+Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" --check`. Exit 1 means a delivery folder is still committed or staged. With `deliveriesInGit: true` that is expected; untrack the folder in a last commit and keep the local copy, which step 7 still reads:
+
+```bash
+git rm -r --cached .zero-friction/deliveries/<id>
+git commit -m "Remove delivery plan <id> from the branch"
+```
+
+Verify: `--check` exits 0. Then avoid `git add -A` for the rest of the delivery, which would stage the folder again.
+
+## 3. Push and open the PR
+
+Push the delivery branch (`delivery/<id>`, or the branch the small request was made on) and open the PR against `gitHost.baseBranch`. Title and body are written for people, in `languages.release`:
+
+- **Title:** the issue key, then what changes in a few words ("PRT-123 Outline border on form fields").
+- **Body:** what changes and why (two to four sentences, from the plan's State summary or the session); the specs touched, as links; the checks that ran; evidence (the link from `capturing-evidence` or `.zero-friction/evidence/<id>/`); a "Breaking changes" section only when something breaks, with who is affected and a link to the changelog entry; a "Left out" line only when something was left out.
+- **Issue key:** match `tracker.issuePattern` against the plan title, the branch name and the commits. No match → no key; an invented key links the wrong issue.
+
+Verify: the host returns the PR URL. Keep it for the rest of the delivery.
+
+## 4. Watch the pipeline
+
+Wait for the pipeline of the PR's head commit. Compare the commit SHA of the run with the branch head, because a green run of an older commit proves nothing. Send the person nothing while it runs (base rule 7).
+
+When it fails, read the failing job's log and classify the failure before touching code:
+
+| Class | Signs | What to do |
+|---|---|---|
+| Flaky | timing or order dependent test, a test known to flake, a failure in code the delivery did not touch that passes locally | Rerun the failed jobs once. Same failure again → treat it as code. |
+| Infrastructure | runner out of disk or memory, registry or network down, expired credentials, cache service, quota | Rerun once if it looks transient. Otherwise stop and tell the person what failed and who can fix it; a code change will not help. |
+| Code | compile, type, lint or test failure in or reachable from the changed files; reproducible locally | Reproduce with the same command locally, fix, run step 1 again, push. |
+
+Up to three fix attempts, counting each pushed fix. Reruns do not count, but each failure gets one rerun at most. After the third failed attempt, stop and report in one message: the failing job, what each attempt changed, your best explanation, and what you recommend.
+
+When the project uses Nx Cloud's self-healing CI, a fix it proposes counts as one attempt; read its diff as you would your own before accepting it.
+
+## 5. Review comments
+
+Read the PR's comments each time you read the pipeline, and once more before asking for the OK. Group them by file or theme, then split:
+
+- **Clear:** unambiguous, inside this delivery's scope, no product decision (a rename, a missing null check, a typo). Apply the group, run step 1, push one commit.
+- **Everything else:** questions, disagreement, scope growth, a decision only the person can make. Write a draft reply for each, in the language of the comment.
+
+The person posts the drafts, or tells you to post them. Replies and resolved threads are visible to the team, so they go out on the person's word, not by default.
+
+## 6. Ask for the OK
+
+When the pipeline is green on the head commit and no blocker comment is open, send one message:
+
+- the PR link and what changes in one or two lines;
+- the clear comments you applied, and the draft replies;
+- the specs that will get a History row, with the text of the row;
+- numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
+
+The merge waits for this OK because it changes the shared branch. An OK the person already gave for this PR (for example, while validating the result in `handling-requests`) counts, as long as nothing but the History rows was pushed since; after a pipeline fix or applied comments, ask again in one line.
+
+## 7. History and close the plan (after the OK)
+
+For a delivery with a plan folder, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" <id> --json`. It refuses while items are open or decisions are pending; show what is open and use `--force` only on the person's word. On success it prints the History rows per spec and deletes the folder.
+
+Add each row to the History table at the end of its spec, unless a row for this delivery is already there; fill the Issue column with the key. History text follows `languages.specs`. Commit on the delivery branch and push. The rows land in the same PR, so the base branch never gets a commit outside a PR.
+
+Verify: `git diff origin/<base>...HEAD -- <specs path>` shows exactly one new row per spec listed in the plan, and the delivery folder no longer exists.
+
+## 8. Rebase if needed, then merge
+
+If the base moved and the host reports a conflict or requires an up-to-date branch: `git fetch`, `git rebase origin/<base>`, resolve the conflicts, run step 1 again, `git push --force-with-lease`, and wait for green again (step 4). A conflict in files another open delivery owns is a question for the person, not a guess.
+
+Merge with squash when the repository allows it, so each delivery is one commit on the base; otherwise use the method the repository is set to. Delete the remote branch.
+
+Verify: the host shows the PR as merged and `git log origin/<base> -1` is the delivery's commit.
+
+## 9. Clean up
+
+Remove this delivery's worktrees (`git worktree list`, then `git worktree remove` for those under `.claude/worktrees/` that belong to its blocks) and delete the local branches. If the person said yes to closing the tracker issue and the merge did not close it, close it. Then one line to the person: merged, with the link.
+
+## Examples
+
+1. The pipeline fails with `ECONNRESET` while downloading packages from the registry. → Classified as infrastructure, failed jobs rerun once, no code changed, no fix attempt counted. Acceptance: if the rerun fails the same way, one message names the job and says it is not a code problem; no commit is pushed.
+2. Pipeline green; two comments: "rename `tmp` to `borderWidth`" and "should this be configurable?". → The rename is applied and pushed, the pipeline is watched again, the question gets a draft reply, then one OK message lists both. Acceptance: nothing is posted on the PR by the skill, and the merge happens only after the OK.
+3. `deliveriesInGit: true`, plan DLV-42 with specs `shared/form-field` and `components/select`. → Before the PR, `close-plan.mjs --check` exits 1, the folder is untracked with `git rm -r --cached`, `--check` exits 0. After the OK, `close-plan.mjs DLV-42` prints two rows, each spec gets one History row in the same PR, then the merge. Acceptance: no new spec file, no ADR, one PR, and `.zero-friction/deliveries/DLV-42/` is gone.
+
+## Maintenance
+
+- Sources: `docs/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket); [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
+- Date: 2026-12-12.
+- Known limits: `close-plan.mjs` has no preview, so the History rows shown in step 6 are written from the plan's State summary and the specs it lists. The History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.

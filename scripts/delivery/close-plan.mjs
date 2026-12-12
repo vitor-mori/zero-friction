@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// Closes a delivery: prints History rows for its specs and deletes the folder.
+// --check: exit 1 if any delivery folder is committed or staged (run before opening a PR).
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig, deliveriesDir } from '../lib/config.mjs';
+import { readDelivery } from '../lib/delivery.mjs';
+import { tryGit } from '../lib/run.mjs';
+
+export function trackedDeliveryFiles(root, config) {
+  const rel = config.paths?.deliveries || '.zero-friction/deliveries';
+  const head = tryGit(['ls-tree', '-r', '--name-only', 'HEAD', '--', rel], root) || '';
+  const staged = tryGit(['diff', '--cached', '--name-only', '--diff-filter=AM', '--', rel], root) || '';
+  const deletedStaged = new Set((tryGit(['diff', '--cached', '--name-only', '--diff-filter=D', '--', rel], root) || '').split('\n').filter(Boolean));
+  return [...new Set([...head.split('\n'), ...staged.split('\n')].filter((f) => f && !deletedStaged.has(f)))];
+}
+
+export function historyRows(d, date) {
+  const issue = /^[A-Z][A-Z0-9]+-\d+$/.test(d.id) ? d.id : '-';
+  const reason = (d.state['Summary'] || '').split('\n')[0] || '-';
+  const specs = d.specs.length ? d.specs : ['<subject spec>'];
+  return specs.map((spec) => ({ spec, row: [date, d.title || d.id, reason, issue] }));
+}
+
+export function closePlan(root, config, id, { force = false, dryRun = false, date = new Date().toISOString().slice(0, 10) } = {}) {
+  const dir = path.join(deliveriesDir(root, config), id);
+  if (!fs.existsSync(path.join(dir, 'plan.md'))) throw new Error(`No delivery ${id} at ${dir}`);
+  const d = readDelivery(dir);
+  const problems = [];
+  if (d.items.open) problems.push(`${d.items.open} item(s) still open`);
+  if (d.pending.length) problems.push(`${d.pending.length} pending decision(s)`);
+  const notDone = d.blocks.filter((b) => b.status !== 'done');
+  if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
+  if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date) };
+  const rows = historyRows(d, date);
+  if (!dryRun) {
+    const rel = path.relative(root, dir);
+    const tracked = tryGit(['ls-files', '--', rel], root);
+    if (tracked) tryGit(['rm', '-r', '-q', '--', rel], root);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  return { closed: !dryRun, dryRun, problems, rows };
+}
+
+if (isMain(import.meta.url)) {
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'check', 'force', 'dry-run']);
+  const { root, config } = loadConfig();
+  if (flags.check) {
+    const files = trackedDeliveryFiles(root, config);
+    if (files.length) { console.error(`Delivery plans are still in git; remove them before the PR (git rm -r --cached):\n${files.join('\n')}`); process.exit(1); }
+    console.log('No delivery plan in git.'); process.exit(0);
+  }
+  if (!_[0]) { console.error('Usage: close-plan.mjs <id> [--force] [--dry-run] [--json] | --check'); process.exit(2); }
+  try {
+    const r = closePlan(root, config, _[0], { force: !!flags.force, dryRun: !!flags['dry-run'] });
+    if (flags.json) console.log(JSON.stringify(r, null, 2));
+    else {
+      if (!r.closed && !r.dryRun) console.log(`Not closed: ${r.problems.join('; ')}. Use --force only if the person agreed.`);
+      console.log(`${r.dryRun ? 'Would add' : r.closed ? 'Add' : 'Rows to add later'} these History rows:`);
+      for (const x of r.rows) console.log(`- ${x.spec}: | ${x.row.join(' | ')} |`);
+    }
+    process.exit(r.closed || r.dryRun ? 0 : 1);
+  } catch (e) { console.error(e.message); process.exit(1); }
+}

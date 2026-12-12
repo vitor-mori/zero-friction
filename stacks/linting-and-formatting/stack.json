@@ -1,0 +1,33 @@
+{
+  "skill": "linting-and-formatting",
+  "label": "JavaScript and TypeScript linting and formatting (Oxlint, Oxfmt, ESLint, Prettier)",
+  "detect": {
+    "files": [
+      ".oxlintrc.json",
+      ".oxlintrc.jsonc",
+      "oxlint.config.{ts,mts}",
+      ".oxfmtrc.json",
+      ".oxfmtrc.jsonc",
+      "oxfmt.config.{ts,mts}",
+      "eslint.config.*",
+      ".eslintrc*",
+      ".prettierrc*",
+      "prettier.config.*"
+    ],
+    "packageDeps": [
+      "oxlint",
+      "oxfmt",
+      "eslint",
+      "prettier"
+    ],
+    "contains": [
+      {
+        "files": "package.json",
+        "pattern": "\"(prettier|eslintConfig)\"\\s*:\\s*[\\[{\"]"
+      }
+    ]
+  },
+  "globs": [
+    "**/*.{js,jsx,ts,tsx,mjs,cjs,json}"
+  ]
+}

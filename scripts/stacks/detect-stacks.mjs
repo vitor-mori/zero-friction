@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+// Detects which stack packs (stacks/*/stack.json) apply to a project. Read-only.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { findProjectRoot } from '../lib/config.mjs';
+import { matches } from '../lib/glob.mjs';
+
+export const STACKS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../stacks');
+const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage', 'target', '.nx', '.angular', '.dart_tool', '.gradle', '.idea', '.vscode', '.next', '.turbo', '.cache', 'Pods', '.pub-cache', 'vendor']);
+const MAX_FILES = 50000;
+const MAX_READ = 512 * 1024;
+
+export function loadPacks(dir = STACKS_DIR) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(dir, d.name, 'stack.json')))
+    .map((d) => ({ dir: path.join(dir, d.name), ...JSON.parse(fs.readFileSync(path.join(dir, d.name, 'stack.json'), 'utf8')) }))
+    .sort((a, b) => a.skill.localeCompare(b.skill));
+}
+
+// Relative paths of the project's files, skipping dependencies, build output and worktrees.
+export function listFiles(root) {
+  const out = [];
+  const walk = (rel) => {
+    if (out.length >= MAX_FILES) return;
+    let entries;
+    try { entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (SKIP.has(e.name) || p === '.claude/worktrees') continue;
+        walk(p);
+      } else if (e.isFile()) out.push(p);
+      if (out.length >= MAX_FILES) return;
+    }
+  };
+  walk('');
+  return out;
+}
+
+function packageDeps(root, files) {
+  const deps = new Map();
+  for (const f of files.filter((x) => x === 'package.json' || x.endsWith('/package.json'))) {
+    let pkg;
+    try { pkg = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); } catch { continue; }
+    for (const k of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+      for (const name of Object.keys(pkg[k] || {})) if (!deps.has(name)) deps.set(name, f);
+    }
+  }
+  return deps;
+}
+
+function read(root, f) {
+  try {
+    const p = path.join(root, f);
+    if (fs.statSync(p).size > MAX_READ) return '';
+    return fs.readFileSync(p, 'utf8');
+  } catch { return ''; }
+}
+
+export function detectStacks(root, { packs = loadPacks() } = {}) {
+  const files = listFiles(root);
+  const deps = packageDeps(root, files);
+  const found = [];
+  for (const pack of packs) {
+    const d = pack.detect || {};
+    const signals = [];
+    for (const g of d.files || []) {
+      const hit = files.find((f) => matches(g, f));
+      if (hit) signals.push(`file ${hit}`);
+    }
+    for (const name of d.packageDeps || []) if (deps.has(name)) signals.push(`dependency ${name} in ${deps.get(name)}`);
+    for (const rule of d.contains || []) {
+      const rx = new RegExp(rule.pattern, 'm');
+      const hit = files.filter((f) => matches(rule.files, f)).find((f) => rx.test(read(root, f)));
+      if (hit) signals.push(`${hit} matches /${rule.pattern}/`);
+    }
+    if (signals.length) found.push({ skill: pack.skill, label: pack.label, signals, globs: pack.globs || [], mcp: pack.mcp || null });
+  }
+  return { root, scanned: files.length, truncated: files.length >= MAX_FILES, stacks: found };
+}
+
+if (isMain(import.meta.url)) {
+  const { flags } = parseArgs(process.argv.slice(2), ['json']);
+  const result = detectStacks(path.resolve(flags.root || findProjectRoot()), { packs: loadPacks(flags.stacks || STACKS_DIR) });
+  if (flags.json) console.log(JSON.stringify(result, null, 2));
+  else if (!result.stacks.length) console.log('No stack pack matches this project.');
+  else for (const s of result.stacks) console.log(`${s.skill} (${s.label}): ${s.signals.join('; ')}`);
+}

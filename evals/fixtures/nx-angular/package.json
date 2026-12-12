@@ -1,0 +1,27 @@
+{
+  "name": "orbit",
+  "private": true,
+  "scripts": {
+    "build": "nx run-many -t build",
+    "test": "nx run-many -t test",
+    "lint": "nx run-many -t lint"
+  },
+  "dependencies": {
+    "@angular/core": "^22.3.0",
+    "@angular/common": "^22.3.0",
+    "@angular/router": "^22.3.0"
+  },
+  "devDependencies": {
+    "nx": "24.1.0",
+    "@nx/angular": "24.1.0",
+    "@nx/eslint": "24.1.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/build": "^22.3.0",
+    "eslint": "^10.0.0",
+    "angular-eslint": "^22.0.0",
+    "prettier": "^3.10.0",
+    "vitest": "^5.1.0",
+    "typescript": "~6.0.0"
+  },
+  "packageManager": "pnpm@10.4.0"
+}

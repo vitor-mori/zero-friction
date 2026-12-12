@@ -1,0 +1,13 @@
+.acme-button {
+  padding: var(--acme-space-1) var(--acme-space-2);
+  border-radius: var(--acme-radius-sm);
+  font-size: var(--acme-font-size-sm);
+  background: var(--acme-color-primary-500);
+  color: var(--acme-color-neutral-100);
+  border: none;
+}
+
+.acme-button--ghost {
+  background: transparent;
+  color: var(--acme-color-primary-500);
+}

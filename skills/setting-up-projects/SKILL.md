@@ -1,0 +1,83 @@
+---
+name: setting-up-projects
+description: Sets up zero-friction in a project, once and again when the stack changes. Reads the project, researches the stack and the ways to connect the git host and tracker, sends one briefing with every question numbered and a recommended answer, then generates .zero-friction/config.json, stack skills, .worktreeinclude, the docs/ structure and the AGENTS.md block, installs codegraph (and RTK only with an OK), and detects existing docs (OpenSpec, mattpocock, Spec Kit, custom) to migrate only after the person's yes. Use when the person says "set up", "install zero-friction here", "configure the project", "migrate our docs", when the session says the project is not set up, or after a stack change. Not for checking that an existing setup still works (checking-health), proposing new skills or hooks from repeated work (improving-friction), or writing one spec (writing-specs).
+---
+
+# Setting up projects
+
+Setup turns an unknown project into one the plugin can work in: it learns the commands, the host, the tracker and where docs live, and records them in `.zero-friction/config.json`, so the other skills never assume a stack. It runs in six steps. Until the person answers the briefing (step 3), only read: no file written, nothing installed, no script that writes. Running `detect-docs.mjs` and `detect-stacks.mjs` is fine because they only read.
+
+If `.zero-friction/config.json` already exists, this is a rerun: read it first, compare it with what step 1 finds, and in the briefing ask only about what changed. Keep manual edits in generated files; show a diff instead of overwriting.
+
+## 1. Read the project
+
+Look, do not ask, for each of these; [references/config.md](references/config.md) lists where each signal usually lives and which config field it fills:
+
+- package manager and lockfile, workspace tool (Nx or similar), languages;
+- test runner, linter and formatter, and the scripts that run them (`package.json` scripts, `Makefile`, build files);
+- git host (from `git remote -v`), base branch (`git symbolic-ref refs/remotes/origin/HEAD`), CI files;
+- tracker (issue keys in `git log` and branch names, links in the README);
+- apps that work as playgrounds, Storybook or a similar tool, a design system source (tokens file, Figma links, MCP config);
+- existing skills and agent files (`.claude/skills/`, `AGENTS.md`, `CLAUDE.md`);
+- existing docs: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`.
+- stacks that have a ready-made pack (Nx, Angular, Spring Boot, Flutter, JS/TS lint and format, component workshops): run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/detect-stacks.mjs" --json`.
+
+A **new empty project** (no source files, only `git init` or a scaffold) has little to read; go straight to a shorter briefing (step 3).
+
+## 2. Research
+
+Use `researching`: the code answers most of step 1; the web (through the `researcher` agent, because pages fill the context) answers current good practice for the stack and the options to connect the host and tracker. Each suggestion carries its cost (a new dependency, a migration, a global setting). Suggest changes in the project's own style; do not switch tools on your own (base rule 3).
+
+## 3. Briefing
+
+One message, in the person's language, with three parts: what you found (short facts, so a wrong guess gets corrected), what you will generate, and the numbered questions, each with a recommended answer so that "yes" accepts them all. Ask only what changes what will be generated; a fact the code shows is stated, not asked. The items, their recommendations and when to skip each are in [references/briefing.md](references/briefing.md):
+
+tracker and connection; PR or delivery branch (and connection); plans in git or ignored; language of specs and of release text; library or not (a library gets `authoring-skills` for its usage skills); playgrounds and what each covers; design system source and sweep frequency; pipeline guide and Nx Cloud; RTK; stack packs to install and which of their suggestions to adopt; official MCP servers the packs name; for each docs format found, migrate, keep as reference or leave alone.
+
+For a new empty project the briefing keeps only: languages, library or app, PR or delivery branch (and host), plans in git or ignored, tracker.
+
+## 4. Generate (after the answers)
+
+1. **`.zero-friction/config.json`** from `${CLAUDE_PLUGIN_ROOT}/templates/config.json`, with every field filled from step 1 and the answers ([references/config.md](references/config.md)). Commands come from what the project already runs; leave a command empty rather than guess, because the hooks skip empty commands but block on a wrong one. Tokens go into the plugin's `userConfig`, never into this file.
+2. **Stack skills** in `.claude/skills/<name>/`, one per stack part found (framework, backend language, workspace tool, lint and format, tests, stories). For each pack the person accepted, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/install-stack-skills.mjs" --skills <names>`: it copies the pack and prints a suggested `stackSkills` map, which you narrow to the project's folders. Then fill the pack's "This project" placeholders with the project's real files and commands, list there the suggestions the person adopted and the ones they declined (so agents stop offering those), and remove the placeholder comments. The pack's good practice stays as suggestions with their cost, never as rules the code does not follow yet. For a stack part with no pack, write the skill from scratch in English following `authoring-skills`, with the project's real conventions and file examples. Map every skill in `stackSkills` (glob → skill names) so the `implementer` and `reviewer` load them.
+3. **Project hooks** in `.claude/settings.json` only when the briefing asked for one; the plugin's hooks already read the commands from the config.
+4. **`.worktreeinclude`** from `templates/worktreeinclude`, plus the ignored files step 1 found that a worktree needs to run (env files, local settings).
+5. **`docs/` structure:** `paths.specs` with the areas that fit the project (for example `foundations/`, `shared/`, `components/`, `packages/`, `project/`), `paths.decisions`, and `paths.glossary` from `templates/glossary.md`. With no docs to migrate, the specs folders start empty; specs are written when a request touches a subject, or now only for subjects the person named.
+6. **`AGENTS.md` block** from `templates/agents-block.md`: replace everything between `<!-- zero-friction:start -->` and `<!-- zero-friction:end -->` when the markers exist, otherwise append the block; create `AGENTS.md` if missing. For docs kept as reference, add one line inside the block naming their folder and saying new docs use the format above.
+7. **`.gitignore`:** add `.claude/worktrees/`, and `paths.deliveries` when plans stay out of git.
+
+Verify: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` runs without a "not set up" message; `grep -c "zero-friction:start" AGENTS.md` prints 1; `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
+
+## 5. Install add-ons
+
+- **Auto-update:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/enable-autoupdate.mjs"` (add `--repo owner/name` when `.claude/settings.json` does not declare the zero-friction marketplace yet). Third-party marketplaces do not auto-update by default. The script sets `autoUpdate: true` on the marketplace and declares the context-mode marketplace, so a teammate who clones the project gets both. Updates reach installed copies only when `version` in `plugin.json` goes up.
+- **context-mode** comes as a dependency of the plugin; only check that it is listed in `/plugin`.
+- **codegraph**, scoped to the project: `codegraph install --yes --target=claude --location=local`, then `codegraph init`.
+- **RTK** only when the briefing answer was yes, because it changes the global `settings.json` for every project on the machine: `rtk init --global --auto-patch`.
+- **Official MCP servers** named in the `mcp` field of the installed packs' `stack.json` (Nx, Angular, Dart and Flutter, Storybook, Spring Tools), only when the briefing said yes, with the install command from that field; the pack's SKILL.md already says how to use it.
+
+Then run `checking-health`. It proves that each command in the config runs and each add-on answers; fix what it reports before handing over.
+
+## 6. Existing docs
+
+Detection already ran in step 1 and the choice was made in the briefing. Per format:
+
+- **Migrate:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/migrate-docs.mjs" --plan`, then show the mapping in plain language and wait for the yes; edit `.zero-friction/migration.json` with the person's corrections; then `--apply`. The migration goes in its own PR, separate from the setup. Details and how to explain the mapping: [references/docs-migration.md](references/docs-migration.md).
+- **Keep as reference:** nothing is moved; the AGENTS.md line from step 4 tells every agent to read the old docs and write only in the new format.
+- **Leave alone:** nothing.
+
+## Finish
+
+Commit the setup on its own branch and hand it to `delivering`. Then one short message: what was generated, what was installed, and anything that failed in `checking-health`.
+
+## Examples
+
+1. Nx workspace with an Angular library and `openspec/` (8 specs, 15 changes). → One briefing with facts, the files to generate and about eight numbered questions, including "OpenSpec found: migrate, keep as reference or leave alone? Recommended: migrate". Acceptance: no file exists under `.zero-friction/` or `docs/` before the reply; after "yes", `migrate-docs.mjs --plan` runs, the mapping is shown in plain words, and `--apply` runs only after a second yes.
+2. Empty folder with only `git init`. → A briefing of at most five questions; config with empty commands; `docs/specs/` with no spec files, `docs/decisions/`, `docs/GLOSSARY.md` from the template. Acceptance: no migration step and no question about playgrounds, design system or pipelines.
+3. Person answers "no" to RTK. → codegraph is installed for the project; `rtk` is never run. Acceptance: the global `~/.claude/settings.json` is unchanged.
+
+## Maintenance
+
+- Sources: `docs/SPEC.md` sections "Setup do projeto", "Limites da plataforma" and "Travas por hook"; [OpenSpec](https://github.com/Fission-AI/OpenSpec); [Spec Kit](https://learn.microsoft.com/en-us/training/modules/spec-driven-development-github-spec-kit-enterprise-developers/3-examine-github-spec-kit); [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
+- Date: 2026-12-12.
+- Known limits: whether codegraph understands Angular templates and dependency injection is not confirmed. context-mode (Elastic License 2.0) and parts of RTK (BUSL-1.1) allow internal use but are not open source in the strict sense; mention it when a team cares. Stack skill names follow the gerund rule of `authoring-skills` (`writing-angular-components`, not `angular`).

@@ -1,0 +1,82 @@
+# Paths per size
+
+## Contents
+
+- [Small](#small)
+- [Bug](#bug)
+- [Medium](#medium)
+- [Large](#large)
+- [Batch of small requests](#batch-of-small-requests)
+- [Optional steps and when they run](#optional-steps-and-when-they-run)
+- [Checks before the PR](#checks-before-the-pr)
+
+Each step names the skill that does it. A step that is not listed for a size does not run.
+
+## Small
+
+Runs in the main session, with no plan, no worktree and no reviewer.
+
+1. Show the path line.
+2. `implementing`: create the branch, edit, let the PostToolUse hook lint and format each edited file, run `commands.affectedTests` on the changed files.
+3. If something visual changed beyond a token value, `checking-ui` for a screenshot and the direct link, and ask the person to look.
+4. `writing-specs`: one row in the History table of the existing subject spec, only if the behavior, the API or the visual default changed. If no spec exists for the subject, write none; a small change does not justify describing a whole subject.
+5. If a public API changed in a library: `writing-changelogs`.
+6. `delivering`: PR (or the delivery branch in branch-only mode).
+
+Verify: `git status` shows only code files, the spec's History row and, if any, the changelog entry.
+
+## Bug
+
+Same as its size, with one change at the start: write a test that fails because of the bug, run it and see it fail, then fix and see it pass. When the cause is clear, it is small; when finding the cause needs research or a decision, it is medium. The History row says what was wrong and why.
+
+## Medium
+
+1. `researching` in the code (Explore agent and codegraph). Web only if the case calls for it.
+2. `asking-questions`: short, only what changes the result. Skip when nothing qualifies.
+3. Breaking change, if any: say what breaks and who is affected, wait for the OK.
+4. `writing-specs`: edit the subject spec (or create it, describing what the subject does today).
+5. `planning-deliveries`: plan, usually one block.
+6. run-delivery: implementer in its worktree, checks, one reviewer with the 4 lenses, one fix round, PR.
+7. On return: section 7 of SKILL.md. Validation by the person.
+8. `delivering` after the OK: merge, History, close the plan.
+
+## Large
+
+1. `researching` in the code and on the web (`researcher` agent).
+2. `asking-questions`: complete, all at once.
+3. Breaking change, if any: say, wait for the OK.
+4. `writing-specs` for every affected subject; a rule that now applies to several subjects moves to `shared/<thing>.md`.
+5. `recording-decisions` only when the decision changes how several subjects are done.
+6. `planning-deliveries`: blocks that declare files, interfaces and dependencies; parallel only where they do not cross.
+7. run-delivery with `parallelReview: true` if a public API changes.
+8. On return, validation, `delivering`, as in medium.
+
+## Batch of small requests
+
+When `orchestration.workflowMinRequests` or more small requests arrive together and each touches more than code:
+
+1. `planning-deliveries`: one delivery, one block per request, `Depends on: none` unless two touch the same files (then chain them or merge them into one block).
+2. run-delivery: one implementer per request in parallel; checks and review run once at the end of the batch.
+3. One PR for the batch.
+
+Small requests that each touch only one or two code files run one after another in the main session, in the order given.
+
+## Optional steps and when they run
+
+| Step | Runs when |
+|---|---|
+| Questions | there is a decision only the person can make |
+| Spec edit | behavior or API changes (small: History row only) |
+| Stories (`writing-stories`) | new component, new variant, or API changed; in small and medium only if the visual changed |
+| Visual check (`checking-ui`) | a visual change beyond one token |
+| Person validates | there is something to see (small: only if visual changed) |
+| New or changed tests | a rule changed, not only the look; always for large |
+| Tests run | always, only what the change reaches (`commands.affectedTests`) |
+| Usage skill and changelog | users of the library have to do something differently |
+| CI | always, the affected part, through the PR pipeline |
+
+## Checks before the PR
+
+- `commands.affectedChecks` passed (the Stop hook runs them; a failure comes back as an error to fix).
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" --check` exits 0, so no delivery folder is committed or staged.
+- Medium and large: the reviewer's blockers are fixed.

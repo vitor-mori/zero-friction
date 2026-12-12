@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@orbit/ui": [
+        "libs/ui/src/index.ts"
+      ],
+      "@orbit/data": [
+        "libs/data/src/index.ts"
+      ]
+    }
+  }
+}

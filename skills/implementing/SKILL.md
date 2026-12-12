@@ -1,0 +1,67 @@
+---
+name: implementing
+description: Implements a small request directly in the main session (branch, edit, file lint by hook, affected tests, History line) and decides where a change is validated (story, playground or both) and which tests it needs. Use for a single small request or a small bug that touches one or two files, or when the person wants to follow each step instead of running run-delivery. Not for medium or large deliveries (the implementer agent runs them inside run-delivery), not for reviewing, and not for opening the PR (use delivering).
+---
+
+# Implementing
+
+The in-session path for small work. Medium and large work runs in the `implementer` agent inside run-delivery, which follows the same rules from its own file; this skill is what the main session does when the work is small enough that a workflow would cost more than it saves.
+
+## 1. Prepare
+
+1. Create a branch from `gitHost.baseBranch` named for the change (`fix/button-default-color`), unless the person is already on a working branch for it.
+2. Load the stack skills: in `.zero-friction/config.json`, `stackSkills` maps globs to skill names; load with the Skill tool each skill whose glob matches a file you will touch. They hold the stack's rules (naming, patterns, test style), so loading them before editing avoids a review round.
+3. Climb the reuse ladder (base rule 2) using the map `handling-requests` already made.
+
+## 2. Tests: which ones
+
+| Change | Test |
+|---|---|
+| Bug | A test that reproduces the bug, run and seen failing, then the fix |
+| Pure, complex code (calculation, parser, rules with many states) | TDD: test first |
+| New component behavior | Tests of the public contract, preferably in the `play` of the full story |
+| Visual-only change | Story and visual check, no new test |
+| Refactor without behavior change | The tests that already exist |
+
+Outside the TDD cases, write the test after the code; the questions and research already caught what TDD would. A small request that changes only a color writes no test.
+
+## 3. Edit
+
+Edit the files. The PostToolUse hook formats and lints each edited file with `commands.formatFile` and `commands.lintFile`; a lint failure comes back as an error to fix in the same turn. Fix the cause; do not disable a rule to pass.
+
+## 4. Run what the change reaches
+
+Run `commands.affectedTests` with `{files}` set to the changed files. Never the full suite: the pipeline runs it. When the change reaches code indirectly (dependency injection, templates, a shared style), include those files in `{files}`.
+
+At the end of the turn the Stop hook runs `commands.affectedChecks` on the changed files and returns any failure; fix it before handing off.
+
+Verify: the test command's output shows the affected tests ran and passed; quote the count in one line only if the person will want it.
+
+## 5. Where to validate
+
+Decide from the files and `ui.playgrounds` in the config:
+
+- **Story:** a component's look or behavior in isolation. `checking-ui` opens it, takes the screenshot and gives the direct link.
+- **Playground:** what only shows in a running application (the shell, navigation between routes, module federation, web components). The config's `ui.playgrounds` says which playground covers what; there, the proof is an e2e test plus the link to the screen.
+- **Both:** a component change whose effect also depends on the app around it.
+- **Neither:** no visual change, or only a token value changed.
+
+When something visual changed, show the screenshot and link and ask the person to look; that is the small path's only validation.
+
+## 6. Record and hand off
+
+1. `writing-specs`: one row in the History of the subject spec when behavior, API or a visual default changed. No new spec for a small change.
+2. Public API changed in a library: `writing-changelogs` (the breaking-change OK was already given in `handling-requests`).
+3. `delivering`: commit, PR or delivery branch.
+
+## Examples
+
+1. "Change the button's default color to `primary-600`." → Branch, one style edit, hook lints it, affected tests run, History row in the button spec, `delivering`. Acceptance: no new test, no worktree, no plan, no reviewer agent.
+2. "The total shows NaN when the cart is empty." → Test reproducing NaN fails, fix, test passes, affected tests run. Acceptance: the failing test exists before the fix in the session.
+3. "Rename the dashboard route label." with a playground covering navigation → Edit, affected tests, `checking-ui` on the playground with the link. Acceptance: validation link points to the playground, not to a story.
+
+## Maintenance
+
+- Sources: `docs/SPEC.md` sections "Testes", "Validação visual e playgrounds", "Travas por hook"; `agents/implementer.md`.
+- Date: 2026-12-12.
+- Known limits: the main checkout is not write-protected for the main session (`protectMainCheckout` only applies to the implementer agent), so the branch in step 1 is what keeps the base branch clean.

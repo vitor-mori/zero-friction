@@ -1,0 +1,11 @@
+{
+  "Workflow": {
+    "status": "done",
+    "delivery": "{id}",
+    "blocks": "{all}",
+    "decisions": [],
+    "findings": [],
+    "branch": "delivery/{id}",
+    "pr": null
+  }
+}

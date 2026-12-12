@@ -1,0 +1,38 @@
+# Branch-only mode
+
+For projects that do not connect the git host (`gitHost.mode: "branch-only"` or `gitHost.kind: "none"`). There is no PR and no pipeline to watch; the delivery is a `delivery/<id>` branch that a script squash-merges into the base after the person's OK. Steps 1 and 2 of SKILL.md run as written; these steps replace 3 to 8.
+
+## 1. Assemble the delivery branch
+
+- **run-delivery** already assembled `delivery/<id>`; check that the branch it returned exists.
+- **Blocks run outside the workflow:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/assemble-delivery.mjs" <id> --branches <block-branch-a>,<block-branch-b> --base <base>`. It stops on the first conflict and names it; resolve it on `delivery/<id>` (ask the person when the conflict is between two blocks' intents) and run it again.
+- **Small request in the session:** the work is already on its own branch; nothing to assemble.
+
+Verify: `git log --oneline <base>..delivery/<id>` shows the work of every block.
+
+## 2. Checks on the assembled branch
+
+Run `commands.affectedChecks` and `commands.affectedTests` on the files from `git diff --name-only <base>...delivery/<id>`, because merging blocks can break what passed in each alone. Without a pipeline, the full suite runs nowhere else: if the project has no CI on the base branch, run `commands.fullCheck` yourself before the OK message for medium and large deliveries and report only a failure. Running checks is never a question to the person.
+
+## 3. Preview the integration
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>"`
+
+Without `--confirm` it only prints what it would do. The commit message is the PR title and body you would have written (SKILL.md step 3), in `languages.release`.
+
+## 4. Ask for the OK
+
+One message: the branch, what changes in one or two lines, the preview from step 3, the History rows that will be added, and numbered questions only when needed. The integration waits for the OK because it changes the shared branch.
+
+## 5. History, close the plan, integrate
+
+After the OK:
+
+1. SKILL.md step 7 on `delivery/<id>`: `close-plan.mjs <id> --json`, History rows into the specs, commit.
+2. If the base moved, rebase `delivery/<id>` on it and run step 2 again.
+3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`.
+4. If the script's output says the base was not pushed, push it only when the OK covered pushing (ask in step 4 when unsure).
+
+Verify: `git log <base> -1` is one squash commit with the message; `git diff <base> delivery/<id>` is empty.
+
+Then SKILL.md step 9 (worktrees and local branches).

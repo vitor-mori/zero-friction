@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.env
+.zero-friction/deliveries/
+.claude/worktrees/

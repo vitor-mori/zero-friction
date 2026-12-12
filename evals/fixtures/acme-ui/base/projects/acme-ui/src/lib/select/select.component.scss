@@ -1,0 +1,13 @@
+.acme-select__trigger {
+  border: none;
+  border-bottom: 1px solid var(--acme-color-neutral-400);
+  min-width: 160px;
+  text-align: left;
+}
+
+.acme-select__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--acme-space-1) 0;
+  background: var(--acme-color-neutral-100);
+}

@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// SessionStart: injects the base rules and the project's delivery state.
+import fs from 'node:fs';
+import path from 'node:path';
+import { isMain } from '../lib/args.mjs';
+import { readInput, out } from '../lib/hookio.mjs';
+import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../lib/config.mjs';
+import { listDeliveries, ageDays } from '../lib/delivery.mjs';
+import { detectDocs } from '../docs/detect-docs.mjs';
+
+const LIMIT = 10000;
+
+export function buildContext(cwd, now = Date.now()) {
+  const core = fs.readFileSync(path.join(PLUGIN_ROOT, 'core', 'core.md'), 'utf8').trim();
+  let loaded;
+  try { loaded = loadConfig(cwd); }
+  catch (e) { return `${core}\n\n## Project state\n\n- The project config is invalid: ${e.message}. Run checking-health.`; }
+  const { root, configured, config } = loaded;
+  const lines = [];
+  if (!configured) {
+    lines.push('- zero-friction is not set up in this project yet. When the person asks for setup, use the setting-up-projects skill. Until then, follow the base rules and keep docs where the project already keeps them.');
+    const found = detectDocs(root).formats.filter((f) => f.format !== 'zero-friction');
+    if (found.length) lines.push(`- Existing docs found: ${found.map((f) => f.format).join(', ')}. Setup offers to migrate them, keep them as reference or leave them alone.`);
+  } else {
+    const deliveries = listDeliveries(deliveriesDir(root, config));
+    const staleDays = config.staleDeliveryDays ?? 3;
+    if (deliveries.length) {
+      lines.push(`- Open deliveries (read plan.md and the block files in ${config.paths.deliveries}/<id>/ before continuing one):`);
+      for (const d of deliveries.slice(0, 15)) {
+        const age = ageDays(d.mtime, now);
+        const parts = [`${d.id} ${d.title}`, `${d.items.done}/${d.items.total} items`, `${age}d since last change`];
+        if (age > staleDays) parts.push('STALE: ask whether to continue, close or drop it');
+        if (d.pending.length) parts.push(`${d.pending.length} pending decision(s)`);
+        lines.push(`  - ${parts.join(' · ')}`);
+      }
+      if (deliveries.length > 15) lines.push(`  - …and ${deliveries.length - 15} more (status.mjs lists all)`);
+    }
+    const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
+    if (other.length) lines.push(`- Docs in another format appeared: ${other.map((f) => f.format).join(', ')}. Mention it once; checking-health covers it.`);
+  }
+  const state = lines.length ? `\n\n## Project state\n\n${lines.join('\n')}` : '';
+  let text = `${core}${state}`;
+  if (text.length > LIMIT) text = text.slice(0, LIMIT - 40) + '\n…(truncated; see status.mjs)';
+  return text;
+}
+
+if (isMain(import.meta.url)) {
+  const input = readInput();
+  const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd) } });
+}

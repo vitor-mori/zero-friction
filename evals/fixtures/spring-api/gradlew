@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "gradle wrapper stub for the eval fixture" >&2
+exit 1

@@ -1,0 +1,2 @@
+- [ ] add a filter input
+- [ ] keyboard navigation in the filtered list

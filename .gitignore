@@ -1,0 +1,4 @@
+node_modules/
+evals/.runs/
+*.log
+evals/cases/results/

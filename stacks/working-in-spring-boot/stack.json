@@ -1,0 +1,26 @@
+{
+  "skill": "working-in-spring-boot",
+  "label": "Java with Spring Boot",
+  "detect": {
+    "contains": [
+      { "files": "**/pom.xml", "pattern": "spring-boot" },
+      { "files": "**/build.gradle", "pattern": "org\\.springframework\\.boot|spring-boot" },
+      { "files": "**/build.gradle.kts", "pattern": "org\\.springframework\\.boot|spring-boot" },
+      { "files": "**/gradle/libs.versions.toml", "pattern": "org\\.springframework\\.boot|spring-boot" }
+    ]
+  },
+  "globs": [
+    "**/*.java",
+    "**/*.kt",
+    "**/pom.xml",
+    "**/build.gradle*",
+    "**/application*.yml",
+    "**/application*.yaml",
+    "**/application*.properties"
+  ],
+  "mcp": {
+    "name": "spring-tools",
+    "install": "claude plugin marketplace add https://cdn.spring.io/spring-tools/release/claude-plugins/marketplace.json && claude plugin install spring-tools@spring-tools-marketplace",
+    "docs": "https://github.com/spring-projects/spring-tools/tree/main/claude-plugins/spring-tools"
+  }
+}

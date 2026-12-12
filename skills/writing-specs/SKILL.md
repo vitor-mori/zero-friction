@@ -1,0 +1,109 @@
+---
+name: writing-specs
+description: Creates or edits the one living spec of a subject (a component, a package or entrypoint, a shared style such as overlay or typography, or a project preference) under docs/specs, adds the dated History row for each change, records design system divergences, and moves a rule shared by several subjects into shared/<thing>.md. Use when a change alters a subject's behavior, public API or visual default, when a small change needs its History line, or when the person asks to write or update a spec. Not for cross-subject decisions (use recording-decisions), delivery plans or task lists (use planning-deliveries), or the library changelog (use writing-changelogs).
+---
+
+# Writing specs
+
+A spec describes how one subject works today. It is read by whoever maintains the code and by the AI before changing it, so it holds current rules, not the story of requests. The story lives in one table at the end.
+
+## Find the spec first
+
+The subject is the thing, not the request: "Button", not "Button accessibility"; "Text field", not "Outline border ticket". Before writing, look for the subject's spec in three ways (the same search `handling-requests` uses):
+
+1. By name: `Glob` `<paths.specs>/**/<subject>*.md`, and Grep the specs folder for the subject name.
+2. By touched files: Grep the specs folder for the file names, folder names and exported symbols the change touches.
+3. By glossary: the index in `paths.glossary` maps terms to specs.
+
+Found → edit it. Not found → create it (below). A request is never a reason for a new spec file; one subject has exactly one spec.
+
+## Language
+
+Read `languages.specs` from `.zero-friction/config.json`. The spec's text and its section titles are written in that language; this skill and the templates stay in English. Title mapping for the common cases:
+
+| en | pt-BR |
+|---|---|
+| Behavior | Comportamento |
+| Public API | API pública |
+| Terms | Termos |
+| Related | Relacionadas |
+| DS divergences | Divergências do DS |
+| History | Histórico |
+| Date / Change / Reason / Issue | Data / Mudança / Motivo / Issue |
+
+For another language, translate the titles once and reuse the same words in every spec, so people and scripts such as `compare-tokens.mjs` (which reads the divergences table) find each section in the same place. Keep the section order of the template.
+
+## Editing an existing spec
+
+1. Change only the sections the request affects. Behavior holds the current rules, one per line; replace a rule that changed instead of adding "now X instead of Y".
+2. Add one row at the end of the History table (format below). For a small change, add it now. For a medium or large delivery, the row comes from the plan's summary when the delivery closes (`delivering` runs `close-plan.mjs`, which prints the rows), so while planning edit only the sections and do not write a row that would be duplicated.
+3. A change that touches two subjects edits both specs, each with its own History row.
+
+For a small request, the only edit is usually the History row. If the default color changes and the Behavior or Public API section names the color, update that line too; nothing else.
+
+## History row
+
+```markdown
+| 2026-12-12 | aria-label required when there is no visible text | screen readers announced only "button" | PRT-123 |
+```
+
+- Date of the change in `YYYY-MM-DD`.
+- Change: one line, what is different now.
+- Reason: one line, why. This is the part nobody can recover later from the diff. Take it from the request, the issue or the conversation; when none of them gives one, write what the change does for the people who use it ("darker default for better contrast" if contrast was mentioned, otherwise "requested default color change"). Never stop to ask only for a History reason: the person can edit the row when they review.
+- Issue: the tracker key (`tracker.issuePattern`) or `-`.
+- Rows are appended at the bottom, oldest first. Past rows are never edited; a correction is a new row.
+- When the change follows an ADR, the Change cell links it: `lint moves to oxlint (decisions/0001-oxlint-instead-of-eslint.md)`.
+
+## Creating a spec
+
+Copy `${CLAUDE_PLUGIN_ROOT}/templates/spec.md` to `<paths.specs>/<area>/<subject>.md`, in kebab-case. The area is an existing folder under the specs path (by default `foundations`, `shared`, `components`, `packages`, `project`); pick the one its neighbors use, and create a new area only when none fits.
+
+Describe what the subject does today, read from the code, not only the change being requested. A spec that holds only the new rule misleads the next reader into thinking that is all the subject does. Keep it short: the rules a maintainer needs, not a copy of the code. The requested change becomes the first History row (at the timing above); earlier history is unknown and is not invented.
+
+- Remove "Public API" when the subject has none.
+- Remove "DS divergences" when `designSystem.source` is `none`.
+- Add each new term to the "Terms" section and, if the term is new to the project, a row in the glossary index (`term → specs`). A term that means the same in the whole project goes in the glossary's "Project-wide terms" instead.
+
+Details and a filled example are in [references/spec-example.md](references/spec-example.md).
+
+## Terms
+
+Each spec's "Terms" section defines the words as this subject uses them. When two subjects use one word differently (a button "variant" is not a theme "variant"), each meaning stays in its own spec and the definition says so. When a term first appears in a message to the person, it gets half a sentence of explanation (base rule 1).
+
+## DS divergences
+
+When the code intentionally differs from the design system source, record it in the spec of the subject the difference belongs to (a typography difference in the typography spec, a field border in the field spec):
+
+```markdown
+| Outline border instead of underline | Underline failed contrast on dark surfaces | 2026-12-12 |
+```
+
+`compare-tokens.mjs` skips divergences listed here, so recording one is what stops the check from repeating it. Only record a divergence the person accepted.
+
+## Rules shared by several subjects
+
+When a rule that lived in one spec now applies to more subjects (the outline border, first only on the text field, now on the select too):
+
+1. Create or edit `<paths.specs>/shared/<thing>.md` (for example `shared/form-field.md`) with the same template, holding the rule.
+2. Remove the rule from each subject spec and add a line in their "Related" section pointing to the shared spec.
+3. The shared spec and each subject spec get a History row (when the delivery closes, as above).
+
+This is not an ADR: it is one rule moving to a shared place. An ADR is for a decision that changes how several subjects are built (see `recording-decisions`).
+
+## Verify
+
+- `git status` shows one spec per subject touched and no new spec for a subject that already had one.
+- After a small change or a closed delivery, every edited spec ends with a History row for it.
+- Section titles match the language in `languages.specs`.
+
+## Examples
+
+1. Small: "change the button's default color" with `components/button.md` present. → One History row added; Behavior's color line updated if it names the color. Acceptance: no new file under the specs folder.
+2. "Text field and select both get the outline border." → `shared/form-field.md` holds the rule, both specs point to it in Related, three History rows. Acceptance: no ADR file.
+3. A new `date-picker` component with no spec, `languages.specs: "pt-BR"`. → New `components/date-picker.md` describing current behavior, with Portuguese section titles and one History row. Acceptance: the spec covers what the component does today, not only the requested change.
+
+## Maintenance
+
+- Sources: `docs/SPEC.md` sections "Spec por assunto", "Glossário por spec", "Verificação contra o design system"; `templates/spec.md`.
+- Date: 2026-12-12.
+- Known limits: the search for an existing spec is text search; a spec with an unusual name and no file references can be missed, so when in doubt list the area folder and read the candidates' first paragraph.

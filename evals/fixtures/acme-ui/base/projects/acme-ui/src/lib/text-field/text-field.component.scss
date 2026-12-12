@@ -1,0 +1,10 @@
+.acme-text-field__input {
+  border: none;
+  border-bottom: 1px solid var(--acme-color-neutral-400);
+  padding: var(--acme-space-1) 0;
+}
+
+.acme-text-field__hint {
+  color: var(--acme-color-neutral-700);
+  font-size: var(--acme-font-size-sm);
+}

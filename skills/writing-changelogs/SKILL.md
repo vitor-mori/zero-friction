@@ -1,0 +1,76 @@
+---
+name: writing-changelogs
+description: Writes the changelog entry that tells users of a package what changed for them and how to migrate, only when the public API, visible behavior or default look changes. Adds step-by-step migration for breaking changes, and in a library writes RELEASE-SUMMARY.md for the release in the `languages.release` language. Use when an implementer report or block file sets "Public API changed" to yes, after the person approves a breaking change, or when the person asks for a "changelog", "release notes", "release summary" or "migration guide". Not for internal refactors or fixes with no visible change, for the reason behind a change (that goes in the spec's History through writing-specs), or for the usage skill text itself (authoring-skills).
+---
+
+# Writing changelogs
+
+A changelog answers two questions for someone who uses the package: what changes for me, and what do I do about it. Anything else (why the team chose this, how the code is organized) belongs in the subject spec's History, where maintainers look for it. Keeping the two apart is what stops the changelog from growing with every commit.
+
+## Trigger
+
+Write an entry only when a change alters, for users of the package:
+
+- the public API (exports, inputs, outputs, events, tokens, CLI flags, config keys);
+- visible behavior (what happens when they use it);
+- the default look (what they see without changing anything).
+
+The signal is the `Public API changed: yes: <what>` line in a block file or in the implementer's report; treat visible behavior and default look as part of that flag. In a small change done in the main session, ask yourself the same question. `Public API changed: no` means no entry, even if many files changed.
+
+A project with no changelog (an app with `projectType` other than `library` and no `CHANGELOG.md`) gets no entry; mention the user-visible change in the PR description instead.
+
+## 1. Collect
+
+- Read every block file of the delivery (`.zero-friction/deliveries/<id>/*.md`) and keep the `Public API changed` lines.
+- Read the diff of the public entry points to confirm what each line claims; the flag can be wrong in both directions.
+- For each change, find who is affected: which packages or apps import the changed names (search the repo, and the dependents the project knows about).
+
+## 2. Find where it goes
+
+Use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Add to the unreleased part and leave frozen version sections untouched, because users and tools link to them. Follow the file's existing headings and order.
+
+Write entries for people, in the `languages.release` language.
+
+## 3. Write the entry
+
+One line per change, in the user's terms:
+
+- **Added / Changed / Fixed / Removed:** what they can now do or will now see.
+- **Breaking:** what stops working, who is affected, and migration steps.
+
+Migration steps for a breaking change:
+
+1. What to search for in their code (the old name, the old import path).
+2. Before and after, as short code.
+3. Anything that cannot be migrated mechanically, and what to decide.
+
+A breaking change is written only after the person's OK (base rule 4). The OK covers the entry; no compatibility shim or deprecated alias is added unless the person asks for one.
+
+## 4. Usage skill
+
+In a library, the consumer usage skill changes only when the way to use the package changes. Hand that to `authoring-skills`; this skill does not rewrite usage text.
+
+## 5. Release summary (library)
+
+At release time, write `RELEASE-SUMMARY.md` next to the released package's changelog, replacing the previous one: a few paragraphs in `languages.release` that say what is new, what breaks and where the migration steps are. It is for people who will not read the changelog.
+
+It can become a tracker issue comment and a chat notification (for example Teams) through a pipeline step; `tuning-pipelines` sets that step up. Posting it by hand to a tracker is visible to others, so it waits for the person's yes.
+
+## How to verify
+
+- Every `Public API changed: yes` in the delivery has an entry, and no entry exists without one.
+- Each breaking entry has migration steps, and its "after" code uses names that exist in the new public API (search for them).
+- Searching the repository for the old name finds only the changelog and the migration text, unless the person chose to keep usages.
+- No entry explains internal reasons; those lines are in the spec's History.
+
+## Examples
+
+1. **Input `kind` renamed to `variant` on the button (breaking), person said OK.** Acceptance: one "Breaking" entry naming the affected packages, a search hint for `kind=`, before/after code, and no deprecated `kind` alias.
+2. **Button styles refactored with no visible difference.** Acceptance: no changelog entry; the spec's History gets the line if the subject changed.
+3. **Default button color changed in a library.** Acceptance: one "Changed" line saying the new default and how to keep the old color; the reason stays in the button spec's History.
+
+## Maintenance
+
+- Sources: plugin spec, sections "Changelog da lib", "A base" (rule 4) and the particles migration table (changelog chain: buffer and freeze kept, trigger is the public API flag).
+- Written 2026-12-12.
+- Known limits: the trigger depends on the implementer's flag, which can be wrong, so step 1 checks the diff; release tooling (version bump, freeze) is the project's own and not run by this skill.

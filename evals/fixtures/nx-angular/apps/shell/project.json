@@ -1,0 +1,16 @@
+{
+  "name": "shell",
+  "projectType": "application",
+  "sourceRoot": "apps/shell/src",
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{workspaceRoot}/dist/apps/shell"
+      ]
+    },
+    "serve": {
+      "executor": "@angular/build:dev-server"
+    }
+  }
+}

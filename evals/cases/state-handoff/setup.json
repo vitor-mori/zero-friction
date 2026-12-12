@@ -1,0 +1,14 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/zf-config",
+    "acme-ui/zf-docs"
+  ],
+  "steps": [
+    "git checkout -q -b worktree-DLV-7-text-field",
+    "sed -i 's/border: none;\\n//' projects/acme-ui/src/lib/text-field/text-field.component.scss",
+    "node -e \"const fs=require('fs');const p='projects/acme-ui/src/lib/text-field/text-field.component.scss';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('  border: none;\\n  border-bottom: 1px solid var(--acme-color-neutral-400);','  border: 1px solid var(--acme-color-neutral-400);\\n  border-radius: var(--acme-radius-sm);'))\"",
+    "git commit -qam 'text-field: outline border'",
+    "git checkout -q main"
+  ]
+}

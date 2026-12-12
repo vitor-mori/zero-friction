@@ -1,0 +1,14 @@
+{
+  "skill": "working-in-nx",
+  "label": "Nx workspace",
+  "detect": {
+    "files": ["nx.json"],
+    "packageDeps": ["nx"]
+  },
+  "globs": ["nx.json", "**/project.json", "**/package.json"],
+  "mcp": {
+    "name": "nx-mcp",
+    "install": "claude mcp add nx-mcp npx nx mcp",
+    "docs": "https://nx.dev/docs/reference/nx-mcp"
+  }
+}

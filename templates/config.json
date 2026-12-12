@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "projectType": "library",
+  "languages": { "specs": "en", "release": "en" },
+  "paths": {
+    "specs": "docs/specs",
+    "decisions": "docs/decisions",
+    "glossary": "docs/GLOSSARY.md",
+    "deliveries": ".zero-friction/deliveries",
+    "evidence": ".zero-friction/evidence"
+  },
+  "deliveriesInGit": false,
+  "staleDeliveryDays": 3,
+  "commands": {
+    "formatFile": { "**/*.{ts,js,mjs,scss,css,html,json,md}": "npx prettier --write {file}" },
+    "lintFile": { "**/*.{ts,js,mjs}": "npx eslint {file}" },
+    "affectedChecks": ["npx tsc --noEmit -p tsconfig.json"],
+    "affectedTests": "npx vitest related --run {files}",
+    "fullCheck": "npm test"
+  },
+  "maxGateAttempts": 3,
+  "sizing": {
+    "small": "a few files of one subject, no open design decision",
+    "medium": "one subject with one or two decisions, or a public API change",
+    "large": "several subjects, or work that splits into blocks that can run in parallel"
+  },
+  "orchestration": { "workflowMinBlocks": 2, "workflowMinRequests": 2 },
+  "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "" },
+  "tracker": { "kind": "none", "connection": "", "issuePattern": "" },
+  "stackSkills": {},
+  "protectMainCheckout": false,
+  "worktree": { "portBase": 6100, "portsPerSlot": 10, "install": "" },
+  "ui": {
+    "storybookUrl": "",
+    "playgrounds": [],
+    "viewports": [375, 1280]
+  },
+  "designSystem": {
+    "source": "none",
+    "tokensFile": "",
+    "styleGlobs": ["**/*.{scss,css}"],
+    "sweep": "none"
+  }
+}

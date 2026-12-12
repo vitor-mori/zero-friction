@@ -1,0 +1,21 @@
+{
+  "name": "@acme/ui",
+  "version": "3.4.0",
+  "private": false,
+  "type": "module",
+  "description": "Acme UI: Angular component library (button, text field, select).",
+  "scripts": {
+    "lint": "node tools/lint.mjs projects",
+    "test": "node --test projects/acme-ui/src/lib/**/*.test.mjs",
+    "build": "node tools/build.mjs"
+  },
+  "peerDependencies": {
+    "@angular/core": "^20.0.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "@angular-eslint/eslint-plugin": "^20.0.0",
+    "storybook": "^9.0.0",
+    "typescript": "~5.8.0"
+  }
+}

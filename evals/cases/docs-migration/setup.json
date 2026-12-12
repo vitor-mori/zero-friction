@@ -1,0 +1,7 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/legacy-docs",
+    "acme-ui/zf-config"
+  ]
+}

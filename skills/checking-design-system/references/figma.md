@@ -1,0 +1,30 @@
+# Figma as the design system source
+
+Used when `designSystem.source` is `figma`. The project's config or stack skill should hold the Figma file URL; if it does not, ask the person for it once and suggest saving it in the config.
+
+## Access
+
+Read Figma through the Figma MCP server (the Dev Mode server in the desktop app, or the remote server). Tool names change between versions, so list the server's tools first and pick by purpose. As of 2026 the relevant ones are:
+
+| Purpose | Tool (check the server's list) |
+|---|---|
+| Structure of a frame or page (layers, components, variants) | `get_metadata` |
+| Code-oriented description of a selection | `get_design_context` (older servers: `get_code`) |
+| Variables and styles used (colors, type, spacing) | `get_variable_defs` |
+| Image of a frame, to compare with a story screenshot | `get_screenshot` |
+| Code Connect mapping (Figma component → code component) | `get_code_connect_map` |
+
+Without the MCP, the Figma REST API works with a personal token kept in the plugin's `userConfig` (the credential store), never in the repository.
+
+## What to read
+
+1. **Components and variants:** the component set's name and its variant properties with allowed values. Compare with the spec's "Public API".
+2. **Mapping:** with Code Connect, the map says which code component each Figma component is; without it, match by name and say in the finding that the match was by name.
+3. **Tokens:** variables (and their modes, such as light and dark) used by the component. Export them as a flat `name → value` JSON and pass it to `compare-tokens.mjs --tokens <file>` when `designSystem.tokensFile` is empty.
+4. **Frames for the screen check:** the frame that shows the complete example of the component, captured with the screenshot tool at the same width as the story.
+
+## Pitfalls
+
+- A frame can use a detached instance or a local override; check that a value comes from a variable before calling the code wrong.
+- Variable names often use `/` (`color/primary/500`) while CSS uses `-`; normalize both sides the same way before comparing.
+- Large files make `get_design_context` answers long; select the single component node, not the page.

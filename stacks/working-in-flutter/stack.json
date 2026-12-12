@@ -1,0 +1,13 @@
+{
+  "skill": "working-in-flutter",
+  "label": "Flutter and Dart",
+  "detect": {
+    "contains": [{ "files": "**/pubspec.yaml", "pattern": "sdk:\\s*flutter" }]
+  },
+  "globs": ["**/*.dart", "**/pubspec.yaml", "**/analysis_options.yaml"],
+  "mcp": {
+    "name": "dart",
+    "install": "claude mcp add --transport stdio dart -- dart mcp-server",
+    "docs": "https://docs.flutter.dev/ai/mcp-server"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "skill": "using-component-workshops",
+  "label": "Component workshop (Storybook, Widgetbook, Ladle, Histoire)",
+  "detect": {
+    "files": [".storybook/main.*", "**/.storybook/main.*", ".ladle/**", "histoire.config.*", "**/widgetbook/**/*.dart"],
+    "packageDeps": [
+      "storybook",
+      "@storybook/angular",
+      "@storybook/angular-vite",
+      "@storybook/react-vite",
+      "@storybook/react-webpack5",
+      "@storybook/nextjs-vite",
+      "@storybook/vue3-vite",
+      "@storybook/web-components-vite",
+      "@storybook/svelte-vite",
+      "@nx/storybook",
+      "@ladle/react",
+      "histoire"
+    ],
+    "contains": [
+      { "files": "**/pubspec.yaml", "pattern": "(^|\\n)\\s*widgetbook(_annotation|_generator)?\\s*:" }
+    ]
+  },
+  "globs": ["**/*.stories.*", ".storybook/**", "**/.storybook/**", "**/*.mdx", ".ladle/**", "**/*.story.vue", "**/widgetbook/**/*.dart"],
+  "mcp": {
+    "name": "storybook",
+    "install": "npx storybook add @storybook/addon-mcp",
+    "docs": "https://storybook.js.org/docs/ai/reference/mcp-server"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "zero-friction",
+  "version": "0.3.0",
+  "description": "Size-aware delivery flow for Claude Code: living specs per subject, delivery plans as the shared state between agents, a workflow that keeps implementation out of the main session, quality gates in hooks, and one PR per delivery.",
+  "author": { "name": "Vitor" },
+  "license": "UNLICENSED",
+  "keywords": ["workflow", "specs", "delivery", "hooks", "evals"],
+  "dependencies": ["context-mode@context-mode"],
+  "userConfig": {
+    "git_host_token": {
+      "type": "string",
+      "title": "Git host token",
+      "description": "Token for the git host API (Bitbucket, GitHub or GitLab) when setup chooses the REST API. Leave empty when using a CLI or MCP.",
+      "required": false,
+      "sensitive": true
+    },
+    "tracker_token": {
+      "type": "string",
+      "title": "Tracker token",
+      "description": "Token for the issue tracker API (Jira or other) when setup chooses the REST API.",
+      "required": false,
+      "sensitive": true
+    }
+  }
+}

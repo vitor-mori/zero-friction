@@ -1,0 +1,63 @@
+# Briefing
+
+## Contents
+
+- [Shape of the message](#shape-of-the-message)
+- [Items](#items)
+- [New empty project](#new-empty-project)
+- [Example](#example)
+
+## Shape of the message
+
+One message, in the language the person writes in, with three parts:
+
+1. **What I found:** five to ten short facts from step 1 ("pnpm and Nx 21", "tests with Vitest", "remote on Bitbucket", "issue keys like PRT-123 in the commits"). A wrong fact is cheaper to fix here than after generation.
+2. **What I'll generate:** one line per file or folder, with the stack skills by name.
+3. **Questions:** numbered, each ending with "Recommended: …" and the reason in half a sentence. Close with "Reply yes to accept all, or give the number and your answer."
+
+Plain words: "pull request", "delivery branch", "tracker" are fine; explain any plugin term the first time in half a sentence ("delivery plan, the temporary file that tracks one piece of work").
+
+## Items
+
+Ask an item only when its answer changes what gets generated; skip it, or state it as a fact, when the code already answers it.
+
+| # | Item | Recommended answer | Skip or state as fact when |
+|---|---|---|---|
+| 1 | Tracker and how to connect it (official MCP, CLI or API, with cost) | The tracker found in commits, through its official MCP when one exists | No issue keys anywhere and the person never mentioned one: state "no tracker" |
+| 2 | PR per delivery, or a delivery branch integrated by script | PR when the remote is on a known host and a connection option works; delivery branch otherwise | Never skipped |
+| 3 | Delivery plans in git or ignored | Ignored (cleaner); in git only when the person continues work on another machine | Never skipped |
+| 4 | Language of specs and history, and of release text and PRs | The language of the existing docs, otherwise the language the person writes in | Existing docs are all in one language and the person writes in it: state it |
+| 5 | Is it a library used by other projects (offers `authoring-skills` for usage skills and the changelog flow) | What the code shows (publish config, library build target) | The code makes it obvious: state it |
+| 6 | Playgrounds and what each covers (shell, routes, federation) | The apps found, each mapped to what it renders | No UI, or no app besides the library |
+| 7 | Design system source and how often to sweep it (on the machine, cloud routine, pipeline job) | The source found; weekly sweep on the machine | No UI |
+| 8 | Pipeline guide (`tuning-pipelines`) and Nx Cloud | Offer the guide; Nx Cloud only if the workspace uses Nx and the pipeline is slow | No CI files |
+| 9 | Install RTK (changes the global settings of every project on this machine) | No for now; turn it on after an eval shows the gain | Never skipped when the stack could use it |
+| 10 | For each docs format found: migrate, keep as reference, leave alone | Migrate when the format is OpenSpec, mattpocock or Spec Kit and the docs are current; keep as reference when they are old or partial | No docs found |
+| 11 | For a custom docs folder: what is it (show two or three sample file names and a first line of each) | Your best reading of the sample | Not custom |
+| 12 | Stack packs found by `detect-stacks.mjs`: which to install, and for each one the few suggestions where the project differs from the pack's good practice, each with its cost | Install every pack found; adopt the suggestions that cost little now, leave migrations for later | No pack matched |
+| 13 | Official MCP servers the installed packs name (`mcp` in `stack.json`) | Yes for the workspace tool and the main framework; the rest only when the person uses them | No installed pack names one |
+
+State as facts, not questions: the commands that will go into the config, the stack skills to generate, codegraph installed for this project, the `docs/` areas.
+
+## New empty project
+
+Keep items 2, 3, 4, 5 and 1, in that order of importance. Everything else waits until the project has code; a rerun of setup picks it up.
+
+## Example
+
+> **Found:** pnpm, Nx 21 with 3 Angular libraries and 1 app (`apps/showcase`), Vitest, ESLint and Prettier, Storybook 9, remote on Bitbucket, Jira keys like PRT-123, `openspec/` with 8 specs and 15 changes.
+>
+> **I'll generate:** `.zero-friction/config.json`; stack skills from the plugin's packs `working-in-nx`, `working-in-angular`, `linting-and-formatting`, `using-component-workshops`, filled with this project's files and commands; `.worktreeinclude`; `docs/specs/` (foundations, shared, components, packages, project), `docs/decisions/`, `docs/GLOSSARY.md`; the zero-friction block in `AGENTS.md`. codegraph gets installed for this project only.
+>
+> 1. Jira through the Atlassian MCP? Recommended: yes, the same connection serves Bitbucket.
+> 2. One PR per delivery, opened and merged through the Atlassian MCP? Recommended: yes.
+> 3. Keep delivery plans out of git? Recommended: yes, unless you continue work on another machine.
+> 4. Specs and history in Portuguese, release text in Portuguese? Recommended: yes, like the current docs.
+> 5. `apps/showcase` is the playground for the shell and routes? Recommended: yes.
+> 6. Design system source: the tokens in `libs/tokens/src/tokens.json`, swept weekly on this machine? Recommended: yes.
+> 7. Install RTK? It changes settings for every project on this machine. Recommended: no for now.
+> 8. OpenSpec: migrate (shown as a list for your OK first), keep as reference, or leave alone? Recommended: migrate.
+> 9. Suggestions from the stack packs: (a) Nx tags and the module-boundary rule, about an hour plus fixing current violations; (b) Oxlint in front of ESLint, minutes, faster per-file hook; (c) Angular zoneless, a migration per app. Recommended: adopt b now, a and c later.
+> 10. Official MCP servers for Nx and Angular? Recommended: yes.
+>
+> Reply yes to accept all, or give the number and your answer.

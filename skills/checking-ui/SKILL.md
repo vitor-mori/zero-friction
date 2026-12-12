@@ -1,0 +1,81 @@
+---
+name: checking-ui
+description: Checks a UI change on screen. Opens the story or playground page that shows it, takes screenshots at the configured widths, reads console errors and accessibility results, and gives the person a direct link. Use when a change alters what users see beyond one token value, when a new story or playground route needs a visual check, or when the person asks to "see it", "check the screen", "take a screenshot" or "check accessibility". Only for projects whose .zero-friction/config.json has `ui.storybookUrl` or `ui.playgrounds` filled; in projects without UI it does not apply. Not for comparing code with the design system source (checking-design-system), saving proof for the PR or tracker (capturing-evidence), writing stories (writing-stories), or changes that touch only logic.
+---
+
+# Checking UI
+
+A script does the looking; you decide where to look and read what it returns (base rule 6). The script is cheap and repeatable, so it always runs first; browser tools come in only for what it cannot see.
+
+## When it runs
+
+| Change | Scripted check | Person validates |
+|---|---|---|
+| One token value (e.g. the button's default color) | no: the story already shows it | yes, from the story link in your final line |
+| New look, new variant, layout change | yes | yes |
+| New component or changed public API | yes, on the complete story | yes |
+| Shell, routing, micro-frontends, custom elements | yes, in a playground | yes |
+| Logic only | no | no |
+
+The project has UI when `ui.storybookUrl` or `ui.playgrounds` in `.zero-friction/config.json` is filled. With neither, stop here: nothing in this skill applies.
+
+## 1. Pick the place
+
+- **Story:** a component on its own. The base URL is `ui.storybookUrl`.
+- **Playground:** what only shows up in a running app (shell, navigation between routes, micro-frontends, custom elements). `ui.playgrounds` lists each playground and what it covers; pick the one whose coverage names the changed area. The proof there is an e2e test plus the link to the screen.
+- **Both:** when a component change also changes how the app hosts it.
+
+In a worktree, several story servers may run at once. Get this worktree's ports with `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json` and use them in the URL, so the screenshot shows this branch and not another one. The main checkout is slot 0.
+
+If the server is not running, start it with the project's own command (from `package.json` scripts or the stack skill) on the slot's port.
+
+## 2. Capture
+
+For each width in `ui.viewports`:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --story <story-id> --width <width> --out <tmp>/<story-id>-<width>.png
+node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url <playground-url> --width <width> --out <tmp>/<name>-<width>.png
+```
+
+- `<story-id>` is the workshop's id (in Storybook, e.g. `components-button--complete`). Find it in `<storybookUrl>/index.json` or from the story file's title and export name.
+- Write screenshots to an untracked temporary folder. They become evidence only through `capturing-evidence`.
+- Exit code 3 means Playwright is not installed. Say so in one line and offer to add it as a dev dependency; ask first, because it changes the project's package files.
+- Any other non-zero exit: read the message; it usually names a wrong id or a server that is not up.
+
+Then read each screenshot (the Read tool shows images) against what the change should do, and read the console errors the script printed. A new console error is a finding even when the screen looks right.
+
+## 3. Accessibility
+
+Run the project's accessibility check for the touched stories (in Storybook, the a11y addon inside the story test, through `commands.affectedTests`). A violation that the change introduced is a finding to fix; silencing the rule is not a fix, because base rule 2 never trades accessibility for fewer lines.
+
+## 4. When the script is not enough
+
+| Tool | Use it for | Why |
+|---|---|---|
+| Chrome DevTools MCP | network, console with stack traces, performance, Lighthouse, applied CSS | isolated Chrome with a clean state each time |
+| Claude in Chrome | flows that need the person's login, recording a GIF | uses the real session; less repeatable |
+
+Use them only when installed; if one would settle the question and is missing, suggest it with its cost instead of installing it. Lighthouse and network budgets apply only when the project's config defines limits; the template has no field for them yet, so look for one the project added.
+
+## 5. Report
+
+Report only what differs from the expected result or fails, each with the screenshot path and width. End with the direct link to the story or playground screen so the person can validate. When everything matches, the link line is the whole report (base rule 7).
+
+## How to verify
+
+- Every "looks right" names the screenshot file and width it came from.
+- The console list was read, not assumed empty.
+- The link opens the exact story or route that changed, on this worktree's port.
+
+## Examples
+
+1. **New `danger` variant on the button (medium).** Capture `components-button--complete` at each width in `ui.viewports`, read them, run the a11y check. Acceptance: one screenshot per configured width was read, console errors reported only if any, the final line is the story link.
+2. **Button default color token changed (small).** Acceptance: `capture.mjs` does not run; the final line gives the story link for the person to look.
+3. **New route in the app shell.** Acceptance: the playground covering the shell is used, an e2e test proves the navigation, and the report links to the route, not to a story.
+
+## Maintenance
+
+- Sources: plugin spec, sections "Validação visual e playgrounds" and "Testes"; [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp); [Claude in Chrome](https://code.claude.com/docs/en/chrome).
+- Written 2026-12-12.
+- Known limits: `capture.mjs` needs a running server and Playwright; the config template has no field for Lighthouse or network limits; checks through Claude in Chrome depend on the person's session and cannot be repeated exactly.

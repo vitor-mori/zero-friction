@@ -1,0 +1,224 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { repo, write, run, git, PLUGIN } from './helpers.mjs';
+
+const LINT = "const s=require('fs').readFileSync(process.argv[2],'utf8'); if(s.includes('BAD')){console.error('found BAD in '+process.argv[2]);process.exit(1)}";
+const CHECK = "const fs=require('fs'); const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('type error in '+bad.join(','));process.exit(1)}";
+const cfg = (extra = {}) => ({ commands: { lintFile: { '**/*.js': 'node tools/lint.cjs {file}' }, formatFile: {}, affectedChecks: ['node tools/check.cjs {files}'] }, maxGateAttempts: 2, ...extra });
+function project(extra) {
+  const root = repo(cfg(extra));
+  write(root, 'tools/lint.cjs', LINT);
+  write(root, 'tools/check.cjs', CHECK);
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'tools');
+  return root;
+}
+
+// ---- session-start ----
+test('session-start injects the base rules and says when the project is not set up', () => {
+  const root = repo();
+  const r = run('hooks/session-start.mjs', { input: { cwd: root, hook_event_name: 'SessionStart' } });
+  assert.equal(r.code, 0);
+  const ctx = r.json.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /zero-friction base rules/);
+  assert.match(ctx, /not set up/);
+  assert.ok(ctx.length < 10000);
+});
+
+test('session-start lists open deliveries with stale flag and pending decisions', () => {
+  const root = repo({ staleDeliveryDays: 3 });
+  write(root, '.zero-friction/deliveries/DLV-7/plan.md', '# DLV-7 Outline border\n\nSpecs: shared/form-field\n\n- [x] a\n- [ ] b\n\n## State\n\nSummary: half done\nPending decisions: none\nNext step: select\n');
+  const blk = write(root, '.zero-friction/deliveries/DLV-7/select.md', '# Block: select\n\nStatus: needs-decision\nSummary: s\nPending decisions: 1. radius 4 or 6? (recommend 4)\nNext step: x\nFiles: none\nPublic API changed: no\n');
+  const old = Date.now() / 1000 - 10 * 86400;
+  fs.utimesSync(blk, old, old); fs.utimesSync(path.join(root, '.zero-friction/deliveries/DLV-7/plan.md'), old, old);
+  const ctx = run('hooks/session-start.mjs', { input: { cwd: root } }).json.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /DLV-7 Outline border · 1\/2 items · 10d/);
+  assert.match(ctx, /STALE/);
+  assert.match(ctx, /1 pending decision/);
+});
+
+test('session-start hints at legacy docs before setup', () => {
+  const root = repo();
+  write(root, 'openspec/specs/button/spec.md', '# Button\n');
+  const ctx = run('hooks/session-start.mjs', { input: { cwd: root } }).json.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /Existing docs found: openspec/);
+});
+
+test('session-start stays under 10k characters with many deliveries', () => {
+  const root = repo({});
+  for (let i = 0; i < 40; i++) write(root, `.zero-friction/deliveries/D-${i}/plan.md`, `# D-${i} ${'long title '.repeat(20)}\n`);
+  const ctx = run('hooks/session-start.mjs', { input: { cwd: root } }).json.hookSpecificOutput.additionalContext;
+  assert.ok(ctx.length <= 10000, String(ctx.length));
+  assert.match(ctx, /and 25 more/);
+});
+
+// ---- lint-file ----
+test('lint-file exits 2 with the error when the edited file fails lint', () => {
+  const root = project();
+  write(root, 'src/a.js', 'const x = "BAD";\n');
+  const r = run('hooks/lint-file.mjs', { input: { cwd: root, tool_name: 'Write', tool_input: { file_path: path.join(root, 'src/a.js') } } });
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /found BAD in src\/a.js/);
+});
+
+test('lint-file passes clean files, unmatched files and unconfigured projects', () => {
+  const root = project();
+  write(root, 'src/ok.js', 'ok\n'); write(root, 'src/x.md', 'BAD\n');
+  assert.equal(run('hooks/lint-file.mjs', { input: { cwd: root, tool_input: { file_path: 'src/ok.js' } } }).code, 0);
+  assert.equal(run('hooks/lint-file.mjs', { input: { cwd: root, tool_input: { file_path: 'src/x.md' } } }).code, 0);
+  const bare = repo(); write(bare, 'a.js', 'BAD');
+  assert.equal(run('hooks/lint-file.mjs', { input: { cwd: bare, tool_input: { file_path: 'a.js' } } }).code, 0);
+});
+
+test('lint-file runs the formatter before lint', () => {
+  const root = project({ commands: { formatFile: { '**/*.js': "node -e \"const f=process.argv[1];const fs=require('fs');fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace('BAD','ok'))\" {file}" }, lintFile: { '**/*.js': 'node tools/lint.cjs {file}' }, affectedChecks: [] } });
+  write(root, 'b.js', 'BAD');
+  assert.equal(run('hooks/lint-file.mjs', { input: { cwd: root, tool_input: { file_path: 'b.js' } } }).code, 0);
+  assert.equal(fs.readFileSync(path.join(root, 'b.js'), 'utf8'), 'ok');
+});
+
+// ---- exit-gate ----
+test('exit-gate blocks while changed files fail the checks, then lets go after the limit', () => {
+  const root = project();
+  write(root, 'src/c.js', 'TYPEERR\n');
+  const input = { cwd: root, session_id: `s-${Date.now()}`, hook_event_name: 'Stop' };
+  const r1 = run('hooks/exit-gate.mjs', { input });
+  assert.equal(r1.json.decision, 'block');
+  assert.match(r1.json.reason, /attempt 1 of 2[\s\S]*type error in src\/c.js/);
+  assert.equal(run('hooks/exit-gate.mjs', { input }).json.decision, 'block');
+  const r3 = run('hooks/exit-gate.mjs', { input });
+  assert.equal(r3.code, 0); assert.equal(r3.json, null);
+  assert.match(r3.stderr, /still failing after 2 attempts/);
+});
+
+test('exit-gate passes with no changes, clean changes or a read-only agent', () => {
+  const root = project();
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'a' } }).stdout, '');
+  write(root, 'src/fine.js', 'ok');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'b' } }).stdout, '');
+  write(root, 'src/bad.js', 'TYPEERR');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'c', agent_type: 'zero-friction:reviewer' } }).stdout, '');
+});
+
+test('exit-gate ignores changes only inside .zero-friction', () => {
+  const root = project();
+  write(root, '.zero-friction/deliveries/X/plan.md', 'TYPEERR');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'z' } }).stdout, '');
+});
+
+// ---- write-guard ----
+const guard = (input) => run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision || 'allow';
+
+test('write-guard keeps reviewer and researcher read-only', () => {
+  const root = repo();
+  const rv = { cwd: root, agent_type: 'zero-friction:reviewer' };
+  assert.equal(guard({ ...rv, tool_name: 'Edit', tool_input: { file_path: 'a.ts' } }), 'deny');
+  assert.equal(guard({ ...rv, tool_name: 'Write', tool_input: { file_path: 'a.ts' } }), 'deny');
+  for (const cmd of ['rm -rf src', 'echo x > a.txt', 'sed -i s/a/b/ f', 'git commit -m x', 'git checkout main', 'npm install left-pad', 'cat a | tee b', 'mv a b']) assert.equal(guard({ ...rv, tool_name: 'Bash', tool_input: { command: cmd } }), 'deny', cmd);
+  for (const cmd of ['git diff main...HEAD', 'git log --oneline -5', 'cat a.ts 2>/dev/null', 'grep -rn foo src', 'npx vitest run src/a.spec.ts', 'ls > /dev/null']) assert.equal(guard({ ...rv, tool_name: 'Bash', tool_input: { command: cmd } }), 'allow', cmd);
+  assert.equal(guard({ cwd: root, agent_type: 'researcher', tool_name: 'Write', tool_input: { file_path: 'x' } }), 'deny');
+});
+
+test('write-guard keeps a worktree session inside its worktree, except the delivery folder', () => {
+  const root = repo();
+  const wt = path.join(root, '.claude/worktrees/D-1-select');
+  fs.mkdirSync(wt, { recursive: true });
+  assert.equal(guard({ cwd: wt, tool_name: 'Edit', tool_input: { file_path: path.join(wt, 'src/a.ts') } }), 'allow');
+  assert.equal(guard({ cwd: wt, tool_name: 'Edit', tool_input: { file_path: 'src/a.ts' } }), 'allow');
+  assert.equal(guard({ cwd: wt, tool_name: 'Edit', tool_input: { file_path: path.join(root, 'src/a.ts') } }), 'deny');
+  assert.equal(guard({ cwd: wt, tool_name: 'Write', tool_input: { file_path: path.join(root, '.zero-friction/deliveries/D-1/select.md') } }), 'allow');
+  assert.equal(guard({ cwd: path.join(wt, 'src'), tool_name: 'Write', tool_input: { file_path: '../../other/x.ts' } }), 'deny');
+});
+
+test('write-guard protects the main checkout from the implementer only when configured', () => {
+  const off = repo({ protectMainCheckout: false });
+  assert.equal(guard({ cwd: off, agent_type: 'zero-friction:implementer', tool_name: 'Edit', tool_input: { file_path: 'a.ts' } }), 'allow');
+  const on = repo({ protectMainCheckout: true });
+  assert.equal(guard({ cwd: on, agent_type: 'zero-friction:implementer', tool_name: 'Edit', tool_input: { file_path: 'a.ts' } }), 'deny');
+  assert.equal(guard({ cwd: on, tool_name: 'Edit', tool_input: { file_path: 'a.ts' } }), 'allow');
+});
+
+// ---- report-format ----
+test('report-format blocks an implementer report without the required sections', () => {
+  const input = { agent_type: 'zero-friction:implementer', session_id: `r-${Date.now()}`, agent_id: 'a1', last_assistant_message: 'All done! Nenhuma pergunta.' };
+  const r = run('hooks/report-format.mjs', { input });
+  assert.equal(r.json.decision, 'block');
+  assert.match(r.json.reason, /Missing: Done, Pending decisions, Files, Public API changed/);
+});
+
+test('report-format accepts markdown sections or JSON keys and ignores other agents', () => {
+  const md = '## Done\nx\n\n## Pending decisions\nnone\n\n## Files\na.ts\n\n## Public API changed\nno';
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:implementer', last_assistant_message: md } }).stdout, '');
+  const json = '{"done":"x","pendingDecisions":[],"files":[],"publicApiChanged":false}';
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'implementer', last_assistant_message: json } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'reviewer', last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone' } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'Explore', last_assistant_message: 'free text' } }).stdout, '');
+});
+
+test('report-format gives up after two refusals so an agent cannot loop', () => {
+  const input = { agent_type: 'researcher', session_id: `loop-${Date.now()}`, agent_id: 'x', last_assistant_message: 'text' };
+  assert.equal(run('hooks/report-format.mjs', { input }).json.decision, 'block');
+  assert.equal(run('hooks/report-format.mjs', { input }).json.decision, 'block');
+  assert.equal(run('hooks/report-format.mjs', { input }).stdout, '');
+});
+
+// ---- worktree-create ----
+test('worktree-create makes the worktree, copies ignored files, assigns slots and prints only the path', () => {
+  const root = repo({ worktree: { portBase: 7000, portsPerSlot: 10, install: 'node -e "console.log(\'installed\')"' } });
+  write(root, '.gitignore', '.env\n'); write(root, '.env', 'SECRET=1\n'); write(root, '.worktreeinclude', '# comment\n.env\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'wt');
+  const r1 = run('hooks/worktree-create.mjs', { input: { name: 'a', cwd: root } });
+  assert.equal(r1.code, 0, r1.stderr);
+  const wt = r1.stdout.trim();
+  assert.equal(wt, path.join(root, '.claude/worktrees/a'));
+  assert.equal(r1.stdout.trim().split('\n').length, 1);
+  assert.match(r1.stderr, /installed/);
+  assert.equal(fs.readFileSync(path.join(wt, '.env'), 'utf8'), 'SECRET=1\n');
+  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'worktree-a');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(wt, '.zf-slot'), 'utf8')).ports.storybook, 7010);
+  assert.equal(git(wt, 'status', '--porcelain'), '');
+  const r2 = run('hooks/worktree-create.mjs', { args: ['--name', 'b'], cwd: root });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(r2.stdout.trim(), '.zf-slot'), 'utf8')).slot, 2);
+  const again = run('hooks/worktree-create.mjs', { input: { name: 'a', cwd: root } });
+  assert.equal(again.stdout.trim(), wt);
+});
+
+test('worktree-create fails with a non-zero exit outside git or with a bad name', () => {
+  const r = run('hooks/worktree-create.mjs', { input: { name: '../evil', cwd: repo() } });
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /Invalid worktree name/);
+});
+
+test('hooks.json points at scripts that exist', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'hooks/hooks.json'), 'utf8')).hooks;
+  for (const entries of Object.values(hooks)) for (const e of entries) for (const h of e.hooks) {
+    const rel = h.command.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)/)[1];
+    assert.ok(fs.existsSync(path.join(PLUGIN, rel)), rel);
+  }
+});
+
+// ---- worktree-remove ----
+test('worktree-remove removes a clean worktree and its branch when the branch has no own commits', () => {
+  const root = repo();
+  const wt = run('hooks/worktree-create.mjs', { input: { name: 'clean', cwd: root } }).stdout.trim();
+  const r = run('hooks/worktree-remove.mjs', { input: { worktree_path: wt, cwd: root, hook_event_name: 'WorktreeRemove' } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!fs.existsSync(wt));
+  assert.equal(git(root, 'branch', '--list', 'worktree-clean'), '');
+});
+
+test('worktree-remove keeps the branch of a worktree with commits, and keeps a worktree with uncommitted changes', () => {
+  const root = repo();
+  const done = run('hooks/worktree-create.mjs', { input: { name: 'done', cwd: root } }).stdout.trim();
+  write(done, 'src/new.js', 'x'); git(done, 'add', '-A'); git(done, 'commit', '-q', '-m', 'work');
+  assert.equal(run('hooks/worktree-remove.mjs', { input: { worktree_path: done, cwd: root } }).code, 0);
+  assert.ok(!fs.existsSync(done));
+  assert.match(git(root, 'branch', '--list', 'worktree-done'), /worktree-done/);
+  const dirty = run('hooks/worktree-create.mjs', { input: { name: 'dirty', cwd: root } }).stdout.trim();
+  write(dirty, 'src/wip.js', 'x');
+  const r = run('hooks/worktree-remove.mjs', { input: { worktree_path: dirty, cwd: root } });
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /uncommitted/);
+  assert.ok(fs.existsSync(path.join(dirty, 'src/wip.js')));
+});

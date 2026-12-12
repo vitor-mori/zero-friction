@@ -1,0 +1,67 @@
+---
+name: checking-health
+description: Checks that a project's zero-friction setup still works. Runs each command in .zero-friction/config.json on a sample file, confirms that dependencies and add-ons (codegraph and its index, context-mode, RTK when chosen, Playwright when UI checks are set, the git host and tracker connections) are installed and answer, lists stale deliveries, and detects docs in another format that appeared since setup. Reports only the problems, each with a proposed fix applied after the person's yes. Use when the person says "check health", "is the setup ok", when hooks behave oddly or the exit gate keeps failing on a command, after a stack or tool change, and at the end of setting-up-projects. Not for setting up a project (setting-up-projects), proposing new skills, scripts or hooks (improving-friction), or checking a delivery before its PR (delivering).
+---
+
+# Checking health
+
+The hooks and scripts trust `.zero-friction/config.json`. When a command in it no longer exists or a tool was removed, every turn pays for it: the exit gate blocks, lint runs the wrong tool, or the codegraph answers from an old index. This skill finds those breaks cheaply and proposes the fix.
+
+Run every check, collect the results, then report once. Each result names the command that proved it and its exit code, so the person can rerun it.
+
+## Checks
+
+### 1. Config
+
+- The file parses as JSON and holds the keys of `${CLAUDE_PLUGIN_ROOT}/templates/config.json`. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled.
+- Every skill named in `stackSkills` has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
+
+### 2. Commands
+
+For each command, pick one tracked file that matches its glob (`git ls-files '<glob>' | head -1`) and run it from the project root:
+
+| Key | How to run it | Healthy when |
+|---|---|---|
+| `lintFile` | with `{file}` replaced | exit 0, or lint findings (the tool ran); not "command not found" |
+| `formatFile` | on a file with no local changes | the file is unchanged afterwards (`git diff --quiet -- <file>`); if it changed, restore it with `git checkout -- <file>` and report that the repo is not formatted with this command |
+| `affectedChecks` | with `{files}` = that one file | exit 0 |
+| `affectedTests` | with `{files}` = one source file that has tests | exit 0 and at least one test ran |
+| `worktree.install` | do not run; check the binary resolves (`command -v <first word>`) | found |
+| `fullCheck` | do not run; it is the slow suite | — |
+
+An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
+
+### 3. Dependencies and add-ons
+
+- Project dependencies installed and in sync with the lockfile, using the package manager's own check (for example `npm ls --depth=0`, `pnpm ls --depth=0`, `./mvnw -q -o dependency:resolve`); a missing or mismatched package is the finding, and the fix is the install command, run after the yes.
+- **codegraph:** installed for the project, and its index newer than the last commit that touched source files. Use its own status command (`codegraph --help` lists it); an index older than the last source commit is stale, and the fix is to re-index.
+- **context-mode:** listed in `/plugin` as enabled.
+- **RTK:** only when it was chosen at setup; `rtk --version` answers.
+- **Playwright:** only when `ui.storybookUrl` or `ui.playgrounds` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url about:blank` exits 3 when it is missing.
+- **Git host and tracker:** the connection in `gitHost.connection` and `tracker.connection` answers a read-only call (for example `gh auth status`, `glab auth status`, or listing one item through the MCP server). A failure here usually means an expired token in the plugin's `userConfig`.
+
+### 4. Deliveries
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs" --json`: list deliveries older than `staleDeliveryDays` and those with pending decisions. Each gets one line: continue it, or close it with `close-plan.mjs <id>` (on the person's word, since it deletes the plan).
+
+### 5. Docs in another format
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference (the line in the `AGENTS.md` block names them). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone.
+
+## Report
+
+One message, in the person's language, with only what failed or needs attention, as a table: check, what is wrong, proof (command and exit code), proposed fix. Under it, numbered questions for the fixes, each with a recommendation, so "yes" applies them all. When everything passes, one line: how many checks ran and that all passed.
+
+Fixes change the project (config edits, installs, re-indexing), so they wait for the yes. A fix to a command is verified by running the check again.
+
+## Examples
+
+1. The project moved from ESLint to oxlint but `lintFile` still says `npx eslint {file}`. → Row: "lintFile: eslint not installed; proof: exit 127", fix: "set lintFile to the oxlint command from package.json", question 1 with that as the recommendation. Acceptance: the config is edited only after yes, and the check is rerun and passes.
+2. Everything passes. → One line, such as "14 checks ran, all passed." Acceptance: no table, no list of passing checks.
+3. A `specs/001-login/spec.md` folder appeared after setup. → Row under docs with the three choices; recommended: migrate. Acceptance: `migrate-docs.mjs` is not run until the person chooses.
+
+## Maintenance
+
+- Sources: `docs/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
+- Date: 2026-12-12.
+- Known limits: codegraph's status command is not named in the spec, so the check reads it from `codegraph --help`. Whether codegraph indexes Angular templates and dependency injection is not confirmed, so a fresh index can still miss those links. The format check assumes the repository is formatted with `formatFile`; a repo that never was will show every file as changed.

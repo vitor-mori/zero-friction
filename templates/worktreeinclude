@@ -1,0 +1,4 @@
+# Files ignored by git that each worktree needs (copied by the WorktreeCreate hook)
+.env
+.env.local
+.claude/settings.local.json

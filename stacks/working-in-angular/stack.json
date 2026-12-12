@@ -1,0 +1,14 @@
+{
+  "skill": "working-in-angular",
+  "label": "Angular",
+  "detect": {
+    "files": ["angular.json"],
+    "packageDeps": ["@angular/core"]
+  },
+  "globs": ["**/*.ts", "**/*.html", "**/*.scss", "angular.json"],
+  "mcp": {
+    "name": "angular-cli",
+    "install": "claude mcp add angular-cli -- npx -y @angular/cli mcp",
+    "docs": "https://angular.dev/ai/mcp"
+  }
+}

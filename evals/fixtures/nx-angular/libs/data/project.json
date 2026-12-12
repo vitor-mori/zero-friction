@@ -1,0 +1,16 @@
+{
+  "name": "data",
+  "projectType": "library",
+  "sourceRoot": "libs/data/src",
+  "targets": {
+    "build": {
+      "executor": "@nx/angular:package",
+      "outputs": [
+        "{workspaceRoot}/dist/{projectRoot}"
+      ]
+    },
+    "test": {
+      "executor": "@angular/build:unit-test"
+    }
+  }
+}

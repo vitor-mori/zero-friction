@@ -1,0 +1,6 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/legacy-docs"
+  ]
+}

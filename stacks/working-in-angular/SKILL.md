@@ -1,0 +1,92 @@
+---
+name: working-in-angular
+description: Guides writing and reviewing Angular application and library code (components, directives, services, templates, styles, angular.json) in the version the project uses, with v22 as the current major. Covers standalone components, signals, input()/output()/model(), @if/@for/@defer, inject() and @Service, zoneless and OnPush, httpResource, Signal Forms, SSR, accessibility, CSS custom properties, library builds (ng-packagr or the library builder), fast local builds and cli.cache, Vitest through ng test, angular-eslint, Prettier and the Angular CLI MCP server. Use when a change touches *.ts, *.html or *.scss in an Angular project, or the person mentions Angular, a component, a signal, ng build, ng test, angular.json or a library entry point. Not for Nx workspace commands such as affected, caching or project graph (working-in-nx), CI time and cost (tuning-pipelines), generic build measurement (speeding-up-builds), or Storybook stories (writing-stories).
+---
+
+# Working in Angular
+
+Angular ships a major every six months and the recommended pattern changes with it, so the first step on any change is reading `@angular/core` in `package.json`. v22 (June 2026, v22.3 in November) is current; v21 is in LTS until June 2027. Write what the project's version supports and what its files already do; offer newer patterns as suggestions with their cost (base rule 3), never as a silent migration.
+
+When the repository is an Nx workspace, `working-in-nx` owns the workspace commands (affected, cache, graph, generators); this skill owns the Angular code inside the projects.
+
+## Current good practice
+
+Detail, code shapes and the version each rule needs are in [references/patterns.md](references/patterns.md).
+
+- **Standalone only.** Components, directives and pipes are standalone by default since v20; leave out `standalone: true` and import only the directives and pipes a template uses, because `CommonModule` pulls in what the template does not need.
+- **Signals for state.** `signal()` for local state, `computed()` for derived state, `linkedSignal()` for state that resets when a source changes. Update with `set`/`update`. Templates read signals, so change detection knows exactly what changed.
+- **Signal-based component API.** `input()` / `input.required()`, `output()`, `model()` for two-way binding, and `viewChild()` / `contentChildren()` queries instead of the decorators, because they are typed, reactive and work zoneless.
+- **Change detection.** New apps are zoneless since v21 and OnPush by default since v22 (`ChangeDetectionStrategy.Default` is now `Eager`). In an older app, setting `OnPush` explicitly is the cheap step toward zoneless; removing zone.js is a migration to propose, not to do in passing.
+- **Built-in control flow.** `@if`, `@for` with a `track` expression, `@switch` (v22 adds `@default never;` for exhaustive unions). `track` by a stable id keeps DOM nodes when the list changes.
+- **Injection.** `inject()` instead of constructor parameters; in v22, `@Service()` replaces `@Injectable({ providedIn: 'root' })` for singletons.
+- **Async reads as resources.** `httpResource()` for GET requests and `resource()` for other async reads (stable in v22); guard `value()` with `hasValue()` because reading it in error state throws. Mutations (POST, PUT, DELETE) stay on `HttpClient`.
+- **Forms.** Signal Forms (`form()`, `[formField]` from `@angular/forms/signals`) are stable in v22 and the recommended choice for new forms; in v21 they are experimental. Otherwise typed reactive forms. One form uses one system.
+- **Defer what is heavy.** `@defer (on viewport)` with `@placeholder` for below-the-fold or rarely used parts; deferred dependencies are standalone and not referenced elsewhere in the same file, otherwise they are bundled eagerly.
+- **SSR when the project has it.** `provideClientHydration()` enables incremental hydration by default; use `hydrate on …` triggers on `@defer` blocks, `PendingTasks` for async work the server waits for, and no direct `window`/`document` access outside `afterNextRender`.
+- **Templates stay simple.** `[class.x]` and `[style.x]` bindings instead of `ngClass`/`ngStyle`; the `host` object instead of `@HostBinding`/`@HostListener`; logic in `computed()` rather than in the template.
+- **Accessibility.** Native elements first (`<button>`, not a clickable `<div>`), Angular Aria (stable in v22) or CDK a11y for composite widgets, focus moved on route change, WCAG AA contrast, and angular-eslint's `templateAccessibility` rules on every template.
+- **Styling.** Emulated encapsulation (the default); a component's theming API is a set of CSS custom properties read with fallbacks, so consumers restyle it without `::ng-deep`, which the Angular team discourages for new code.
+
+Library authoring (public API, entry points, peer dependencies, the v22.3 library builder versus ng-packagr) is in [references/libraries.md](references/libraries.md).
+
+## Fast builds
+
+The CI side (cache restore between runs, affected-only, sharding) belongs to `tuning-pipelines`; generic measurement method is in `speeding-up-builds`.
+
+- **Builder.** `@angular/build:application` (esbuild for builds, Vite for `ng serve`) is the default. Webpack (`@angular-devkit/build-angular:browser`) is deprecated since v22. Moving over is `ng update @angular/cli --name use-application-builder`; its cost is re-checking custom webpack config, which has no direct equivalent.
+- **Disk cache.** On by default in `.angular/cache`, but `cli.cache.environment` defaults to `local`, so CI gets no cache unless it is set to `ci` or `all` and the folder is restored. `ng cache info` shows the state; `ng cache clean` gives a cold baseline.
+- **Incremental work.** `ng serve`, `ng build --watch` and `ng test` (watch by default in a terminal) rebuild only what changed; keep one running instead of repeated cold builds. Since v22.3 the cache is scoped per project and builder, and the library builder keeps a TypeScript incremental cache.
+- **What slows builds:** the webpack builder; CommonJS dependencies (the CLI warns about each); long Sass `@import` chains and large global stylesheets; production optimization during development (use `--configuration development`); a cache folder deleted by a clean script.
+- **Measure** cold versus warm: `npx ng cache clean && time npx ng build --configuration development`, then the same command again. Bundle size is guarded by `budgets` in `angular.json` (default: warning at 500 kB, error at 1 MB initial).
+
+## Tests
+
+- **Runner.** Vitest is the default and stable since v21, through `@angular/build:unit-test` with jsdom (or happy-dom if installed). Karma still works with `runner: "karma"`. The experimental Jest and Web Test Runner builders were removed; a project on Jest uses a third-party builder, so keep it unless the person asks to move.
+- **Only related tests.** `ng test <project> --no-watch --include <path>`: a source file path includes its corresponding spec, a folder includes every spec inside it. `--filter <regex>` narrows by test name. A plain `vitest related` does not compile Angular templates, so the template default of the plugin does not apply here.
+- **Fast feedback.** `ng test` in watch mode reruns only affected specs. In tests, prefer `await fixture.whenStable()` over `fixture.detectChanges()` because TestBed is zoneless by default; `fakeAsync` needs the zone.js polyfill, so new tests use native `async` and Vitest fake timers.
+- **Component harnesses** (`@angular/cdk/testing`, `TestbedHarnessEnvironment.loader(fixture)`) for anything that uses Material, CDK or the project's own harnesses, so tests survive DOM changes.
+- Moving from Karma/Jasmine: `ng g @schematics/angular:refactor-jasmine-vitest` (experimental) rewrites specs; the builder switch and Karma file removal stay manual. Cost: one PR per project, review every `fakeAsync`.
+
+## Lint and format
+
+- **angular-eslint** (`ng add angular-eslint`, version matches the Angular major; ESLint 9+ flat config only): `angular.configs.tsRecommended` with `processor: angular.processInlineTemplates` on `**/*.ts`, `templateRecommended` and `templateAccessibility` on `**/*.html`.
+- **Prettier** with the `angular` parser for `*.html` (an `overrides` entry), so control flow blocks are formatted.
+- **Oxlint** has no Angular template linting and its JS plugins do not support Angular files yet. It can run first for the TypeScript rules it covers (`oxlint && eslint`), with `eslint-plugin-oxlint` turning off the duplicates in ESLint; angular-eslint stays for Angular rules and templates. **Oxfmt** formats Angular (`.component.html` directly, other HTML through `associations`), and the CLI uses it for generated files since v22.3. Switching formatter is a team decision with a one-time diff across the repository.
+
+## Verification commands
+
+Setup copies these into `.zero-friction/config.json` `commands`, with `<project>` replaced. In an Nx workspace, use the `working-in-nx` commands instead.
+
+| Purpose | Command |
+|---|---|
+| Format one file (`formatFile`) | `npx prettier --write {file}` |
+| Lint one file, TS and templates (`lintFile`) | `npx eslint {file}` |
+| Type and template check (`affectedChecks`) | `npx ng build <project> --configuration development` |
+| Tests related to changed files (`affectedTests`) | `npx ng test <project> --no-watch --include {files}` |
+| Full check (`fullCheck`) | `npx ng lint && npx ng test --no-watch && npx ng build` |
+| Library build | `npx ng build <library>` |
+
+`tsc --noEmit` alone misses template errors, which is why the check builds. Setup confirms with `checking-health` that `--include` accepts several paths in the project's CLI version; with only one, the hook runs one file per call.
+
+## Official MCP server
+
+The Angular CLI MCP server: `claude mcp add angular-cli -- npx -y @angular/cli mcp` (arguments from angular.dev; `--read-only` or `--local-only` restrict the tools). Tools: `get_best_practices`, `search_documentation` (angular.dev for the project's version), `list_projects`, `run_target`, `devserver_start` / `devserver_stop` / `devserver_wait_for_build`, `onpush_zoneless_migration`, `ai_tutor`. Use `search_documentation` before trusting memory for an API, and `onpush_zoneless_migration` to plan (not apply) that migration. Cost: a local Node process per session and the tool definitions in context; the docs tools need network.
+
+## This project
+
+<!-- setup: Angular version from package.json, builder per project, zoneless or zone.js, test runner -->
+<!-- setup: two or three files that show the project's pattern (a component, a service, a spec) -->
+<!-- setup: the project's commands -->
+<!-- setup: deviations from the good practice the project actually follows, such as decorator inputs, NgModules, Karma or ng-packagr, with the reason when known -->
+
+## Examples
+
+1. **"Add a user card that shows name and avatar"** in a v22 app. Acceptance: a standalone component with `input.required<User>()`, no `standalone: true` and no explicit `OnPush`, `@if` in the template, `NgOptimizedImage` or a plain `<img>` with `alt`, a spec run with `ng test <project> --no-watch --include` on the new file, and lint passes on both `.ts` and `.html`.
+2. **"Load orders from the API and show them"** in a v20 app with constructor injection. Acceptance: the new code follows the project's existing pattern (HttpClient with the async pipe or `toSignal`), and the reply offers `httpResource` and `inject()` as a suggestion with the version and migration cost, without editing other files.
+3. **"Builds are slow on CI"** in a project with `cli.cache` unset. Acceptance: the skill points out that the cache is local-only by default and hands the CI change to `tuning-pipelines` with the measurement; no workflow file is edited.
+
+## Maintenance
+
+- Sources, checked 2026-12-12: [releases](https://angular.dev/reference/releases), [v22 announcement](https://blog.angular.dev/announcing-angular-v22-c52bb83a4664), [v21 announcement](https://blog.angular.dev/announcing-angular-v21-57946c34f14b), [best practices for AI](https://angular.dev/ai/develop-with-ai), [MCP server](https://angular.dev/ai/mcp), [zoneless](https://angular.dev/guide/zoneless), [ng cache](https://angular.dev/cli/cache), [build migration](https://angular.dev/tools/cli/build-system-migration), [ng test](https://angular.dev/cli/test), [testing](https://angular.dev/guide/testing), [Karma to Vitest](https://angular.dev/guide/testing/migrating-to-vitest), [CLI v22.3.0 release](https://github.com/angular/angular-cli/releases/tag/v22.3.0), [angular-eslint](https://github.com/angular-eslint/angular-eslint), [Oxc compatibility](https://oxc.rs/compatibility), [Prettier options](https://prettier.io/docs/options). Pattern and library sources are listed in each reference.
+- Known limits: the Claude Code form of the MCP command wraps the arguments angular.dev shows for other clients; whether `--include` takes several space-separated paths is not confirmed; `@boundary` was announced as a developer preview for Q3 2026 and its arrival is not confirmed; the cost of zoneless for third-party libraries that rely on zone.js varies per library.
+- On a new major (next: v23, around June 2027): re-check the supported-versions table, the defaults of `ng new` (change detection, test runner, builder), what moved from developer preview to stable, the MCP tool list, the angular-eslint major, and the migrations listed in references/patterns.md.

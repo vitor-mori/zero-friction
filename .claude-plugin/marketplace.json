@@ -1,0 +1,11 @@
+{
+  "name": "zero-friction",
+  "owner": { "name": "Vitor" },
+  "plugins": [
+    {
+      "name": "zero-friction",
+      "source": "./",
+      "description": "Size-aware delivery flow with living specs, delivery plans, a delivery workflow and quality hooks."
+    }
+  ]
+}
