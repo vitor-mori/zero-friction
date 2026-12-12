@@ -72,6 +72,20 @@ Setup copies these into `.zero-friction/config.json` `commands`, with `<project>
 
 The Angular CLI MCP server: `claude mcp add angular-cli -- npx -y @angular/cli mcp` (arguments from angular.dev; `--read-only` or `--local-only` restrict the tools). Tools: `get_best_practices`, `search_documentation` (angular.dev for the project's version), `list_projects`, `run_target`, `devserver_start` / `devserver_stop` / `devserver_wait_for_build`, `onpush_zoneless_migration`, `ai_tutor`. Use `search_documentation` before trusting memory for an API, and `onpush_zoneless_migration` to plan (not apply) that migration. Cost: a local Node process per session and the tool definitions in context; the docs tools need network.
 
+## Suggestions from real projects
+
+Collected from a real Nx + Angular library workspace in December 2026 and kept only where they are not specific to it. Each is a suggestion: offer it with its cost, record in "This project" whether the person accepted or declined it, and skip the ones the project already follows.
+
+- **Strict compiler options.** `"strict": true` in `tsconfig.json`, and in `angularCompilerOptions`: `strictTemplates`, `strictInjectionParameters`, `strictInputAccessModifiers`, `typeCheckHostBindings` and `extendedDiagnostics` with `"defaultCategory": "error"`. Cost: an older app can show hundreds of errors at once; turn them on one project at a time, and confirm each option exists in the installed version with the MCP's `search_documentation`.
+- **New apps start modern:** zoneless, SCSS, Vitest and Playwright. With the CLI: `ng new <name> --zoneless --style=scss`; in Nx, `npx nx g @nx/angular:application ... --unitTestRunner=vitest-angular --e2eTestRunner=playwright` (seen in use; check `--help` for the installed version). Cost: none for a new app; for an existing one each switch is its own migration.
+- **Playwright for end-to-end tests** instead of Cypress, and Vitest instead of Karma for unit tests. Cost: one migration PR per project; existing Cypress specs are rewritten, not converted.
+- **TestBed only for what renders.** Services, pure functions and signals logic are tested as plain classes and functions, which is faster and needs no fixture. Cost: none.
+- **`effect()` only for side effects** (logging, syncing with a non-Angular API). Derived state is `computed()` or `linkedSignal()`, because an effect that writes signals reruns in ways that are hard to follow. Cost: none for new code.
+- **`templateUrl` once a template is more than a few lines,** so the HTML gets the template linter and formatter without the inline processor. Cost: one more file per component; some teams prefer inline for small components, so this one is the person's taste.
+- **The MCP's best practices, then the project's.** With the angular-cli MCP, call `list_projects`, then `get_best_practices`, and apply them only where "This project" does not record a different choice. Cost: one MCP call per session.
+- **Fix the bundle before raising the budget.** When a `budgets` error fires, find what grew (`ng build --stats-json`, then a bundle analyzer) before touching the limit. Cost: some investigation time.
+- **In Nx with buildable libraries,** `buildLibsFromSource: false` on the app's build reuses each library's cached build instead of compiling its sources again. Cost: every library needs its own build target; Nx describes this as worth it only in large workspaces, so measure first.
+
 ## This project
 
 <!-- setup: Angular version from package.json, builder per project, zoneless or zone.js, test runner -->

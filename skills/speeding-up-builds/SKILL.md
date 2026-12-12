@@ -30,6 +30,8 @@ Offer each change with its cost and the time it should save; switch nothing on w
 6. **Split the bottleneck.** When one project or module holds most of the time and everything waits on it, splitting it helps more than any flag. Cost: a refactor; it is its own delivery.
 7. **Faster tools.** A faster linter or formatter in front of the existing one (see `linting-and-formatting`), a newer builder. Cost: migration effort and rules or plugins lost.
 
+Cheap wins seen in real projects, offered the same way with their cost: TypeScript `incremental` (cost: a `.tsbuildinfo` to keep out of git), `skipLibCheck` (cost: type errors inside dependencies' `.d.ts` are no longer reported), `isolatedModules` (cost: `const enum` across files and type re-exports without `export type` stop compiling), asset globs with `ignore` so copying assets skips what the app does not ship, and `NODE_OPTIONS=--max-old-space-size=8192` only when a build actually runs out of memory (cost: it hides a leak or an oversized bundle, so look at why first).
+
 CI-side speed (remote cache, distribution, Atomizer, Ultracache, self-healing) is `tuning-pipelines`; mention it only as the next step when local work is already fast.
 
 ## 3. Apply one change at a time

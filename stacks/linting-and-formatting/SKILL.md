@@ -80,6 +80,15 @@ None of Oxc, ESLint or Prettier ships an official MCP server; the CLIs and their
 | Java | Spotless (format), Checkstyle | `working-in-spring-boot` |
 | Dart | `dart format`, `dart analyze` | `working-in-flutter` |
 
+## Suggestions from real projects
+
+Collected from a real Nx + Angular library workspace in December 2026 and kept only where they are not specific to it. Each is a suggestion: offer it with its cost, record in "This project" whether the person accepted or declined it, and skip the ones the project already follows.
+
+- **Enforce the reason on disable comments** with `@eslint-community/eslint-plugin-eslint-comments` and its `require-description` rule, and `@typescript-eslint/ban-ts-comment` set to `allow-with-description` for `@ts-expect-error`. Fix warnings instead of silencing them in bulk. Cost: one dependency, and existing bare disables get a reason or go.
+- **Files outside every tsconfig** (config files, scripts) fail type-aware rules with `projectService`. Suggest `projectService: { allowDefaultProject: [...] }` for a few files, or a `tsconfig.eslint.json` that includes them for many. Cost: one more tsconfig to keep in step.
+- **Per-project configs in a monorepo:** check with `npx eslint --print-config <file>` that the per-file hook command picks up the owning project's config, not only the root one. Cost: one check at setup.
+- **`eslint-config-prettier` inside the shared preset,** so every project that extends it gets it, instead of each project adding it. Cost: none.
+
 ## This project
 
 <!-- setup: two or three files that show the project's pattern, e.g. eslint.config.mjs, .oxlintrc.json, .prettierrc -->

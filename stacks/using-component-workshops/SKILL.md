@@ -97,6 +97,16 @@ Suggest these where the project does not follow them yet, each with its cost; do
 
 Storybook ships `@storybook/addon-mcp` (free): `npx storybook add @storybook/addon-mcp`. It runs inside the dev server at `http://localhost:<port>/mcp` and gives `stories-preview`, `stories-changed`, `stories-find-by-component`, `docs-list`, `docs-show`, `test-run` and `review-create`. Storybook itself recommends its skills over the MCP server for most setups, since the server still needs shell access. Two catches here: it answers only while the dev server runs, and its URL changes with each worktree's port, so register it with the main checkout's port (`npx mcp-add --type http --url "http://localhost:6100/mcp" --scope project`, port from `worktree.portBase`) and prefer `npx storybook tools ...` inside worktrees. No official MCP server was found for Widgetbook or Ladle; Histoire 1.0 beta advertises one (not confirmed).
 
+## Suggestions from real projects
+
+Collected from a real Nx + Angular library workspace in December 2026 and kept only where they are not specific to it. Each is a suggestion: offer it with its cost, record in "This project" whether the person accepted or declined it, and skip the ones the project already follows.
+
+- **Story tests in a real browser:** the Vitest addon with the Playwright provider and headless Chromium, and `storybookUrl` set in the `storybookTest` plugin options so a failure links to the story. Cost: a browser download in CI.
+- **A play function asserts.** Query by role (`getByRole`, `getByLabelText`) and end with `expect`; a play without an assertion only proves the story renders. Cost: none.
+- **Opting a story out of tests is written down:** `tags: ['!test']` with a comment saying why, so the exclusion is reviewed like any other exception. Cost: none.
+- **End-to-end tests start their own server:** Playwright's `webServer` runs the dev server (in Nx, `npx nx serve <app>` or the Storybook target) with `reuseExistingServer: !process.env.CI`. Cost: none.
+- **No hard-coded ports.** Check that the port is free before starting a server, and derive ports from a base plus an offset (an environment variable), so parallel worktrees and agents do not collide. Cost: a small script or variable.
+
 ## This project
 
 <!-- setup: workshop tool, version and framework package; why the project has or does not have one -->

@@ -68,6 +68,20 @@ Nx ships an MCP server. In Claude Code: `claude mcp add nx-mcp npx nx mcp` (Nx 2
 
 `npx nx configure-ai-agents --agents claude` sets up the MCP server, the Nx agent skills (as a Claude Code plugin), a `CLAUDE.md` and the Claude Code sandbox allowances in one go. It writes agent files this plugin also manages, so propose it as an option and review its diff against the `AGENTS.md` block before keeping it.
 
+## Suggestions from real projects
+
+Collected from a real Nx + Angular library workspace in December 2026 and kept only where they are not specific to it. Each is a suggestion: offer it with its cost, record in "This project" whether the person accepted or declined it, and skip the ones the project already follows.
+
+- **A strict `production` named input.** `default` minus specs, stories, `*.md`, `README*`, `tsconfig.spec.json` and the lint config, and library builds reading `^production`, so a test or doc edit never rebuilds anything. Cost: a file the build does read but the input leaves out gives a stale cached build, so prove it with a warm run after a real source edit.
+- **"The second run comes 100% from cache" as the acceptance test** for any target or input change, read from Nx's cache line. Never validate a cache fix with `--skip-nx-cache`, which only shows the task works without the cache. Cost: one extra run per config change.
+- **The lockfile in the global inputs** (`{workspaceRoot}/pnpm-lock.yaml` or the project's lockfile in `sharedGlobals`). Cost: every dependency bump invalidates every task; worth it only when tools outside the project graph (a CLI, a codegen) change output with their version.
+- **Generator defaults in `nx.json`** (`"generators": {"@nx/angular:component": {"style": "scss"}}` and the like), so generated files match the project without flags. Cost: none beyond agreeing on the defaults.
+- **Lint inputs include the shared lint config** (root `eslint.config.*`, `.oxlintrc.json`), so a rule change reruns lint everywhere. Inferred `@nx/eslint` targets usually do; check with `npx nx show project <name>` and add it only to hand-written targets.
+- **One `verify` target** with `"executor": "nx:noop"` and `dependsOn` on lint, typecheck, test, build and e2e, so the full check is one cached command (`commands.fullCheck`). Cost: one more target to keep in step when a target is added.
+- **Check that a target exists before `run-many`**, because a run over a target no project has can finish without running anything and still exit 0: `npx nx show projects --withTarget <target>`. Not re-checked against the Nx 24 docs; confirm the flag with `--help` first.
+- **Narrower runs while working:** `npx nx affected -t test --uncommitted` for only the working-tree changes, `--exclude <projects>`, `--nxBail` to stop at the first failure. Never guess a flag the docs do not list; `npx nx <command> --help` is the source.
+- **Upgrade through `nx migrate`, never `ng update`,** in an Nx workspace with Angular, because the migration also moves the Nx plugins and their config in step.
+
 ## This project
 
 <!-- setup: Nx version (npx nx report), package manager, plugins registered in nx.json -->
