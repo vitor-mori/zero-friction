@@ -87,6 +87,8 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 - **Enforce the reason on disable comments** with `@eslint-community/eslint-plugin-eslint-comments` and its `require-description` rule, and `@typescript-eslint/ban-ts-comment` set to `allow-with-description` for `@ts-expect-error`. Fix warnings instead of silencing them in bulk. Cost: one dependency, and existing bare disables get a reason or go.
 - **Files outside every tsconfig** (config files, scripts) fail type-aware rules with `projectService`. Suggest `projectService: { allowDefaultProject: [...] }` for a few files, or a `tsconfig.eslint.json` that includes them for many. Cost: one more tsconfig to keep in step.
 - **Per-project configs in a monorepo:** check with `npx eslint --print-config <file>` that the per-file hook command picks up the owning project's config, not only the root one. Cost: one check at setup.
+- **Layer boundaries as a lint rule.** When the code has layers or packages that must not import each other, suggest enforcing it with a rule instead of review comments: `@nx/enforce-module-boundaries` with tags in an Nx workspace, otherwise `import/no-restricted-paths` (eslint-plugin-import or import-x) with zones. Cost: existing violations are fixed or listed as exceptions first.
+- **Flat config order matters:** a later entry overrides an earlier one for the same files, so put the framework block (angular-eslint, React, Vue) where its rules should win, and confirm with `npx eslint --print-config <file>`. Cost: none.
 - **`eslint-config-prettier` inside the shared preset,** so every project that extends it gets it, instead of each project adding it. Cost: none.
 
 ## This project

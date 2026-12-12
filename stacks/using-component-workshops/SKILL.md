@@ -105,6 +105,7 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 - **A play function asserts.** Query by role (`getByRole`, `getByLabelText`) and end with `expect`; a play without an assertion only proves the story renders. Cost: none.
 - **Opting a story out of tests is written down:** `tags: ['!test']` with a comment saying why, so the exclusion is reviewed like any other exception. Cost: none.
 - **End-to-end tests start their own server:** Playwright's `webServer` runs the dev server (in Nx, `npx nx serve <app>` or the Storybook target) with `reuseExistingServer: !process.env.CI`. Cost: none.
+- **Coverage floors per project,** set in each project's test config instead of one number for the whole repo, so a new library starts with its own floor and an old one is not held to a number it never met. Cost: one setting per project, and someone owns raising it.
 - **No hard-coded ports.** Check that the port is free before starting a server, and derive ports from a base plus an offset (an environment variable), so parallel worktrees and agents do not collide. Cost: a small script or variable.
 
 ## This project

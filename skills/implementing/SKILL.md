@@ -27,6 +27,8 @@ Outside the TDD cases, write the test after the code; the questions and research
 
 ## 3. Edit
 
+When the change adds or reshapes a reusable UI component (a design system or component library), read [references/ui-components.md](references/ui-components.md) first.
+
 Edit the files. The PostToolUse hook formats and lints each edited file with `commands.formatFile` and `commands.lintFile`; a lint failure comes back as an error to fix in the same turn. Fix the cause; do not disable a rule to pass.
 
 ## 4. Run what the change reaches
