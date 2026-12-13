@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Stop and SubagentStop: run the affected checks on changed files; block the stop while they fail.
+// When they pass, scan the change for repeated code and stop once per new finding with where it repeats.
+import crypto from 'node:crypto';
 import { readInput, block, tail, agentName, bumpCounter, resetCounter } from '../lib/hookio.mjs';
+import { scan, describe } from '../reuse/reuse-scan.mjs';
 import { loadConfig, configFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { sh, changedFiles, shellQuote } from '../lib/run.mjs';
@@ -23,15 +26,26 @@ for (const f of files) for (const cmd of configFor(config, f, matches).commands.
   if (!groups.has(cmd)) groups.set(cmd, []);
   groups.get(cmd).push(f);
 }
-if (!groups.size) process.exit(0);
-
 const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
+
+// Repetition is a fact to act on, not a failure: the same finding stops the turn at most once.
+function reuseCheck() {
+  let r;
+  try { r = scan(root, config); } catch { return; }
+  if (!r.hits.length && !r.text) return;
+  const id = crypto.createHash('sha1').update(r.hits.map((h) => `${h.file}|${h.other.file}`).sort().join(',') + (r.text || '')).digest('hex').slice(0, 12);
+  if (bumpCounter('reuse', `${key}-${id}`) > 1) return;
+  block(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then finish as you would.`);
+}
+
+if (!groups.size) { reuseCheck(); process.exit(0); }
+
 const failures = [];
 for (const [cmd, own] of groups) {
   const r = sh(cmd.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
   if (!r.ok) failures.push(`$ ${cmd.replaceAll('{files}', own.join(' '))}\n${tail(r.output, 2500)}`);
 }
-if (!failures.length) { resetCounter('gate', key); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); reuseCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

@@ -76,3 +76,47 @@ else console.log(JSON.stringify(name === 'ui' ? { root: 'libs/ui', projectType: 
   assert.deepEqual(w.json.removed, ['gone']);
   assert.deepEqual(mergeProjects([], [{ name: 'a', path: 'a', type: 'app' }]).added, ['a']);
 });
+
+test('orchestration: older thresholds become mode auto; tag rules and generators apply per project', () => {
+  assert.deepEqual(normalizeConfig({ orchestration: { workflowMinBlocks: 3, workflowMinRequests: 2 } }).orchestration, { mode: 'auto', minIndependentBlocks: 3, maxParallel: 4, tokenBudget: 1500000 });
+  const c = normalizeConfig({
+    projects: [{ name: 'ui', path: 'libs/ui', tags: ['type:ui'], commands: { affectedChecks: ['own'] } }, { name: 'api', path: 'apps/api', tags: ['type:api'] }],
+    tagRules: { 'type:ui': { stackSkills: ['working-in-angular'], commands: { affectedChecks: ['tag'], affectedTests: 'tag-tests' }, generators: [{ name: 'component', command: 'nx g c', creates: ['src/lib/*/*.component.ts'] }] } },
+    generators: [{ name: 'global', command: 'plop x' }, { name: 'api-only', command: 'nx g endpoint', tags: ['type:api'] }],
+  });
+  const ui = configFor(c, 'libs/ui/src/lib/a/a.component.ts', matches);
+  assert.deepEqual(ui.stackSkills, ['working-in-angular']);
+  assert.deepEqual(ui.commands.affectedChecks, ['own']);
+  assert.equal(ui.commands.affectedTests, 'tag-tests');
+  assert.deepEqual(ui.generators.map((g) => g.name), ['global', 'component']);
+  assert.equal(ui.createdBy, 'component');
+  assert.deepEqual(ui.project.tags, ['type:ui']);
+  assert.deepEqual(configFor(c, 'apps/api/x.ts', matches).generators.map((g) => g.name), ['global', 'api-only']);
+});
+
+test('config for finds the specs whose targets match the file; config validate reports errors and older fields', () => {
+  const root = repo({ projects: [{ name: 'ui', path: 'libs/ui', type: 'library' }], orchestration: { workflowMinBlocks: 2 } });
+  write(root, 'libs/ui/x.ts', '');
+  write(root, 'docs/specs/components/button/spec.md', '---\ntargets:\n  - libs/ui/src/lib/button/**\n---\n# Button\n');
+  write(root, 'docs/specs/components/button/glossary.md', '# Terms\n');
+  write(root, 'docs/specs/components/select/spec.md', '---\ntargets: [libs/ui/src/lib/select/**, "docs/select.md"]\n---\n# Select\n');
+  write(root, 'docs/specs/_retired/old/spec.md', '---\ntargets: [libs/**]\n---\n');
+  const f = run('config/config.mjs', { cwd: root, args: ['for', 'libs/ui/src/lib/button/button.component.ts'] });
+  assert.deepEqual(f.json.specs, [{ spec: 'docs/specs/components/button/spec.md', glossary: 'docs/specs/components/button/glossary.md' }]);
+  assert.deepEqual(run('config/config.mjs', { cwd: root, args: ['for', 'docs/select.md'] }).json.specs.map((s) => s.spec), ['docs/specs/components/select/spec.md']);
+  const ok = run('config/config.mjs', { cwd: root, args: ['validate', '--json'] });
+  assert.equal(ok.code, 0, ok.stdout);
+  assert.ok(ok.json.warnings.some((w) => /workflowMinBlocks/.test(w)));
+  write(root, '.zero-friction/config.json', JSON.stringify({ orchestration: { mode: 'sometimes' }, projects: [{ path: 'nope', type: 'thing' }], comands: {}, tagRules: { 'scope:x': {} } }));
+  const bad = run('config/config.mjs', { cwd: root, args: ['validate', '--json'] });
+  assert.equal(bad.code, 1);
+  for (const rx of [/orchestration.mode/, /projects\[0\].type/, /unknown key comands/]) assert.ok(bad.json.errors.some((e) => rx.test(e)), `${rx}\n${bad.json.errors.join('\n')}`);
+  assert.ok(bad.json.warnings.some((w) => /scope:x/.test(w)) && bad.json.warnings.some((w) => /nope/.test(w)));
+});
+
+test('the template config is valid against its own schema', async () => {
+  const { validate } = await import('../scripts/lib/schema.mjs');
+  const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'templates');
+  const schema = JSON.parse(fs.readFileSync(path.join(dir, 'config.schema.json'), 'utf8'));
+  assert.deepEqual(validate(schema, JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))), []);
+});

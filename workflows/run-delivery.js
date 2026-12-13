@@ -4,7 +4,7 @@ export const meta = {
   phases: [{ title: 'Implement' }, { title: 'Check' }, { title: 'Review' }, { title: 'Fix' }, { title: 'Finalize' }],
 };
 
-// args: { pluginRoot, delivery, blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview }
+// args: { pluginRoot, delivery, blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview, maxParallel }
 const input = typeof args === 'string' ? JSON.parse(args) : (args || {});
 const { pluginRoot, delivery } = input;
 if (!pluginRoot || !delivery) throw new Error('run-delivery needs args.pluginRoot and args.delivery');
@@ -12,6 +12,7 @@ const blocks = (input.blocks && input.blocks.length ? input.blocks : [{ name: 'm
   .map((b) => ({ name: b.name, dependsOn: b.dependsOn || [] }));
 const base = input.baseBranch || 'main';
 const mode = input.mode || 'pr';
+const MAX_PARALLEL = input.maxParallel >= 1 ? input.maxParallel | 0 : 4;
 const LENSES = input.lenses && input.lenses.length ? input.lenses : ['correctness', 'reuse', 'api-docs', 'project-rules'];
 const dir = `.zero-friction/deliveries/${delivery}`;
 const script = (p) => `node "${pluginRoot}/scripts/${p}"`;
@@ -78,6 +79,7 @@ function implementPrompt(b) {
   return [
     `Implement block "${b.name}" of delivery ${delivery}. You already run in your own worktree. ${deps}`,
     `The delivery folder ${dir}/ lives in the main checkout (the parent of .claude/worktrees): read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`,
+    'Before writing a new file, list the generators (generators/list.mjs) and run the one that creates that kind of file; answer the plan\'s "Reuse and generation" item for your block in the block file.',
     'Commit your changes on the worktree branch with a short message when the checks pass.',
     'Return the JSON report: status, summary (2-3 sentences), pendingDecisions (each with your recommendation; empty when none), blockFile, branch (git branch --show-current), files, publicApiChanged.',
   ].join('\n');
@@ -91,7 +93,11 @@ const failedBlocks = new Set();
 for (const wave of waves(blocks)) {
   const runnable = wave.filter((b) => !b.dependsOn.some((d) => failedBlocks.has(d)));
   for (const b of wave) if (!runnable.includes(b)) { failedBlocks.add(b.name); result.blocks.push({ name: b.name, status: 'skipped', summary: 'a block it depends on did not finish' }); }
-  const reports = await Promise.all(runnable.map((b) => agent(implementPrompt(b), { schema: BLOCK_REPORT, label: `implement ${b.name}`, agentType: 'zero-friction:implementer', isolation: 'worktree' })));
+  // At most maxParallel implementers at once (orchestration.maxParallel); a larger wave runs in slices.
+  const reports = [];
+  for (let i = 0; i < runnable.length; i += MAX_PARALLEL) {
+    reports.push(...await Promise.all(runnable.slice(i, i + MAX_PARALLEL).map((b) => agent(implementPrompt(b), { schema: BLOCK_REPORT, label: `implement ${b.name}`, agentType: 'zero-friction:implementer', isolation: 'worktree' }))));
+  }
   runnable.forEach((b, i) => {
     const r = reports[i] || { status: 'failed', summary: 'the agent stopped without a report', pendingDecisions: [] };
     if (r.branch) branches[b.name] = r.branch;

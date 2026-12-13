@@ -91,7 +91,21 @@ export function normalizeConfig(input) {
     else if (ds.tokensFile) ds.sources.push({ kind: 'tokens', role: 'design-reference', file: ds.tokensFile });
   }
   ds.sources = ds.sources.map((s) => ({ role: 'design-reference', ...s }));
+  config.orchestration = normalizeOrchestration(config.orchestration);
+  if (!Array.isArray(config.generators)) config.generators = [];
+  config.generators = config.generators.filter((g) => g && g.name && g.command).map((g) => ({ ...g, creates: [].concat(g.creates || []) }));
+  if (!config.tagRules || typeof config.tagRules !== 'object') config.tagRules = {};
   return config;
+}
+
+// orchestration.mode: auto (the plan decides by independent blocks and budget), workflow (always) or main (never).
+// Older configs only have workflowMinBlocks/workflowMinRequests; they become auto with the same block threshold.
+export function normalizeOrchestration(o = {}) {
+  const out = { mode: 'auto', minIndependentBlocks: 2, maxParallel: 4, tokenBudget: 1500000, ...o };
+  if (o.minIndependentBlocks === undefined && Number.isFinite(o.workflowMinBlocks)) out.minIndependentBlocks = o.workflowMinBlocks;
+  if (!['auto', 'workflow', 'main'].includes(out.mode)) out.mode = 'auto';
+  delete out.workflowMinBlocks; delete out.workflowMinRequests;
+  return out;
 }
 
 // Tokens file for the token comparison: the first source with a file, else the older tokensFile field.
@@ -111,14 +125,91 @@ export function projectFor(config, rel) {
   return best;
 }
 
+// A project's settings after its tag rules: tagRules["type:ui"] applies to every project with that tag;
+// the project's own stackSkills, commands, sizing and generators win over the tag's.
+export function effectiveProject(config, project) {
+  if (!project) return null;
+  const rules = (project.tags || []).map((t) => config.tagRules?.[t]).filter(Boolean);
+  if (!rules.length) return project;
+  const asMap = (v) => (Array.isArray(v) ? { '**': v } : v || {});
+  const out = { ...project };
+  const skills = {};
+  for (const src of [...rules.map((r) => r.stackSkills), project.stackSkills]) {
+    for (const [g, names] of Object.entries(asMap(src))) skills[g] = [...new Set([...(skills[g] || []), ...[].concat(names)])];
+  }
+  if (Object.keys(skills).length) out.stackSkills = skills;
+  const commands = Object.assign({}, ...rules.map((r) => r.commands || {}), project.commands || {});
+  if (Object.keys(commands).length) out.commands = commands;
+  out.sizing = Object.assign({}, ...rules.map((r) => r.sizing || {}), project.sizing || {});
+  out.generators = [...rules.flatMap((r) => r.generators || []), ...(project.generators || [])];
+  return out;
+}
+
+// Generators that apply to a project: global ones without a project or tag filter, ones naming the project or
+// one of its tags, and the ones its tag rules or its own entry list.
+export function generatorsFor(config, project) {
+  const tags = project?.tags || [];
+  const global = (config.generators || []).filter((g) => (!g.project && !g.tags) || (project && g.project === project.name) || [].concat(g.tags || []).some((t) => tags.includes(t)));
+  const own = (project?.generators || []).map((g) => ({ ...g, creates: [].concat(g.creates || []), project: project.name }));
+  return [...global, ...own];
+}
+
+// The generator whose `creates` globs match a repo-relative file, or null. Globs are relative to the repository
+// root, or to the project's path when the generator belongs to a project.
+export function generatorCreating(config, relFile, matches) {
+  const rel = String(relFile).replace(/\\/g, '/').replace(/^\.\/+/, '');
+  const project = effectiveProject(config, projectFor(config, rel));
+  for (const g of generatorsFor(config, project)) {
+    const target = g.project && project && project.path !== '.' && rel.startsWith(`${project.path}/`) ? rel.slice(project.path.length + 1) : rel;
+    if (g.creates.some((glob) => matches(glob, target) || matches(glob, rel))) return g;
+  }
+  return null;
+}
+
+// The `targets:` list in a spec's front matter (inline [a, b] or one "- glob" per line).
+export function specTargets(text) {
+  const m = /^---\n([\s\S]*?)\n---/.exec(String(text).replace(/\r\n/g, '\n'));
+  if (!m) return [];
+  const lines = m[1].split('\n');
+  const i = lines.findIndex((l) => /^targets:/.test(l));
+  if (i < 0) return [];
+  const inline = lines[i].replace(/^targets:\s*/, '').trim();
+  const strip = (x) => x.trim().replace(/^["']|["']$/g, '');
+  if (inline.startsWith('[')) return inline.replace(/^\[|\]$/g, '').split(',').map(strip).filter(Boolean);
+  if (inline) return [strip(inline)];
+  const out = [];
+  for (const l of lines.slice(i + 1)) { const x = /^\s*-\s+(.+)$/.exec(l); if (!x) break; out.push(strip(x[1])); }
+  return out;
+}
+
+// Specs whose `targets` match the file, each with its subject glossary when there is one. Paths are repo-relative.
+export function specsFor(root, config, relFile, matches) {
+  const dir = path.join(root, config.paths?.specs || 'docs/specs');
+  if (!root || !fs.existsSync(dir)) return [];
+  const out = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name !== '_retired') walk(p); continue; }
+      if (e.name !== 'spec.md') continue;
+      const targets = specTargets(fs.readFileSync(p, 'utf8'));
+      if (!targets.some((g) => matches(g, relFile))) continue;
+      const glossary = path.join(d, 'glossary.md');
+      out.push({ spec: path.relative(root, p).split(path.sep).join('/'), ...(fs.existsSync(glossary) ? { glossary: path.relative(root, glossary).split(path.sep).join('/') } : {}) });
+    }
+  };
+  walk(dir);
+  return out.sort((a, b) => a.spec.localeCompare(b.spec));
+}
+
 const relTo = (project, rel) => (project && project.path !== '.' && rel.startsWith(`${project.path}/`) ? rel.slice(project.path.length + 1) : rel);
 
 // Everything that applies to one file: its project, stack skills, commands and sizing, with the project's overrides.
 // Globs in the top-level stackSkills and command maps are relative to the repository root; globs inside a project are
 // relative to that project's path. Commands always run from the repository root with {file} as a root-relative path.
-export function configFor(config, relFile, matches) {
+export function configFor(config, relFile, matches, root) {
   const rel = String(relFile).replace(/\\/g, '/').replace(/^\.\/+/, '');
-  const project = projectFor(config, rel);
+  const project = effectiveProject(config, projectFor(config, rel));
   const inProject = relTo(project, rel);
   const skills = new Set();
   for (const [g, names] of Object.entries(config.stackSkills || {})) if (matches(g, rel)) for (const n of [].concat(names)) skills.add(n);
@@ -134,7 +225,7 @@ export function configFor(config, relFile, matches) {
   };
   return {
     file: rel,
-    project: project ? { name: project.name, path: project.path, type: project.type } : null,
+    project: project ? { name: project.name, path: project.path, type: project.type, ...(project.tags?.length ? { tags: project.tags } : {}) } : null,
     stackSkills: [...skills],
     commands: {
       formatFile: fileCommands('formatFile'),
@@ -144,6 +235,10 @@ export function configFor(config, relFile, matches) {
       fullCheck: checkList(pick('fullCheck')),
     },
     sizing: deepMerge(config.sizing || {}, project?.sizing || {}),
+    generators: generatorsFor(config, project).map((g) => ({ name: g.name, command: g.command, creates: g.creates })),
+    createdBy: generatorCreating(config, rel, matches)?.name || null,
+    specs: root ? specsFor(root, config, rel, matches) : [],
+    glossary: config.paths?.glossary || 'docs/GLOSSARY.md',
   };
 }
 

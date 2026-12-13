@@ -147,3 +147,17 @@ test('meta.phases use the documented { title } shape', () => {
   const meta = new Function(`${SRC.match(/^export const meta = (\{[\s\S]*?\n\});/m)[0].replace('export const meta =', 'return')}`)();
   assert.ok(meta.phases.every((p) => typeof p === 'object' && typeof p.title === 'string'));
 });
+
+test('maxParallel runs a wide wave in slices', async () => {
+  let running = 0; let peak = 0;
+  const { result } = await runWorkflow({ ...base, maxParallel: 2, blocks: [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }, { name: 'e' }] }, async (label) => {
+    if (label.startsWith('implement')) { running++; peak = peak > running ? peak : running; await new Promise((r) => setTimeout(r, 5)); running--; return ok(); }
+    if (label === 'check') return { passed: true, failures: [] };
+    if (label === 'review') return { findings: [], pendingDecisions: [] };
+    if (label === 'open PR') return { ok: true, pr: 'x' };
+    throw new Error(label);
+  });
+  assert.equal(result.status, 'done');
+  assert.equal(peak, 2);
+  assert.equal(result.blocks.length, 5);
+});
