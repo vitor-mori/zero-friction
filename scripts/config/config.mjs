@@ -42,7 +42,9 @@ const print = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v, n
 if (isMain(import.meta.url)) {
   const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
   const [cmd, arg] = _;
-  const { root, configured, config } = loadConfig(flags.root || process.cwd());
+  let loaded;
+  try { loaded = loadConfig(flags.root || process.cwd()); } catch (e) { console.error(`error: ${e.message}`); process.exit(1); }
+  const { root, configured, config } = loaded;
   if (!configured) process.stderr.write('zero-friction is not set up in this project; values are the template defaults.\n');
   if (cmd === 'get') {
     const v = getKey(config, arg);

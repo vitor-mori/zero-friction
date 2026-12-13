@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Branch-only mode: squash-merges a delivery branch into the base. Without --confirm it only prints the plan.
+import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
@@ -23,8 +24,12 @@ export function integrate(root, branch, base, message, confirm) {
     if (original) tryGit(['checkout', '-q', original], root);
     throw new Error(`Squash merge failed (rebase ${branch} on ${base} first): ${e.message.split('\n')[0]}`);
   }
+  // assemble-delivery leaves the branch checked out in its worktree, which blocks deleting it.
+  const id = branch.replace(/^delivery\//, '');
+  tryGit(['worktree', 'remove', '--force', path.join(root, '.claude', 'worktrees', `delivery-${id}`)], root);
   tryGit(['branch', '-D', branch], root);
-  return { ...planned, done: true, commit: git(['rev-parse', '--short', 'HEAD'], root) };
+  const branchDeleted = !tryGit(['branch', '--list', branch], root);
+  return { ...planned, done: true, commit: git(['rev-parse', '--short', 'HEAD'], root), branchDeleted };
 }
 
 if (isMain(import.meta.url)) {
@@ -34,7 +39,7 @@ if (isMain(import.meta.url)) {
   try {
     const r = integrate(root, _[0], flags.base || config.gitHost?.baseBranch || 'main', typeof flags.message === 'string' ? flags.message : '', !!flags.confirm);
     if (flags.json) console.log(JSON.stringify(r));
-    else if (r.done) console.log(`Squash-merged ${r.branch} into ${r.base} as ${r.commit}.`);
+    else if (r.done) console.log(`Squash-merged ${r.branch} into ${r.base} as ${r.commit}.${r.branchDeleted ? '' : ` ${r.branch} was not deleted; delete it by hand.`}`);
     else console.log(`Would squash-merge ${r.branch} into ${r.base}: ${r.ahead} commit(s), ${r.files.length} file(s)${r.behind ? `, ${r.behind} commit(s) behind the base` : ''}. Run again with --confirm after the person's OK.`);
   } catch (e) { console.error(e.message); process.exit(1); }
 }

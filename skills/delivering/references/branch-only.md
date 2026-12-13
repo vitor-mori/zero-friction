@@ -31,8 +31,8 @@ After the OK:
 1. SKILL.md step 7 on `delivery/<id>`: evidence attached (to the tracker issue; with no tracker there is no PR, so say in one line that the local evidence goes away with the plan unless `paths.evidence` keeps it), `close-plan.mjs <id> --json`, History rows into the specs, commit.
 2. If the base moved, rebase `delivery/<id>` on it and run step 2 again.
 3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`.
-4. If the script's output says the base was not pushed, push it only when the OK covered pushing (ask in step 4 when unsure).
+4. integrate.mjs never pushes. Push the base only when the OK covered pushing (ask in step 4 when unsure).
 
-Verify: `git log <base> -1` is one squash commit with the message; `git diff <base> delivery/<id>` is empty.
+Verify: `git log <base> -1` is one squash commit with the message; `git branch --list delivery/<id>` prints nothing.
 
 Then SKILL.md step 9 (worktrees and local branches).

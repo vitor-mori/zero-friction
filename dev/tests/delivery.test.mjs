@@ -155,3 +155,22 @@ test('merge-block-states takes block files the implementers wrote inside their w
   assert.match(fs.readFileSync(path.join(root, D, 'DLV-2/plan.md'), 'utf8'), /a \(done\): A finished\./);
   assert.doesNotMatch(fs.readFileSync(path.join(root, D, 'DLV-2/plan.md'), 'utf8'), /stale copy/);
 });
+
+test('integrate removes the delivery worktree so the branch can be deleted', () => {
+  const root = repo({});
+  blockBranch(root, 'worktree-F-a', 'f.txt', 'f\n');
+  const a = run('delivery/assemble-delivery.mjs', { args: ['F', '--branches', 'worktree-F-a', '--json'], cwd: root });
+  assert.equal(a.code, 0, a.stderr);
+  const done = run('delivery/integrate.mjs', { args: ['delivery/F', '--confirm', '--json'], cwd: root });
+  assert.equal(done.json.done, true, done.stderr);
+  assert.equal(done.json.branchDeleted, true);
+  assert.equal(git(root, 'branch', '--list', 'delivery/F'), '');
+});
+
+test('close-plan uses the configured issue pattern for the Issue column', async () => {
+  const { historyRows } = await import('../../scripts/delivery/close-plan.mjs');
+  const d = { id: 'zero-12', title: 't', state: { Summary: 's' }, specs: ['a/b'] };
+  assert.equal(historyRows(d, '2026-01-01', { tracker: { issuePattern: 'zero-\\d+' } })[0].row[3], 'zero-12');
+  assert.equal(historyRows(d, '2026-01-01', {})[0].row[3], '-');
+  assert.equal(historyRows({ ...d, id: 'ABC-1' }, '2026-01-01', { tracker: { issuePattern: '(' } })[0].row[3], 'ABC-1');
+});

@@ -80,7 +80,7 @@ When the pipeline is green on the head commit and no blocker comment is open, se
 
 - the PR link and what changes in one or two lines;
 - the clear comments you applied, and the draft replies;
-- the specs that will get a History row, with the text of the row;
+- the specs that will get a History row, with the text of the row (`close-plan.mjs <id> --dry-run --json` prints it);
 - the evidence files and the issue or PR they will be attached to, when there are any (attaching is visible to others, so it goes in this OK);
 - numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
 
@@ -121,4 +121,4 @@ Remove this delivery's worktrees (`git worktree list`, then `git worktree remove
 
 - Sources: `dev/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket); [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
 - Date: 2026-12-12.
-- Known limits: `close-plan.mjs` has no preview, so the History rows shown in step 6 are written from the plan's State summary and the specs it lists. The History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.
+- Known limits: the History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.

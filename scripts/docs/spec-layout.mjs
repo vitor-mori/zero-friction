@@ -32,6 +32,8 @@ export function planLayout(root, config) {
   const specsDir = path.join(root, config.paths.specs);
   const moves = walk(specsDir)
     .filter((f) => f.endsWith('.md') && !SKIP.has(path.basename(f)))
+    // A file beside a subject's spec.md (examples.md, notes.md) belongs to that subject, not a flat spec.
+    .filter((f) => !fs.existsSync(path.join(path.dirname(f), SPEC_FILE)))
     .map((f) => ({ from: relPosix(root, f), to: relPosix(root, path.join(f.slice(0, -3), SPEC_FILE)) }));
   return { specs: posix(config.paths.specs), moves };
 }

@@ -67,5 +67,6 @@
     "visualChangeGlobs": ["**/*.{css,scss,sass,less,html,svg}", "**/*.stories.*", "**/*.component.ts", "**/*.{tsx,jsx,vue,svelte}"],
     "mask": [],
     "disableAnimations": true
-  }
+  },
+  "docsKeptAsReference": []
 }

@@ -267,3 +267,47 @@ test('lint-file and the exit gate use the commands of the edited file\'s project
   assert.match(g.stdout + g.stderr, /strict check: libs\/strict\/src\/b\.js/);
   assert.doesNotMatch(g.stdout + g.stderr, /strict check:[^\n]*src\/a\.js/);
 });
+
+// ---- review fixes (0.5.1) ----
+test('report-format accepts the run-delivery JSON, which has summary in place of done', () => {
+  const json = '{"status":"done","summary":"x","pendingDecisions":[],"blockFile":"a.md","branch":"b","files":[],"publicApiChanged":false}';
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'implementer', last_assistant_message: json } }).stdout, '');
+});
+
+test('exit-gate leaves deleted files out of the checks', () => {
+  const root = project({ commands: { lintFile: {}, formatFile: {}, affectedChecks: ['ls {files}'] } });
+  git(root, 'rm', '-q', 'tools/check.cjs');
+  write(root, 'src/kept.js', 'ok\n');
+  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `del-${Date.now()}`, hook_event_name: 'Stop' } });
+  assert.notEqual(r.json?.decision, 'block', r.stdout);
+});
+
+test('hooks stay quiet on an invalid config; config.mjs reports it without a stack trace', () => {
+  const root = repo();
+  write(root, '.zero-friction/config.json', '{ not json');
+  write(root, 'src/a.js', 'x\n');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'bad' } }).code, 0);
+  assert.equal(run('hooks/lint-file.mjs', { input: { cwd: root, tool_input: { file_path: path.join(root, 'src/a.js') } } }).code, 0);
+  const v = run('config/config.mjs', { args: ['validate'], cwd: root });
+  assert.equal(v.code, 1); assert.match(v.stderr, /^error: /); assert.doesNotMatch(v.stderr, /at .*\.mjs:\d+/);
+});
+
+test('write-guard lets read-only commands with => and git worktree list through', async () => {
+  const { isWriteShell } = await import('../../hooks/write-guard.mjs');
+  assert.equal(isWriteShell('rg "=>" src'), false);
+  assert.equal(isWriteShell('git worktree list'), false);
+  assert.equal(isWriteShell('git worktree add x'), true);
+  assert.equal(isWriteShell('echo a > f'), true);
+});
+
+test('removing a worktree first copies its finished block files to the main checkout', async () => {
+  const { removeWorktree } = await import('../../scripts/lib/worktrees.mjs');
+  const root = repo({});
+  write(root, '.gitignore', '.zero-friction/deliveries/\n.claude/worktrees/\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'ignore');
+  const wt = path.join(root, '.claude', 'worktrees', 'blk');
+  git(root, 'worktree', 'add', '-q', '-b', 'worktree-blk', wt);
+  write(wt, '.zero-friction/deliveries/DLV-9/main.md', '# Block: main\n\nStatus: needs-decision\n');
+  assert.equal(removeWorktree(wt).removed, true);
+  assert.match(fs.readFileSync(path.join(root, '.zero-friction/deliveries/DLV-9/main.md'), 'utf8'), /needs-decision/);
+});

@@ -33,6 +33,8 @@ Commands can differ per project. For each project, pick one tracked file inside 
 
 An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
 
+A command or `package.json` script with an unquoted `**` glob (`node --test src/**/*.test.mjs`) is a finding: npm runs it through `sh`, which reads `**` as `*`, so files in deeper folders are skipped and the run still passes. The fix is to quote the glob so the tool expands it.
+
 ### 3. Dependencies and add-ons
 
 - Project dependencies installed and in sync with the lockfile, using the package manager's own check (for example `npm ls --depth=0`, `pnpm ls --depth=0`, `./mvnw -q -o dependency:resolve`); a missing or mismatched package is the finding, and the fix is the install command, run after the yes.
@@ -48,7 +50,7 @@ An empty command is fine (the hooks skip it); say so only when the stack now has
 
 ### 5. Docs in another format
 
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference (the line in the `AGENTS.md` block names them). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone. A `counts.flatSpecs` above zero means specs still in the flat layout (`<area>/<subject>.md`); the fix is `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" plan`, then `migrate` after the yes.
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference or leave alone (`docsKeptAsReference` in the config). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone. A `counts.flatSpecs` above zero means specs still in the flat layout (`<area>/<subject>.md`); the fix is `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" plan`, then `migrate` after the yes.
 
 ## Report
 

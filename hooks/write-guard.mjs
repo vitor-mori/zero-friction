@@ -14,9 +14,9 @@ const READ_ONLY = ['reviewer', 'researcher'];
 // Shell commands that change files, git state or installed packages.
 const WRITE_SHELL = [
   /(^|[\s;&|(])(rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|truncate|dd|install|patch)\s/,
-  /(^|[^<>2&])>>?\s*(?!\/dev\/null|&)\S/,
+  /(^|[^<>2&=-])>>?\s*(?!\/dev\/null|&)\S/,
   /\btee\b/, /\bsed\b[^|;&]*\s-i/, /\bperl\b[^|;&]*\s-i/,
-  /\bgit\s+(commit|push|checkout|switch|reset|add|rm|mv|merge|rebase|cherry-pick|revert|stash|clean|restore|tag|branch\s+-[dDmM]|apply|am|worktree)\b/,
+  /\bgit\s+(commit|push|checkout|switch|reset|add|rm|mv|merge|rebase|cherry-pick|revert|stash|clean|restore|tag|branch\s+-[dDmM]|apply|am|worktree\s+(add|remove|move|prune))\b/,
   /\b(npm|pnpm|yarn|bun)\s+(i|install|add|remove|uninstall|update|ci|publish|link)\b/,
   /\bpip3?\s+install\b/, /\bgh\s+pr\s+(create|merge|close|comment|review)\b/,
 ];

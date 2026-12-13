@@ -67,7 +67,8 @@ The steps per size, and when each optional step runs, are in [references/paths.m
 | Person validates | if visual changed | yes | yes |
 
 Each skill named in the table holds rules this file does not repeat: load it with the Skill tool when its step starts (`asking-questions` before writing any question, `implementing` before the first edit of a small change, `writing-specs` before touching a spec).
-## Main session or run-delivery
+
+### Main session or run-delivery
 
 The main session keeps what is conversation with the person: questions, specs, plan, decisions and validation. Implementation, checks, review and the PR run in the `run-delivery` workflow, because each agent's return goes into a script variable instead of the conversation, which keeps this session short and free of status chatter.
 

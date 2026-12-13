@@ -11,7 +11,7 @@ if (!pluginRoot || !delivery) throw new Error('run-delivery needs args.pluginRoo
 const blocks = (input.blocks && input.blocks.length ? input.blocks : [{ name: 'main', dependsOn: [] }])
   .map((b) => ({ name: b.name, dependsOn: b.dependsOn || [] }));
 const base = input.baseBranch || 'main';
-const mode = input.mode || 'pr';
+const mode = input.mode || 'branch-only';
 const MAX_PARALLEL = input.maxParallel >= 1 ? input.maxParallel | 0 : 4;
 const LENSES = input.lenses && input.lenses.length ? input.lenses : ['correctness', 'reuse', 'api-docs', 'project-rules'];
 const dir = `.zero-friction/deliveries/${delivery}`;

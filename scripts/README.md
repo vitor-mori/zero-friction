@@ -33,6 +33,7 @@ Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 | `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. When the checks pass, runs the reuse scan and blocks once per finding with where the code repeats; the same finding never blocks twice. Skips read-only agents and turns with no changes. |
 | `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout; denies, once per path and session, a Write of a new file that a registered generator creates, naming its command. |
 | `worktree-create.mjs` | WorktreeCreate (or `--name <n>` from a workflow agent) | Creates `.claude/worktrees/<name>` on branch `worktree-<name>`, copies `.worktreeinclude` matches, writes `.zf-slot` with a slot number and ports, runs `worktree.install`, prints the path. |
+| `worktree-remove.mjs` | WorktreeRemove | Removes the worktree when it has no uncommitted changes; deletes its branch only when it has no commits of its own. |
 | `report-format.mjs` | SubagentStop | Rejects a zero-friction agent's final report when required sections are missing (see agents). |
 
 ## Deliveries (`scripts/delivery/`)
@@ -41,13 +42,13 @@ Templates for the plan and each block are in `scripts/delivery/templates/`.
 
 | Command | What it does |
 |---|---|
-| `init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y]` | Creates `.zero-friction/deliveries/<id>/plan.md` and one `<block>.md` per block from the templates. Prints the folder path. |
+| `init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y]` | Creates `.zero-friction/deliveries/<id>/plan.md` and one `<block>.md` per block (from `templates/block.md`). Prints the folder path. |
 | `status.mjs [--json]` | Lists open deliveries: title, age in days, stale flag, items done/total, block statuses, pending decisions. |
 | `merge-block-states.mjs <id>` | Writes the "State" section of `plan.md` from the block files (summary, pending decisions, next step). |
-| `close-plan.mjs <id> [--force]` | Refuses while items are open or decisions are pending (unless `--force`); prints the history lines to add to the specs (JSON with `--json`) and deletes the delivery folder (`git rm` when tracked). |
+| `close-plan.mjs <id> [--force] [--dry-run]` | Refuses while items are open or decisions are pending (unless `--force`); prints the history lines to add to the specs (JSON with `--json`) and deletes the delivery folder (`git rm` when tracked). `--dry-run` prints the rows and deletes nothing. |
 | `close-plan.mjs --check` | Exits 1 when any delivery folder is still committed or staged. Run before opening a PR. |
 | `assemble-delivery.mjs <id> --branches a,b [--base main]` | Creates or updates branch `delivery/<id>` in its own worktree (`.claude/worktrees/delivery-<id>`) and merges each block branch; the main checkout is not switched. Stops at the first conflict and lists its files. |
-| `integrate.mjs <branch> [--base main] [--message "..."] [--confirm]` | Branch-only mode: squash-merges the delivery branch into the base. Without `--confirm` it only prints what it would do. |
+| `integrate.mjs <branch> [--base main] [--message "..."] [--confirm]` | Branch-only mode: squash-merges the delivery branch into the base, removes its worktree and deletes the branch. Never pushes. Without `--confirm` it only prints what it would do. |
 | `ports.mjs [--json]` | Prints the slot and ports of the current worktree (slot 0 in the main checkout). |
 
 Block file format, written only by the agent that owns the block:

@@ -171,9 +171,11 @@
         "styleGlobs": { "type": "array", "items": { "type": "string" } },
         "sweep": { "type": "string" },
         "source": { "type": "string", "description": "Older field; use sources" },
-        "tokensFile": { "type": "string", "description": "Older field; use sources[].file" }
+        "tokensFile": { "type": "string", "description": "Older field; use sources[].file" },
+        "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" }
       }
     },
-    "evidence": { "type": "object" }
+    "evidence": { "type": "object" },
+    "docsKeptAsReference": { "type": "array", "items": { "type": "string" }, "description": "Docs formats (as detect-docs names them: openspec, mattpocock, speckit, custom) the person chose to keep as reference or leave alone; SessionStart and checking-health do not offer them again" }
   }
 }

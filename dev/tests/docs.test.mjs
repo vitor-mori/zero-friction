@@ -191,3 +191,12 @@ test('spec-layout retire moves a subject to _retired with a History row and name
   assert.ok(!fs.existsSync(path.join(root, 'docs/specs/components/chip')));
   assert.equal(run('docs/spec-layout.mjs', { args: ['retire', 'components/_retired/chip', '--reason', 'x'], cwd: root }).code, 1);
 });
+
+test('spec-layout leaves extra files beside a subject spec alone', () => {
+  const root = repo({ languages: { specs: 'en' } });
+  write(root, 'docs/specs/components/button/spec.md', '# Button\n\n## History\n');
+  write(root, 'docs/specs/components/button/examples.md', '# Examples\n');
+  write(root, 'docs/specs/components/select.md', '# Select\n');
+  const r = run('docs/spec-layout.mjs', { args: ['plan', '--json'], cwd: root });
+  assert.deepEqual(r.json.moves.map((m) => m.from), ['docs/specs/components/select.md'], r.stderr);
+});

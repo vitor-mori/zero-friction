@@ -31,14 +31,14 @@ O critério vem da documentação do Claude Code: roteiro repetido é skill, tar
 | Base (`hooks/core.md`) | As regras da base, injetadas no início da sessão | 1 arquivo |
 | Skills de fluxo | `handling-requests`, `picking-up-issues`, `asking-questions`, `researching`, `writing-specs`, `recording-decisions`, `planning-deliveries`, `implementing`, `reviewing`, `delivering` | 10 |
 | Skills de qualidade e docs | `checking-ui`, `checking-design-system`, `capturing-evidence`, `writing-stories`, `writing-changelogs` | 5 |
-| Skills de construção | `authoring-skills`, `building-mcp-servers`, `running-evals`, `tuning-pipelines` | 4 |
+| Skills de construção | `authoring-skills`, `building-mcp-servers`, `running-evals`, `tuning-pipelines`, `speeding-up-builds`, `generating-code`, `extracting-generators` | 7 |
 | Skills de projeto | `setting-up-projects`, `checking-health`, `improving-friction` | 3 |
-| Agentes | `implementer` (worktree, skills da stack pelo campo `skills:`), `reviewer` (só leitura, contexto limpo), `researcher` (código e web, devolve só o achado com fontes) | 3 |
+| Agentes | `implementer` (worktree, skills da stack pela lista `stackSkills` da config), `reviewer` (só leitura, contexto limpo), `researcher` (código e web, devolve só o achado com fontes) | 3 |
 | Workflow | `run-delivery`: implementa, checa, revisa e abre o PR fora da sessão principal | 1 |
 | Hooks | SessionStart, PostToolUse, PreToolUse, SubagentStop, Stop, WorktreeCreate, WorktreeRemove | 7 eventos |
 | Gerado no projeto pelo setup | Skills de stack (Angular, Java, Nx, testes, Storybook), comandos, playgrounds, hooks do projeto; em lib, as skills de uso | Uma por stack |
 
-São 22 skills, mas só o nome e a descrição de cada uma ficam no contexto; o corpo carrega quando a skill é usada. `writing-stories`, `checking-ui`, `checking-design-system` e `capturing-evidence` nem aparecem em projeto sem tela, e `setting-up-projects`, `checking-health` e `improving-friction` só rodam quando a pessoa chama.
+São 25 skills, mas só o nome e a descrição de cada uma ficam no contexto; o corpo carrega quando a skill é usada. `writing-stories`, `checking-ui`, `checking-design-system` e `capturing-evidence` nem aparecem em projeto sem tela, e `setting-up-projects`, `checking-health` e `improving-friction` só rodam quando a pessoa chama.
 
 ### Árvore de arquivos
 
@@ -50,7 +50,7 @@ zero-friction/                     # the plugin (agnostic, English)
 │   ├── plugin.json                # version · dependencies: context-mode · userConfig (tokens)
 │   └── marketplace.json           # private, installed from the repo URL
 ├── agents/
-│   ├── implementer.md             # isolation: worktree, stack skills via skills:
+│   ├── implementer.md             # isolation: worktree, stack skills from the config's stackSkills
 │   ├── reviewer.md                # read-only, clean context
 │   └── researcher.md              # code and web research, returns findings with sources
 ├── workflows/
@@ -81,6 +81,9 @@ zero-friction/                     # the plugin (agnostic, English)
 │   ├── building-mcp-servers/
 │   ├── running-evals/
 │   ├── tuning-pipelines/
+│   ├── speeding-up-builds/
+│   ├── generating-code/
+│   ├── extracting-generators/
 │   │   # project
 │   ├── setting-up-projects/
 │   ├── checking-health/
@@ -367,7 +370,7 @@ O primeiro EDD compara o mesmo caso médio com subagentes, workflow e agent team
 
 O que precisa valer sempre fica em hook, porque instrução em skill é pedido, não garantia:
 
-- **SessionStart:** injeta a base, lista planos abertos e conta issues atribuídas.
+- **SessionStart:** injeta a base e lista planos abertos.
 - **PostToolUse** em Edit e Write: formata e roda lint só no arquivo editado.
 - **PreToolUse:** trava escrita no checkout principal e fora do worktree, e shell de escrita no `reviewer`.
 - **SubagentStop e Stop:** lint e checagem de tipos do que foi afetado; se falha, devolve o erro e o agente continua (código 2), com limite de tentativas. Confere também o formato do relatório.
@@ -684,3 +687,10 @@ O que a implementação fez diferente ou ainda não confirmou:
 - O setup mostra o custo do Nx por stack (JS barato; Gradle e .NET oficiais; Maven experimental; Python, Go e Rust por plugins da comunidade; Flutter manual) e sugere o Oxfmt só como beta.
 - Diferença do proposto: a nota de repetição bloqueia uma vez em vez de só avisar, porque um aviso no Stop chega quando o agente já terminou e seria ignorado.
 - Resultados do EDD desta versão em `dev/evals/RESULTS.md`.
+
+## Notas da implementação (v0.6.0)
+
+- Repo organizado por contexto: na raiz ficam só as pastas que o Claude Code procura (`.claude-plugin`, `agents`, `skills`, `workflows`, `hooks`, mais `stacks`), `scripts/` com uma pasta por contexto e seus `templates/`, e `dev/` com o que só serve para mexer no plugin (`SPEC.md`, `tests/`, `evals/`). Os scripts dos hooks ficam ao lado do `hooks.json`, e a base (`core.md`) junto deles. Os graders do EDD perderam o número no nome.
+- Vídeo da evidência: `scripts/evidence/check-recorder.mjs` confere o ffmpeg do Playwright (no cache de browsers, não no PATH) quando o vídeo está ligado. O setup oferece `npx playwright install ffmpeg`, que vale por máquina e versão do Playwright, CI incluída; sem ele a evidência cai nos quadros numerados.
+- `docsKeptAsReference` na config guarda os formatos de docs mantidos como referência ou deixados como estão, para a sessão não oferecer migração de novo.
+- Correções da revisão final: o relatório JSON do `run-delivery` passa no hook de formato; o gate de saída ignora arquivos apagados; config inválida não derruba os hooks; o `integrate.mjs` remove o worktree da entrega antes de apagar a branch; remover um worktree copia antes os arquivos de bloco; o `run-delivery` usa `branch-only` por padrão, como o template; a coluna Issue do Histórico segue o `tracker.issuePattern`.

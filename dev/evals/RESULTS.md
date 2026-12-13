@@ -1,3 +1,20 @@
+# EDD results (2026-12-13, 0.6.0)
+
+Regression round after the repo was regrouped by context and the final review's fixes, one run with the plugin each. Runs were done by agents following `.edd/prompt.md`; the LLM rubric was judged by a separate agent.
+
+| Case | Passed |
+|---|---|
+| setup-new | 14/14 |
+| small-request | 12/12 |
+| use-generator | 5/5 |
+| reuse-third-copy | 4/4 |
+| spec-retire | 4/4 |
+| delivering | 11/11 |
+
+After the review fixes, delivering ran again at 11/11 and small-request at 11/12: it asked a second, optional question about the ghost style, the same flake as in the two earlier rounds.
+
+The setup-new run found that a `package.json` test script with an unquoted `**` glob skips nested folders and still passes; `checking-health` now reports it.
+
 # EDD results (2026-12-13, 0.5.0)
 
 Seven new cases for 0.5.0, one run with the plugin and one without (baseline) each, plus one run of five earlier cases to check for regressions. Runs were done by agents following `.edd/prompt.md`, as before; LLM rubrics were judged by a separate agent that only read the answers.

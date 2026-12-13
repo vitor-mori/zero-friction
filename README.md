@@ -18,7 +18,7 @@ Inside the project, in a terminal:
 
 ```bash
 claude plugin marketplace add mksglu/context-mode --scope project      # dependency's marketplace
-claude plugin marketplace add <owner>/zero-friction --scope project
+claude plugin marketplace add vitor-mori/zero-friction --scope project
 claude plugin install zero-friction@zero-friction --scope project
 ```
 

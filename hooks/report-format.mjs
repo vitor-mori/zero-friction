@@ -20,7 +20,8 @@ export function missingSections(agent, message) {
   let keys = new Set();
   const json = text.match(/\{[\s\S]*\}/);
   if (json) { try { keys = new Set(Object.keys(JSON.parse(json[0])).map(norm)); } catch {} }
-  return need.filter((s) => !headings.has(norm(s)) && !keys.has(norm(s)));
+  // The run-delivery workflow asks for JSON with `summary` in place of a Done section.
+  return need.filter((s) => !headings.has(norm(s)) && !keys.has(norm(s)) && !(norm(s) === 'done' && keys.has('summary')));
 }
 
 if (isMain(import.meta.url)) {

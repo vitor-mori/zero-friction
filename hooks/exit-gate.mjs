@@ -2,6 +2,8 @@
 // Stop and SubagentStop: run the affected checks on changed files; block the stop while they fail.
 // When they pass, scan the change for repeated code and stop once per new finding with where it repeats.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { readInput, block, tail, agentName, bumpCounter, resetCounter } from '../scripts/lib/hookio.mjs';
 import { scan, describe } from '../scripts/reuse/reuse-scan.mjs';
 import { loadConfig, configFor } from '../scripts/lib/config.mjs';
@@ -13,9 +15,13 @@ const input = readInput();
 const cwd = input.cwd || process.cwd();
 if (READ_ONLY.includes(agentName(input))) process.exit(0);
 
-const { root, configured, config } = loadConfig(cwd);
+// An invalid config is reported by SessionStart and config.mjs validate; this hook stays out of the way.
+let loaded;
+try { loaded = loadConfig(cwd); } catch { process.exit(0); }
+const { root, configured, config } = loaded;
 if (!configured) process.exit(0);
-const files = changedFiles(root, config.gitHost?.baseBranch || 'main').filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md'));
+const files = changedFiles(root, config.gitHost?.baseBranch || 'main').filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
+// Deleted files are left out: checks like eslint or tsc fail on a path that is gone.
 // Markdown (specs, ADRs, AGENTS.md, usage skills) is not what build and test checks guard; setup writes only docs and must not trip them.
 if (!files.length) process.exit(0);
 

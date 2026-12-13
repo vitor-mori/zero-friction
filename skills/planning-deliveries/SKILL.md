@@ -70,7 +70,7 @@ The implementer stops on any breaking change the plan does not record as approve
 
 ## 5. Fill the State section
 
-The plan's "State" section uses the handoff format (summary in 2–3 sentences, pending decisions, next step). Start it as "Summary: not started. Pending decisions: none. Next step: run-delivery." After each stop of the workflow, merge the block files into it:
+The plan's "State" section uses the handoff format (summary in 2–3 sentences, pending decisions, next step). `init-delivery.mjs` already writes the starting State. After each stop of the workflow, merge the block files into it:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/merge-block-states.mjs" <id>

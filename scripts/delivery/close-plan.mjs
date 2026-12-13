@@ -16,8 +16,10 @@ export function trackedDeliveryFiles(root, config) {
   return [...new Set([...head.split('\n'), ...staged.split('\n')].filter((f) => f && !deletedStaged.has(f)))];
 }
 
-export function historyRows(d, date) {
-  const issue = /^[A-Z][A-Z0-9]+-\d+$/.test(d.id) ? d.id : '-';
+export function historyRows(d, date, config) {
+  let pattern = /^[A-Z][A-Z0-9]+-\d+$/;
+  try { if (config?.tracker?.issuePattern) pattern = new RegExp(`^(?:${config.tracker.issuePattern})$`); } catch {}
+  const issue = pattern.test(d.id) ? d.id : '-';
   const reason = (d.state['Summary'] || '').split('\n')[0] || '-';
   const specs = d.specs.length ? d.specs : ['<subject spec>'];
   return specs.map((spec) => ({ spec, row: [date, d.title || d.id, reason, issue] }));
@@ -32,8 +34,8 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   if (d.pending.length) problems.push(`${d.pending.length} pending decision(s)`);
   const notDone = d.blocks.filter((b) => b.status !== 'done');
   if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
-  if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date) };
-  const rows = historyRows(d, date);
+  if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date, config) };
+  const rows = historyRows(d, date, config);
   if (!dryRun) {
     const rel = path.relative(root, dir);
     const tracked = tryGit(['ls-files', '--', rel], root);
