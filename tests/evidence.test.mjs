@@ -43,8 +43,8 @@ test('note: language labels, pairs replace singles, custom template, attach targ
   assert.deepEqual(side.map((e) => e.file), ['pair--btn--375--light.png', 'video--btn.webm']);
   assert.equal(noteEntries(entries, { beforeAfter: 'separate' }).length, 3);
   const text = buildNote({ id: 'ACME-9', summary: 'Borda do botão.', entries: side, lang: 'pt-BR' });
-  assert.match(text, /^## Evidências: ACME-9\n\nBorda do botão\.\n\n- Antes \| Depois: pair--btn--375--light\.png/);
-  assert.match(text, /- Vídeo: video--btn\.webm — fluxo/);
+  assert.match(text, /^## Evidências: ACME-9\n\nBorda do botão\.\n\n- Antes \| Depois: btn · 375px · claro \(`pair--btn--375--light\.png`\)/);
+  assert.match(text, /- Vídeo: btn — fluxo/);
   assert.match(buildNote({ id: 'X', entries: side, lang: 'en', template: '# {{id}}\n{{items}}' }), /^# X\n- Before \| After/);
   assert.deepEqual(attachTargets({ tracker: { kind: 'jira' }, gitHost: { kind: 'github', mode: 'pr' } }, { attachTo: 'both' }), ['tracker', 'pr']);
   assert.deepEqual(attachTargets({ tracker: { kind: 'none' }, gitHost: { kind: 'github', mode: 'pr' } }, { attachTo: 'tracker' }), ['pr'], 'no tracker falls back to the PR');

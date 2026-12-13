@@ -64,9 +64,9 @@ export function visualFiles(files, settings) {
 }
 
 const LABELS = {
-  pt: { before: 'Antes', after: 'Depois', title: 'Evidências', video: 'Vídeo', theme: { light: 'claro', dark: 'escuro' } },
-  es: { before: 'Antes', after: 'Después', title: 'Evidencias', video: 'Video', theme: { light: 'claro', dark: 'oscuro' } },
-  en: { before: 'Before', after: 'After', title: 'Evidence', video: 'Video', theme: { light: 'light', dark: 'dark' } },
+  pt: { before: 'Antes', after: 'Depois', title: 'Evidências', video: 'Vídeo', flow: 'Fluxo passo a passo', theme: { light: 'claro', dark: 'escuro' }, step: { start: 'início', click: 'clique em', fill: 'preenche', press: 'tecla', hover: 'passa o mouse em' } },
+  es: { before: 'Antes', after: 'Después', title: 'Evidencias', video: 'Video', flow: 'Flujo paso a paso', theme: { light: 'claro', dark: 'oscuro' }, step: { start: 'inicio', click: 'clic en', fill: 'completa', press: 'tecla', hover: 'pasa el mouse sobre' } },
+  en: { before: 'Before', after: 'After', title: 'Evidence', video: 'Video', flow: 'Step-by-step flow', theme: { light: 'light', dark: 'dark' }, step: { start: 'start', click: 'click', fill: 'fill', press: 'press', hover: 'hover' } },
 };
 export const labelsFor = (lang) => LABELS[String(lang || 'en').slice(0, 2).toLowerCase()] || LABELS.en;
 
@@ -81,10 +81,13 @@ export const DEFAULT_NOTE = `## {{title}}: {{id}}
 export function buildNote({ id, summary = '', entries = [], lang, template }) {
   const L = labelsFor(lang);
   const items = entries.map((e) => {
-    const p = parseShot(e.file);
-    const what = p ? `${p.target} · ${p.width}px · ${L.theme[p.theme]}` : path.basename(e.file);
-    const kind = /\.(webm|mp4|gif)$/i.test(e.file) ? `${L.video}: ` : e.pair ? `${L.before} | ${L.after}: ` : p ? `${p.label === 'before' ? L.before : L.after}: ` : '';
-    return `- ${kind}${what}${e.note ? ` — ${e.note}` : ''} (\`${path.basename(e.file)}\`)`;
+    const base = path.basename(e.file);
+    const p = parseShot(e.pair ? base.replace(/^pair--/, 'after--') : base);
+    const flow = base.match(/^(?:flow|video)--(.+)\.\w+$/)?.[1];
+    const what = flow && !p ? flow : p ? `${p.target} · ${p.width}px · ${L.theme[p.theme]}` : path.basename(e.file);
+    const kind = /\.(webm|mp4|gif)$/i.test(e.file) ? `${L.video}: ` : /^flow--/.test(path.basename(e.file)) ? `${L.flow}: ` : e.pair ? `${L.before} | ${L.after}: ` : p ? `${p.label === 'before' ? L.before : L.after}: ` : '';
+    const note = e.note && !kind.startsWith(e.note) && e.note !== `${L.before} | ${L.after}` ? ` — ${e.note}` : '';
+    return `- ${kind}${what}${note} (\`${path.basename(e.file)}\`)`;
   }).join('\n');
   return (template || DEFAULT_NOTE).replaceAll('{{title}}', L.title).replaceAll('{{id}}', id).replaceAll('{{summary}}', summary).replaceAll('{{items}}', items).replace(/\n{3,}/g, '\n\n');
 }
@@ -119,9 +122,14 @@ export async function contentClip(page, margin = 16) {
   return page.evaluate((m) => {
     const root = document.querySelector('#storybook-root, #root') || document.body;
     let r = null;
-    for (const el of root.querySelectorAll('*')) {
+    const full = root.getBoundingClientRect().width * 0.95;
+    const all = [];
+    const walk = (n) => { for (const el of n.querySelectorAll('*')) { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } };
+    walk(root);
+    for (const el of all) {
       const b = el.getBoundingClientRect();
       if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue;
+      if (b.width >= full && (el.children.length || el.shadowRoot)) continue;
       r = r ? { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom };
     }
     if (!r) return null;

@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { evidenceSettings, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
+import { evidenceSettings, labelsFor, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
 import { storyUrls, resolveBase } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { collect } from './collect.mjs';
@@ -25,6 +25,16 @@ export function stripHtml(frames) {
 }
 
 export const STEP_KINDS = ['click', 'fill', 'press', 'hover', 'waitFor', 'wait'];
+
+// A step as a person reads it: 'clique em "Aumentar"' rather than the selector.
+export function stepLabel(s, L) {
+  const [k, v] = Object.entries(s)[0];
+  const sel = Array.isArray(v) ? v[0] : String(v);
+  const name = sel.match(/aria-label=["']?([^"'\]]+)/)?.[1] || sel.match(/has-text\(["']([^"']+)/)?.[1] || sel.match(/text=["']?([^"']+)/)?.[1];
+  if (k === 'press') return `${L.step.press} ${v}`;
+  const what = name ? `"${name}"` : sel;
+  return k === 'fill' ? `${L.step.fill} ${what}: "${v[1] ?? ''}"` : `${L.step[k] || k} ${what}`;
+}
 
 export function validateSteps(steps) {
   if (!Array.isArray(steps) || !steps.length) return 'steps must be a non-empty list';
@@ -89,11 +99,12 @@ if (isMain(import.meta.url)) {
   try {
     await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
     if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
-    if (!video) await frame('start');
+    const L = labelsFor(config.languages?.specs);
+    if (!video) await frame(L.step.start);
     for (const s of steps) {
       if ((Date.now() - started) / 1000 > settings.video.maxSeconds) { truncated = true; break; }
       await runStep(page, s);
-      if (!video) await frame(Object.entries(s).map(([k, v]) => `${k} ${Array.isArray(v) ? v.join(' ') : v}`)[0]);
+      if (!video && !s.wait && !s.waitFor) await frame(stepLabel(s, L));
     }
   } finally { await context.close(); }
   let file; let format; let note = '';
