@@ -13,8 +13,9 @@ Run every check, collect the results, then report once. Each result names the co
 
 ### 1. Config
 
-- The file parses as JSON and holds the keys of `${CLAUDE_PLUGIN_ROOT}/templates/config.json`. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled. Older forms still work and are not findings on their own: `projectType` (read as one root project), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`).
-- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" projects` lists the projects; each `path` exists. In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` lists what Nx has; a project missing from either side is a finding, and the fix is `nx-projects.mjs --write`.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0. It checks the file against `templates/config.schema.json` (an error is a finding) and warns on older forms, which still work and are not findings on their own: `projectType` (read as one root project), `workflowMinBlocks` (read as `orchestration.minIndependentBlocks`), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`). A project `path` that does not exist and a `tagRules` tag no project has are findings. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs"` lists what the workspace has (Nx, package.json or pnpm workspaces, Gradle, Maven); a project missing from either side is a finding, and the fix is `workspace-projects.mjs --write`.
+- Every `generators` entry still runs: its command with the generator's dry-run flag exits 0 (skip entries without one and say so).
 - Every skill named in `stackSkills`, top level and per project, has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
 
 ### 2. Commands

@@ -120,3 +120,12 @@ test('the template config is valid against its own schema', async () => {
   const schema = JSON.parse(fs.readFileSync(path.join(dir, 'config.schema.json'), 'utf8'));
   assert.deepEqual(validate(schema, JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))), []);
 });
+
+test('config for gives the ADR folder: the project\'s own for a library that has one, the global one otherwise', () => {
+  const c = normalizeConfig({ paths: { decisions: 'docs/adr' }, projects: [
+    { name: 'kit', path: 'libs/kit', type: 'library', decisions: 'libs/kit/docs/adr' },
+    { name: 'app', path: 'apps/app', type: 'app' },
+  ] });
+  assert.equal(configFor(c, 'libs/kit/src/a.ts', matches).decisions, 'libs/kit/docs/adr');
+  assert.equal(configFor(c, 'apps/app/src/a.ts', matches).decisions, 'docs/adr');
+});

@@ -13,7 +13,8 @@ If `.zero-friction/config.json` already exists, this is a rerun: read it first w
 
 Look, do not ask, for each of these; [references/config.md](references/config.md) lists where each signal usually lives and which config field it fills:
 
-- package manager and lockfile, workspace tool (Nx or similar), languages; the projects of the workspace and the type of each (app or library). In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` prints the list from `nx show projects` and writes nothing;
+- package manager and lockfile, workspace tool (Nx or similar), languages; the projects of the workspace and the type of each (app or library). `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs"` prints the list from Nx, package.json or pnpm workspaces, Gradle or Maven and writes nothing;
+- generators and scaffolding the project already has: `node "${CLAUDE_PLUGIN_ROOT}/scripts/generators/list.mjs"` (Nx local and plugin generators, Angular schematics, Plop, turbo gen, mason bricks, JHipster, Gradle tasks, package scripts) only reads;
 - test runner, linter and formatter, and the scripts that run them (`package.json` scripts, `Makefile`, build files);
 - git host (from `git remote -v`), base branch (`git symbolic-ref refs/remotes/origin/HEAD`), CI files;
 - tracker (issue keys in `git log` and branch names, links in the README);
@@ -38,7 +39,7 @@ For a new empty project the briefing keeps only: app or library, PR or delivery 
 
 ## 4. Generate (after the answers)
 
-1. **`.zero-friction/config.json`** from `${CLAUDE_PLUGIN_ROOT}/templates/config.json`, with every field filled from step 1 and the answers ([references/config.md](references/config.md)). In an Nx workspace, fill `projects` with `nx-projects.mjs --write` once the file exists: it merges the Nx list, keeps each project's own fields and reports projects Nx no longer has. Commands come from what the project already runs; leave a command empty rather than guess, because the hooks skip empty commands but block on a wrong one. Tokens go into the plugin's `userConfig`, never into this file.
+1. **`.zero-friction/config.json`** from `${CLAUDE_PLUGIN_ROOT}/templates/config.json`, with every field filled from step 1 and the answers ([references/config.md](references/config.md)). Copy `${CLAUDE_PLUGIN_ROOT}/templates/config.schema.json` next to it as `.zero-friction/config.schema.json`, so editors check the file through its `$schema` line. Fill `projects` with `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs" --write` once the file exists: it reads Nx (with each project's tags), package.json or pnpm workspaces, Gradle `settings.gradle` includes or Maven modules, merges the list, keeps each project's own fields and reports projects the workspace no longer has. Fill `generators` from `node "${CLAUDE_PLUGIN_ROOT}/scripts/generators/list.mjs" --json`: one entry per generator the team uses, with `creates` globs for the files it makes, so the write hook points to it instead of a hand-written copy. Leave out generators of plugins nobody uses here. Commands come from what the project already runs; leave a command empty rather than guess, because the hooks skip empty commands but block on a wrong one. Tokens go into the plugin's `userConfig`, never into this file.
 2. **Stack skills** in `.claude/skills/<name>/`, one per stack part found (framework, backend language, workspace tool, lint and format, tests, stories). Never write under `.claude/skills/` with Write or Edit, and never `mkdir` there: Claude Code asks for approval before its own tools change `.claude/`, and with nobody to approve (`claude -p`, a scheduled run) the write fails and leaves an empty folder. Draft everything under `.zero-friction/stack-skills/` and let the script move it in one Bash call:
    - `fill.json`: `{ "<pack name>": "<markdown>" }`, the body of each accepted pack's "## This project" section: the project's real pattern files and commands, the deviations, the suggestions the person adopted and the ones they declined (so agents stop offering those). Read the pack's section in `${CLAUDE_PLUGIN_ROOT}/stacks/<pack>/SKILL.md` to see what it asks for. The pack's good practice stays as suggestions with their cost, never as rules the code does not follow yet.
    - `<name>/SKILL.md` for a stack part with no pack, written from scratch in English following `authoring-skills`, with the project's real conventions and file examples.
@@ -60,7 +61,7 @@ Verify, before saying setup is done: `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks
 - **RTK** only when the briefing answer was yes, because it changes the global `settings.json` for every project on the machine: `rtk init --global --auto-patch`.
 - **Official MCP servers** named in the `mcp` field of the installed packs' `stack.json` (Nx, Angular, Dart and Flutter, Storybook, Spring Tools), only when the briefing said yes, with the install command from that field; the pack's SKILL.md already says how to use it.
 
-Then run `checking-health`. It proves that each command in the config runs and each add-on answers; fix what it reports before handing over.
+Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate`, which checks the config against the schema and flags project paths that do not exist, then `checking-health`. It proves that each command in the config runs and each add-on answers; fix what it reports before handing over.
 
 ## 6. Existing docs
 

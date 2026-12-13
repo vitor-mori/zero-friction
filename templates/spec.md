@@ -1,3 +1,8 @@
+---
+targets:
+  - {{glob of the files this subject lives in, e.g. libs/ui/src/lib/button/**}}
+---
+
 # {{Subject}}
 
 {{One paragraph: what this subject is and what it does today.}}

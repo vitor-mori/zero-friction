@@ -239,6 +239,7 @@ export function configFor(config, relFile, matches, root) {
     createdBy: generatorCreating(config, rel, matches)?.name || null,
     specs: root ? specsFor(root, config, rel, matches) : [],
     glossary: config.paths?.glossary || 'docs/GLOSSARY.md',
+    decisions: project?.decisions || config.paths?.decisions || 'docs/adr',
   };
 }
 

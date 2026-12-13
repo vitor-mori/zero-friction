@@ -13,6 +13,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 2. Read the specs the plan lists. They hold the current behavior and the terms to use.
 3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules.
 4. Map what the change touches (callers, tests, exports, config) with codegraph if it is installed, otherwise with Grep. Climb the reuse ladder from the base rules before writing new code.
+5. Read your block's "Reuse and generation" lines in the plan and do what they say. For each new file, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/generators/list.mjs" --for <file>` and use the generator that creates that kind of file (the `generating-code` skill: preview, run, then edit). The write hook stops a hand-written file in a path a registered generator creates.
 
 ## While writing
 
@@ -23,7 +24,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 ## Finishing
 
-The Stop hook runs the project's checks on the files you changed and sends failures back to you. Fix them; do not disable a check.
+The Stop hook runs the project's checks on the files you changed and sends failures back to you. Fix them; do not disable a check. When they pass it also scans your change for code that repeats code elsewhere and shows you where, once: reuse or extract it when the copies change for the same reason, otherwise write in the `Reuse:` line why they stay apart.
 
 Write your block file inside your own worktree, at the same relative path (`.zero-friction/deliveries/<id>/<block>.md`). An isolated agent may write only inside its worktree; `merge-block-states.mjs` copies the file into the main checkout. Do not ask for permission to write outside the worktree. Use this exact shape (the workflow and the next session read it):
 
@@ -36,6 +37,7 @@ Pending decisions: none
 Next step: <one line>
 Files: <comma-separated paths you changed>
 Public API changed: no | yes: <what>
+Reuse: <what you reused or generated, or why nothing was>
 ```
 
 Then end with a report in this exact shape and nothing else:

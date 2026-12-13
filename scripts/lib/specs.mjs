@@ -7,11 +7,14 @@ export const HEADINGS = {
   divergences: ['DS divergences', 'Divergências do DS', 'Divergencias do DS', 'Divergencias del DS'],
   terms: ['Terms', 'Termos', 'Términos', 'Terminos'],
   index: ['Index', 'Índice', 'Indice'],
+  sameWord: ['Same word, different meaning', 'Mesma palavra, outro sentido', 'Misma palabra, otro sentido'],
 };
 
 // Layout: <paths.specs>/<area>/<subject>/spec.md, plus glossary.md next to it only when the subject has its own terms.
 export const SPEC_FILE = 'spec.md';
 export const GLOSSARY_FILE = 'glossary.md';
+// Retired subjects move to <area>/_retired/<subject>/ and drop out of searches, the index and checks.
+export const RETIRED_DIR = '_retired';
 
 export function sectionRange(text, names) {
   const lines = text.split('\n');
@@ -50,7 +53,7 @@ export function appendHistoryRow(file, cells) {
 export function listSpecs(specsDir) {
   const out = [];
   if (!fs.existsSync(specsDir)) return out;
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.md') && e.name !== GLOSSARY_FILE) out.push(p); } };
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== RETIRED_DIR) walk(p); } else if (e.name.endsWith('.md') && e.name !== GLOSSARY_FILE) out.push(p); } };
   walk(specsDir);
   return out.sort();
 }

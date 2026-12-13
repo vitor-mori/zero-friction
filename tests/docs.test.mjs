@@ -152,3 +152,42 @@ test('spec-layout moves flat specs into folders, splits Terms into glossary.md, 
   assert.doesNotMatch(g, /\| old \|/);
   assert.match(run('docs/spec-layout.mjs', { args: ['plan'], cwd: root }).stdout, /already uses the folder layout/);
 });
+
+test('spec-layout index lists words that several subjects define differently, and skips retired subjects', () => {
+  const root = repo({ languages: { specs: 'en' } });
+  write(root, 'docs/specs/components/button/spec.md', '# Button\n');
+  write(root, 'docs/specs/components/button/glossary.md', '# Terms: Button\n\n- variant: filled, outline or text.\n- ripple: the press effect.\n');
+  write(root, 'docs/specs/foundations/theme/spec.md', '# Theme\n');
+  write(root, 'docs/specs/foundations/theme/glossary.md', '# Terms: Theme\n\n- variant: light or dark palette.\n');
+  write(root, 'docs/specs/components/_retired/chip/glossary.md', '# Terms: Chip\n\n- variant: old chip styles.\n');
+  write(root, 'docs/GLOSSARY.md', '# Glossary\n\n## Project-wide terms\n\n- token: a CSS variable\n');
+  const r = run('docs/spec-layout.mjs', { args: ['index', '--json'], cwd: root });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.json.sameWord, ['variant']);
+  const g = fs.readFileSync(path.join(root, 'docs/GLOSSARY.md'), 'utf8');
+  assert.match(g, /## Same word, different meaning\n\n\| Term \| Subject \| Meaning \|/);
+  assert.match(g, /\| variant \| \[components\/button\]\(specs\/components\/button\/glossary\.md\) \| filled, outline or text\. \|/);
+  assert.match(g, /\| variant \| \[foundations\/theme\]\(specs\/foundations\/theme\/glossary\.md\) \| light or dark palette\. \|/);
+  assert.doesNotMatch(g, /chip/);
+  assert.doesNotMatch(g, /\| ripple \| .*\| .* \| .* \|/, 'a word one subject defines stays out of the same-word table');
+  // Once only one subject defines the word, the section goes away.
+  fs.rmSync(path.join(root, 'docs/specs/foundations/theme/glossary.md'));
+  assert.equal(run('docs/spec-layout.mjs', { args: ['index'], cwd: root }).code, 0);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'docs/GLOSSARY.md'), 'utf8'), /Same word/);
+});
+
+test('spec-layout retire moves a subject to _retired with a History row and names who still links it', () => {
+  const root = repo({ languages: { specs: 'pt-BR' } });
+  write(root, 'docs/specs/components/chip/spec.md', '# Chip\n\n## Histórico\n\n| Data | Mudança | Motivo | Issue |\n|---|---|---|---|\n');
+  write(root, 'docs/specs/components/tag/spec.md', '# Tag\n\n## Related\n\n- components/chip/spec.md: replaces it\n');
+  write(root, 'docs/GLOSSARY.md', '# Glossário\n');
+  assert.equal(run('docs/spec-layout.mjs', { args: ['retire', 'components/chip'], cwd: root }).code, 1, 'reason is required');
+  const r = run('docs/spec-layout.mjs', { args: ['retire', 'components/chip', '--reason', 'tag cobre os dois usos', '--replaced-by', 'components/tag', '--json'], cwd: root });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.to, 'docs/specs/components/_retired/chip');
+  assert.deepEqual(r.json.stillLinkedFrom, ['docs/specs/components/tag/spec.md']);
+  const spec = fs.readFileSync(path.join(root, 'docs/specs/components/_retired/chip/spec.md'), 'utf8');
+  assert.match(spec, /\| aposentado, substituído por components\/tag \| tag cobre os dois usos \| - \|/);
+  assert.ok(!fs.existsSync(path.join(root, 'docs/specs/components/chip')));
+  assert.equal(run('docs/spec-layout.mjs', { args: ['retire', 'components/_retired/chip', '--reason', 'x'], cwd: root }).code, 1);
+});

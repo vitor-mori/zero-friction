@@ -9,7 +9,11 @@ Status: accepted
 
 ## Decision
 
-{{What was decided, in two or three sentences.}}
+{{What was decided, in one to three sentences.}}
+
+## Alternatives
+
+- {{Option weighed}}: {{why it lost, one line}}
 
 ## Consequences
 

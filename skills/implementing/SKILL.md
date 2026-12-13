@@ -12,6 +12,7 @@ The in-session path for small work. Medium and large work runs in the `implement
 1. Create a branch from `gitHost.baseBranch` named for the change (`fix/button-default-color`), unless the person is already on a working branch for it.
 2. Load the stack skills: for each file you will touch, `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` prints its project, `stackSkills` and commands; load with the Skill tool each skill it lists. They hold the stack's rules (naming, patterns, test style), so loading them before editing avoids a review round.
 3. Climb the reuse ladder (base rule 2) using the map `handling-requests` already made.
+4. A new file of a known shape (component, service, endpoint, page, script) comes from the project's generator: load `generating-code`. The write hook stops a hand-written file in a path a registered generator creates.
 
 ## 2. Tests: which ones
 
@@ -35,7 +36,7 @@ Edit the files. The PostToolUse hook formats and lints each edited file with `co
 
 Run the `commands.affectedTests` of each changed file's project (from `config.mjs for <file>`) with `{files}` set to that project's changed files. Never the full suite: the pipeline runs it. When the change reaches code indirectly (dependency injection, templates, a shared style), include those files in `{files}`.
 
-At the end of the turn the Stop hook runs `commands.affectedChecks` of each changed file's project and returns any failure; fix it before handing off.
+At the end of the turn the Stop hook runs `commands.affectedChecks` of each changed file's project and returns any failure; fix it before handing off. When the checks pass, it also shows once any block of your change that repeats code elsewhere: reuse what exists, extract it when this is the third copy of code that changes for the same reason, or say in one line of the report why the copies stay apart.
 
 Verify: the test command's output shows the affected tests ran and passed; quote the count in one line only if the person will want it.
 
@@ -65,5 +66,5 @@ When something visual changed, show the screenshot and link and ask the person t
 ## Maintenance
 
 - Sources: `docs/SPEC.md` sections "Testes", "Validação visual e playgrounds", "Travas por hook"; `agents/implementer.md`.
-- Date: 2026-12-12.
+- Date: 2026-12-13.
 - Known limits: the main checkout is not write-protected for the main session (`protectMainCheckout` only applies to the implementer agent), so the branch in step 1 is what keeps the base branch clean.

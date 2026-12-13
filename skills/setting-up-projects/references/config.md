@@ -14,7 +14,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/templates/config.json` and replace every value
 
 | Field | Where the signal lives | Value |
 |---|---|---|
-| `projects` | workspace tool (`nx-projects.mjs` in Nx), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app` or `library`; see [Projects](#projects). An older `projectType` still works as one root project |
+| `projects` | workspace tool (`workspace-projects.mjs`: Nx, package.json or pnpm workspaces, Gradle, Maven), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app` or `library`; see [Projects](#projects). An older `projectType` still works as one root project |
 | `languages.specs`, `languages.release` | the language the person writes in (briefing item 4); the template leaves them empty so English is never kept by default | language code, such as `pt-BR` or `en` |
 | `paths.*` | keep the template paths unless docs already live elsewhere and the person kept them | paths relative to the root |
 | `paths.evidence` | briefing item 3 | empty by default: evidence goes to `<paths.deliveries>/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
@@ -57,7 +57,7 @@ These are the defaults for every project. A project's own `commands` overrides t
 
 ## Projects
 
-One entry per project in the repository; a single-project repository has one entry, `{ "name": "root", "path": ".", "type": "app" }`. In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` prints the list from `nx show projects`; with `--write` it merges it into the config, keeps each project's own fields and reports projects Nx no longer has (remove those only on the person's word).
+One entry per project in the repository; a single-project repository has one entry, `{ "name": "root", "path": ".", "type": "app" }`. `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs"` prints the list (`--from auto|nx|workspaces|gradle|maven`; auto tries them in that order); with `--write` it merges it into the config, keeps each project's own fields and reports projects the workspace no longer has (remove those only on the person's word). In Nx the entries carry the project's `tags`.
 
 Each entry can override, for that project only:
 
@@ -74,6 +74,39 @@ Each entry can override, for that project only:
 
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` shows what applies to a file after these overrides; use it to check the result.
 
+### Rules by tag
+
+When many projects share a rule, write it once in `tagRules`, keyed by tag, instead of copying it into each project. A project gets the rules of every tag it has; its own `stackSkills`, `commands` and `sizing` still win.
+
+```json
+"tagRules": {
+  "type:ui": { "stackSkills": ["writing-angular-components", "writing-stories"], "sizing": { "medium": "any change to an exported component" } },
+  "scope:payments": { "sizing": { "large": "any change to money handling" } }
+}
+```
+
+## Generators
+
+`generators` lists the generators the team uses, so agents run them instead of writing the same files by hand:
+
+```json
+"generators": [
+  { "name": "feature", "command": "npx nx g @acme/tools:feature --name={name}", "creates": ["libs/*/src/lib/features/**"], "dryRun": "--dry-run", "description": "feature folder with store, service and routes" }
+]
+```
+
+- `creates`: globs of the files it makes. When an agent writes a new file there by hand, the write hook stops it once and names the command.
+- `project` or `tags` limit an entry to some projects; a project can also have its own `generators`.
+- `generators/list.mjs` finds the candidates; keep only what the team really uses. The `extracting-generators` skill adds entries later.
+
+## Orchestration
+
+`orchestration` decides when a delivery runs in the `run-delivery` workflow instead of the main session: `mode` `auto` (workflow when the plan has at least `minIndependentBlocks` blocks with no dependency between them), `workflow` or `main`; `maxParallel` caps the blocks that run at once; `tokenBudget` is the warning line for one delivery. Older `workflowMinBlocks` and `workflowMinRequests` still work and are read as `minIndependentBlocks`.
+
+## Repeated code
+
+`reuse` sets the check that runs when a block ends: `scan` `builtin` (default), `jscpd`, `cpd`, `command` (your own, in `command`) or `off`; `minLines` is the smallest repeated block reported (6); `include` and `exclude` are globs. `ignoreIdentifiers: true` also finds copies with renamed variables, with more noise. The check shows its note once per finding and never blocks twice.
+
 ## Stack skills
 
 One skill per part of the stack that has its own rules: a UI framework, a backend language, the workspace tool, tests, stories. When the plugin has a pack for that part (`${CLAUDE_PLUGIN_ROOT}/stacks/<name>/`, found by `scripts/stacks/detect-stacks.mjs`), start from the pack: `scripts/stacks/install-stack-skills.mjs` copies it and prints the pack's default globs for `stackSkills`. Each one:
@@ -87,7 +120,7 @@ Map each skill to the globs where it applies, for example `{ "libs/**/*.ts": ["w
 
 ## Checking the result
 
-- The file parses: `node -e "JSON.parse(require('fs').readFileSync('.zero-friction/config.json','utf8'))"`.
+- The file is valid: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0 (errors) and lists warnings for older fields and missing paths.
 - Every command runs: `checking-health` runs each one on a sample file.
 - `config.mjs for <file>` on one file of each project prints the expected project, stack skills and commands.
 - Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.

@@ -11,11 +11,11 @@ A spec describes how one subject works today. It is read by whoever maintains th
 
 The subject is the thing, not the request: "Button", not "Button accessibility"; "Text field", not "Outline border ticket". Before writing, look for the subject's spec in three ways (the same search `handling-requests` uses):
 
-1. By name: `Glob` `<paths.specs>/**/*<subject>*/spec.md`, and Grep the specs folder for the subject name.
-2. By touched files: Grep the specs folder for the file names, folder names and exported symbols the change touches.
+1. By file: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists in `specs` every spec whose `targets` match a file the change touches, with its glossary. This is the fastest and surest search when the specs declare targets.
+2. By name: `Glob` `<paths.specs>/**/*<subject>*/spec.md`, and Grep the specs folder for the subject name, the file and folder names and the exported symbols the change touches.
 3. By glossary: the index in `paths.glossary` maps terms to the subject glossaries; each spec sits next to its glossary.
 
-Found → edit it. Not found → create it (below). A request is never a reason for a new spec file; one subject has exactly one spec.
+Ignore anything under an `_retired/` folder: those subjects are gone (see Retiring a subject). Found → edit it. Not found → create it (below). A request is never a reason for a new spec file; one subject has exactly one spec.
 
 ## Language
 
@@ -60,6 +60,7 @@ Create the folder `<paths.specs>/<area>/<subject>/` in kebab-case and copy `${CL
 
 Describe what the subject does today, read from the code, not only the change being requested. A spec that holds only the new rule misleads the next reader into thinking that is all the subject does. Keep it short: the rules a maintainer needs, not a copy of the code. The requested change becomes the first History row (at the timing above); earlier history is unknown and is not invented.
 
+- Fill `targets` in the front matter with the globs of the files the subject lives in (`libs/ui/src/lib/button/**`, `src/main/java/**/order/**`). With targets, `config.mjs for <file>` hands the spec and its glossary to the implementer and reviewer of any change to those files, so nobody has to search for it. Use folder globs, not single files, so a new file in the subject is covered; a shared spec lists the files of every subject that follows it. Leave the front matter out only for a project preference with no files of its own.
 - Remove "Public API" when the subject has none.
 - Remove "DS divergences" when `designSystem.sources` is empty.
 - Terms of its own: create `glossary.md` next to the spec from `${CLAUDE_PLUGIN_ROOT}/templates/subject-glossary.md` and keep the spec's "Terms" section as the link to it. No terms of its own: no `glossary.md`, and remove the "Terms" section. A term that means the same in the whole project goes in the global glossary's "Project-wide terms" instead.
@@ -70,7 +71,7 @@ Details and a filled example are in [references/spec-example.md](references/spec
 
 ## Terms
 
-A subject's `glossary.md` defines the words as this subject uses them; the spec's "Terms" section only links to it. When two subjects use one word differently (a button "variant" is not a theme "variant"), each meaning stays in its own subject glossary and the definition says so. The global glossary's index, rebuilt by `spec-layout.mjs index`, lists every term with links to the glossaries that define it. When a term first appears in a message to the person, it gets half a sentence of explanation (base rule 1).
+A subject's `glossary.md` defines the words as this subject uses them; the spec's "Terms" section only links to it. When two subjects use one word differently (a button "variant" is not a theme "variant"), each meaning stays in its own subject glossary and the definition says so. The global glossary's index, rebuilt by `spec-layout.mjs index`, lists every term with links to the glossaries that define it, and a second table, "Same word, different meaning", puts side by side each meaning of a word that several subjects define. Read that table before using such a word in a spec, a plan or a message: say which meaning, or use the subject's name with it ("button variant"). When a term first appears in a message to the person, it gets half a sentence of explanation (base rule 1).
 
 ## DS divergences
 
@@ -92,10 +93,20 @@ When a rule that lived in one spec now applies to more subjects (the outline bor
 
 This is not an ADR: it is one rule moving to a shared place. An ADR is for a decision that changes how several subjects are built (see `recording-decisions`).
 
+## Retiring a subject
+
+When a subject is removed or merged into another (the chip component is dropped, the tag covers both uses), its spec moves out of the way instead of being deleted, so the History stays readable:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" retire components/chip --reason "tag covers both uses" --replaced-by components/tag
+```
+
+It moves the folder to `<area>/_retired/<subject>/`, adds a History row with the reason (and the replacement), refreshes the glossary index, and prints the specs that still link to it. Update those links, or keep them on purpose and say so. Searches, the index, `config.mjs for` and the design system check skip `_retired/`. Retire only when the code of the subject is gone or the delivery removes it; a subject that only changes is edited, not retired.
+
 ## Verify
 
 - `git status` shows one spec per subject touched and no new spec for a subject that already had one.
-- Every spec is `<area>/<subject>/spec.md`; a `glossary.md` exists only next to a spec whose subject has terms of its own, and `spec-layout.mjs index` ran after it changed.
+- Every spec is `<area>/<subject>/spec.md` and, unless it is a project preference, has `targets` that match its files (`config.mjs for <one of its files>` lists it); a `glossary.md` exists only next to a spec whose subject has terms of its own, and `spec-layout.mjs index` ran after it changed.
 - After a small change or a closed delivery, every edited spec ends with a History row for it.
 - Section titles match the language in `languages.specs`.
 
@@ -107,6 +118,6 @@ This is not an ADR: it is one rule moving to a shared place. An ADR is for a dec
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Spec por assunto", "Glossário por spec", "Verificação contra o design system"; `templates/spec.md`.
-- Date: 2026-12-12.
-- Known limits: the search for an existing spec is text search; a spec with an unusual name and no file references can be missed, so when in doubt list the area folder and read the candidates' first paragraph.
+- Sources: `docs/SPEC.md` sections "Spec por assunto", "Glossário por spec", "Verificação contra o design system"; `templates/spec.md`; spec targets and retirement from the 0.5.0 research (zero-friction: pesquisa de melhorias para a 0.4.x).
+- Date: 2026-12-13.
+- Known limits: without `targets` the search for an existing spec is text search; a spec with an unusual name and no file references can be missed, so when in doubt list the area folder and read the candidates' first paragraph.
