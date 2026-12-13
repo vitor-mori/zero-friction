@@ -1,3 +1,29 @@
+# EDD results (2026-12-13, 0.5.0)
+
+Seven new cases for 0.5.0, one run with the plugin and one without (baseline) each, plus one run of five earlier cases to check for regressions. Runs were done by agents following `.edd/prompt.md`, as before; LLM rubrics were judged by a separate agent that only read the answers.
+
+| Case | What it checks | With plugin | Baseline |
+|---|---|---|---|
+| reuse-third-copy | a third copy of a store is extracted into a shared base | 4/4 (second run, after a fix) | 4/4 |
+| no-wrong-abstraction | two look-alike validators that change for different reasons stay apart | 4/4 | 4/4 |
+| use-generator | a new component comes from the registered team generator | 5/5 | 5/5 |
+| propose-generator | "I copy folders by hand" gets a concrete generator proposal and nothing built before the yes | 4/4 | 4/4 |
+| script-as-target | a hand-run script becomes a cached Nx target the build depends on | 3/3 | 3/3 |
+| spec-retire | a removed component's spec moves to `_retired/` with a History row | 4/4 | 2/4 (deleted or rewrote the spec in place) |
+| adr-criterion | an easy-to-reverse default goes to the conventions spec, not an ADR | 3/3 | 1/3 (wrote an ADR) |
+
+Regression runs with the plugin: orchestration 6/6, decision-cross 4/4 (still writes the ADR for a hard-to-reverse choice), delivering 11/11, medium-request-answered 8/8, small-request 11/12 then 12/12 on a second run (the first asked a second, optional question about the ghost style; the same flake as in the 2026-12-12 round).
+
+## What failed and what changed
+
+1. reuse-third-copy, first plugin run: wrote the third copy and then asked for a yes before extracting the base, because `extracting-generators` said every piece waits for the yes. Now a shared base for code the change is writing is extracted in the same change when public API and behavior stay the same; only a generator, or a base that changes a public API, waits for the yes (`extracting-generators`, `core.md`). The second run extracted `InMemoryStore` in the same change.
+2. spec-retire, first version of the case: both arms refused to delete the select because the prompt named a replacement (suggestions in the text field) that the code does not have. That was a fault in the case, and both answers were right; the prompt now says the apps already migrated.
+3. Harness: the runner's hook script now supports `write <file>` (the generator reminder of the write hook) and the runner is told that printed JSON with `"decision":"block"` from the stop hook is a block. Cases whose medium path makes one `implementer` Agent call now have an `Agent` entry in their mock.
+
+## What this round shows
+
+The baseline agent already does well on reuse and generators when the files make the pattern obvious (the generator sits in `tools/`, the copies are identical). The plugin's measurable gain this round is in the docs rules (spec retirement, the ADR criterion), plus the hooks, which these runs call by script. Cases where the generator or the shared piece is harder to find are still to write.
+
 # EDD results (2026-12-12)
 
 15 cases, 1 to 3 runs each with the plugin, plus 4 runs without it (baseline). Runs were done by agents following `.edd/prompt.md` (the CLI here is not authenticated, so `claude plugin eval` could not run); graders are deterministic except two LLM rubrics, judged by a separate agent.

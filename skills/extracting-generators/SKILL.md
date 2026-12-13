@@ -1,11 +1,11 @@
 ---
 name: extracting-generators
-description: Turns a repeated file shape into a generator the project keeps - after the third hand-made copy of the same kind of files (feature folder, CRUD service, endpoint, page, component skeleton), or when the reuse scan or the reviewer flags copies that change for the same reason, proposes the cheapest generator for the stack (Nx local generator, Plop, turbo gen, Angular schematic, Gradle task, mason brick) with its cost, builds it after the person's yes, registers it in the config and proves it reproduces an existing copy. Also proposes a shared base or abstraction instead when the copies are code, not scaffolding. Use when the person asks for a generator, template or scaffold, when generating-code found nothing for a shape the project already has three of, or when the reuse note shows the same block in three places. Not for running an existing generator (generating-code), not for one or two copies, and not for copies that change for different reasons (keep them apart).
+description: Turns a repeated file shape into a generator the project keeps - after the third hand-made copy (feature folder, CRUD service, endpoint, component skeleton), or when the reuse scan or the reviewer flags copies that change for the same reason, proposes the cheapest generator for the stack (Nx local generator, Plop, Angular schematic, Gradle task, mason brick) with its cost, builds it after the person's yes, registers it in the config and proves it reproduces an existing copy. When the copies are code and the change is writing the third one, extracts a shared base in that change without asking, keeping public API and behavior. Use when the person asks for a generator, template or scaffold, when generating-code found nothing for a shape the project already has three of, or when the reuse note shows the same block in three places. Not for running an existing generator (generating-code), not for one or two copies, and not for copies that change for different reasons (keep them apart).
 ---
 
 # Extracting generators
 
-Repetition is cheapest to fix at the third copy: by then the shape is known, and a generator or a shared base removes the next ten copies. Before that, the shape is a guess, and an abstraction built on a guess is the wrong one, which is more expensive than the copies (Sandi Metz). This skill decides between a generator, a shared base and leaving the copies alone, and builds the chosen piece only after the person says yes.
+Repetition is cheapest to fix at the third copy: by then the shape is known, and a generator or a shared base removes the next ten copies. Before that, the shape is a guess, and an abstraction built on a guess is the wrong one, which is more expensive than the copies (Sandi Metz). This skill decides between a generator, a shared base and leaving the copies alone. A generator is a new tool for the team, so it waits for the person's yes. A shared base for code the current request is already writing is part of doing that request well, so it is done in the same change, as long as the public API and behavior of the existing copies stay the same; the report says so in one line, and the person can ask to undo it.
 
 ## 1. Confirm the pattern
 
@@ -38,7 +38,7 @@ Generator by stack, cheapest that fits:
 
 ## 3. Propose
 
-One message in the person's language: the copies (paths, how many), why they change together (the commit or edit you found), the piece (kind, where it lives, the command it adds), the cost (dependency, files, upkeep), and a recommendation. Nothing is created before the yes. A declined proposal goes to the "This project" section of the matching stack skill, so it is not offered again.
+For a generator, or a shared base that would change a public API or code another team owns: one message in the person's language: the copies (paths, how many), why they change together (the commit or edit you found), the piece (kind, where it lives, the command it adds), the cost (dependency, files, upkeep), and a recommendation. Nothing is created before the yes. A declined proposal goes to the "This project" section of the matching stack skill, so it is not offered again.
 
 ## 4. Build, register, prove
 

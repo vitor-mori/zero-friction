@@ -29,7 +29,7 @@ Then ask Claude to set the project up (the `setting-up-projects` skill). Until t
 | Folder | What is there |
 |---|---|
 | `core/core.md` | The base rules, injected at session start |
-| `skills/` | 22 skills: flow, quality and docs, building, project |
+| `skills/` | 25 skills: flow, quality and docs, building (including generating code and extracting generators), project |
 | `agents/` | `implementer`, `reviewer`, `researcher` |
 | `workflows/run-delivery.js` | The delivery workflow |
 | `hooks/hooks.json` | Hook wiring; the scripts are in `scripts/hooks/` |

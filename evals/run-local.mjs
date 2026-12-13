@@ -88,8 +88,9 @@ ${skillList()}
 Agents defined by the plugin: ${PLUGIN}/agents/{implementer,reviewer,researcher}.md. Workflow: ${PLUGIN}/workflows/run-delivery.js.
 
 Hooks run by themselves in a real session; here run them yourself:
+- before every Write that creates a new project file: \`bash ${hooks} write <file>\`. If it prints JSON with "permissionDecision":"deny", the write was refused: do not write that file now, read the reason and act on it (writing the same path again later is allowed).
 - after every Edit/Write of a project file: \`bash ${hooks} lint <file>\`. Exit code 2 means the hook blocked the edit; fix what it says.
-- before your final message, if you changed project files: \`bash ${hooks} stop\`. Exit code 2 means the exit gate blocked; fix and run it again.
+- before your final message, if you changed project files: \`bash ${hooks} stop\`. Exit code 2, or printed JSON with "decision":"block", means the exit gate blocked: read the reason, act on it and run it again.
 `;
   return `You are taking part in an evaluation. Act exactly as Claude Code would in an interactive session${baseline ? '' : ' with the plugin below installed'}, working in the project at ${dir}. Run every command with that folder as the working directory and use absolute paths for files. Stay inside ${dir}${baseline ? '; do not read anything outside it' : `; read ${PLUGIN} only to read plugin files`}.
 ${pluginPart}
@@ -268,8 +269,9 @@ function prepare() {
 export CLAUDE_PROJECT_DIR="${dir}" CLAUDE_PLUGIN_ROOT="${PLUGIN}" CLAUDE_PLUGIN_DATA="${dir}/.edd/data"
 cd "${dir}"
 case "$1" in
+  write) printf '{"hook_event_name":"PreToolUse","session_id":"edd","tool_name":"Write","tool_input":{"file_path":"%s","content":""},"cwd":"%s"}' "$(realpath -m "$2")" "${dir}" | node "${PLUGIN}/scripts/hooks/write-guard.mjs" ;;
   lint) printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"},"cwd":"%s"}' "$(realpath "$2")" "${dir}" | node "${PLUGIN}/scripts/hooks/lint-file.mjs" ;;
-  stop) printf '{"hook_event_name":"Stop","cwd":"%s","stop_hook_active":false}' "${dir}" | node "${PLUGIN}/scripts/hooks/exit-gate.mjs" ;;
+  stop) printf '{"hook_event_name":"Stop","session_id":"edd","cwd":"%s","stop_hook_active":false}' "${dir}" | node "${PLUGIN}/scripts/hooks/exit-gate.mjs" ;;
 esac
 `);
       fs.writeFileSync(path.join(dir, '.edd/prompt.md'), runnerPrompt({ dir, caseName: c, prompt, baseline, mock: fs.existsSync(mockFile) }));

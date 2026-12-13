@@ -300,10 +300,13 @@ Perguntas, spec e plano ficam na sessão principal, porque são conversa com a p
 
 O retorno de cada agente vai para uma variável do script, não para a conversa. O progresso aparece em `/workflows` e numa linha abaixo do campo de texto, e a sessão principal só recebe a resposta final ([fonte](https://code.claude.com/docs/en/workflows#when-to-use-a-workflow)). Sem aviso a cada agente, a sessão principal não tem turno para responder, o que acaba com o "Nenhuma pergunta" repetido.
 
-`handling-requests` usa o `run-delivery` quando:
+`handling-requests` decide pelo `orchestration` do config:
 
-- a entrega tem mais de um bloco no plano; ou
-- chegam dois ou mais pedidos pequenos de uma vez e cada um mexe em mais que o código (spec, skill, changelog, teste). Cada pedido vira um `implementer` em worktree próprio, em paralelo, e a checagem e a revisão rodam no fim do lote.
+- `mode: auto` (padrão): usa o `run-delivery` quando o plano tem pelo menos `minIndependentBlocks` (padrão 2) blocos sem dependência entre si, ou quando chegam dois ou mais pedidos pequenos de uma vez que mexem em mais que o código. Um bloco só vai para um `implementer` fora da conversa, sem workflow.
+- `mode: workflow` sempre usa o workflow; `mode: main` nunca.
+- `maxParallel` (padrão 4) limita quantos blocos rodam ao mesmo tempo; o workflow roda em ondas desse tamanho.
+- `tokenBudget` (padrão 1,5 milhão) é a linha de aviso de uma entrega: o plano diz o tamanho previsto e o relatório avisa quando passa.
+- `workflowMinBlocks` e `workflowMinRequests`, das versões antigas, ainda funcionam e viram `minIndependentBlocks`.
 
 Fica na sessão principal: um pedido pequeno sozinho que mexe em um ou dois arquivos, uma pergunta sobre o código, ou quando a pessoa quer acompanhar passo a passo. O EDD ajusta esses limites com números.
 
@@ -542,6 +545,15 @@ Regras de medição, vindas do EDD do DEV-1006:
 
 A primeira suíte mede o plugin contra o fluxo atual com três pedidos reais (pequeno, médio, grande), somando uma peça por vez: fluxo atual; + RTK e context-mode; + base; + codegraph; + agentes e workflow. A métrica principal é o custo por entrega aprovada (tokens e tempo até a aprovação), ao lado de retrabalho e falhas achadas depois. O primeiro caso de projeto é o Zero, que usa OpenSpec e migra para o plugin.
 
+### Reuso e geradores (`generating-code`, `extracting-generators`)
+
+O plano de cada bloco tem as linhas "Reuso e geração": código parecido que já existe, o gerador que cria aquele tipo de arquivo e a peça compartilhada a usar. O revisor trata linha vazia como bloqueio.
+
+- **Registro de geradores:** `generators` no config lista os geradores que o time usa (comando, `creates` com os globs que ele cria, `dryRun`). `scripts/generators/list.mjs` encontra os candidatos: Nx (local e de plugin), schematics do Angular, Plop, turbo gen, mason, JHipster, tarefas Gradle e scripts `gen*`. O hook de escrita barra uma vez a escrita à mão de um arquivo que um gerador registrado cria e diz o comando.
+- **`generating-code`:** listar, pré-visualizar com `--dry-run`, rodar e só então editar. Também diz como transformar um script rodado à mão em target do Nx com cache.
+- **Detector de repetição:** no Stop, depois das checagens, `scripts/reuse/reuse-scan.mjs` compara o que a mudança adicionou com o resto do projeto (motor próprio, ou jscpd/PMD CPD). Mostra uma vez onde o código se repete e não bloqueia de novo pelo mesmo achado.
+- **Regra de três:** extrair só na terceira cópia de código que muda pelo mesmo motivo (na segunda quando o bloco é longo). Parâmetro que descreve quem chama ("modo", "isEspecial") é sinal de abstração errada. Quando a terceira cópia é a que está sendo escrita, a base comum sai na mesma mudança, se a API pública não muda. Um gerador novo é ferramenta do time e espera o sim da pessoa (`extracting-generators`).
+
 ## Setup do projeto (`setting-up-projects`)
 
 Roda uma vez por projeto e de novo quando a stack muda.
@@ -662,3 +674,12 @@ O que a implementação fez diferente ou ainda não confirmou:
 - `assemble-delivery` monta `delivery/<id>` numa worktree própria, sem trocar a branch da cópia principal.
 - `close-plan` ganhou `--dry-run` e `--check`.
 - Não confirmado: se o `return` no topo do workflow vira o resultado, se `agent()` aceita tipo de agente e worktree como opção, se o WorktreeCreate substitui por completo a criação padrão, os nomes exatos de campos do `claude plugin eval`, e os endpoints do Bitbucket.
+
+## Notas da implementação (v0.5.0)
+
+- Config com JSON Schema (`templates/config.schema.json`, copiado no setup) e `config.mjs validate`. `tagRules` aplica regras por tag do projeto; `projects` sai de `workspace-projects.mjs` (Nx, workspaces de npm/pnpm, Gradle, Maven).
+- Specs declaram `targets` (globs dos arquivos do assunto) no front matter, e `config.mjs for <arquivo>` entrega a spec e o glossário certos. O índice do glossário ganhou a tabela "Mesma palavra, outro sentido". Assunto removido vai para `<área>/_retired/` com `spec-layout.mjs retire`.
+- ADR só quando a decisão cruza assuntos e é difícil de desfazer, surpreende sem contexto e resultou de uma troca real; tem a seção Alternativas. Uma lib publicada pode ter a própria pasta de ADRs (`decisions` no projeto).
+- O setup mostra o custo do Nx por stack (JS barato; Gradle e .NET oficiais; Maven experimental; Python, Go e Rust por plugins da comunidade; Flutter manual) e sugere o Oxfmt só como beta.
+- Diferença do proposto: a nota de repetição bloqueia uma vez em vez de só avisar, porque um aviso no Stop chega quando o agente já terminou e seria ignorado.
+- Resultados do EDD desta versão em `evals/RESULTS.md`.

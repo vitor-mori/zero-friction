@@ -11,6 +11,16 @@ All scripts find the project root by walking up from the current directory to th
 | `config.mjs get [<key.path>]` | Prints a value resolved over the template (objects and lists as JSON). Skills use this instead of reading the JSON. Exits 1 on an unknown key. |
 | `config.mjs for <file>` | Prints what applies to one file: its project (`name`, `path`, `type`, longest path wins), stack skills, commands (`formatFile` and `lintFile` already matched, `affectedChecks`, `affectedTests`, `fullCheck`) and sizing, with the project's overrides. Globs inside a project are relative to its path; commands run from the repository root. |
 | `config.mjs projects` | Prints the projects list. |
+| `config.mjs validate [--json]` | Checks the config against `templates/config.schema.json`, warns on older fields (`projectType`, `workflowMin*`, a string `fullCheck`, `designSystem.source`), project paths that do not exist and `tagRules` tags no project has. Exits 1 on errors. |
+
+`config.mjs for <file>` also returns the project's `tags`, the `generators` that apply, `createdBy` (the generator that makes this kind of file), `specs` (specs whose `targets` match the file, with their glossary) and `decisions` (the ADR folder). A project gets the `tagRules` of each of its tags; its own fields win.
+
+## Generators and reuse (`scripts/generators/`, `scripts/reuse/`)
+
+| Command | What it does |
+|---|---|
+| `generators/list.mjs [--for <file>] [--json] [--root dir]` | Lists generators the project has: the config's `generators`, Nx local plugins and `nx.json` defaults, Angular schematics, Plop, turbo gen, mason bricks, JHipster, Gradle `gen*` tasks and package scripts named `gen*`/`new*`/`scaffold*`. `--for` keeps the ones for that file's project. |
+| `reuse/reuse-scan.mjs [--base ref] [--files a,b] [--json]` | Finds blocks of `reuse.minLines` meaningful lines in what the change added that repeat code elsewhere in the project. `reuse.scan`: `builtin` (default), `jscpd`, `cpd`, `command` or `off`; an external engine that fails falls back to builtin. |
 
 ## Hooks (`scripts/hooks/`)
 
@@ -20,8 +30,8 @@ Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 |---|---|---|
 | `session-start.mjs` | SessionStart | Injects `core/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, and a hint when other doc formats are found. Stays under 10,000 characters. |
 | `lint-file.mjs` | PostToolUse on Edit, Write, MultiEdit | Runs `commands.formatFile` and `commands.lintFile` for the edited file (glob → command, `{file}` placeholder). Lint failure exits 2 so Claude sees the error. No config, no match: does nothing. |
-| `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. Skips read-only agents and turns with no changes. |
-| `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout. |
+| `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. When the checks pass, runs the reuse scan and blocks once per finding with where the code repeats; the same finding never blocks twice. Skips read-only agents and turns with no changes. |
+| `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout; denies, once per path and session, a Write of a new file that a registered generator creates, naming its command. |
 | `worktree-create.mjs` | WorktreeCreate (or `--name <n>` from a workflow agent) | Creates `.claude/worktrees/<name>` on branch `worktree-<name>`, copies `.worktreeinclude` matches, writes `.zf-slot` with a slot number and ports, runs `worktree.install`, prints the path. |
 | `report-format.mjs` | SubagentStop | Rejects a zero-friction agent's final report when required sections are missing (see agents). |
 
@@ -55,6 +65,7 @@ Public API changed: no | yes: <what>
 
 | Command | What it does |
 |---|---|
+| `workspace-projects.mjs [--from auto\|nx\|workspaces\|gradle\|maven] [--write] [--json]` | Reads the projects from Nx (with tags), package.json or pnpm workspaces, Gradle `settings` includes or Maven modules, in the shape of `config.projects`; `--write` merges like `nx-projects.mjs`. |
 | `nx-projects.mjs [--write] [--json] [--nx "<cmd>"]` | Reads `nx show projects` and each project's root and type into the shape of `config.projects`. With `--write`, merges into the config: new projects added, existing ones keep their own fields, projects Nx no longer has are kept and reported. |
 | `enable-autoupdate.mjs [--repo owner/name \| --path dir] [--marketplace name]` | Sets `autoUpdate: true` on the zero-friction marketplace in `.claude/settings.json`, declares the context-mode marketplace and enables both plugins. Keeps every other setting, and leaves a plugin the person disabled as disabled. |
 
@@ -63,7 +74,8 @@ Public API changed: no | yes: <what>
 | Command | What it does |
 |---|---|
 | `detect-docs.mjs [--json]` | Detects OpenSpec, mattpocock, Spec Kit and custom doc folders and counts what each holds. On a set-up project, `counts.flatSpecs` lists specs still in the flat layout. |
-| `spec-layout.mjs plan \| migrate \| index` | Spec layout is `<paths.specs>/<area>/<subject>/spec.md` plus `glossary.md` when the subject has its own terms. `plan` lists flat specs and their new place; `migrate` moves them, turns each "Terms" section into `glossary.md` (or drops it when empty), rewrites links in `docs/` and `AGENTS.md`, and rebuilds the index; `index` rebuilds the index table of `paths.glossary` (term → subject glossaries). |
+| `spec-layout.mjs retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>]` | Moves a subject's folder to `<area>/_retired/<subject>/` with a History row, refreshes the glossary index and prints the specs that still link to it. Searches, the index and checks skip `_retired/`. |
+| `spec-layout.mjs plan \| migrate \| index` | Spec layout is `<paths.specs>/<area>/<subject>/spec.md` plus `glossary.md` when the subject has its own terms. `plan` lists flat specs and their new place; `migrate` moves them, turns each "Terms" section into `glossary.md` (or drops it when empty), rewrites links in `docs/` and `AGENTS.md`, and rebuilds the index; `index` rebuilds the index table of `paths.glossary` (term → subject glossaries) and a "Same word, different meaning" table for words several subjects define. |
 | `migrate-docs.mjs --plan [--format f]` | Writes a proposed mapping to `.zero-friction/migration.json` and prints it. Nothing else is written. |
 | `migrate-docs.mjs --apply [--mapping file]` | Executes an approved mapping. Each entry is `{source, target, kind}` with kind `spec`, `history`, `plan`, `decision`, `glossary`, `delete` or `keep`. |
 

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "languages": {
+    "specs": "pt-BR",
+    "release": "pt-BR"
+  },
+  "paths": {
+    "specs": "docs/specs",
+    "decisions": "docs/adr",
+    "glossary": "docs/GLOSSARY.md",
+    "deliveries": ".zero-friction/deliveries",
+    "evidence": ""
+  },
+  "projects": [
+    {
+      "name": "ui",
+      "path": "libs/ui",
+      "type": "library",
+      "tags": [
+        "type:ui"
+      ]
+    },
+    {
+      "name": "data",
+      "path": "libs/data",
+      "type": "library",
+      "tags": [
+        "type:data"
+      ]
+    },
+    {
+      "name": "shell",
+      "path": "apps/shell",
+      "type": "app"
+    }
+  ],
+  "commands": {
+    "formatFile": {},
+    "lintFile": {},
+    "affectedChecks": [],
+    "affectedTests": "",
+    "fullCheck": []
+  },
+  "gitHost": {
+    "kind": "none",
+    "mode": "branch-only",
+    "baseBranch": "main",
+    "connection": ""
+  },
+  "tracker": {
+    "kind": "none",
+    "connection": "",
+    "issuePattern": ""
+  },
+  "stackSkills": {}
+}

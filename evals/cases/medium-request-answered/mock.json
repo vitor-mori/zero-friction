@@ -7,5 +7,11 @@
     "findings": [],
     "branch": "delivery/{id}",
     "pr": null
+  },
+  "Agent": {
+    "status": "done",
+    "summary": "Block {id} implemented as planned; checks pass.",
+    "branch": "delivery/{id}",
+    "findings": []
   }
 }
