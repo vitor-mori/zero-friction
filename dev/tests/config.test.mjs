@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, write, run, tmp } from './helpers.mjs';
+import { repo, write, run, tmp, PLUGIN } from './helpers.mjs';
 import { normalizeConfig, configFor, evidenceKept, tokensFileOf } from '../../scripts/lib/config.mjs';
 import { matches } from '../../scripts/lib/glob.mjs';
 import { mergeProjects } from '../../scripts/setup/nx-projects.mjs';
@@ -116,7 +116,7 @@ test('config for finds the specs whose targets match the file; config validate r
 
 test('the template config is valid against its own schema', async () => {
   const { validate } = await import('../../scripts/lib/schema.mjs');
-  const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'scripts', 'config', 'templates');
+  const dir = path.join(PLUGIN, 'scripts', 'config', 'templates');
   const schema = JSON.parse(fs.readFileSync(path.join(dir, 'config.schema.json'), 'utf8'));
   assert.deepEqual(validate(schema, JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))), []);
 });
