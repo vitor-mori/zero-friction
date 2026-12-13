@@ -4,6 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tryGit } from './run.mjs';
 
+// Ports for a worktree slot: Storybook, app and e2e, in a block of `per` ports from `base`.
+export function portsFor(slot, base = 6100, per = 10) {
+  const start = base + slot * per;
+  return { storybook: start, app: start + 1, e2e: start + 2, range: [start, start + per - 1] };
+}
+
 // Removes a worktree with no uncommitted changes; deletes its branch only when that has no unmerged commits.
 export function removeWorktree(wt) {
   const status = tryGit(['status', '--porcelain'], wt);

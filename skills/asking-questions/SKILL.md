@@ -50,6 +50,6 @@ Write each answer where the work reads it: in the spec when it is a rule of the 
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "A base" (questions in the `grilling` format), "Perguntas e pesquisa", "Decisões no meio do workflow"; [mattpocock/skills](https://github.com/mattpocock/skills) (question format).
+- Sources: `dev/SPEC.md` sections "A base" (questions in the `grilling` format), "Perguntas e pesquisa", "Decisões no meio do workflow"; [mattpocock/skills](https://github.com/mattpocock/skills) (question format).
 - Date: 2026-12-12.
 - Known limits: the "changes the result" filter is judgment; the EDD cases measure how many questions survive per size.

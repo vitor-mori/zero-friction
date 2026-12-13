@@ -131,6 +131,6 @@ One delivery means one PR, so a batch of small requests produces one PR, and eac
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Entrada e roteamento", "Decisões na sessão principal, trabalho no workflow", "Arquivo de estado como canal", "Decisões no meio do workflow"; [Claude Code workflows](https://code.claude.com/docs/en/workflows).
+- Sources: `dev/SPEC.md` sections "Entrada e roteamento", "Decisões na sessão principal, trabalho no workflow", "Arquivo de estado como canal", "Decisões no meio do workflow"; [Claude Code workflows](https://code.claude.com/docs/en/workflows).
 - Date: 2026-12-13.
 - Known limits: `minIndependentBlocks` and `maxParallel` are first guesses that EDD will tune; `tokenBudget` is checked by the plan's estimate, not measured. Workflows on the Pro plan must be enabled in `/config`; if the Workflow tool is unavailable, run the blocks with the `implementer` agent one by one and say so in one line. A workflow does not resume by itself after the session goes to the background; relaunch it.

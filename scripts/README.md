@@ -2,7 +2,7 @@
 
 Node 20+ ES modules with no dependencies. Skills call them with `node "${CLAUDE_PLUGIN_ROOT}/scripts/<dir>/<name>.mjs"`. Every script prints a short human summary by default and JSON with `--json`, and exits non-zero only when the caller has to act.
 
-All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `templates/config.json` and normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
+All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `scripts/config/templates/config.json` and normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
 
 ## Config (`scripts/config/`)
 
@@ -11,24 +11,24 @@ All scripts find the project root by walking up from the current directory to th
 | `config.mjs get [<key.path>]` | Prints a value resolved over the template (objects and lists as JSON). Skills use this instead of reading the JSON. Exits 1 on an unknown key. |
 | `config.mjs for <file>` | Prints what applies to one file: its project (`name`, `path`, `type`, longest path wins), stack skills, commands (`formatFile` and `lintFile` already matched, `affectedChecks`, `affectedTests`, `fullCheck`) and sizing, with the project's overrides. Globs inside a project are relative to its path; commands run from the repository root. |
 | `config.mjs projects` | Prints the projects list. |
-| `config.mjs validate [--json]` | Checks the config against `templates/config.schema.json`, warns on older fields (`projectType`, `workflowMin*`, a string `fullCheck`, `designSystem.source`), project paths that do not exist and `tagRules` tags no project has. Exits 1 on errors. |
+| `config.mjs validate [--json]` | Checks the config against `scripts/config/templates/config.schema.json`, warns on older fields (`projectType`, `workflowMin*`, a string `fullCheck`, `designSystem.source`), project paths that do not exist and `tagRules` tags no project has. Exits 1 on errors. |
 
 `config.mjs for <file>` also returns the project's `tags`, the `generators` that apply, `createdBy` (the generator that makes this kind of file), `specs` (specs whose `targets` match the file, with their glossary) and `decisions` (the ADR folder). A project gets the `tagRules` of each of its tags; its own fields win.
 
-## Generators and reuse (`scripts/generators/`, `scripts/reuse/`)
+## Reuse and generators (`scripts/reuse/`)
 
 | Command | What it does |
 |---|---|
-| `generators/list.mjs [--for <file>] [--json] [--root dir]` | Lists generators the project has: the config's `generators`, Nx local plugins and `nx.json` defaults, Angular schematics, Plop, turbo gen, mason bricks, JHipster, Gradle `gen*` tasks and package scripts named `gen*`/`new*`/`scaffold*`. `--for` keeps the ones for that file's project. |
+| `reuse/list-generators.mjs [--for <file>] [--json] [--root dir]` | Lists generators the project has: the config's `generators`, Nx local plugins and `nx.json` defaults, Angular schematics, Plop, turbo gen, mason bricks, JHipster, Gradle `gen*` tasks and package scripts named `gen*`/`new*`/`scaffold*`. `--for` keeps the ones for that file's project. |
 | `reuse/reuse-scan.mjs [--base ref] [--files a,b] [--json]` | Finds blocks of `reuse.minLines` meaningful lines in what the change added that repeat code elsewhere in the project. `reuse.scan`: `builtin` (default), `jscpd`, `cpd`, `command` or `off`; an external engine that fails falls back to builtin. |
 
-## Hooks (`scripts/hooks/`)
+## Hooks (`hooks/`)
 
 Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 
 | Script | Event | What it does |
 |---|---|---|
-| `session-start.mjs` | SessionStart | Injects `core/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, and a hint when other doc formats are found. Stays under 10,000 characters. |
+| `session-start.mjs` | SessionStart | Injects `hooks/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, and a hint when other doc formats are found. Stays under 10,000 characters. |
 | `lint-file.mjs` | PostToolUse on Edit, Write, MultiEdit | Runs `commands.formatFile` and `commands.lintFile` for the edited file (glob → command, `{file}` placeholder). Lint failure exits 2 so Claude sees the error. No config, no match: does nothing. |
 | `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. When the checks pass, runs the reuse scan and blocks once per finding with where the code repeats; the same finding never blocks twice. Skips read-only agents and turns with no changes. |
 | `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout; denies, once per path and session, a Write of a new file that a registered generator creates, naming its command. |
@@ -36,6 +36,8 @@ Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 | `report-format.mjs` | SubagentStop | Rejects a zero-friction agent's final report when required sections are missing (see agents). |
 
 ## Deliveries (`scripts/delivery/`)
+
+Templates for the plan and each block are in `scripts/delivery/templates/`.
 
 | Command | What it does |
 |---|---|
@@ -68,8 +70,15 @@ Public API changed: no | yes: <what>
 | `workspace-projects.mjs [--from auto\|nx\|workspaces\|gradle\|maven] [--write] [--json]` | Reads the projects from Nx (with tags), package.json or pnpm workspaces, Gradle `settings` includes or Maven modules, in the shape of `config.projects`; `--write` merges like `nx-projects.mjs`. |
 | `nx-projects.mjs [--write] [--json] [--nx "<cmd>"]` | Reads `nx show projects` and each project's root and type into the shape of `config.projects`. With `--write`, merges into the config: new projects added, existing ones keep their own fields, projects Nx no longer has are kept and reported. |
 | `enable-autoupdate.mjs [--repo owner/name \| --path dir] [--marketplace name]` | Sets `autoUpdate: true` on the zero-friction marketplace in `.claude/settings.json`, declares the context-mode marketplace and enables both plugins. Keeps every other setting, and leaves a plugin the person disabled as disabled. |
+| `detect-stacks.mjs [--json] [--root <dir>]` | Read-only. Matches the project against every `stacks/*/stack.json` (files, package dependencies, file contents) and lists the packs that apply with the signal that matched. Skips dependencies, build output and worktrees. |
+| `install-stack-skills.mjs [--skills a,b] [--fill f.json] [--drafts dir] [--force] [--dry-run]` | The only way setup writes `.claude/skills/` (Claude Code asks approval for its own Write/Edit there, so headless runs would fail). Copies the chosen packs (without `stack.json`), fills each one's "## This project" section from `--fill` (`{"<skill>": "<markdown>"}`), installs the from-scratch skills in `--drafts` (one folder each, with a `SKILL.md`) and removes that folder once all are in. Each skill is written beside its target and swapped in, so no empty folder is left; an empty folder counts as not installed. Keeps a skill the project already has unless `--force`, and prints the suggested `stackSkills` map from each pack's default globs. Exits 1 on an unknown pack or bad input, 3 while a `<!-- setup:` placeholder is left. |
+| `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Exits 1 when something is pending, 2 without a config. |
+
+Templates copied by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
 
 ## Docs (`scripts/docs/`)
+
+Templates for specs, subject glossaries, the glossary index and decisions are in `scripts/docs/templates/`.
 
 | Command | What it does |
 |---|---|
@@ -79,23 +88,18 @@ Public API changed: no | yes: <what>
 | `migrate-docs.mjs --plan [--format f]` | Writes a proposed mapping to `.zero-friction/migration.json` and prints it. Nothing else is written. |
 | `migrate-docs.mjs --apply [--mapping file]` | Executes an approved mapping. Each entry is `{source, target, kind}` with kind `spec`, `history`, `plan`, `decision`, `glossary`, `delete` or `keep`. |
 
-## Skills (`scripts/skills/`)
+## Friction: skills, repeated work and feedback (`scripts/friction/`)
 
 | Command | What it does |
 |---|---|
 | `lint-skill.mjs <path...> [--json]` | Checks SKILL.md and agent files: under 500 lines, frontmatter with name and description, gerund name, "Not for" in the description, one-level reference links, a table of contents in references over 100 lines, no all-caps ALWAYS/NEVER/MUST. |
 | `find-repeated-work.mjs [--dir <sessions>] [--json]` | Reads Claude Code session logs (`~/.claude/projects/<project>/*.jsonl` by default) and lists repeated shell commands and repeated questions. |
-
-## Friction feedback (`scripts/feedback/`)
-
-| Command | What it does |
-|---|---|
 | `send-feedback.mjs record --pattern --piece --where --scope local\|generalizable` | Appends an item (FF-n) to `.zero-friction/friction-feedback.md`. |
 | `send-feedback.mjs pending [--json]` | Lists generalizable items not sent yet. |
 | `send-feedback.mjs send --items --title --body-file [--repo]` | Opens one issue in the plugin repository with the approved text through `gh` and marks the items (exit 0). Without a signed-in `gh`, prints the GitHub MCP fields and a prefilled link (exit 3) and marks nothing. |
 | `send-feedback.mjs mark --items (--url \| --link)` | Marks items sent through the MCP, or handed over as a link. |
 
-## UI, evidence, design system
+## Evidence (`scripts/evidence/`) and UI (`scripts/ui/`)
 
 | Command | What it does |
 |---|---|
@@ -104,15 +108,8 @@ Public API changed: no | yes: <what>
 | `evidence/visual-changes.mjs [--base <ref>]` | Lists changed files that match `evidence.visualChangeGlobs`. Exit 0 when there is a visual change, 1 when there is none. |
 | `evidence/shoot.mjs --id <id> --label before\|after (--story <id> [--base <url>] \| --url <url> [--name <n>])` | One screenshot per `evidence.viewports` × `evidence.themes`, cropped to the content, animations frozen, `mask` painted over; collected into the delivery's evidence. Exit 3 without Playwright or a browser. |
 | `evidence/compose.mjs --id <id>` | With `evidence.beforeAfter: side-by-side`, puts each before/after pair in one labelled image (labels in `languages.specs`). |
+| `evidence/check-recorder.mjs [--json]` | Checks that this machine can record evidence videos: Playwright in the project, Playwright's own ffmpeg build in its browsers cache (`PLAYWRIGHT_BROWSERS_PATH`, else the OS cache folder), and ffmpeg on PATH when `video.format` is mp4 or gif. Exit 1 with `npx playwright install ffmpeg` when the build is missing (once per machine and Playwright version, CI included), 3 without Playwright, 4 when video is off. |
 | `evidence/record.mjs --id <id> (--story <id> \| --url <url>) --steps <steps.json>` | Records the flow (click, fill, press, hover, waitFor, wait), capped at `evidence.video.maxSeconds`, converted to `video.format` when ffmpeg is on PATH. Without Playwright's recorder: numbered frames in one image. Exit 4 when video is off. |
 | `evidence/note.mjs --id <id> [--summary "..."]` | Writes `note.md` from `evidence.noteTemplate` and the index, and prints `attachTo` (tracker, pr) and `kept`. |
 | `lib/evidence.mjs` | Evidence settings with defaults (`evidenceSettings`), shot names and pairing, the note text. |
-| `design-system/compare-tokens.mjs [--tokens file] [--json]` | Compares the DS tokens with the CSS custom properties in `designSystem.styleGlobs` and finds raw colors. Divergences already listed in a spec's "DS divergences" table are skipped. Exits 1 on new findings. |
-
-## Stacks (`scripts/stacks/`)
-
-| Command | What it does |
-|---|---|
-| `detect-stacks.mjs [--json] [--root <dir>]` | Read-only. Matches the project against every `stacks/*/stack.json` (files, package dependencies, file contents) and lists the packs that apply with the signal that matched. Skips dependencies, build output and worktrees. |
-| `install-stack-skills.mjs [--skills a,b] [--fill f.json] [--drafts dir] [--force] [--dry-run]` | The only way setup writes `.claude/skills/` (Claude Code asks approval for its own Write/Edit there, so headless runs would fail). Copies the chosen packs (without `stack.json`), fills each one's "## This project" section from `--fill` (`{"<skill>": "<markdown>"}`), installs the from-scratch skills in `--drafts` (one folder each, with a `SKILL.md`) and removes that folder once all are in. Each skill is written beside its target and swapped in, so no empty folder is left; an empty folder counts as not installed. Keeps a skill the project already has unless `--force`, and prints the suggested `stackSkills` map from each pack's default globs. Exits 1 on an unknown pack or bad input, 3 while a `<!-- setup:` placeholder is left. |
-| `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Exits 1 when something is pending, 2 without a config. |
+| `ui/compare-tokens.mjs [--tokens file] [--json]` | Compares the DS tokens with the CSS custom properties in `designSystem.styleGlobs` and finds raw colors. Divergences already listed in a spec's "DS divergences" table are skipped. Exits 1 on new findings. |

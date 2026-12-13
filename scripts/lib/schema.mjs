@@ -1,5 +1,5 @@
 // A small JSON Schema checker for the config schema: type, enum, properties, required, additionalProperties,
-// items, anyOf, minimum and local $ref. Enough for templates/config.schema.json; not a general validator.
+// items, anyOf, minimum and local $ref. Enough for scripts/config/templates/config.schema.json; not a general validator.
 const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
 const typeOk = (want, v) => [].concat(want).some((t) => t === typeOf(v) || (t === 'number' && typeof v === 'number'));
 

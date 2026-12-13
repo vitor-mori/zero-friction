@@ -17,7 +17,7 @@ export function initDelivery(root, config, id, title, specs = [], blocks = []) {
   const blockSections = names.map((b) => `### ${b}\nFiles: \nInterfaces: none\nDepends on: none\n\nReuse and generation:\n- Similar code found: \n- Generator: \n- Shared piece: \n\n- [ ] `).join('\n\n');
   const plan = `# ${id} ${title}\n\nSpecs: ${specs.join(', ')}\n\n## Blocks\n\n${blockSections}\n\n## State (updated at every stop)\n\nSummary: not started\nPending decisions: none\nNext step: implement the blocks\n`;
   fs.writeFileSync(path.join(dir, 'plan.md'), plan);
-  const tpl = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'block.md'), 'utf8');
+  const tpl = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'delivery', 'templates', 'block.md'), 'utf8');
   for (const b of names) {
     fs.writeFileSync(path.join(dir, `${b}.md`), tpl.replace('{{block-name}}', b).replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'start the block').replace('{{comma-separated paths}}', 'none').replace('{{what was reused or generated, or why nothing was}}', 'not yet'));
   }

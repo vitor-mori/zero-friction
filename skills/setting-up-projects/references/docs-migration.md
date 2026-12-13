@@ -47,8 +47,8 @@ Point out entries the script was unsure about (two sources merged into one targe
 
 1. Apply the person's corrections by editing the entries in `.zero-friction/migration.json`; allowed kinds are `spec`, `history`, `plan`, `decision`, `glossary`, `delete` and `keep`.
 2. On a new branch: `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/migrate-docs.mjs" --apply`.
-3. Verify: every `target` exists; no `source` remains except `keep` entries; each new spec has the sections of `templates/spec.md` with headings in `languages.specs`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists the migrated plans.
-4. Terms imported into `paths.glossary` that belong to one subject move to that subject's `glossary.md` (from `templates/subject-glossary.md`), and its spec's "Terms" section links to it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the glossary index.
+3. Verify: every `target` exists; no `source` remains except `keep` entries; each new spec has the sections of `scripts/docs/templates/spec.md` with headings in `languages.specs`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists the migrated plans.
+4. Terms imported into `paths.glossary` that belong to one subject move to that subject's `glossary.md` (from `scripts/docs/templates/subject-glossary.md`), and its spec's "Terms" section links to it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the glossary index.
 5. Delete `.zero-friction/migration.json`, commit, and hand the branch to `delivering`.
 
 ## Flat specs from an earlier setup

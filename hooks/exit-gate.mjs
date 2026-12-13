@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// Stop and SubagentStop: run the affected checks on changed files; block the stop while they fail.
+// When they pass, scan the change for repeated code and stop once per new finding with where it repeats.
+import crypto from 'node:crypto';
+import { readInput, block, tail, agentName, bumpCounter, resetCounter } from '../scripts/lib/hookio.mjs';
+import { scan, describe } from '../scripts/reuse/reuse-scan.mjs';
+import { loadConfig, configFor } from '../scripts/lib/config.mjs';
+import { matches } from '../scripts/lib/glob.mjs';
+import { sh, changedFiles, shellQuote } from '../scripts/lib/run.mjs';
+
+const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
+const input = readInput();
+const cwd = input.cwd || process.cwd();
+if (READ_ONLY.includes(agentName(input))) process.exit(0);
+
+const { root, configured, config } = loadConfig(cwd);
+if (!configured) process.exit(0);
+const files = changedFiles(root, config.gitHost?.baseBranch || 'main').filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md'));
+// Markdown (specs, ADRs, AGENTS.md, usage skills) is not what build and test checks guard; setup writes only docs and must not trip them.
+if (!files.length) process.exit(0);
+
+// Each changed file runs the affected checks of its project (a project's own list, or the top-level one).
+// The same command for several projects runs once with all their files.
+const groups = new Map();
+for (const f of files) for (const cmd of configFor(config, f, matches).commands.affectedChecks) {
+  if (!groups.has(cmd)) groups.set(cmd, []);
+  groups.get(cmd).push(f);
+}
+const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
+
+// Repetition is a fact to act on, not a failure: the same finding stops the turn at most once.
+function reuseCheck() {
+  let r;
+  try { r = scan(root, config); } catch { return; }
+  if (!r.hits.length && !r.text) return;
+  const id = crypto.createHash('sha1').update(r.hits.map((h) => `${h.file}|${h.other.file}`).sort().join(',') + (r.text || '')).digest('hex').slice(0, 12);
+  if (bumpCounter('reuse', `${key}-${id}`) > 1) return;
+  block(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then finish as you would.`);
+}
+
+if (!groups.size) { reuseCheck(); process.exit(0); }
+
+const failures = [];
+for (const [cmd, own] of groups) {
+  const r = sh(cmd.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
+  if (!r.ok) failures.push(`$ ${cmd.replaceAll('{files}', own.join(' '))}\n${tail(r.output, 2500)}`);
+}
+if (!failures.length) { resetCounter('gate', key); reuseCheck(); process.exit(0); }
+
+const attempt = bumpCounter('gate', key);
+const max = config.maxGateAttempts ?? 3;
+if (attempt > max) {
+  resetCounter('gate', key);
+  process.stderr.write(`zero-friction: checks still failing after ${max} attempts; stopping anyway. Say so in your report.\n`);
+  process.exit(0);
+}
+block(`Checks failed on the files you changed (attempt ${attempt} of ${max}). Fix the cause; do not disable the check.\n\n${failures.join('\n\n')}`);

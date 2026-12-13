@@ -9,7 +9,7 @@ EDD treats AI behavior the way TDD treats code: write down what "right" looks li
 
 ## 1. Read before writing cases
 
-Start from real runs: session transcripts, review comments, failed deliveries, the person's complaints. List the failures you actually see, grouped by cause. Cases written before reading runs test imagined problems. `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/find-repeated-work.mjs"` surfaces repeated commands and questions from session logs, with the person's permission to read them.
+Start from real runs: session transcripts, review comments, failed deliveries, the person's complaints. List the failures you actually see, grouped by cause. Cases written before reading runs test imagined problems. `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/find-repeated-work.mjs"` surfaces repeated commands and questions from session logs, with the person's permission to read them.
 
 ## 2. Set the budget and the bar
 

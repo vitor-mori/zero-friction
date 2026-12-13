@@ -39,7 +39,7 @@ Depends on: shared-border
 - **Items:** a checkbox list; each item names the check that proves it (a test, a story, a command, a screenshot). An item without a check cannot be closed honestly.
 - **Reuse and generation:** three lines every block answers before it is implemented, because models rarely pick a refactor on their own but do when asked a direct question:
   - *Similar code found:* search for code of the same shape the block will add (`Grep` for the class or function skeleton, `Glob` for the folder pattern) and list the paths, or write "none" after searching.
-  - *Generator:* run `node "${CLAUDE_PLUGIN_ROOT}/scripts/generators/list.mjs"` and name the one the block uses for new files, or "none exists".
+  - *Generator:* run `node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs"` and name the one the block uses for new files, or "none exists".
   - *Shared piece:* the existing piece the block reuses; or the abstraction it proposes when this is the third copy of code that changes for the same reason (`extracting-generators` decides between a generator and a shared base); or one line on why the copies stay apart. A shared piece the person has not approved is a pending decision, not an item.
 
 ## 3. Decide what runs in parallel, and where
@@ -102,6 +102,6 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `templates/plan.md`, `templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
+- Sources: `dev/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `scripts/delivery/templates/plan.md`, `scripts/delivery/templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
 - Date: 2026-12-13.
 - Known limits: file overlap is checked by reading globs, not by the script; an indirect coupling (dependency injection, a shared template) can still conflict, and `assemble-delivery.mjs` reports it at merge time.

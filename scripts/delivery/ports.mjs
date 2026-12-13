@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, gitRoot } from '../lib/config.mjs';
-import { portsFor } from '../hooks/worktree-create.mjs';
+import { portsFor } from '../lib/worktrees.mjs';
 
 export function currentPorts(cwd = process.cwd()) {
   const top = gitRoot(cwd) || cwd;

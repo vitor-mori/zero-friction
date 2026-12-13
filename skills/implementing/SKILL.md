@@ -65,6 +65,6 @@ When something visual changed, show the screenshot and link and ask the person t
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Testes", "Validação visual e playgrounds", "Travas por hook"; `agents/implementer.md`.
+- Sources: `dev/SPEC.md` sections "Testes", "Validação visual e playgrounds", "Travas por hook"; `agents/implementer.md`.
 - Date: 2026-12-13.
 - Known limits: the main checkout is not write-protected for the main session (`protectMainCheckout` only applies to the implementer agent), so the branch in step 1 is what keeps the base branch clean.

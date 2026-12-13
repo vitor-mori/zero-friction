@@ -20,7 +20,7 @@ A skill is instructions another model reads at the moment it needs them. Only it
 1. **Start from real failures.** Read the transcripts, review comments or eval results that show what goes wrong today. A skill written from imagination fixes problems nobody has.
 2. **Baseline.** With `running-evals`, run the current version (or no skill) on the cases before changing anything.
 3. **Write** following the rules below.
-4. **Lint:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" <skill-folder> [--json]`. It checks length, frontmatter, gerund name, "Not for", one-level links, tables of contents in long references and all-caps commands. Fix every finding; it checks only what needs no model.
+4. **Lint:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/lint-skill.mjs" <skill-folder> [--json]`. It checks length, frontmatter, gerund name, "Not for", one-level links, tables of contents in long references and all-caps commands. Fix every finding; it checks only what needs no model.
 5. **Measure** with `running-evals` against the baseline, including whether the description fires on the right requests and stays quiet on near misses.
 
 ## Rules

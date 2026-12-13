@@ -16,7 +16,7 @@ Flatten by joining the path with `-` (`color.primary.500` → `color-primary-500
 ## Run
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/design-system/compare-tokens.mjs" --tokens <file> --json
+node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/compare-tokens.mjs" --tokens <file> --json
 ```
 
 It reports tokens that exist in the source but differ or are missing in the styles under `designSystem.styleGlobs`, and raw colors used where a token exists. Exit 1 means new findings; divergences already in a spec's "DS divergences" table are skipped.

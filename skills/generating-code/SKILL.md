@@ -10,7 +10,7 @@ A generator writes a new piece the way the project already writes it: names, fol
 ## 1. List what exists
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/generators/list.mjs" --for <path of the new file>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs" --for <path of the new file>
 ```
 
 It prints one line per generator: the config's `generators` registry first (the project's own, with the globs each creates), then what the repo declares (Nx local plugins and `nx.json` defaults, `angular.json`, Plop, `turbo gen`, mason bricks, JHipster, Gradle tasks named `gen*`/`generate*`, package scripts named `gen*`/`generate*`/`new*`/`scaffold*`). In an Nx workspace, `npx nx list <plugin>` lists an installed plugin's generators; run it only for the plugin that matches the kind of file.
@@ -49,6 +49,6 @@ A new script (a check, a codegen, a report) goes where the project runs scripts,
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` section "Generators e reuso"; research doc of 2026-12-12 (Nx moved generators to skills plus CLI in 2026 and removed built-in executors in favor of inferred targets); [Nx generate code](https://nx.dev/docs/features/generate-code); [Claude Code hooks](https://code.claude.com/docs/en/hooks).
+- Sources: `dev/SPEC.md` section "Generators e reuso"; research doc of 2026-12-12 (Nx moved generators to skills plus CLI in 2026 and removed built-in executors in favor of inferred targets); [Nx generate code](https://nx.dev/docs/features/generate-code); [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 - Date: 2026-12-13.
 - Known limits: `list.mjs` finds Gradle tasks and package scripts by name only; a generator with another name has to be in the config registry. The write hook stops only paths listed in a registry entry's `creates`.

@@ -13,7 +13,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 2. Read the specs the plan lists. They hold the current behavior and the terms to use.
 3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules.
 4. Map what the change touches (callers, tests, exports, config) with codegraph if it is installed, otherwise with Grep. Climb the reuse ladder from the base rules before writing new code.
-5. Read your block's "Reuse and generation" lines in the plan and do what they say. For each new file, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/generators/list.mjs" --for <file>` and use the generator that creates that kind of file (the `generating-code` skill: preview, run, then edit). The write hook stops a hand-written file in a path a registered generator creates.
+5. Read your block's "Reuse and generation" lines in the plan and do what they say. For each new file, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs" --for <file>` and use the generator that creates that kind of file (the `generating-code` skill: preview, run, then edit). The write hook stops a hand-written file in a path a registered generator creates.
 
 ## While writing
 

@@ -13,10 +13,10 @@ Run every check, collect the results, then report once. Each result names the co
 
 ### 1. Config
 
-- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0. It checks the file against `templates/config.schema.json` (an error is a finding) and warns on older forms, which still work and are not findings on their own: `projectType` (read as one root project), `workflowMinBlocks` (read as `orchestration.minIndependentBlocks`), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`). A project `path` that does not exist and a `tagRules` tag no project has are findings. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0. It checks the file against `scripts/config/templates/config.schema.json` (an error is a finding) and warns on older forms, which still work and are not findings on their own: `projectType` (read as one root project), `workflowMinBlocks` (read as `orchestration.minIndependentBlocks`), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`). A project `path` that does not exist and a `tagRules` tag no project has are findings. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled.
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs"` lists what the workspace has (Nx, package.json or pnpm workspaces, Gradle, Maven); a project missing from either side is a finding, and the fix is `workspace-projects.mjs --write`.
 - Every `generators` entry still runs: its command with the generator's dry-run flag exits 0 (skip entries without one and say so).
-- Every skill named in `stackSkills`, top level and per project, has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
+- Every skill named in `stackSkills`, top level and per project, has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/lint-skill.mjs" .claude/skills/*` passes.
 
 ### 2. Commands
 
@@ -39,7 +39,7 @@ An empty command is fine (the hooks skip it); say so only when the stack now has
 - **codegraph:** installed for the project, and its index newer than the last commit that touched source files. Use its own status command (`codegraph --help` lists it); an index older than the last source commit is stale, and the fix is to re-index.
 - **context-mode:** listed in `/plugin` as enabled.
 - **RTK:** only when it was chosen at setup; `rtk --version` answers.
-- **Playwright:** only when `ui.storybookUrl` or `ui.playgrounds` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url about:blank` exits 3 when it is missing.
+- **Playwright:** only when `ui.storybookUrl` or `ui.playgrounds` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url about:blank` exits 3 when it is missing. When video is on (`evidence.video.enabled` not false), `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check-recorder.mjs"` exits 1 when Playwright's ffmpeg build is missing on this machine; the fix is `npx playwright install ffmpeg`, after the person's yes. It also says when `video.format` is mp4 or gif and ffmpeg is not on PATH.
 - **Git host and tracker:** the connection in `gitHost.connection` and `tracker.connection` answers a read-only call (for example `gh auth status`, `glab auth status`, or listing one item through the MCP server). A failure here usually means an expired token in the plugin's `userConfig`.
 
 ### 4. Deliveries
@@ -64,6 +64,6 @@ Fixes change the project (config edits, installs, re-indexing), so they wait for
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
+- Sources: `dev/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
 - Date: 2026-12-12.
 - Known limits: codegraph's status command is not named in the spec, so the check reads it from `codegraph --help`. Whether codegraph indexes Angular templates and dependency injection is not confirmed, so a fresh index can still miss those links. The format check assumes the repository is formatted with `formatFile`; a repo that never was will show every file as changed.

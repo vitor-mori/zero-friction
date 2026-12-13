@@ -1,4 +1,6 @@
 node_modules/
-evals/.runs/
+# EDD output stays outside the repo (run-local writes to /tmp/edd); these catch runs pointed inside it
+dev/evals/.runs/
+dev/evals/cases/results/
+.edd/
 *.log
-evals/cases/results/

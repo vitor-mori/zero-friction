@@ -57,6 +57,6 @@ When the person asks what changed, or starts the day: summarize since the last s
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` section "Issues atribuídas"; `templates/config.json` (`tracker`).
+- Sources: `dev/SPEC.md` section "Issues atribuídas"; `scripts/config/templates/config.json` (`tracker`).
 - Date: 2026-12-12.
 - Known limits: "since the last session" depends on what the connection can filter by date; when it cannot, use the last 24 hours and say so in one line.

@@ -1,0 +1,26 @@
+# Evals (EDD)
+
+Cases that prove the plugin's behavior, from a one-line color change to a batch handled by run-delivery.
+
+- `fixtures/acme-ui/base`: an Angular-like component library (button, text field, select) with lint and tests that run on plain Node.
+- `fixtures/acme-ui/legacy-docs`: OpenSpec plus mattpocock-style docs (`.scratch/`, `GLOSSARY.md`, `docs/adr/`), for setup and migration.
+- `fixtures/acme-ui/zf-config` and `zf-docs`: the same project after setup, with living specs and History tables.
+- `fixtures/new-project`: an almost empty app.
+- `fixtures/nx-angular`, `spring-api`, `flutter-app`: one project per stack pack, for the setup detection cases (`setup-stack-*`). `setup-stack-spring-generate` runs setup past the briefing on `spring-api` and checks that every name in `stackSkills` has a `SKILL.md` written through `install-stack-skills.mjs`, with no placeholder or empty folder left.
+- `cases/<case>/`: `prompt.md`, `graders/*.md`, `setup.json` (fixture layers and git steps), optional `files/` (open deliveries) and `mock.json` (what Workflow returns).
+
+## Running
+
+With an authenticated CLI: `claude plugin eval dev/evals/cases --max-cost-usd 5` (the `regex`, `file_exists` and `llm` graders use the official format).
+
+Without one, `run-local.mjs` prepares each case as a git repo and builds the prompt a runner agent receives, then grades the result:
+
+```bash
+node dev/evals/run-local.mjs prepare all --runs 2          # writes /tmp/edd/<case>/<run>/.edd/prompt.md
+node dev/evals/run-local.mjs prepare small-request --runs 1 --baseline   # same prompt without the plugin
+# run an agent per prompt file; it writes .edd/final.md and .edd/calls.jsonl
+node dev/evals/run-local.mjs grade all
+node dev/evals/run-local.mjs report > dev/evals/RESULTS.md
+```
+
+Local-only grader types: `unchanged` (globs that must not change since the start) and `shell` (a command that must exit 0). The runner calls the plugin's real hooks through `.edd/hook.sh`; Workflow and Agent calls are recorded in `.edd/calls.jsonl` and answered from `mock.json`.

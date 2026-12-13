@@ -3,7 +3,7 @@
 //   config.mjs get [<key.path>]     value of a key (objects and lists as JSON, strings as is)
 //   config.mjs for <file>           the file's project, stack skills, commands, sizing, generators and specs
 //   config.mjs projects             the projects list
-//   config.mjs validate [--json]    checks the project's own file against templates/config.schema.json
+//   config.mjs validate [--json]    checks the project's own file against scripts/config/templates/config.schema.json
 // Exit codes: 0 found or valid, 1 key not found or invalid, 2 usage. Prints "not set up" to stderr when the project has no config.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,7 @@ export function getKey(config, key) {
 
 // Errors break a hook or a skill; warnings are older fields or settings that do nothing.
 export function validateConfig(root, raw) {
-  const schema = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'config.schema.json'), 'utf8'));
+  const schema = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.schema.json'), 'utf8'));
   const errors = validate(schema, raw);
   const warnings = [];
   if (raw.projectType) warnings.push('projectType is an older field; projects[].type replaces it');

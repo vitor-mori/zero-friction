@@ -8,7 +8,7 @@
 - [Stack skills](#stack-skills)
 - [Checking the result](#checking-the-result)
 
-Start from `${CLAUDE_PLUGIN_ROOT}/templates/config.json` and replace every value with what the project shows. The scripts merge the project file over the template, so a field left at the template value means the template's tools (Prettier, ESLint, tsc, Vitest), which may not exist here. Tool names below are examples, not defaults.
+Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and replace every value with what the project shows. The scripts merge the project file over the template, so a field left at the template value means the template's tools (Prettier, ESLint, tsc, Vitest), which may not exist here. Tool names below are examples, not defaults.
 
 ## Fields
 
@@ -97,7 +97,7 @@ When many projects share a rule, write it once in `tagRules`, keyed by tag, inst
 
 - `creates`: globs of the files it makes. When an agent writes a new file there by hand, the write hook stops it once and names the command.
 - `project` or `tags` limit an entry to some projects; a project can also have its own `generators`.
-- `generators/list.mjs` finds the candidates; keep only what the team really uses. The `extracting-generators` skill adds entries later.
+- `reuse/list-generators.mjs` finds the candidates; keep only what the team really uses. The `extracting-generators` skill adds entries later.
 
 ## Orchestration
 
@@ -109,7 +109,7 @@ When many projects share a rule, write it once in `tagRules`, keyed by tag, inst
 
 ## Stack skills
 
-One skill per part of the stack that has its own rules: a UI framework, a backend language, the workspace tool, tests, stories. When the plugin has a pack for that part (`${CLAUDE_PLUGIN_ROOT}/stacks/<name>/`, found by `scripts/stacks/detect-stacks.mjs`), start from the pack: `scripts/stacks/install-stack-skills.mjs` copies it and prints the pack's default globs for `stackSkills`. Each one:
+One skill per part of the stack that has its own rules: a UI framework, a backend language, the workspace tool, tests, stories. When the plugin has a pack for that part (`${CLAUDE_PLUGIN_ROOT}/stacks/<name>/`, found by `scripts/setup/detect-stacks.mjs`), start from the pack: `scripts/setup/install-stack-skills.mjs` copies it and prints the pack's default globs for `stackSkills`. Each one:
 
 - has a gerund name (`writing-angular-components`, `working-in-nx`) and follows `authoring-skills`;
 - says what the project actually does, with paths to two or three files that show it, so the implementer copies the project's pattern instead of a generic one;
@@ -123,4 +123,4 @@ Map each skill to the globs where it applies, for example `{ "libs/**/*.ts": ["w
 - The file is valid: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0 (errors) and lists warnings for older fields and missing paths.
 - Every command runs: `checking-health` runs each one on a sample file.
 - `config.mjs for <file>` on one file of each project prints the expected project, stack skills and commands.
-- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.
+- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.

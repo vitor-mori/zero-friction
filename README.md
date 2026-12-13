@@ -10,7 +10,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - Quality gates live in hooks (lint per file, checks on exit, read-only reviewer, worktree guard, report format).
 - One PR per delivery, or a delivery branch when the git host is not connected.
 
-The full design is in [docs/SPEC.md](docs/SPEC.md) (Portuguese).
+The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese).
 
 ## Install
 
@@ -26,26 +26,39 @@ Then ask Claude to set the project up (the `setting-up-projects` skill). Until t
 
 ## Layout
 
-| Folder | What is there |
-|---|---|
-| `core/core.md` | The base rules, injected at session start |
-| `skills/` | 25 skills: flow, quality and docs, building (including generating code and extracting generators), project |
-| `agents/` | `implementer`, `reviewer`, `researcher` |
-| `workflows/run-delivery.js` | The delivery workflow |
-| `hooks/hooks.json` | Hook wiring; the scripts are in `scripts/hooks/` |
-| `scripts/` | Deterministic steps the skills call; see [scripts/README.md](scripts/README.md) |
-| `stacks/` | Ready-made stack skills (Nx, Angular, Spring Boot, Flutter, JS/TS lint and format, component workshops); setup copies the ones a project uses into its `.claude/skills/` |
-| `templates/` | Config, spec, subject glossary, decision, plan, block and glossary templates copied by setup |
-| `evals/` | EDD cases, fixtures and results |
-| `tests/` | `node --test` suite for scripts, hooks and the workflow |
+Grouped by context. The first five folders are where Claude Code looks for plugin parts; everything the skills run sits in `scripts/`, one folder per context with its own templates; `dev/` is only for working on the plugin.
+
+```text
+.claude-plugin/      plugin.json and marketplace.json
+agents/              implementer, reviewer, researcher
+skills/              25 skills: flow, quality and docs, building, project
+workflows/           run-delivery.js
+hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start)
+stacks/              stack skill packs that setup copies into a project's .claude/skills/
+scripts/             what skills and hooks run, by context (see scripts/README.md)
+  config/            get, for, projects, validate; templates/config.json and config.schema.json
+  setup/             workspace projects, stack packs, auto-update; templates/ for AGENTS.md and .worktreeinclude
+  delivery/          plans, blocks, branches, ports; templates/plan.md and block.md
+  docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
+  reuse/             reuse scan and generators list
+  evidence/          screenshots, video, recorder check, note
+  ui/                capture and design-token comparison
+  friction/          skill lint, repeated work, feedback to the plugin
+  lib/               shared modules
+dev/
+  SPEC.md            the design, in Portuguese
+  tests/             node --test suite for scripts, hooks and the workflow
+  evals/             EDD: cases, fixtures, the local runner and RESULTS.md
+```
 
 ## Development
 
 ```bash
 npm test                                  # scripts, hooks and workflow
-node scripts/skills/lint-skill.mjs skills agents
+node scripts/friction/lint-skill.mjs skills agents stacks
 claude plugin validate .
-claude plugin eval evals/cases            # needs a signed-in Claude Code
+claude plugin eval dev/evals/cases        # needs a signed-in Claude Code
+node dev/evals/run-local.mjs prepare all  # without one; runs go to /tmp/edd, outside the repo
 ```
 
 Requires Node 20 or newer. The scripts have no dependencies.

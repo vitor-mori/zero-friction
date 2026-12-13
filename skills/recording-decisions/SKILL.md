@@ -26,7 +26,7 @@ Two tests, in order.
 ## Writing the ADR
 
 1. Find the folder and the next number. The folder is `decisions` from `config.mjs for <a file the decision touches>`: a published library with decisions of its own can set its own `decisions` in its project entry; every other project uses the global `paths.decisions` (default `docs/adr`). List that folder and take the highest `NNNN` plus one, four digits. Check no other file already uses that number; duplicated numbers make links ambiguous.
-2. Copy `${CLAUDE_PLUGIN_ROOT}/templates/decision.md` to `<paths.decisions>/NNNN-<kebab-title>.md`.
+2. Copy `${CLAUDE_PLUGIN_ROOT}/scripts/docs/templates/decision.md` to `<paths.decisions>/NNNN-<kebab-title>.md`.
 3. Fill it in the language of `languages.specs` (section titles included):
    - Context: why a decision was needed, naming the subjects it crosses.
    - Decision: one to three sentences, starting with what was chosen ("We use oxlint before ESLint for every package").
@@ -62,6 +62,6 @@ ADRs are not edited after they are accepted. Write a new ADR whose Context says 
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "ADR só para o que cruza assuntos" and "Documentação viva"; `templates/decision.md`; [mattpocock/skills](https://github.com/mattpocock/skills) (ADR only when hard to reverse, surprising without context and the result of a real trade-off; a few sentences each); [MADR](https://adr.github.io/madr/) minimal template (context, decision, options).
+- Sources: `dev/SPEC.md` sections "ADR só para o que cruza assuntos" and "Documentação viva"; `scripts/docs/templates/decision.md`; [mattpocock/skills](https://github.com/mattpocock/skills) (ADR only when hard to reverse, surprising without context and the result of a real trade-off; a few sentences each); [MADR](https://adr.github.io/madr/) minimal template (context, decision, options).
 - Date: 2026-12-13.
 - Known limits: the cross-subject test is judgment; the reviewer's "Public API and docs" lens is where a wrongly placed ADR gets caught.

@@ -17,7 +17,7 @@ Read, cheapest first:
 - **Open plans and their decisions:** `.zero-friction/deliveries/*/plan.md` and block files. Closed deliveries leave no plan and, by default, no local evidence (it was attached to the issue or PR); kept evidence, when `paths.evidence` is set, stays under that folder. The same pending decision in different deliveries is a question the project could answer once.
 - **Decisions:** `paths.decisions`, for rules that exist on paper but keep being broken.
 - **Review comments:** recent merged PRs through the host connection in the config (read only), and `git log` messages of fix commits after review. The same request from the reviewer across PRs is a pattern.
-- **Session logs,** only with permission, because they hold whole conversations: `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/find-repeated-work.mjs" --json` (add `--dir <path>` when the logs are not in the default `~/.claude/projects/<project>/`). It lists repeated shell commands and repeated questions with counts.
+- **Session logs,** only with permission, because they hold whole conversations: `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/find-repeated-work.mjs" --json` (add `--dir <path>` when the logs are not in the default `~/.claude/projects/<project>/`). It lists repeated shell commands and repeated questions with counts.
 - **Earlier feedback:** `.zero-friction/friction-feedback.md`, so a pattern already handled is not proposed again.
 
 Ask for the log permission in the same numbered message as anything else you need, with a recommendation. Without it, work from the other sources and say in one line that logs were not read.
@@ -53,7 +53,7 @@ One message in the person's language: the proposals, numbered, each with the pat
 After the yes, build each piece with the matching skill (`authoring-skills` for skills and agents, `building-mcp-servers` for MCP servers, `handling-requests` for scripts, hooks and config changes). Then record it:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/feedback/send-feedback.mjs" record --pattern "<what repeated, with counts>" --piece "<kind and name>" --where "<path>" --scope local|generalizable
+node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/send-feedback.mjs" record --pattern "<what repeated, with counts>" --piece "<kind and name>" --where "<path>" --scope local|generalizable
 ```
 
 The file `.zero-friction/friction-feedback.md` is the project's record of what was improved and why; keep it in git with the rest of `.zero-friction/` except deliveries.
@@ -67,7 +67,7 @@ When there are unsent generalizable items (`send-feedback.mjs pending`) and the 
 3. **Send** with the approved text saved to a file in the session's scratch folder:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/feedback/send-feedback.mjs" send --items FF-2,FF-4 --title "<title>" --body-file <file> --json
+node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/send-feedback.mjs" send --items FF-2,FF-4 --title "<title>" --body-file <file> --json
 ```
 
 - Exit 0, `via: "gh"`: the issue is open and the items are marked with its link.
@@ -84,6 +84,6 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/feedback/send-feedback.mjs" send --items FF-
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Saúde e melhoria", "MCP próprio" and "EDD (`running-evals`)".
+- Sources: `dev/SPEC.md` sections "Saúde e melhoria", "MCP próprio" and "EDD (`running-evals`)".
 - Date: 2026-12-12.
 - Known limits: `find-repeated-work.mjs` sees only shell commands and questions in the logs, not manual steps outside Claude Code. The threshold of three occurrences is a first guess for the plugin's EDD to tune. The plugin repository is private, so `gh`, the MCP and the link work only for people with access to it.

@@ -56,14 +56,14 @@ For a small request, the only edit is usually the History row. If the default co
 
 ## Creating a spec
 
-Create the folder `<paths.specs>/<area>/<subject>/` in kebab-case and copy `${CLAUDE_PLUGIN_ROOT}/templates/spec.md` into it as `spec.md`. The area is an existing folder under the specs path (by default `foundations`, `shared`, `components`, `packages`, `project`); pick the one its neighbors use, and create a new area only when none fits.
+Create the folder `<paths.specs>/<area>/<subject>/` in kebab-case and copy `${CLAUDE_PLUGIN_ROOT}/scripts/docs/templates/spec.md` into it as `spec.md`. The area is an existing folder under the specs path (by default `foundations`, `shared`, `components`, `packages`, `project`); pick the one its neighbors use, and create a new area only when none fits.
 
 Describe what the subject does today, read from the code, not only the change being requested. A spec that holds only the new rule misleads the next reader into thinking that is all the subject does. Keep it short: the rules a maintainer needs, not a copy of the code. The requested change becomes the first History row (at the timing above); earlier history is unknown and is not invented.
 
 - Fill `targets` in the front matter with the globs of the files the subject lives in (`libs/ui/src/lib/button/**`, `src/main/java/**/order/**`). With targets, `config.mjs for <file>` hands the spec and its glossary to the implementer and reviewer of any change to those files, so nobody has to search for it. Use folder globs, not single files, so a new file in the subject is covered; a shared spec lists the files of every subject that follows it. Leave the front matter out only for a project preference with no files of its own.
 - Remove "Public API" when the subject has none.
 - Remove "DS divergences" when `designSystem.sources` is empty.
-- Terms of its own: create `glossary.md` next to the spec from `${CLAUDE_PLUGIN_ROOT}/templates/subject-glossary.md` and keep the spec's "Terms" section as the link to it. No terms of its own: no `glossary.md`, and remove the "Terms" section. A term that means the same in the whole project goes in the global glossary's "Project-wide terms" instead.
+- Terms of its own: create `glossary.md` next to the spec from `${CLAUDE_PLUGIN_ROOT}/scripts/docs/templates/subject-glossary.md` and keep the spec's "Terms" section as the link to it. No terms of its own: no `glossary.md`, and remove the "Terms" section. A term that means the same in the whole project goes in the global glossary's "Project-wide terms" instead.
 - "Related" lists other specs as `<area>/<subject>/spec.md` and links the ADRs in `paths.decisions` that apply to the subject.
 - After adding or changing a subject glossary, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` to rebuild the index of the global glossary. Never edit the index by hand.
 
@@ -118,6 +118,6 @@ It moves the folder to `<area>/_retired/<subject>/`, adds a History row with the
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Spec por assunto", "Glossário por spec", "Verificação contra o design system"; `templates/spec.md`; spec targets and retirement from the 0.5.0 research (zero-friction: pesquisa de melhorias para a 0.4.x).
+- Sources: `dev/SPEC.md` sections "Spec por assunto", "Glossário por spec", "Verificação contra o design system"; `scripts/docs/templates/spec.md`; spec targets and retirement from the 0.5.0 research (zero-friction: pesquisa de melhorias para a 0.4.x).
 - Date: 2026-12-13.
 - Known limits: without `targets` the search for an existing spec is text search; a spec with an unusual name and no file references can be missed, so when in doubt list the area folder and read the candidates' first paragraph.

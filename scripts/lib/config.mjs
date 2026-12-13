@@ -35,7 +35,7 @@ export function deepMerge(base, over) {
 }
 
 export function defaultConfig() {
-  return JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'config.json'), 'utf8'));
+  return JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.json'), 'utf8'));
 }
 
 // Returns { root, configured, config }. `configured` is false when the project has no config file.
