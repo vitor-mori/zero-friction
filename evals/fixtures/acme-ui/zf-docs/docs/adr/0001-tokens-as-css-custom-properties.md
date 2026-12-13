@@ -10,4 +10,4 @@ Cores diferentes entre componentes.
 Todos os componentes usam `--acme-*`.
 
 ## Consequências
-- foundations/color.md
+- foundations/color/spec.md

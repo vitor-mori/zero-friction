@@ -1,6 +1,6 @@
 # Another Storybook as the design system source
 
-Used when `designSystem.source` is `storybook`: the reference DS publishes its own Storybook (for example, a company DS the project consumes or wraps). The config or stack skill should hold its URL. This is not the project's own Storybook in `ui.storybookUrl`.
+Used for a `designSystem.sources` entry with `kind: "storybook"`, and its `url` is the Storybook to read. Two roles fit: `design-reference` when another DS publishes its own Storybook (for example, a DS the project consumes or wraps), and `component-check` when a public Storybook shows the built components to check against. This is not the project's own Storybook in `ui.storybookUrl`.
 
 ## Access
 

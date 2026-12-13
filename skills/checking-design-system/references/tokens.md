@@ -1,6 +1,6 @@
 # A tokens file as the design system source
 
-Used when `designSystem.source` is `tokens`, and by the other sources once they export their tokens. The file is `designSystem.tokensFile` (the project's own tokens, or another DS's tokens package).
+Used for a `designSystem.sources` entry with `kind: "tokens"`, and by the other sources once they export their tokens. The file is that entry's `file` (the project's own tokens, or another DS's tokens package); with several tokens entries, `compare-tokens.mjs` uses the first one.
 
 ## Formats
 

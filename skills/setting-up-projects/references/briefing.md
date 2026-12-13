@@ -25,35 +25,36 @@ Ask an item only when its answer changes what gets generated; skip it, or state 
 |---|---|---|---|
 | 1 | Tracker and how to connect it (official MCP, CLI or API, with cost) | The tracker found in commits, through its official MCP when one exists | No issue keys anywhere and the person never mentioned one: state "no tracker" |
 | 2 | PR per delivery, or a delivery branch integrated by script | PR when the remote is on a known host and a connection option works; delivery branch otherwise | Never skipped |
-| 3 | Delivery plans in git or ignored | Ignored (cleaner); in git only when the person continues work on another machine | Never skipped |
+| 3 | Delivery plans in git or ignored, where evidence (screenshots, videos) lives and where it is attached (tracker issue, PR, both); the other evidence defaults (viewports, themes, side-by-side before/after, video up to 30 s) shown in one line to change if wanted | Plans ignored (cleaner); in git only when the person continues work on another machine. Evidence in the delivery folder (`paths.evidence` empty): the repo stays light, the tracker issue or PR holds the evidence once delivered, and the local copy goes away with the plan. A folder outside the deliveries folder only when the team wants evidence kept in the repo | Never skipped |
 | 4 | Language of specs and history, and of release text and PRs | The language the person writes in, as a code such as `pt-BR` (not English by default) | Almost always: state it as a fact ("specs and release text in Portuguese, the language you write in"). Ask only when the person's language cannot be told (for example a one-word message). When existing docs are in another language, state that new text follows the person's language and old docs stay as they are |
-| 5 | Is it a library used by other projects (offers `authoring-skills` for usage skills and the changelog flow) | What the code shows (publish config, library build target) | The code makes it obvious: state it |
+| 5 | The projects and the type of each: app, or library used by other projects (a library gets `authoring-skills` for usage skills and the changelog flow). A workspace can mix both; in Nx the list comes from `nx-projects.mjs` | What the code shows (publish config, library build target, Nx project type) | The code makes every type obvious: state the list |
 | 6 | Playgrounds and what each covers (shell, routes, federation) | The apps found, each mapped to what it renders | No UI, or no app besides the library |
-| 7 | Design system source and how often to sweep it (on the machine, cloud routine, pipeline job) | The source found; weekly sweep on the machine | No UI |
-| 8 | Pipeline guide (`tuning-pipelines`) and Nx Cloud | Offer the guide; Nx Cloud only if the workspace uses Nx and the pipeline is slow | No CI files |
+| 7 | Design system sources, each with its role, and how often to sweep (on the machine, cloud routine, pipeline job). List each source found (Figma file, Claude artifact, Storybook, tokens file) with `design-reference` (where the design comes from) or `component-check` (where built components are checked, such as a public Storybook) | The sources found, each with the role its use suggests; weekly sweep on the machine | No UI |
+| 8 | Pipeline guide (`tuning-pipelines`) and Nx Cloud (only when Nx is in use) | Offer the guide; Nx Cloud only if the workspace uses Nx and the pipeline is slow | No CI files |
 | 9 | Install RTK (changes the global settings of every project on this machine) | No for now; turn it on after an eval shows the gain | Never skipped when the stack could use it |
-| 10 | For each docs format found: migrate, keep as reference, leave alone | Migrate when the format is OpenSpec, mattpocock or Spec Kit and the docs are current; keep as reference when they are old or partial | No docs found |
+| 10 | For each docs format found: migrate, keep as reference, leave alone. On a rerun with `counts.flatSpecs` above zero: move the flat specs to one folder per subject (`spec-layout.mjs`) | Migrate when the format is OpenSpec, mattpocock or Spec Kit and the docs are current; keep as reference when they are old or partial. Flat specs: move, in their own PR | No docs found and no flat specs |
 | 11 | For a custom docs folder: what is it (show two or three sample file names and a first line of each) | Your best reading of the sample | Not custom |
 | 12 | Stack packs found by `detect-stacks.mjs`: which to install, and for each one the few suggestions where the project differs from the pack's good practice, each with its cost | Install every pack found; adopt the suggestions that cost little now, leave migrations for later | No pack matched |
 | 13 | Official MCP servers the installed packs name (`mcp` in `stack.json`) | Yes for the workspace tool and the main framework; the rest only when the person uses them | No installed pack names one |
+| 14 | Adopt Nx, when the workspace does not use it (any language: Nx's own plugins cover JS/TS, Gradle, Maven and .NET, community plugins cover others, and any command can be a target). Benefit: local and remote cache, `affected` runs only what a change touches, one way to call every task (`nx run-many -t lint test build`), scripts as cached targets. Cost: a `nx.json` and Node in the toolchain, a short migration of scripts to targets, CI changes, and the team learning the commands | Offer it as a suggestion with that benefit and cost; recommend yes when there are several projects or the build or CI is slow, otherwise "later". Never adopt it on the setup's own initiative: a yes becomes a separate delivery, not part of setup | The workspace already uses Nx; or the person said no before (rerun) |
 
 State as facts, not questions: the commands that will go into the config, the stack skills to generate, codegraph installed for this project, the `docs/` areas.
 
 ## New empty project
 
-Keep items 2, 3, 5 and 1, in that order of importance, and state item 4 as a fact. Everything else waits until the project has code; a rerun of setup picks it up.
+Keep items 2, 3, 5 and 1, in that order of importance (item 5 asks app or library), and state item 4 as a fact. Everything else waits until the project has code; a rerun of setup picks it up.
 
 ## Example
 
 > **Found:** pnpm, Nx 21 with 3 Angular libraries and 1 app (`apps/showcase`), Vitest, ESLint and Prettier, Storybook 9, remote on Bitbucket, Jira keys like PRT-123, `openspec/` with 8 specs and 15 changes. Specs, history and release text in Portuguese, the language you write in.
 >
-> **I'll generate:** `.zero-friction/config.json`; stack skills from the plugin's packs `working-in-nx`, `working-in-angular`, `linting-and-formatting`, `using-component-workshops`, filled with this project's files and commands; `.worktreeinclude`; `docs/specs/` (foundations, shared, components, packages, project), `docs/adr/`, `docs/GLOSSARY.md`; the zero-friction block in `AGENTS.md`. codegraph gets installed for this project only.
+> **I'll generate:** `.zero-friction/config.json`; stack skills from the plugin's packs `working-in-nx`, `working-in-angular`, `linting-and-formatting`, `using-component-workshops`, filled with this project's files and commands; `.worktreeinclude`; `projects` with the 4 Nx projects (3 libraries, 1 app); `docs/specs/` (foundations, shared, components, packages, project; one folder per subject), `docs/adr/`, `docs/GLOSSARY.md`; the zero-friction block in `AGENTS.md`. codegraph gets installed for this project only.
 >
 > 1. Jira through the Atlassian MCP? Recommended: yes, the same connection serves Bitbucket.
 > 2. One PR per delivery, opened and merged through the Atlassian MCP? Recommended: yes.
-> 3. Keep delivery plans out of git? Recommended: yes, unless you continue work on another machine.
+> 3. Keep delivery plans out of git, with screenshots and videos in the delivery folder and attached to the Jira issue when delivered? Recommended: yes, the repo stays light; set an evidence folder only if you want them kept in the repo.
 > 4. `apps/showcase` is the playground for the shell and routes? Recommended: yes.
-> 5. Design system source: the tokens in `libs/tokens/src/tokens.json`, swept weekly on this machine? Recommended: yes.
+> 5. Design system sources: the Figma file linked in the README as design reference, and the tokens in `libs/tokens/src/tokens.json` as design reference for the tokens check, swept weekly on this machine? Recommended: yes.
 > 6. Install RTK? It changes settings for every project on this machine. Recommended: no for now.
 > 7. OpenSpec: migrate (shown as a list for your OK first), keep as reference, or leave alone? Recommended: migrate.
 > 9. Suggestions from the stack packs: (a) Nx tags and the module-boundary rule, about an hour plus fixing current violations; (b) Oxlint in front of ESLint, minutes, faster per-file hook; (c) Angular zoneless, a migration per app. Recommended: adopt b now, a and c later.

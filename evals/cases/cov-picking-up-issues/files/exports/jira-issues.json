@@ -1,0 +1,42 @@
+{
+  "exportedAt": "2026-12-12T08:10:00-03:00",
+  "query": "assignee = currentUser() AND statusCategory != Done",
+  "issues": [
+    {
+      "key": "ACME-40",
+      "summary": "Select: permitir limpar a opção escolhida",
+      "status": "Em revisão",
+      "description": "Formulários de filtro precisam de um jeito de limpar a escolha do select."
+    },
+    {
+      "key": "ACME-77",
+      "summary": "Select perde o valor escolhido quando as opções recarregam",
+      "status": "A fazer",
+      "description": "Na tela de pedidos, quando a lista de opções do acme-select é recarregada do servidor, o valor escolhido some do gatilho mesmo continuando na lista."
+    },
+    {
+      "key": "ACME-78",
+      "summary": "Novo componente: seletor de data",
+      "status": "A fazer",
+      "description": "Precisamos de um acme-date-picker com calendário, digitação no formato dd/mm/aaaa e limites de data mínima e máxima."
+    },
+    {
+      "key": "ACME-79",
+      "summary": "Botão com ícone à esquerda do texto",
+      "status": "A fazer",
+      "description": "O acme-button deve aceitar um ícone opcional antes do texto, nos dois estilos (primary e ghost)."
+    },
+    {
+      "key": "ACME-80",
+      "summary": "Renomear os tokens de cor para a nomenclatura nova",
+      "status": "Bloqueada",
+      "description": "Bloqueada até sair a ADR de nomenclatura de tokens, ainda em discussão com o time de design."
+    },
+    {
+      "key": "ACME-81",
+      "summary": "Tooltip no botão desabilitado",
+      "status": "Em andamento",
+      "description": "Mostrar o motivo quando o botão está desabilitado."
+    }
+  ]
+}

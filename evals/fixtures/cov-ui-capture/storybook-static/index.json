@@ -1,0 +1,9 @@
+{
+  "v": 5,
+  "entries": {
+    "components-button--docs": { "id": "components-button--docs", "title": "Components/Button", "name": "Docs", "importPath": "./projects/acme-ui/src/lib/button/button.stories.ts", "type": "docs", "tags": ["dev", "autodocs"] },
+    "components-button--complete": { "id": "components-button--complete", "title": "Components/Button", "name": "Complete", "importPath": "./projects/acme-ui/src/lib/button/button.stories.ts", "type": "story", "tags": ["dev", "test"] },
+    "components-select--complete": { "id": "components-select--complete", "title": "Components/Select", "name": "Complete", "importPath": "./projects/acme-ui/src/lib/select/select.stories.ts", "type": "story", "tags": ["dev", "test"] },
+    "components-text-field--complete": { "id": "components-text-field--complete", "title": "Components/Text Field", "name": "Complete", "importPath": "./projects/acme-ui/src/lib/text-field/text-field.stories.ts", "type": "story", "tags": ["dev", "test"] }
+  }
+}

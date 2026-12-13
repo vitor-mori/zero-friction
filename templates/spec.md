@@ -12,11 +12,14 @@
 
 ## Terms
 
-- {{term}}: {{meaning in this subject}}
+[glossary.md](glossary.md)
+
+{{Terms of this subject live in glossary.md next to this spec. Remove this section when the subject has no terms of its own.}}
 
 ## Related
 
-- {{area/subject.md}}: {{what they share}}
+- {{area/subject/spec.md}}: {{what they share}}
+- [{{NNNN-title}}]({{link to the ADR in paths.decisions}}): {{the decision that applies here}}
 
 ## DS divergences
 

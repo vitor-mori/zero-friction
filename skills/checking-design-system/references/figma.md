@@ -1,6 +1,6 @@
 # Figma as the design system source
 
-Used when `designSystem.source` is `figma`. The project's config or stack skill should hold the Figma file URL; if it does not, ask the person for it once and suggest saving it in the config.
+Used for a `designSystem.sources` entry with `kind: "figma"`, usually with role `design-reference`. The entry's `url` holds the Figma file URL; if it is empty, ask the person for it once and suggest saving it in that entry.
 
 ## Access
 
@@ -20,7 +20,7 @@ Without the MCP, the Figma REST API works with a personal token kept in the plug
 
 1. **Components and variants:** the component set's name and its variant properties with allowed values. Compare with the spec's "Public API".
 2. **Mapping:** with Code Connect, the map says which code component each Figma component is; without it, match by name and say in the finding that the match was by name.
-3. **Tokens:** variables (and their modes, such as light and dark) used by the component. Export them as a flat `name → value` JSON and pass it to `compare-tokens.mjs --tokens <file>` when `designSystem.tokensFile` is empty.
+3. **Tokens:** variables (and their modes, such as light and dark) used by the component. Export them as a flat `name → value` JSON and pass it to `compare-tokens.mjs --tokens <file>` when no source has `kind: "tokens"`.
 4. **Frames for the screen check:** the frame that shows the complete example of the component, captured with the screenshot tool at the same width as the story.
 
 ## Pitfalls

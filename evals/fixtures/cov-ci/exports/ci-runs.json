@@ -1,0 +1,678 @@
+{
+  "source": "gh run list --workflow ci.yml --limit 16 + gh run view --json jobs (exported 2026-12-11)",
+  "ratePerMinuteUsd": 0.008,
+  "runs": [
+    {
+      "id": 9100,
+      "event": "push",
+      "branch": "main",
+      "createdAt": "2026-11-20T12:00:00.000Z",
+      "queueSeconds": 76,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 245
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 188
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 267
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 786
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": 9101,
+      "event": "pull_request",
+      "branch": "feat/x1",
+      "createdAt": "2026-11-20T15:00:00.000Z",
+      "queueSeconds": 100,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 29,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 211
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 208
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 317
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 835
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 57
+          }
+        ]
+      }
+    },
+    {
+      "id": 9102,
+      "event": "pull_request",
+      "branch": "feat/x2",
+      "createdAt": "2026-11-21T12:00:00.000Z",
+      "queueSeconds": 90,
+      "conclusion": "failure",
+      "rerunOf": null,
+      "failureCause": "flaky e2e (timeout waiting for Storybook)",
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 259
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 158
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 307
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "failure",
+            "seconds": 783
+          },
+          {
+            "name": "Lint",
+            "conclusion": "skipped",
+            "seconds": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 9103,
+      "event": "push",
+      "branch": "main",
+      "createdAt": "2026-11-21T15:00:00.000Z",
+      "queueSeconds": 115,
+      "conclusion": "success",
+      "rerunOf": 9102,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 217
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 188
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 306
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 766
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 52
+          }
+        ]
+      }
+    },
+    {
+      "id": 9104,
+      "event": "pull_request",
+      "branch": "feat/x4",
+      "createdAt": "2026-11-22T12:00:00.000Z",
+      "queueSeconds": 68,
+      "conclusion": "failure",
+      "rerunOf": null,
+      "failureCause": "lint error",
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 31,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 285
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 161
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 302
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 995
+          },
+          {
+            "name": "Lint",
+            "conclusion": "failure",
+            "seconds": 55
+          }
+        ]
+      }
+    },
+    {
+      "id": 9105,
+      "event": "pull_request",
+      "branch": "feat/x5",
+      "createdAt": "2026-11-22T15:00:00.000Z",
+      "queueSeconds": 70,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 28,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 250
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 195
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 284
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 764
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 72
+          }
+        ]
+      }
+    },
+    {
+      "id": 9106,
+      "event": "push",
+      "branch": "main",
+      "createdAt": "2026-11-23T12:00:00.000Z",
+      "queueSeconds": 62,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 224
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 187
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 290
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 759
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 67
+          }
+        ]
+      }
+    },
+    {
+      "id": 9107,
+      "event": "pull_request",
+      "branch": "feat/x7",
+      "createdAt": "2026-11-23T15:00:00.000Z",
+      "queueSeconds": 110,
+      "conclusion": "failure",
+      "rerunOf": null,
+      "failureCause": "flaky e2e (timeout waiting for Storybook)",
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 233
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 158
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 352
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "failure",
+            "seconds": 784
+          },
+          {
+            "name": "Lint",
+            "conclusion": "skipped",
+            "seconds": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 9108,
+      "event": "pull_request",
+      "branch": "feat/x8",
+      "createdAt": "2026-11-24T12:00:00.000Z",
+      "queueSeconds": 89,
+      "conclusion": "success",
+      "rerunOf": 9107,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 29,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 244
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 168
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 318
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 832
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 67
+          }
+        ]
+      }
+    },
+    {
+      "id": 9109,
+      "event": "push",
+      "branch": "main",
+      "createdAt": "2026-11-24T15:00:00.000Z",
+      "queueSeconds": 67,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 26,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 215
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 167
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 302
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 741
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 52
+          }
+        ]
+      }
+    },
+    {
+      "id": 9110,
+      "event": "pull_request",
+      "branch": "feat/x10",
+      "createdAt": "2026-11-25T12:00:00.000Z",
+      "queueSeconds": 75,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 29,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 261
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 194
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 355
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 810
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 60
+          }
+        ]
+      }
+    },
+    {
+      "id": 9111,
+      "event": "pull_request",
+      "branch": "feat/x11",
+      "createdAt": "2026-11-25T15:00:00.000Z",
+      "queueSeconds": 54,
+      "conclusion": "failure",
+      "rerunOf": null,
+      "failureCause": "flaky e2e (timeout waiting for Storybook)",
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 28,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 241
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 206
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 302
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "failure",
+            "seconds": 843
+          },
+          {
+            "name": "Lint",
+            "conclusion": "skipped",
+            "seconds": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 9112,
+      "event": "push",
+      "branch": "main",
+      "createdAt": "2026-11-26T12:00:00.000Z",
+      "queueSeconds": 107,
+      "conclusion": "success",
+      "rerunOf": 9111,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 224
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 200
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 269
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 793
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 67
+          }
+        ]
+      }
+    },
+    {
+      "id": 9113,
+      "event": "pull_request",
+      "branch": "feat/x13",
+      "createdAt": "2026-11-26T15:00:00.000Z",
+      "queueSeconds": 80,
+      "conclusion": "failure",
+      "rerunOf": null,
+      "failureCause": "lint error",
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 32,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 285
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 211
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 345
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 934
+          },
+          {
+            "name": "Lint",
+            "conclusion": "failure",
+            "seconds": 64
+          }
+        ]
+      }
+    },
+    {
+      "id": 9114,
+      "event": "pull_request",
+      "branch": "feat/x14",
+      "createdAt": "2026-11-27T12:00:00.000Z",
+      "queueSeconds": 92,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 27,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 206
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 173
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 293
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 777
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 59
+          }
+        ]
+      }
+    },
+    {
+      "id": 9115,
+      "event": "push",
+      "branch": "main",
+      "createdAt": "2026-11-27T15:00:00.000Z",
+      "queueSeconds": 83,
+      "conclusion": "success",
+      "rerunOf": null,
+      "failureCause": null,
+      "job": {
+        "name": "ci",
+        "runner": "ubuntu-latest",
+        "billedMinutes": 28,
+        "steps": [
+          {
+            "name": "Install",
+            "conclusion": "success",
+            "seconds": 266
+          },
+          {
+            "name": "Build",
+            "conclusion": "success",
+            "seconds": 170
+          },
+          {
+            "name": "Unit tests",
+            "conclusion": "success",
+            "seconds": 355
+          },
+          {
+            "name": "Storybook e2e",
+            "conclusion": "success",
+            "seconds": 716
+          },
+          {
+            "name": "Lint",
+            "conclusion": "success",
+            "seconds": 59
+          }
+        ]
+      }
+    }
+  ]
+}

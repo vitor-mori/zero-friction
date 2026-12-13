@@ -13,8 +13,8 @@ In a project that uses the plugin, this skill does not run EDD (eval-driven deve
 
 Read, cheapest first:
 
-- **Spec histories:** the History tables under `paths.specs`. The same reason in several rows ("missing aria-label", "raw color instead of token") is a pattern.
-- **Open plans and their decisions:** `.zero-friction/deliveries/*/plan.md` and block files. The same pending decision in different deliveries is a question the project could answer once.
+- **Spec histories:** the History tables in `<paths.specs>/<area>/<subject>/spec.md` (`node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get paths.specs`). The same reason in several rows ("missing aria-label", "raw color instead of token") is a pattern.
+- **Open plans and their decisions:** `.zero-friction/deliveries/*/plan.md` and block files. Closed deliveries leave no plan and, by default, no local evidence (it was attached to the issue or PR); kept evidence, when `paths.evidence` is set, stays under that folder. The same pending decision in different deliveries is a question the project could answer once.
 - **Decisions:** `paths.decisions`, for rules that exist on paper but keep being broken.
 - **Review comments:** recent merged PRs through the host connection in the config (read only), and `git log` messages of fix commits after review. The same request from the reviewer across PRs is a pattern.
 - **Session logs,** only with permission, because they hold whole conversations: `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/find-repeated-work.mjs" --json` (add `--dir <path>` when the logs are not in the default `~/.claude/projects/<project>/`). It lists repeated shell commands and repeated questions with counts.
@@ -40,7 +40,7 @@ One piece per pattern, the cheapest that removes it. A skill keeps judgment and 
 
 Check before proposing: does a skill, script or hook already do this (`ls ${CLAUDE_PLUGIN_ROOT}/skills ${CLAUDE_PLUGIN_ROOT}/scripts` and the project's `.claude/`)? Then the fix is to the existing piece in the project, or to why it is not being used.
 
-Every piece is built in the project (`.claude/skills/`, `.zero-friction/config.json`, project scripts and hooks). Never edit the plugin's files from a project; when the plugin itself should change, that is what the feedback in step 5 is for.
+Every piece is built in the project (`.claude/skills/`, `.zero-friction/config.json`, project scripts and hooks). A config value can be global or belong to one project in `projects` (its own `commands`, `stackSkills` or `sizing`); check the current value with `config.mjs get <key>` or `config.mjs for <file>` before proposing one. Never edit the plugin's files from a project; when the plugin itself should change, that is what the feedback in step 5 is for.
 
 Mark each piece **local** when it only makes sense here (this project's commands, names, business rules) or **generalizable** when any project with the same kind of stack would want it.
 

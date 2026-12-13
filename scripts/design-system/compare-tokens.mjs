@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { loadConfig, tokensFileOf } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { HEADINGS, tableRows, listSpecs } from '../lib/specs.mjs';
 
@@ -63,7 +63,7 @@ export function compare(tokens, scan, accepted, prefix = '') {
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const { root, config } = loadConfig();
-  const tokensFile = flags.tokens || config.designSystem?.tokensFile;
+  const tokensFile = flags.tokens || tokensFileOf(config);
   const tokens = tokensFile ? flattenTokens(JSON.parse(fs.readFileSync(path.resolve(root, tokensFile), 'utf8'))) : {};
   const scan = scanStyles(root, config.designSystem?.styleGlobs || ['**/*.{scss,css}']);
   const findings = compare(tokens, scan, acceptedDivergences(path.join(root, config.paths.specs)), flags.prefix || config.designSystem?.cssPrefix || '');

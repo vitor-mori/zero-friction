@@ -64,7 +64,7 @@ How the tools combine in the zero-friction hooks: `formatFile` writes first, the
 | Lint one file | `npx oxlint --deny-warnings {file}` / `npx eslint --max-warnings 0 {file}` |
 | Check changed files | see `affectedChecks` in [references/hook-commands.md](references/hook-commands.md) |
 | Format check, whole repo | `npx oxfmt --check` / `npx prettier --check .` |
-| Lint, whole repo (`fullCheck` part) | `npx oxlint --deny-warnings && npx eslint --max-warnings 0 .` |
+| Lint, whole repo (a `fullCheck` item, such as `{ "name": "lint", ... }`) | `npx oxlint --deny-warnings && npx eslint --max-warnings 0 .` |
 | Type-aware lint plus type errors | `npx oxlint --type-aware --type-check` |
 
 Setup copies only the row for the tools the project has, and prefers the project's own `package.json` scripts when they exist, so the hooks check what CI checks.

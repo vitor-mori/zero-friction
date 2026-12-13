@@ -1,0 +1,9 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/zf-config",
+    "acme-ui/zf-docs",
+    "cov-ui-config",
+    "cov-ui-capture"
+  ]
+}

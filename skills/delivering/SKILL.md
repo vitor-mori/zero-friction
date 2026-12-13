@@ -1,11 +1,11 @@
 ---
 name: delivering
-description: Takes a finished delivery to the base branch. Runs the pre-PR checks, opens one pull request per delivery with a summary and the issue key, watches the pipeline and fixes up to three failures after classifying each as flaky, infrastructure or code, groups review comments, waits for the person's OK before merging, then moves the delivery summary into the specs' History and deletes the plan with close-plan. In branch-only mode it assembles the delivery branch and integrates it after the OK. Use when a delivery's checks pass, when run-delivery returns with a PR, or when the person says "open the PR", "ship it", "merge", "the pipeline failed" or "answer the review comments". Not for reviewing someone else's PR (reviewing), writing the changelog (writing-changelogs), planning or implementing the work (planning-deliveries, implementing), or making the pipeline faster (tuning-pipelines).
+description: Takes a finished delivery to the base branch. Runs the pre-PR checks, opens one pull request per delivery with a summary and the issue key, watches the pipeline and fixes up to three failures after classifying each as flaky, infrastructure or code, groups review comments, waits for the person's OK before merging, then attaches the evidence to the tracker issue or PR, moves the delivery summary into the specs' History and deletes the plan with close-plan. In branch-only mode it assembles the delivery branch and integrates it after the OK. Use when a delivery's checks pass, when run-delivery returns with a PR, or when the person says "open the PR", "ship it", "merge", "the pipeline failed" or "answer the review comments". Not for reviewing someone else's PR (reviewing), writing the changelog (writing-changelogs), planning or implementing the work (planning-deliveries, implementing), or making the pipeline faster (tuning-pipelines).
 ---
 
 # Delivering
 
-One delivery becomes one PR, or one `delivery/<id>` branch in branch-only mode, and this skill follows it until it is merged and its plan is closed. Settings come from `.zero-friction/config.json`: `gitHost.kind`, `gitHost.mode`, `gitHost.baseBranch`, `gitHost.connection`, `tracker`, `deliveriesInGit`, `languages`.
+One delivery becomes one PR, or one `delivery/<id>` branch in branch-only mode, and this skill follows it until it is merged and its plan is closed. Read the settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get <key>`: `gitHost`, `tracker`, `deliveriesInGit`, `languages`, `paths.evidence`.
 
 Load the reference for the host before the first host call; it has the exact commands for each step below:
 
@@ -22,11 +22,11 @@ Load the reference for the host before the first host call; it has the exact com
 
 ## 1. Checks pass
 
-The Stop hook already ran `commands.affectedChecks` on the changed files. Before pushing, run `commands.affectedTests` with the files from `git diff --name-only origin/<base>...HEAD`. Do not run `commands.fullCheck` locally; the pipeline runs the full suite.
+The Stop hook already ran `commands.affectedChecks` of each changed file's project. Before pushing, take the files from `git diff --name-only origin/<base>...HEAD`, read each one's project commands with `config.mjs for <file>`, and run each project's `commands.affectedTests` with its files. Do not run `commands.fullCheck` locally; the pipeline runs the full suite. When the person asks for it anyway, run every item of the list and report each by its `name`.
 
-If any block file or the session reported `Public API changed: yes`, confirm two things before going on: the person's OK for the breaking change is recorded in the plan or the conversation, and, in a library, the changelog entry with migration steps exists (`writing-changelogs`). Either missing → stop and get it first (base rule 4).
+If any block file or the session reported `Public API changed: yes`, confirm two things before going on: the person's OK for the breaking change is recorded in the plan or the conversation, and, when the changed project is a library (`project.type` from `config.mjs for <file>`), the changelog entry with migration steps exists (`writing-changelogs`). Either missing → stop and get it first (base rule 4).
 
-Verify: both commands exit 0 on the current `HEAD`.
+Verify: every command exits 0 on the current `HEAD`.
 
 ## 2. Plan folder out of the branch
 
@@ -44,7 +44,7 @@ Verify: `--check` exits 0. Then avoid `git add -A` for the rest of the delivery,
 Push the delivery branch (`delivery/<id>`, or the branch the small request was made on) and open the PR against `gitHost.baseBranch`. Title and body are written for people, in `languages.release`:
 
 - **Title:** the issue key, then what changes in a few words ("PRT-123 Outline border on form fields").
-- **Body:** what changes and why (two to four sentences, from the plan's State summary or the session); the specs touched, as links; the checks that ran; evidence (the link from `capturing-evidence` or `.zero-friction/evidence/<id>/`); a "Breaking changes" section only when something breaks, with who is affected and a link to the changelog entry; a "Left out" line only when something was left out.
+- **Body:** what changes and why (two to four sentences, from the plan's State summary or the session); the specs touched, as links; the checks that ran; evidence (attached in step 7, or the link to the kept files when `paths.evidence` is set); a "Breaking changes" section only when something breaks, with who is affected and a link to the changelog entry; a "Left out" line only when something was left out.
 - **Issue key:** match `tracker.issuePattern` against the plan title, the branch name and the commits. No match → no key; an invented key links the wrong issue.
 
 Verify: the host returns the PR URL. Keep it for the rest of the delivery.
@@ -81,17 +81,23 @@ When the pipeline is green on the head commit and no blocker comment is open, se
 - the PR link and what changes in one or two lines;
 - the clear comments you applied, and the draft replies;
 - the specs that will get a History row, with the text of the row;
+- the evidence files and the issue or PR they will be attached to, when there are any (attaching is visible to others, so it goes in this OK);
 - numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
 
 The merge waits for this OK because it changes the shared branch. An OK the person already gave for this PR (for example, while validating the result in `handling-requests`) counts, as long as nothing but the History rows was pushed since; after a pipeline fix or applied comments, ask again in one line.
 
-## 7. History and close the plan (after the OK)
+## 7. Evidence, History and close the plan (after the OK)
 
-For a delivery with a plan folder, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" <id> --json`. It refuses while items are open or decisions are pending; show what is open and use `--force` only on the person's word. On success it prints the History rows per spec and deletes the folder.
+The OK marks the delivery delivered. First share the evidence, because closing the plan deletes the delivery folder and, by default, the evidence in it. `config.mjs get paths.evidence` says where it is (the same `kept` that `collect.mjs --json` returned):
 
-Add each row to the History table at the end of its spec, unless a row for this delivery is already there; fill the Issue column with the key. History text follows `languages.specs`. Commit on the delivery branch and push. The rows land in the same PR, so the base branch never gets a commit outside a PR.
+- **Empty, `kept: false`** (default, `<paths.deliveries>/<id>/evidence/`): attach the files and the text that `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/note.mjs" --id <id> --json` returns (`files`, `note`) to the places in its `attachTo` (`tracker`, `pr`, both, or none), through the configured connection, then tell the person in one line that the plan and the local evidence are deleted when the plan closes. With no connection or `attachTo` empty, say that in the same line, before closing.
+- **A folder outside the deliveries folder, `kept: true`** (`<paths.evidence>/<id>/`): no warning; link the kept files from the issue or the PR instead of attaching them.
 
-Verify: `git diff origin/<base>...HEAD -- <specs path>` shows exactly one new row per spec listed in the plan, and the delivery folder no longer exists.
+Then, for a delivery with a plan folder, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" <id> --json`. It refuses while items are open or decisions are pending; show what is open and use `--force` only on the person's word. On success it prints the History rows per spec and deletes the folder.
+
+Add each row to the History table at the end of its spec (`<paths.specs>/<area>/<subject>/spec.md` for each `area/subject` the plan lists), unless a row for this delivery is already there; fill the Issue column with the key. History text follows `languages.specs`. Commit on the delivery branch and push. The rows land in the same PR, so the base branch never gets a commit outside a PR.
+
+Verify: `git diff origin/<base>...HEAD -- <specs path>` shows exactly one new row per spec listed in the plan, the evidence is attached or linked, and the delivery folder no longer exists.
 
 ## 8. Rebase if needed, then merge
 

@@ -33,7 +33,7 @@ What to measure, by piece:
 
 ## 4. Baseline
 
-Run the current version (or no plugin) in the same harness and with the same model as the comparison will use; a baseline from another harness measures the harness, not the change. `claude plugin eval` runs a no-plugin arm alongside the plugin arm.
+Run the current version (or no plugin) in the same harness and with the same model as the comparison will use; a baseline from another harness measures the harness, not the change. `claude plugin eval` runs a no-plugin arm alongside the plugin arm. When you show the plan before running, name the baseline as its first run ("first, the current description, as the baseline"), so the person sees what each result is compared with.
 
 ## 5. The loop
 

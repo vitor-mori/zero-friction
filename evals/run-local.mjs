@@ -173,7 +173,7 @@ function check() {
 // The plugin arm loads this folder with --plugin-dir; the baseline arm does not. Other style
 // plugins of the machine are turned off in both arms so they do not change the answers.
 const OTHER_PLUGINS_OFF = { enabledPlugins: { 'caveman@caveman': false, 'ponytail@ponytail': false, 'mattpocock-skills@claude-plugins-official': false } };
-const TOOLS = ['Read', 'Write', 'Edit', 'Bash', 'Glob', 'Grep', 'Skill', 'Agent', 'Workflow'];
+const TOOLS = ['Read', 'Write', 'Edit', 'Bash', 'PowerShell', 'Glob', 'Grep', 'Skill', 'Agent', 'Workflow'];
 
 function claudeP(args, cwd, input, timeoutMs) {
   return spawnSync('claude', args, { cwd, input, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024, env: process.env });
@@ -333,7 +333,7 @@ export function gradeOne(g, dir, finalText) {
     return { pass: hits.length === 0, detail: hits.slice(0, 8).join(', ') || 'none' };
   }
   if (t === 'shell') {
-    const r = sh(g.run, dir);
+    const r = sh(g.run, dir, { EDD_PLUGIN: PLUGIN.split(path.sep).join("/"), EDD_RAN: `node ${path.join(HERE, "ran.mjs").split(path.sep).join("/")}` });
     return { pass: r.status === (g.expect_exit ?? 0), detail: `exit ${r.status}` };
   }
   if (t === 'tool_used') {

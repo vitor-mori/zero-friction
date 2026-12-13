@@ -13,12 +13,13 @@ Run every check, collect the results, then report once. Each result names the co
 
 ### 1. Config
 
-- The file parses as JSON and holds the keys of `${CLAUDE_PLUGIN_ROOT}/templates/config.json`. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled.
-- Every skill named in `stackSkills` has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
+- The file parses as JSON and holds the keys of `${CLAUDE_PLUGIN_ROOT}/templates/config.json`. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled. Older forms still work and are not findings on their own: `projectType` (read as one root project), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`).
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" projects` lists the projects; each `path` exists. In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` lists what Nx has; a project missing from either side is a finding, and the fix is `nx-projects.mjs --write`.
+- Every skill named in `stackSkills`, top level and per project, has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
 
 ### 2. Commands
 
-For each command, pick one tracked file that matches its glob (`git ls-files '<glob>' | head -1`) and run it from the project root:
+Commands can differ per project. For each project, pick one tracked file inside it, read its commands with `config.mjs for <file>`, and for each command pick one tracked file that matches its glob (`git ls-files '<glob>' | head -1`) and run it from the repository root:
 
 | Key | How to run it | Healthy when |
 |---|---|---|
@@ -27,7 +28,7 @@ For each command, pick one tracked file that matches its glob (`git ls-files '<g
 | `affectedChecks` | with `{files}` = that one file | exit 0 |
 | `affectedTests` | with `{files}` = one source file that has tests | exit 0 and at least one test ran |
 | `worktree.install` | do not run; check the binary resolves (`command -v <first word>`) | found |
-| `fullCheck` | do not run; it is the slow suite | — |
+| `fullCheck` | do not run any item; it is the slow suite. Check that each item's binary resolves | each item found, reported by its `name` |
 
 An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
 
@@ -46,11 +47,11 @@ An empty command is fine (the hooks skip it); say so only when the stack now has
 
 ### 5. Docs in another format
 
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference (the line in the `AGENTS.md` block names them). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone.
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference (the line in the `AGENTS.md` block names them). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone. A `counts.flatSpecs` above zero means specs still in the flat layout (`<area>/<subject>.md`); the fix is `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" plan`, then `migrate` after the yes.
 
 ## Report
 
-One message, in the person's language, with only what failed or needs attention, as a table: check, what is wrong, proof (command and exit code), proposed fix. Under it, numbered questions for the fixes, each with a recommendation, so "yes" applies them all. When everything passes, one line: how many checks ran and that all passed.
+One message, in the person's language, with only what failed or needs attention (no section or list of what passed: one closing line with the count is enough), as a table: check, what is wrong, proof (command and exit code), proposed fix. Under it, numbered questions for the fixes, each with a recommendation, so "yes" applies them all. A proposed replacement command must already work in the project: take it from `package.json` scripts or a tool present in `node_modules/.bin`, and run it once on the same sample file before proposing it; never propose a tool that is not installed. When everything passes, one line: how many checks ran and that all passed.
 
 Fixes change the project (config edits, installs, re-indexing), so they wait for the yes. A fix to a command is verified by running the check again.
 

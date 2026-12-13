@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot, loadConfig } from '../lib/config.mjs';
+import { planLayout } from './spec-layout.mjs';
 
 const ex = (root, p) => fs.existsSync(path.join(root, p));
 const dirs = (root, p) => (ex(root, p) ? fs.readdirSync(path.join(root, p), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []);
@@ -39,7 +40,10 @@ export function detectDocs(root) {
     formats.push({ format: 'speckit', signals: [ex(root, '.specify') && '.specify/', skSpecs.length && 'specs/NNN-*/'].filter(Boolean), counts: { features: skSpecs.length, constitution: ex(root, '.specify/memory/constitution.md') ? 1 : 0 }, items: { features: skSpecs } });
   }
   if (ex(root, '.zero-friction/config.json') || ex(root, 'docs/specs')) {
-    formats.push({ format: 'zero-friction', signals: ['docs/specs/', '.zero-friction/'].filter((p) => ex(root, p)), counts: {} });
+    // Specs still in the flat layout (<area>/<subject>.md) are listed so setup offers spec-layout.mjs migrate.
+    let flat = [];
+    try { flat = planLayout(root, loadConfig(root).config).moves.map((m) => m.from); } catch { /* no config yet */ }
+    formats.push({ format: 'zero-friction', signals: ['docs/specs/', '.zero-friction/'].filter((p) => ex(root, p)), counts: flat.length ? { flatSpecs: flat.length } : {}, items: { flatSpecs: flat } });
   }
   const claimed = new Set(['openspec', '.scratch', 'specs', '.specify', 'docs/specs', 'docs/decisions', ours, adrDir].filter(Boolean));
   const custom = [];

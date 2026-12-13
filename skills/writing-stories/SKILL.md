@@ -22,7 +22,7 @@ Look for the component's stories file next to it or in the workshop folder. Edit
 
 ## 2. Guide page first
 
-The first page of each component (or package with no screen) is a guide: how to use it, built from the package's usage skill when the project is a library, so one Markdown file serves the consumers and the workshop. In Storybook that is a docs page placed first through `parameters.options.storySort` in `.storybook/preview.*`. The guide also shows the spec's "DS divergences" table, so readers see what differs from the design on purpose.
+The first page of each component (or package with no screen) is a guide: how to use it, built from the package's usage skill when the component's project is a library (`project.type` from `config.mjs for <file>`), so one Markdown file serves the consumers and the workshop. In Storybook that is a docs page placed first through `parameters.options.storySort` in `.storybook/preview.*`. The guide also shows the spec's "DS divergences" table, so readers see what differs from the design on purpose.
 
 If the usage skill does not exist yet, write the guide in the stories file and tell `authoring-skills` the usage text is missing.
 
@@ -45,7 +45,7 @@ This replaces a story per variant: one flow tested in steps proves more than man
 
 ## 4. State stories only when the look changes
 
-Add a state story (error, disabled, loading) only when that state looks different. Combine several changed inputs into one story when they can show together, instead of one story per input.
+Add a state story (error, disabled, loading) only when that state looks different. Combine several changed inputs into one story when they can show together, instead of one story per input. Variants that differ only in color or a token value (tones, sizes) are not stories: the guide page shows them through the controls.
 
 ## 5. Viewport stories only when behavior changes with width
 
@@ -53,11 +53,11 @@ If the component changes behavior at a width (a table turns into cards), add one
 
 ## 6. Design system examples
 
-When the design system source is connected (`designSystem.source` not `none`), use its examples of behavior (Figma prototypes, artifact examples) as the base for the complete story's args and steps, so the story and the design describe the same thing.
+When `designSystem.sources` has a `design-reference` entry (`node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get designSystem.sources`), use its examples of behavior (Figma prototypes, artifact examples) as the base for the complete story's args and steps, so the story and the design describe the same thing.
 
 ## 7. Run
 
-Run the story tests for the touched files with `commands.affectedTests` (in Storybook, story tests run through the Vitest addon). Fix failures; do not mark a story to skip tests.
+Run the story tests for the touched files with the `commands.affectedTests` that `config.mjs for <file>` prints (in Storybook, story tests run through the Vitest addon). Fix failures; do not mark a story to skip tests.
 
 ## How to verify
 

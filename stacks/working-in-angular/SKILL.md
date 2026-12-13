@@ -55,7 +55,7 @@ The CI side (cache restore between runs, affected-only, sharding) belongs to `tu
 
 ## Verification commands
 
-Setup copies these into `.zero-friction/config.json` `commands`, with `<project>` replaced. In an Nx workspace, use the `working-in-nx` commands instead.
+Setup copies these into `.zero-friction/config.json` `commands` (or into one project's `commands` when the workspace has several), with `<project>` replaced. In an Nx workspace, use the `working-in-nx` commands instead. `fullCheck` is a list of named items; whoever runs it runs every item and reports each by its `name`.
 
 | Purpose | Command |
 |---|---|
@@ -63,7 +63,7 @@ Setup copies these into `.zero-friction/config.json` `commands`, with `<project>
 | Lint one file, TS and templates (`lintFile`) | `npx eslint {file}` |
 | Type and template check (`affectedChecks`) | `npx ng build <project> --configuration development` |
 | Tests related to changed files (`affectedTests`) | `npx ng test <project> --no-watch --include {files}` |
-| Full check (`fullCheck`) | `npx ng lint && npx ng test --no-watch && npx ng build` |
+| Full check (`fullCheck`) | `[{ "name": "lint", "run": "npx ng lint" }, { "name": "test", "run": "npx ng test --no-watch" }, { "name": "build", "run": "npx ng build" }]` |
 | Library build | `npx ng build <library>` |
 
 `tsc --noEmit` alone misses template errors, which is why the check builds. Setup confirms with `checking-health` that `--include` accepts several paths in the project's CLI version; with only one, the hook runs one file per call.

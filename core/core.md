@@ -16,16 +16,19 @@ Ask all questions at once, numbered, each with your recommended answer, so that 
 
 ## Language
 
-Everything written for people (answers, questions, specs, history rows, decisions, PRs, commits, changelogs, release text) is in the person's language: `languages.specs` and `languages.release` from the config, or, when they are empty, the language the person writes in. Plugin files, skills, folder and file names, config keys and code stay in English.
+Replies to the person (answers, questions, reports, the final message) are in the language of their last message, even though skills and tool output are in English. A person who writes in Portuguese gets Portuguese, also after a long run of English tool output; check the language before sending. Written artifacts (specs, history rows, decisions, PRs, commits, changelogs, release text) use `languages.specs` and `languages.release` from the config, or, when they are empty, the language the person writes in. Plugin files, skills, folder and file names, config keys and code stay in English.
 
 ## Where things live
 
-- Specs: one living spec per subject under `docs/specs/<area>/<subject>.md`, with a history table at the end. Edit the existing spec; never create a spec per request.
-- Cross-subject decisions (ADRs): `paths.decisions`, default `docs/adr/NNNN-<title>.md`. A decision about one subject goes in that spec's history, not in an ADR.
-- Glossary: terms live in each spec's "Terms" section; `docs/GLOSSARY.md` only holds project-wide terms and an index.
+- Specs: one folder per subject, `docs/specs/<area>/<subject>/spec.md`, with a history table at the end. Edit the existing spec; never create a spec per request.
+- Subject terms: `glossary.md` next to the spec, only when the subject has terms of its own; the spec's "Terms" section links to it.
+- Cross-subject decisions (ADRs): `paths.decisions`, default `docs/adr/NNNN-<title>.md`, linked from the "Related" section of each affected spec. A decision about one subject goes in that spec's history, not in an ADR.
+- Glossary: `docs/GLOSSARY.md` holds project-wide terms and an index of the subject glossaries. `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the index; never edit it by hand.
 - Deliveries in progress: `.zero-friction/deliveries/<id>/plan.md` plus one `<block>.md` per block. Read them before continuing any delivery; they are the handoff between sessions, agents and models.
-- Project settings: `.zero-friction/config.json` (commands, size criteria, tracker, git host, languages).
+- Project settings: `.zero-friction/config.json` (projects, commands, size criteria, tracker, git host, languages). Read them through `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs"`, never as raw JSON: `get <key>` for one value, `for <file>` for the project, stack skills, commands and sizing that apply to a file.
 
 ## Every request
 
-Start with the `handling-requests` skill. It picks the size and the path and shows the path in one line before starting.
+Start with the `handling-requests` skill. It picks the size and the path and shows the path in one line before starting. A question that asks for no change (how something works, whether to adopt a library practice) goes to the `researching` skill instead: anything about a library, framework or tool outside the code is checked by its researcher agent, not answered from memory.
+
+When a check blocks the end of a turn and you fix it, the closing message is the full report of the request (what was asked and what changed, every change), with the fix as one more item: the person reads the last message as the answer.

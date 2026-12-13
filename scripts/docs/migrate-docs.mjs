@@ -24,7 +24,7 @@ export function planMigration(root, onlyFormat) {
   for (const f of formats) {
     if (onlyFormat && f.format !== onlyFormat) continue;
     if (f.format === 'openspec') {
-      for (const cap of f.items.specs) entries.push({ kind: 'spec', source: `openspec/specs/${cap}/spec.md`, target: `docs/specs/${cap}.md`, note: 'choose the area folder (components, shared, foundations, packages, project)' });
+      for (const cap of f.items.specs) entries.push({ kind: 'spec', source: `openspec/specs/${cap}/spec.md`, target: `docs/specs/${cap}/spec.md`, note: 'choose the area folder (components, shared, foundations, packages, project)' });
       for (const ch of f.items.changes) entries.push({ kind: 'plan', source: `openspec/changes/${ch}`, target: `.zero-friction/deliveries/${ch}/plan.md` });
       for (const ar of f.items.archived) {
         const dir = `openspec/changes/archive/${ar}`;
@@ -32,12 +32,12 @@ export function planMigration(root, onlyFormat) {
         const proposal = fs.existsSync(path.join(root, dir, 'proposal.md')) ? read(root, `${dir}/proposal.md`) : '';
         const caps = fs.existsSync(path.join(root, dir, 'specs')) ? fs.readdirSync(path.join(root, dir, 'specs')) : [];
         const change = firstLine(proposal, /^#\s+(?:Change:\s*)?(.+)$/m) || ar.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ');
-        for (const cap of caps.length ? caps : ['unknown']) entries.push({ kind: 'history', source: dir, target: `docs/specs/${cap}.md`, date, change, reason: summaryOf(proposal) || '-', issue: '-' });
+        for (const cap of caps.length ? caps : ['unknown']) entries.push({ kind: 'history', source: dir, target: `docs/specs/${cap}/spec.md`, date, change, reason: summaryOf(proposal) || '-', issue: '-' });
       }
     }
     if (f.format === 'mattpocock') {
       for (const s of f.items.scratch) {
-        if (fs.existsSync(path.join(root, `.scratch/${s}/spec.md`))) entries.push({ kind: 'spec', source: `.scratch/${s}/spec.md`, target: `docs/specs/${s}.md`, note: 'specs of the same subject merge into one target' });
+        if (fs.existsSync(path.join(root, `.scratch/${s}/spec.md`))) entries.push({ kind: 'spec', source: `.scratch/${s}/spec.md`, target: `docs/specs/${s}/spec.md`, note: 'specs of the same subject merge into one target' });
         const issues = path.join(root, `.scratch/${s}/issues`);
         if (fs.existsSync(issues)) for (const i of fs.readdirSync(issues).filter((x) => x.endsWith('.md'))) {
           const t = fs.readFileSync(path.join(issues, i), 'utf8');
@@ -45,14 +45,14 @@ export function planMigration(root, onlyFormat) {
           entries.push(done ? { kind: 'delete', source: `.scratch/${s}/issues/${i}`, note: 'finished ticket' } : { kind: 'plan', source: `.scratch/${s}/issues/${i}`, target: `.zero-friction/deliveries/${s}/plan.md` });
         }
       }
-      for (const g of f.items.glossary) entries.push({ kind: 'glossary', source: g, target: 'docs/GLOSSARY.md', note: 'terms used by one subject move to that spec' });
+      for (const g of f.items.glossary) entries.push({ kind: 'glossary', source: g, target: 'docs/GLOSSARY.md', note: 'terms used by one subject move to that subject\'s glossary.md' });
       const adrTarget = decisionsDir(root);
       if (f.items.adrDir !== adrTarget) for (const a of f.items.adrs) entries.push({ kind: 'decision', source: `${f.items.adrDir}/${a}`, target: `${adrTarget}/${a}`, note: 'an ADR about one subject becomes a History row instead (kind history)' });
     }
     if (f.format === 'speckit') {
-      if (f.counts.constitution) entries.push({ kind: 'spec', source: '.specify/memory/constitution.md', target: 'docs/specs/project/conventions.md' });
+      if (f.counts.constitution) entries.push({ kind: 'spec', source: '.specify/memory/constitution.md', target: 'docs/specs/project/conventions/spec.md' });
       for (const feat of f.items.features) {
-        if (fs.existsSync(path.join(root, `specs/${feat}/spec.md`))) entries.push({ kind: 'spec', source: `specs/${feat}/spec.md`, target: `docs/specs/${feat.replace(/^\d{3}-/, '')}.md`, note: 'features of the same subject merge' });
+        if (fs.existsSync(path.join(root, `specs/${feat}/spec.md`))) entries.push({ kind: 'spec', source: `specs/${feat}/spec.md`, target: `docs/specs/${feat.replace(/^\d{3}-/, '')}/spec.md`, note: 'features of the same subject merge' });
         for (const extra of ['plan.md', 'tasks.md', 'research.md']) if (fs.existsSync(path.join(root, `specs/${feat}/${extra}`))) entries.push({ kind: 'delete', source: `specs/${feat}/${extra}`, note: 'implementation notes of a finished feature' });
       }
     }

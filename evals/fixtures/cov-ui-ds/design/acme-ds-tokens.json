@@ -1,0 +1,23 @@
+{
+  "$description": "Acme Design System tokens, exported from the DS team's source of truth (v4.2). Do not edit here: changes come from the DS team.",
+  "acme": {
+    "color": {
+      "primary-500": { "$type": "color", "$value": "#1f5eff" },
+      "primary-600": { "$type": "color", "$value": "#1648cc" },
+      "neutral-100": { "$type": "color", "$value": "#f4f5f7" },
+      "neutral-400": { "$type": "color", "$value": "#8a919e" },
+      "neutral-700": { "$type": "color", "$value": "#3d4451" },
+      "danger-500": { "$type": "color", "$value": "#d92d20" }
+    },
+    "space": {
+      "1": { "$type": "dimension", "$value": "4px" },
+      "2": { "$type": "dimension", "$value": "8px" }
+    },
+    "radius": {
+      "sm": { "$type": "dimension", "$value": "4px" }
+    },
+    "font-size": {
+      "sm": { "$type": "dimension", "$value": "14px" }
+    }
+  }
+}

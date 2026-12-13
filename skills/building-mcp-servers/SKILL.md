@@ -21,13 +21,13 @@ If a script or skill covers it, say so and stop. Library usage and migration bel
 ## 1. Research and plan
 
 - Read the [specification changelog](https://modelcontextprotocol.io/specification/latest/changelog) for 2026-07-28 and the SDK's README; both moved recently, so confirm details there rather than from memory. Use the `researcher` agent so the pages stay out of the main context.
-- Write down 10 or more real tasks the server must handle, each with a verifiable answer. They become the eval cases in phase 4.
+- Write down 10 or more real tasks the server must handle, each with its expected answer written next to it (a value, a file, a count: something a grader can check, not "behaves well"), and show all of them in the plan (not a few examples and "about ten"). The plan also names the later phases by name: testing with the MCP Inspector, then the evaluation with and without the server. They become the eval cases in phase 4.
 - Design the tools from those tasks (rules below) and decide the transport: **stdio** for a local server, **Streamable HTTP** for a remote one.
 - Medium or large work goes through `handling-requests` like any other delivery; the tool list belongs in the subject's spec.
 
 ## 2. Implement
 
-- Use the TypeScript SDK v2 (`@modelcontextprotocol/server`). Check the package name and current version on the registry before adding it. Writing the protocol by hand is fine for a throwaway test; a published server uses the SDK so protocol changes arrive with an upgrade.
+- Use the TypeScript SDK v2 (`@modelcontextprotocol/server`), and name that package in the plan. Check the package name and current version on the registry before adding it. Writing the protocol by hand is fine for a throwaway test; a published server uses the SDK so protocol changes arrive with an upgrade.
 - No session state in the protocol layer: each request carries what it needs (for example a document id), and anything that must persist lives in the server's own store keyed by that id. This is what the 2026-07-28 specification expects and what lets HTTP servers scale.
 - Follow the patterns in [references/patterns.md](references/patterns.md): one core with two transports, readable aliases, tools that execute instead of opine, guides as resources.
 

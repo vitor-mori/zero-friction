@@ -1,6 +1,6 @@
 # A Claude artifact as the design system source
 
-Used when `designSystem.source` is `claude-artifact`: the team keeps the design system as a page built in Claude (components, tokens and examples in HTML and CSS). The config or stack skill should hold the artifact link.
+Used for a `designSystem.sources` entry with `kind: "claude-artifact"`: the team keeps the design system as a page built in Claude (components, tokens and examples in HTML and CSS). The entry's `url` holds the artifact link, or its `file` a local copy.
 
 ## Access
 

@@ -56,7 +56,7 @@ test('compare-tokens finds missing tokens, wrong values and raw colors, and skip
   const kinds = r.json.findings.map((f) => `${f.kind}:${f.token || f.value}`).sort();
   assert.deepEqual(kinds, ['different-value:space-sm', 'missing:color-danger', 'raw-color:#ccc', 'unknown-var:color-brand']);
   write(root, 'docs/specs/foundations/spacing.md', '# Espaçamento\n\n## Divergências do DS\n\n| O que difere | Por quê | Desde |\n|---|---|---|\n| space-sm é 6px | densidade do produto | 2026-11-01 |\n');
-  write(root, 'docs/specs/components/button.md', '# Button\n\n## DS divergences\n\n| What differs | Why | Since |\n|---|---|---|\n| #ccc border on button | legacy | 2026-01-01 |\n| color-danger not used | no destructive buttons | 2026-01-01 |\n');
+  write(root, 'docs/specs/components/button/spec.md', '# Button\n\n## DS divergences\n\n| What differs | Why | Since |\n|---|---|---|\n| #ccc border on button | legacy | 2026-01-01 |\n| color-danger not used | no destructive buttons | 2026-01-01 |\n');
   const r2 = run('design-system/compare-tokens.mjs', { args: ['--json'], cwd: root });
   assert.deepEqual(r2.json.findings.map((f) => f.kind), ['unknown-var']);
   assert.equal(r2.code, 1);
@@ -67,8 +67,13 @@ test('evidence collect copies files and indexes them', () => {
   const root = repo({});
   const shot = write(root, 'tmp/after.png', 'png');
   const r = run('evidence/collect.mjs', { args: ['DLV-3', shot, '--note', 'after', '--json'], cwd: root });
-  assert.deepEqual(r.json.copied, ['.zero-friction/evidence/DLV-3/after.png']);
-  assert.match(fs.readFileSync(path.join(root, '.zero-friction/evidence/DLV-3/index.md'), 'utf8'), /!\[after.png\]\(after.png\) — after/);
+  assert.deepEqual(r.json.copied, ['.zero-friction/deliveries/DLV-3/evidence/after.png'], 'by default evidence lives in the delivery folder');
+  assert.equal(r.json.kept, false);
+  assert.match(fs.readFileSync(path.join(root, '.zero-friction/deliveries/DLV-3/evidence/index.md'), 'utf8'), /!\[after.png\]\(after.png\) — after/);
+  const kept = repo({ paths: { evidence: 'docs/evidence' } });
+  const r2 = run('evidence/collect.mjs', { args: ['DLV-3', write(kept, 'tmp/a.png', 'png'), '--json'], cwd: kept });
+  assert.deepEqual(r2.json.copied, ['docs/evidence/DLV-3/a.png']);
+  assert.equal(r2.json.kept, true, 'a path outside the deliveries folder keeps the evidence');
 });
 
 test('lint-skill reads files with Windows line endings', () => {

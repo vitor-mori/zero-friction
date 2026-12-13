@@ -7,6 +7,7 @@ import { readInput, out } from '../lib/hookio.mjs';
 import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../lib/config.mjs';
 import { listDeliveries, ageDays } from '../lib/delivery.mjs';
 import { detectDocs } from '../docs/detect-docs.mjs';
+import { sweepWorktrees } from '../lib/worktrees.mjs';
 
 const LIMIT = 10000;
 
@@ -47,5 +48,9 @@ export function buildContext(cwd, now = Date.now()) {
 if (isMain(import.meta.url)) {
   const input = readInput();
   const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd) } });
+  // Leftover clean worktrees from earlier sessions (Claude Code does not always call WorktreeRemove).
+  let swept = [];
+  try { const { root, configured } = loadConfig(cwd); if (configured) swept = sweepWorktrees(root); } catch {}
+  const note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
+  out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd) + note } });
 }

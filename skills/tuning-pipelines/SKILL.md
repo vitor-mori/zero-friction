@@ -27,7 +27,7 @@ Pick from this ladder only the steps whose stage is expensive in the table:
 4. **Split heavy tasks.** Without Nx Cloud, fixed shards for tests and e2e. With Nx Cloud, the Atomizer splits them per file.
 5. **Ultracache and self-healing CI**, for Nx Cloud workspaces.
 
-For each proposal state: the stage it targets, the expected saving (from the table), the cost (money, setup time, a new service that receives code or cache artifacts), and how to undo it. Ask once, numbered, with your recommendation; switch nothing on before the yes, because pipeline changes cost money and affect the whole team. Nx Cloud steps are in [references/nx-cloud.md](references/nx-cloud.md).
+For each proposal state: the stage it targets, the expected saving in minutes per run, taken from the table (never "faster" without a number), the cost (money, setup time, a new service that receives code or cache artifacts), and how to undo it. One change per number (do not bundle two), numbered strictly by cost to adopt: free config changes first, paid services last. Ask once, numbered, with your recommendation; switch nothing on before the yes, because pipeline changes cost money and affect the whole team. Nx Cloud steps are in [references/nx-cloud.md](references/nx-cloud.md).
 
 ## 3. Apply one change at a time
 
@@ -39,7 +39,7 @@ Secrets (cache tokens, chat webhooks) go in the CI service's secret store, never
 
 After publishing, a pipeline step can post the `RELEASE-SUMMARY.md` written by `writing-changelogs`:
 
-- as a comment on the tracker issue (`tracker` in the config);
+- as a comment on the tracker issue (`config.mjs get tracker`);
 - as a chat notification (for example a Teams webhook) that links to the release rather than copying it.
 
 Propose the step with the target channel named; posting reaches other people, so it waits for the yes like any other change.

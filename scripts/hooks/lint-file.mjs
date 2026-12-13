@@ -3,7 +3,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { readInput, tail } from '../lib/hookio.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { loadConfig, configFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { sh, shellQuote } from '../lib/run.mjs';
 
@@ -22,9 +22,10 @@ if (!configured) process.exit(0);
 const rel = path.relative(root, abs).split(path.sep).join('/');
 if (rel.startsWith('..') || rel.startsWith('.zero-friction/')) process.exit(0);
 
-for (const cmd of commandsFor(config.commands.formatFile, rel)) sh(cmd.replaceAll('{file}', shellQuote(rel)), root);
+const own = configFor(config, rel, matches).commands;
+for (const cmd of own.formatFile) sh(cmd.replaceAll('{file}', shellQuote(rel)), root);
 const failures = [];
-for (const cmd of commandsFor(config.commands.lintFile, rel)) {
+for (const cmd of own.lintFile) {
   const r = sh(cmd.replaceAll('{file}', shellQuote(rel)), root);
   if (!r.ok) failures.push(`$ ${cmd.replaceAll('{file}', rel)}\n${tail(r.output, 2000)}`);
 }

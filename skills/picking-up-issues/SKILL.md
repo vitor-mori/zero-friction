@@ -9,7 +9,7 @@ The tracker holds what was asked; the specs and delivery plans hold what is bein
 
 ## 1. Connect
 
-Read `tracker` from `.zero-friction/config.json`: `kind`, `connection` (the MCP server, CLI or API chosen at setup) and `issuePattern` (the key format, such as `PRT-\d+`). If `kind` is `none`, say the tracker is not set up and offer `setting-up-projects`; stop there.
+Read `tracker` with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get tracker`: `kind`, `connection` (the MCP server, CLI or API chosen at setup) and `issuePattern` (the key format, such as `PRT-\d+`). If `kind` is `none`, say the tracker is not set up and offer `setting-up-projects`; stop there.
 
 The SessionStart hook only counts assigned issues; this skill runs when the person asks.
 
@@ -17,7 +17,7 @@ The SessionStart hook only counts assigned issues; this skill runs when the pers
 
 1. Fetch the open issues assigned to the person through the configured connection.
 2. For each key, check whether work already exists:
-   - Grep the specs folder (`paths.specs`) for the key; specs record issue keys in their History table.
+   - Grep the specs folder (`config.mjs get paths.specs`) for the key; each `<area>/<subject>/spec.md` records issue keys in its History table.
    - Check `.zero-friction/deliveries/` for a folder with that key, and `status.mjs --json` for open deliveries.
    - Check for an open PR or branch that mentions the key, through `gitHost.connection`.
 3. Keep the issues with none of these.

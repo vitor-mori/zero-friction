@@ -55,12 +55,12 @@ Test targets usually use `default` and `^production` as inputs, so editing a spe
 | Lint, typecheck and build what the change reaches | `npx nx affected -t lint typecheck build` |
 | Tests the change reaches | `npx nx affected -t test` |
 | Why a task was or was not picked | `npx nx affected -t build --explain` |
-| Full check before a large delivery | `npx nx run-many -t lint typecheck test build` |
+| Full check before a large delivery (`commands.fullCheck`, one item: `{ "name": "all", "run": "npx nx run-many -t lint typecheck test build" }`) | `npx nx run-many -t lint typecheck test build` |
 | Synced config is up to date | `npx nx sync:check` |
 | Formatting | `npx nx format:check` |
 | One project's resolved targets, inputs, outputs | `npx nx show project <name>` |
 
-Drop `typecheck` when no project has that target (`npx nx show project <name>` lists a project's targets). Use the package manager's runner (`pnpm nx`, `yarn nx`) when the project does.
+Whoever runs `fullCheck` runs every item and reports each by its `name`. The config's `projects` list mirrors the workspace: `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` prints it from `nx show projects`, and `--write` merges it into the config, keeping each project's own `stackSkills`, `commands` and `sizing`. Drop `typecheck` when no project has that target (`npx nx show project <name>` lists a project's targets). Use the package manager's runner (`pnpm nx`, `yarn nx`) when the project does.
 
 ## Official MCP server
 
@@ -77,7 +77,7 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 - **The lockfile in the global inputs** (`{workspaceRoot}/pnpm-lock.yaml` or the project's lockfile in `sharedGlobals`). Cost: every dependency bump invalidates every task; worth it only when tools outside the project graph (a CLI, a codegen) change output with their version.
 - **Generator defaults in `nx.json`** (`"generators": {"@nx/angular:component": {"style": "scss"}}` and the like), so generated files match the project without flags. Cost: none beyond agreeing on the defaults.
 - **Lint inputs include the shared lint config** (root `eslint.config.*`, `.oxlintrc.json`), so a rule change reruns lint everywhere. Inferred `@nx/eslint` targets usually do; check with `npx nx show project <name>` and add it only to hand-written targets.
-- **One `verify` target** with `"executor": "nx:noop"` and `dependsOn` on lint, typecheck, test, build and e2e, so the full check is one cached command (`commands.fullCheck`). Cost: one more target to keep in step when a target is added.
+- **One `verify` target** with `"executor": "nx:noop"` and `dependsOn` on lint, typecheck, test, build and e2e, so the full check is one cached command (one `commands.fullCheck` item). Cost: one more target to keep in step when a target is added.
 - **Check that a target exists before `run-many`**, because a run over a target no project has can finish without running anything and still exit 0: `npx nx show projects --withTarget <target>`. Not re-checked against the Nx 24 docs; confirm the flag with `--help` first. Read a project's resolved targets as data with `npx nx show project <name> --json`.
 - **Typecheck through Nx, not a bare `tsc`.** Running `tsc -p` on a library tsconfig that has `declaration` and no `noEmit` writes `.d.ts` and `.js` files next to the sources, which then leak into builds and diffs. Suggest the project's `typecheck` target, or the build when there is none. Cost: none.
 - **CI runs the same targets, affected only:** `npx nx affected -t lint test build` after an install with a frozen lockfile. The pipeline itself belongs to `tuning-pipelines`.

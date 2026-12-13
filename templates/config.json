@@ -1,13 +1,15 @@
 {
   "version": 1,
-  "projectType": "library",
+  "projects": [
+    { "name": "root", "path": ".", "type": "app" }
+  ],
   "languages": { "specs": "", "release": "" },
   "paths": {
     "specs": "docs/specs",
     "decisions": "docs/adr",
     "glossary": "docs/GLOSSARY.md",
     "deliveries": ".zero-friction/deliveries",
-    "evidence": ".zero-friction/evidence"
+    "evidence": ""
   },
   "deliveriesInGit": false,
   "staleDeliveryDays": 3,
@@ -16,13 +18,13 @@
     "lintFile": { "**/*.{ts,js,mjs}": "npx eslint {file}" },
     "affectedChecks": ["npx tsc --noEmit -p tsconfig.json"],
     "affectedTests": "npx vitest related --run {files}",
-    "fullCheck": "npm test"
+    "fullCheck": [{ "name": "test", "run": "npm test" }]
   },
   "maxGateAttempts": 3,
   "sizing": {
-    "small": "a few files of one subject, no open design decision",
-    "medium": "one subject with one or two decisions, or a public API change",
-    "large": "several subjects, or work that splits into blocks that can run in parallel"
+    "small": "no open decision; the public API does not change; one piece to deliver; one project",
+    "medium": "one or two open decisions, or a public API that only gains (a new input, export or endpoint), or two projects affected",
+    "large": "three or more open decisions, or a public API that breaks, or blocks that can be delivered separately, or three or more projects affected"
   },
   "orchestration": { "workflowMinBlocks": 2, "workflowMinRequests": 2 },
   "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "" },
@@ -36,9 +38,23 @@
     "viewports": [375, 1280]
   },
   "designSystem": {
-    "source": "none",
-    "tokensFile": "",
+    "sources": [],
     "styleGlobs": ["**/*.{scss,css}"],
     "sweep": "none"
+  },
+  "evidence": {
+    "viewports": [],
+    "themes": ["light"],
+    "imageFormat": "png",
+    "fullPage": false,
+    "crop": "content",
+    "deviceScaleFactor": 1,
+    "beforeAfter": "side-by-side",
+    "video": { "enabled": true, "maxSeconds": 30, "format": "webm" },
+    "attachTo": "tracker",
+    "noteTemplate": "",
+    "visualChangeGlobs": ["**/*.{css,scss,sass,less,html,svg}", "**/*.stories.*", "**/*.component.ts", "**/*.{tsx,jsx,vue,svelte}"],
+    "mask": [],
+    "disableAnimations": true
   }
 }

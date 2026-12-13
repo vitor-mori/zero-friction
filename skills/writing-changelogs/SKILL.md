@@ -17,7 +17,7 @@ Write an entry only when a change alters, for users of the package:
 
 The signal is the `Public API changed: yes: <what>` line in a block file or in the implementer's report; treat visible behavior and default look as part of that flag. In a small change done in the main session, ask yourself the same question. `Public API changed: no` means no entry, even if many files changed.
 
-A project with no changelog (an app with `projectType` other than `library` and no `CHANGELOG.md`) gets no entry; mention the user-visible change in the PR description instead.
+Decide per project the change touches: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` gives its `project.type`, and a workspace can mix apps and libraries. A project with no changelog (type `app` and no `CHANGELOG.md` in its path) gets no entry; mention the user-visible change in the PR description instead.
 
 ## 1. Collect
 
@@ -48,7 +48,7 @@ A breaking change is written only after the person's OK (base rule 4). The OK co
 
 ## 4. Usage skill
 
-In a library, the consumer usage skill changes only when the way to use the package changes. Hand that to `authoring-skills`; this skill does not rewrite usage text.
+In a library project, the consumer usage skill changes only when the way to use the package changes. Hand that to `authoring-skills`; this skill does not rewrite usage text.
 
 ## 5. Release summary (library)
 

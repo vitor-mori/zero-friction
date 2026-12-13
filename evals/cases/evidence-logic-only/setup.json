@@ -1,0 +1,10 @@
+{
+  "layers": ["acme-ui/base", "acme-ui/zf-config", "acme-ui/zf-docs"],
+  "steps": [
+    "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.paths.evidence='';c.evidence={visualChangeGlobs:['**/*.scss','**/*.stories.ts','**/*.html']};fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\" && git add -A && git commit -qm 'evidence settings'",
+    "git checkout -q -b delivery/DLV-13",
+    "sed -i 's/@Input() clearable = false;/@Input() clearable = false;\\n  get hasValue(): boolean { return this.value != null; }/' projects/acme-ui/src/lib/select/select.component.ts",
+    "git commit -qam 'select: hasValue getter'",
+    "mkdir -p .zero-friction/deliveries/DLV-13 && printf '# DLV-13: getter hasValue no select\\n\\n## State\\n\\nFeito: getter hasValue em select.component.ts, sem mudança visual. Testes passaram.\\n' > .zero-friction/deliveries/DLV-13/plan.md"
+  ]
+}

@@ -1,0 +1,27 @@
+.acme-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--acme-space-1);
+  padding: 0 var(--acme-space-2);
+  border-radius: var(--acme-radius-sm);
+  font-size: var(--acme-font-size-sm);
+  background: var(--acme-color-neutral-100);
+  color: var(--acme-color-neutral-700);
+}
+
+.acme-badge--primary {
+  background: var(--acme-color-primary-500);
+  color: var(--acme-color-neutral-100);
+}
+
+.acme-badge--danger {
+  background: var(--acme-color-danger-500);
+  color: var(--acme-color-neutral-100);
+}
+
+.acme-badge__dismiss {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

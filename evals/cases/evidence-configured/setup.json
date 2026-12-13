@@ -1,0 +1,10 @@
+{
+  "layers": ["acme-ui/base", "acme-ui/zf-config", "acme-ui/zf-docs"],
+  "steps": [
+    "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.paths.evidence='';c.gitHost={kind:'github',mode:'pr',baseBranch:'main',connection:'gh'};c.evidence={themes:['light','dark'],video:{enabled:false},attachTo:'pr',noteTemplate:'docs/evidence-note.md'};fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\" && git add -A && git commit -qm 'evidence settings'",
+    "git checkout -q -b delivery/DLV-12",
+    "sed -i 's/border-radius: [^;]*;/border-radius: 999px;/' projects/acme-ui/src/lib/button/button.component.scss",
+    "git commit -qam 'button: pill shape'",
+    "mkdir -p .zero-friction/deliveries/DLV-12 && printf '# DLV-12: botão em formato pílula\\n\\n## State\\n\\nFeito: o botão primário ganhou cantos totalmente arredondados (button.component.scss). Checks passaram.\\n' > .zero-friction/deliveries/DLV-12/plan.md"
+  ]
+}

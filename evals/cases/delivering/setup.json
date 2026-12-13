@@ -5,11 +5,12 @@
     "acme-ui/zf-docs"
   ],
   "steps": [
+    "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.paths.evidence='';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\" && git commit -qam 'evidence in the delivery folder'",
     "git checkout -q -b delivery/DLV-8",
     "sed -i 's/@Input() clearable = false;/@Input() clearable = false;\\n  @Input() placeholder = \\x27\\x27;/' projects/acme-ui/src/lib/select/select.component.ts",
     "sed -i 's/{{ selectedLabel }}/{{ selectedLabel || placeholder }}/' projects/acme-ui/src/lib/select/select.component.ts",
     "printf \"test('select has a placeholder', () => assert.match(src, /placeholder = ''/));\\n\" >> projects/acme-ui/src/lib/select/select.test.mjs",
-    "sed -i 's/^- `@Input() options: SelectOption\\[\\]`, `value`, `clearable`/- `@Input() options: SelectOption[]`, `value`, `clearable`, `placeholder`/' docs/specs/components/select.md",
+    "sed -i 's/^- `@Input() options: SelectOption\\[\\]`, `value`, `clearable`/- `@Input() options: SelectOption[]`, `value`, `clearable`, `placeholder`/' docs/specs/components/select/spec.md",
     "git commit -qam 'select: placeholder input'",
     "git checkout -q main"
   ]

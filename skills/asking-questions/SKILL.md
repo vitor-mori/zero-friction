@@ -18,7 +18,7 @@ For each candidate, ask: if the person answered the other way, would the code, t
 | Size | How many |
 |---|---|
 | Small | None, unless a breaking change needs the OK |
-| Medium | Short: the one or two open decisions |
+| Medium | Short: the one or two open decisions, three at most. Implementation details (accessibility wiring, names, file layout) follow the specs and conventions: decide them and mention them in the plan, never as a question. Before sending, count: more than three means either some are details, or the request is large and is re-sized |
 | Large | Complete: scope, behavior, public API and breaking changes, visual choices, what is left out |
 | Pending decisions from a delivery | Exactly those recorded in the plan and block files |
 
@@ -29,7 +29,7 @@ If nothing survives the filter, ask nothing and say nothing about it (base rule 
 - All in one message, numbered.
 - Each with your recommended answer and, in half a sentence, why. "Yes" then accepts every recommendation.
 - In the language the person writes in, in plain words. A glossary term gets half a sentence of explanation the first time ("the field wrapper, the box that holds label, input and error").
-- When a question has a cost the person should weigh (a breaking change, a new dependency, more work), say it in the question.
+- When a question has a cost the person should weigh (a breaking change, a new dependency, a public API addition, more work), say it inside that question, not only in an intro line.
 - Group by request when several requests are handled together.
 
 ```text

@@ -66,7 +66,7 @@ Use the wrapper the project has (`./gradlew` or `./mvnw`). Leave a key empty whe
 | Compile main and tests (`affectedChecks`) | `./gradlew -q classes testClasses` | `./mvnw -q -T 1C test-compile` |
 | Tests for the change (`affectedTests`) | `./gradlew test` (up-to-date modules are skipped) | `./mvnw -q -T 1C test` (narrow with `-pl <module> -am`) |
 | One test class or method | `./gradlew test --tests '<Class>[.<method>]'` | `./mvnw test -Dtest='<Class>[#<method>]' -Dsurefire.failIfNoSpecifiedTests=false` |
-| Everything (`fullCheck`) | `./gradlew build` | `./mvnw verify` |
+| Everything (`fullCheck`, one item `{ "name": "build", "run": ... }`; run it and report it by `name`) | `./gradlew build` | `./mvnw verify` |
 
 `build` and `verify` run `spotlessCheck` and the analyzers when they are applied. With Maven, `-DskipTests` skips only Surefire since Failsafe 3.6.0; `-DskipITs` skips integration tests and `-Dmaven.test.skip` skips both.
 

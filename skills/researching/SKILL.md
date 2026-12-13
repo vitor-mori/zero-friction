@@ -22,11 +22,15 @@ Start with the code, every time a question touches the project. Go to the web wh
 - **codegraph**, when installed: callers, dependencies and impact of a symbol. Use it first for "what does this touch".
 - **Explore agent** (Agent tool, `subagent_type: "Explore"`): for questions that need reading many files, so the reads stay out of the main context. Give it one question and what would settle it.
 - **Grep/Glob directly:** for one or two lookups, cheaper than an agent.
-- Specs and decisions under `paths.specs` and `paths.decisions`: the intended behavior and why.
+- Specs and decisions under `paths.specs` (`<area>/<subject>/spec.md`, with `glossary.md` next to it for the subject's terms) and `paths.decisions`: the intended behavior and why. `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get paths` gives the folders.
 
 Verify: a code finding names the file and line it came from.
 
 ## Web
+
+A question about something outside the code (a library's current API, a migration, a recommendation from the docs) always goes to the agent, even when you think you know the answer: versions and advice change. Start it before writing any part of the answer. If the agent cannot reach the web, say so in the answer in plain words (for example "não consegui confirmar na documentação de hoje") and mark what stays unconfirmed.
+
+When the person asked several questions, the final message answers all of them, together, even when the code part was found first: text written before the agent returns does not reach the person as the answer.
 
 Start the `researcher` agent (Agent tool) with one question, what would settle it, and the project facts it needs (versions from the lockfile or manifest, the relevant config). It returns findings, sources with dates, and what it could not confirm. Running it as an agent keeps the fetched pages out of this session.
 

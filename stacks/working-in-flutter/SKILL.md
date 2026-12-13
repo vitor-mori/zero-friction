@@ -52,7 +52,7 @@ Measuring, the flags that matter for `flutter build`, and the Gradle/Xcode detai
 | Analyze the package | `dart analyze --fatal-infos` (`affectedChecks`) |
 | Formatting is clean | `dart format --output=none --set-exit-if-changed .` (`affectedChecks`) |
 | Tests for the change | `flutter test {files}` (`affectedTests`; pass changed `_test.dart` files) |
-| Everything | `dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && flutter test` (`fullCheck`) |
+| Everything (`fullCheck`, one named item each; run every item and report each by `name`) | `format`: `dart format --output=none --set-exit-if-changed .`; `analyze`: `dart analyze --fatal-infos`; `test`: `flutter test` |
 
 In a workspace, run analyze and test from the package that changed (or `melos exec --diff=<base>` when Melos is set up). Drop `--fatal-infos` if the project's CI does not use it.
 

@@ -17,10 +17,10 @@ Each step names the skill that does it. A step that is not listed for a size doe
 Runs in the main session, with no plan, no worktree and no reviewer.
 
 1. Show the path line.
-2. `implementing`: create the branch, edit, let the PostToolUse hook lint and format each edited file, run `commands.affectedTests` on the changed files.
+2. `implementing`: create the branch, edit, let the PostToolUse hook lint and format each edited file, run `commands.affectedTests` of each changed file's project (`config.mjs for <file>`) on the changed files.
 3. If something visual changed beyond a token value, `checking-ui` for a screenshot and the direct link, and ask the person to look.
 4. `writing-specs`: one row in the History table of the existing subject spec, only if the behavior, the API or the visual default changed. If no spec exists for the subject, write none; a small change does not justify describing a whole subject.
-5. If a public API changed in a library: `writing-changelogs`.
+5. If a public API changed in a library project (`project.type` from `config.mjs for <file>`): `writing-changelogs`.
 6. `delivering`: PR (or the delivery branch in branch-only mode).
 
 Verify: `git status` shows only code files, the spec's History row and, if any, the changelog entry.
@@ -45,7 +45,7 @@ Same as its size, with one change at the start: write a test that fails because 
 1. `researching` in the code and on the web (`researcher` agent).
 2. `asking-questions`: complete, all at once.
 3. Breaking change, if any: say, wait for the OK.
-4. `writing-specs` for every affected subject; a rule that now applies to several subjects moves to `shared/<thing>.md`.
+4. `writing-specs` for every affected subject; a rule that now applies to several subjects moves to `shared/<thing>/spec.md`.
 5. `recording-decisions` only when the decision changes how several subjects are done.
 6. `planning-deliveries`: blocks that declare files, interfaces and dependencies; parallel only where they do not cross.
 7. run-delivery with `parallelReview: true` if a public API changes.
@@ -72,11 +72,11 @@ Small requests that each touch only one or two code files run one after another 
 | Person validates | there is something to see (small: only if visual changed) |
 | New or changed tests | a rule changed, not only the look; always for large |
 | Tests run | always, only what the change reaches (`commands.affectedTests`) |
-| Usage skill and changelog | users of the library have to do something differently |
+| Usage skill and changelog | users of a library project have to do something differently |
 | CI | always, the affected part, through the PR pipeline |
 
 ## Checks before the PR
 
-- `commands.affectedChecks` passed (the Stop hook runs them; a failure comes back as an error to fix).
+- `commands.affectedChecks` of each changed file's project passed (the Stop hook runs them; a failure comes back as an error to fix).
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" --check` exits 0, so no delivery folder is committed or staged.
 - Medium and large: the reviewer's blockers are fixed.

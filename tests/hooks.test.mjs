@@ -78,6 +78,19 @@ test('lint-file runs the formatter before lint', () => {
   assert.equal(fs.readFileSync(path.join(root, 'b.js'), 'utf8'), 'ok');
 });
 
+test('session start sweeps old clean worktrees made by worktree-create, keeps recent or dirty ones', async () => {
+  const { sweepWorktrees } = await import('../scripts/lib/worktrees.mjs');
+  const root = project();
+  const add = (name) => { const wt = path.join(root, '.claude', 'worktrees', name); git(root, 'worktree', 'add', '-q', '-b', name, wt); fs.writeFileSync(path.join(wt, '.zf-slot'), '{}'); return wt; };
+  fs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '\n.zf-slot\n.claude/worktrees/\n');
+  const old = add('old'); const dirty = add('dirty'); const recent = add('recent');
+  fs.writeFileSync(path.join(dirty, 'x.txt'), 'wip');
+  const past = (Date.now() - 7 * 3600e3) / 1000;
+  for (const wt of [old, dirty]) { fs.utimesSync(path.join(wt, '.zf-slot'), past, past); fs.utimesSync(wt, past, past); }
+  assert.deepEqual(sweepWorktrees(root), ['old']);
+  assert.ok(!fs.existsSync(old)); assert.ok(fs.existsSync(dirty)); assert.ok(fs.existsSync(recent));
+});
+
 // ---- exit-gate ----
 test('exit-gate blocks while changed files fail the checks, then lets go after the limit', () => {
   const root = project();
@@ -101,10 +114,27 @@ test('exit-gate passes with no changes, clean changes or a read-only agent', () 
   assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'c', agent_type: 'zero-friction:reviewer' } }).stdout, '');
 });
 
+test('exit-gate also checks work already committed on a branch', () => {
+  const root = project();
+  git(root, 'checkout', '-q', '-b', 'feature');
+  write(root, 'src/c.js', 'TYPEERR\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-qm', 'wip');
+  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `k-${Date.now()}`, hook_event_name: 'Stop' } });
+  assert.equal(r.json?.decision, 'block');
+  assert.match(r.json.reason, /src\/c.js/);
+});
+
 test('exit-gate ignores changes only inside .zero-friction', () => {
   const root = project();
   write(root, '.zero-friction/deliveries/X/plan.md', 'TYPEERR');
   assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'z' } }).stdout, '');
+});
+
+test('exit-gate ignores Markdown-only changes', () => {
+  const root = project();
+  write(root, 'AGENTS.md', 'TYPEERR\n');
+  write(root, 'docs/specs/a/b/spec.md', 'TYPEERR\n');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: 'md' } }).stdout, '');
 });
 
 // ---- write-guard ----
@@ -221,4 +251,19 @@ test('worktree-remove keeps the branch of a worktree with commits, and keeps a w
   assert.notEqual(r.code, 0);
   assert.match(r.stderr, /uncommitted/);
   assert.ok(fs.existsSync(path.join(dirty, 'src/wip.js')));
+});
+
+test('lint-file and the exit gate use the commands of the edited file\'s project', () => {
+  const root = repo({
+    commands: { lintFile: { '**/*.js': 'node -e "process.exit(0)"' }, affectedChecks: ['node -e "process.exit(0)"'] },
+    projects: [{ name: 'root', path: '.', type: 'app' }, { name: 'strict', path: 'libs/strict', type: 'library', commands: { lintFile: { 'src/**/*.js': 'node -e "console.log(\'strict lint failed\');process.exit(1)"' }, affectedChecks: ['node -e "console.log(\'strict check: \'+process.argv.slice(1).join(\' \'));process.exit(1)" {files}'] } }],
+  });
+  write(root, 'src/a.js', 'x\n'); write(root, 'libs/strict/src/b.js', 'x\n');
+  assert.equal(run('hooks/lint-file.mjs', { input: { cwd: root, tool_input: { file_path: 'src/a.js' } } }).code, 0);
+  const r = run('hooks/lint-file.mjs', { input: { cwd: root, tool_input: { file_path: 'libs/strict/src/b.js' } } });
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /strict lint failed/);
+  const g = run('hooks/exit-gate.mjs', { input: { cwd: root, hook_event_name: 'Stop', session_id: 'proj' } });
+  assert.match(g.stdout + g.stderr, /strict check: libs\/strict\/src\/b\.js/);
+  assert.doesNotMatch(g.stdout + g.stderr, /strict check:[^\n]*src\/a\.js/);
 });

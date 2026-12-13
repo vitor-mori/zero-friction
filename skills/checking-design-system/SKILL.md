@@ -1,22 +1,28 @@
 ---
 name: checking-design-system
-description: Compares UI code with the design system source the project registered (Figma, a Claude artifact, another Storybook, a tokens file, or anything readable by MCP, API or file). Checks component names and mapping, variants and properties, tokens for color, type and spacing, raw values that should be tokens, and with checking-ui the story screen against the design frame. Use when a delivery changes a component's look, variants or tokens, when the person asks whether something "matches the design", "follows the DS" or "uses the right tokens", or for the scheduled full sweep. Only for projects whose config has `ui` filled and `designSystem.source` other than "none". Not for screenshots and console checks alone (checking-ui), recording proof (capturing-evidence), or logic-only changes.
+description: Compares UI code with the design system sources the project registered (Figma, a Claude artifact, another Storybook, a tokens file, or anything readable by MCP, API or file). Checks component names and mapping, variants and properties, tokens for color, type and spacing, raw values that should be tokens, and with checking-ui the story screen against the design frame. Use when a delivery changes a component's look, variants or tokens, when the person asks whether something "matches the design", "follows the DS" or "uses the right tokens", or for the scheduled full sweep. Only for projects whose config has `ui` filled and at least one entry in `designSystem.sources`. Not for screenshots and console checks alone (checking-ui), recording proof (capturing-evidence), or logic-only changes.
 ---
 
 # Checking the design system
 
 The design system (DS) source is the reference the project agreed to follow. This skill finds where the code drifted from it and separates drift to fix from differences the team already accepted.
 
-Settings live in `.zero-friction/config.json` under `designSystem`: `source` (where the DS lives), `tokensFile`, `styleGlobs` (which style files hold tokens and colors) and `sweep` (how often the full sweep runs). With `source: "none"` or no `ui` settings, this skill does not apply.
+Read the settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get designSystem`:
+
+- `sources`: a list of `{ kind, url?, file?, role }`. `kind` is `figma`, `claude-artifact`, `storybook` or `tokens`. `role` is `design-reference` (where the design comes from: what a component should look like) or `component-check` (where built components are checked, for example a public Storybook). An older `source` with `tokensFile` reads as one source with role `design-reference`.
+- `styleGlobs`: which style files hold tokens and colors.
+- `sweep`: how often the full sweep runs.
+
+With an empty `sources` list or no `ui` settings, this skill does not apply.
 
 ## Scope
 
 - **Per delivery:** only the components the delivery changed. A full check on every delivery costs time and reports drift nobody asked about.
 - **Full sweep:** every component, at the frequency in `designSystem.sweep` (step 6).
 
-## 1. Read the source
+## 1. Read the sources
 
-Open the reference for the configured source; each one says how to read names, variants, tokens and frames from it:
+Compare against the `design-reference` sources. Use a `component-check` source to see how built components look and behave today, not as the target. Open the reference for each source's `kind`; each one says how to read names, variants, tokens and frames from it:
 
 - Figma: [references/figma.md](references/figma.md)
 - Claude artifact: [references/claude-artifact.md](references/claude-artifact.md)
@@ -31,11 +37,11 @@ Any other source (an MCP, an API, a file) follows the closest of these. If the s
 node "${CLAUDE_PLUGIN_ROOT}/scripts/design-system/compare-tokens.mjs" --json
 ```
 
-It compares the DS tokens (`designSystem.tokensFile`, or `--tokens <file>` when you exported them from the source in step 1) with the CSS custom properties in `designSystem.styleGlobs`, and lists raw colors used where a token exists. Divergences already listed in a spec's "DS divergences" table are skipped. Exit 1 means new findings. For a delivery, keep only findings in the files it changed.
+It compares the DS tokens (the `file` of the first source with `kind: "tokens"`, or `--tokens <file>` when you exported them from a source in step 1) with the CSS custom properties in `designSystem.styleGlobs`, and lists raw colors used where a token exists. Divergences already listed in a spec's "DS divergences" table are skipped. Exit 1 means new findings. For a delivery, keep only findings in the files it changed.
 
 ## 3. Compare components
 
-For each changed component, check against the source:
+For each changed component, check against the design reference:
 
 - the component name and how it maps to the DS component (Code Connect or a mapping file, when the project has one);
 - variants and properties: names, allowed values, defaults;
@@ -51,7 +57,7 @@ When the look changed beyond a token, run `checking-ui` on the complete story an
 
 - **Drift:** the code differs and nothing explains it. Recommend the fix.
 - **Divergence:** the code differs on purpose. Whether to accept it is the person's call, so it becomes a numbered question with your recommendation (see the base rules on questions). Once accepted, record it in the "DS divergences" table of the spec of the subject it belongs to (typography in the typography spec, a field border in the field spec): what differs, why, since when. The story guide page shows that table, and later checks skip it.
-- **Raw value instead of a token:** fix it, and if it keeps happening, suggest a lint rule that bans raw colors, with its cost. Suggest, do not switch it on (base rule 3).
+- **Raw value instead of a token:** fix it when the person asked for fixes or the check runs inside a delivery; when they only asked whether the code follows the design system, list the exact replacement (file, raw value, token) with your recommendation and apply it on their yes. If it keeps happening, suggest a lint rule that bans raw colors, with its cost. Suggest, do not switch it on (base rule 3).
 
 ## 6. Full sweep
 

@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "projectType": "library",
+  "languages": {
+    "specs": "pt-BR",
+    "release": "pt-BR"
+  },
+  "paths": {
+    "specs": "docs/specs",
+    "decisions": "docs/adr",
+    "glossary": "docs/GLOSSARY.md",
+    "deliveries": ".zero-friction/deliveries",
+    "evidence": ".zero-friction/evidence"
+  },
+  "deliveriesInGit": false,
+  "staleDeliveryDays": 3,
+  "commands": {
+    "formatFile": {},
+    "lintFile": {
+      "projects/**/*.{ts,scss}": "oxlint {file}"
+    },
+    "affectedChecks": [
+      "node tools/lint.mjs {files}"
+    ],
+    "affectedTests": "node --test projects/acme-ui/src/lib/**/*.test.mjs",
+    "fullCheck": "npm run lint && npm test"
+  },
+  "maxGateAttempts": 3,
+  "sizing": {
+    "small": "a few files of one subject, no open design decision",
+    "medium": "one subject with one or two decisions, or a public API change",
+    "large": "several subjects, or work that splits into blocks that can run in parallel"
+  },
+  "orchestration": {
+    "workflowMinBlocks": 2,
+    "workflowMinRequests": 2
+  },
+  "gitHost": {
+    "kind": "none",
+    "mode": "branch-only",
+    "baseBranch": "main",
+    "connection": ""
+  },
+  "tracker": {
+    "kind": "none",
+    "connection": "",
+    "issuePattern": "ACME-\\d+"
+  },
+  "stackSkills": {},
+  "protectMainCheckout": false,
+  "worktree": {
+    "portBase": 6100,
+    "portsPerSlot": 10,
+    "install": ""
+  },
+  "ui": {
+    "storybookUrl": "http://localhost:{port}",
+    "playgrounds": [],
+    "viewports": [
+      375,
+      1280
+    ]
+  },
+  "designSystem": {
+    "source": "tokens",
+    "tokensFile": "",
+    "styleGlobs": [
+      "projects/**/*.scss"
+    ],
+    "sweep": "none"
+  }
+}

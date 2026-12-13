@@ -2,7 +2,15 @@
 
 Node 20+ ES modules with no dependencies. Skills call them with `node "${CLAUDE_PLUGIN_ROOT}/scripts/<dir>/<name>.mjs"`. Every script prints a short human summary by default and JSON with `--json`, and exits non-zero only when the caller has to act.
 
-All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `templates/config.json`.
+All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `templates/config.json` and normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
+
+## Config (`scripts/config/`)
+
+| Command | What it does |
+|---|---|
+| `config.mjs get [<key.path>]` | Prints a value resolved over the template (objects and lists as JSON). Skills use this instead of reading the JSON. Exits 1 on an unknown key. |
+| `config.mjs for <file>` | Prints what applies to one file: its project (`name`, `path`, `type`, longest path wins), stack skills, commands (`formatFile` and `lintFile` already matched, `affectedChecks`, `affectedTests`, `fullCheck`) and sizing, with the project's overrides. Globs inside a project are relative to its path; commands run from the repository root. |
+| `config.mjs projects` | Prints the projects list. |
 
 ## Hooks (`scripts/hooks/`)
 
@@ -47,13 +55,15 @@ Public API changed: no | yes: <what>
 
 | Command | What it does |
 |---|---|
+| `nx-projects.mjs [--write] [--json] [--nx "<cmd>"]` | Reads `nx show projects` and each project's root and type into the shape of `config.projects`. With `--write`, merges into the config: new projects added, existing ones keep their own fields, projects Nx no longer has are kept and reported. |
 | `enable-autoupdate.mjs [--repo owner/name \| --path dir] [--marketplace name]` | Sets `autoUpdate: true` on the zero-friction marketplace in `.claude/settings.json`, declares the context-mode marketplace and enables both plugins. Keeps every other setting, and leaves a plugin the person disabled as disabled. |
 
 ## Docs (`scripts/docs/`)
 
 | Command | What it does |
 |---|---|
-| `detect-docs.mjs [--json]` | Detects OpenSpec, mattpocock, Spec Kit and custom doc folders and counts what each holds. |
+| `detect-docs.mjs [--json]` | Detects OpenSpec, mattpocock, Spec Kit and custom doc folders and counts what each holds. On a set-up project, `counts.flatSpecs` lists specs still in the flat layout. |
+| `spec-layout.mjs plan \| migrate \| index` | Spec layout is `<paths.specs>/<area>/<subject>/spec.md` plus `glossary.md` when the subject has its own terms. `plan` lists flat specs and their new place; `migrate` moves them, turns each "Terms" section into `glossary.md` (or drops it when empty), rewrites links in `docs/` and `AGENTS.md`, and rebuilds the index; `index` rebuilds the index table of `paths.glossary` (term → subject glossaries). |
 | `migrate-docs.mjs --plan [--format f]` | Writes a proposed mapping to `.zero-friction/migration.json` and prints it. Nothing else is written. |
 | `migrate-docs.mjs --apply [--mapping file]` | Executes an approved mapping. Each entry is `{source, target, kind}` with kind `spec`, `history`, `plan`, `decision`, `glossary`, `delete` or `keep`. |
 
@@ -77,8 +87,14 @@ Public API changed: no | yes: <what>
 
 | Command | What it does |
 |---|---|
-| `ui/capture.mjs (--story <id> \| --url <url>) [--width 1280] [--out file.png]` | Opens the page with Playwright, takes a screenshot, collects console errors, prints the direct link. Exits 3 when Playwright is not installed. |
-| `evidence/collect.mjs <id> <file...> [--note "..."]` | Copies screenshots or videos into `.zero-friction/evidence/<id>/` and updates its `index.md`. |
+| `ui/capture.mjs (--story <id> \| --url <url>) [--width 1280] [--id <delivery>] [--out file.png]` | Opens the page with Playwright, takes a screenshot, collects console errors, prints the direct link. Exits 3 when Playwright is not installed. |
+| `evidence/collect.mjs <id> <file...> [--note "..."]` | Copies screenshots or videos into the delivery's `evidence/` folder (deleted with the plan) or, when `paths.evidence` is set, into `<paths.evidence>/<id>/`, and updates its `index.md`. `--json` reports `kept`: true when the evidence outlives the delivery. |
+| `evidence/visual-changes.mjs [--base <ref>]` | Lists changed files that match `evidence.visualChangeGlobs`. Exit 0 when there is a visual change, 1 when there is none. |
+| `evidence/shoot.mjs --id <id> --label before\|after (--story <id> [--base <url>] \| --url <url> [--name <n>])` | One screenshot per `evidence.viewports` × `evidence.themes`, cropped to the content, animations frozen, `mask` painted over; collected into the delivery's evidence. Exit 3 without Playwright or a browser. |
+| `evidence/compose.mjs --id <id>` | With `evidence.beforeAfter: side-by-side`, puts each before/after pair in one labelled image (labels in `languages.specs`). |
+| `evidence/record.mjs --id <id> (--story <id> \| --url <url>) --steps <steps.json>` | Records the flow (click, fill, press, hover, waitFor, wait), capped at `evidence.video.maxSeconds`, converted to `video.format` when ffmpeg is on PATH. Without Playwright's recorder: numbered frames in one image. Exit 4 when video is off. |
+| `evidence/note.mjs --id <id> [--summary "..."]` | Writes `note.md` from `evidence.noteTemplate` and the index, and prints `attachTo` (tracker, pr) and `kept`. |
+| `lib/evidence.mjs` | Evidence settings with defaults (`evidenceSettings`), shot names and pairing, the note text. |
 | `design-system/compare-tokens.mjs [--tokens file] [--json]` | Compares the DS tokens with the CSS custom properties in `designSystem.styleGlobs` and finds raw colors. Divergences already listed in a spec's "DS divergences" table are skipped. Exits 1 on new findings. |
 
 ## Stacks (`scripts/stacks/`)

@@ -23,9 +23,19 @@ export function git(args, cwd) {
 }
 export function tryGit(args, cwd) { try { return git(args, cwd); } catch { return null; } }
 
-// Files changed in the working tree (staged, unstaged and untracked), relative to the git root.
-export function changedFiles(cwd) {
-  const tracked = tryGit(['diff', '--name-only', 'HEAD'], cwd) ?? tryGit(['diff', '--name-only'], cwd) ?? '';
+// Where the current work started: the merge-base with the base branch (or with origin/<base> when working on the
+// base branch itself), so work already committed on a branch is still "changed". Null when there is no base.
+export function workBase(cwd, base = 'main') {
+  const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
+  const ref = branch && branch !== base ? base : `origin/${base}`;
+  if (tryGit(['rev-parse', '--verify', '--quiet', ref], cwd) == null) return null;
+  return tryGit(['merge-base', ref, 'HEAD'], cwd) || null;
+}
+
+// Files changed by the current work: committed since workBase (when given a base), staged, unstaged and untracked.
+export function changedFiles(cwd, base) {
+  const from = base ? workBase(cwd, base) : null;
+  const tracked = (from && tryGit(['diff', '--name-only', from], cwd)) ?? tryGit(['diff', '--name-only', 'HEAD'], cwd) ?? tryGit(['diff', '--name-only'], cwd) ?? '';
   const untracked = tryGit(['ls-files', '--others', '--exclude-standard'], cwd) ?? '';
   return [...new Set([...tracked.split('\n'), ...untracked.split('\n')].filter(Boolean))];
 }

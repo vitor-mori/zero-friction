@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Storybook e2e
+        run: npx concurrently -k -s first "npx storybook dev -p 6006 --ci" "npx wait-on tcp:6006 && npx test-storybook"
+      - name: Lint
+        run: npm run lint

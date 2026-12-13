@@ -9,7 +9,7 @@ Local speed decides how often agents and people run the checks, so a slow `affec
 
 ## 1. Measure
 
-For each command the person called slow (usually the ones in `commands` of `.zero-friction/config.json`):
+For each command the person called slow (usually one in `commands`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` gives a file's project commands, `config.mjs get commands.fullCheck` the full check, a list of named items, each measured and reported by its `name`):
 
 1. **Cold run:** clear only that tool's cache (the stack pack names the command, e.g. `npx nx reset`, `./gradlew clean --no-build-cache`, `flutter clean`) and time it: `time <command>`.
 2. **Warm run, no edits:** the same command again. A good setup replays almost everything; note what ran again.
@@ -22,7 +22,7 @@ Write the three times in the reply as a small table before proposing anything. W
 
 Offer each change with its cost and the time it should save; switch nothing on without the person's yes. Changes they already declined are recorded in the stack skill's "This project" section; do not offer them again unless the person brings them up.
 
-1. **Run only what changed.** Point the hooks at affected or related commands (`commands.affectedChecks`, `commands.affectedTests` with `{files}`) and keep the full run for `commands.fullCheck`. Cost: nothing, if the tool computes "affected" correctly.
+1. **Run only what changed.** Point the hooks at affected or related commands (`commands.affectedChecks`, `commands.affectedTests` with `{files}`) and keep the full run for the items of `commands.fullCheck`. Cost: nothing, if the tool computes "affected" correctly.
 2. **Cache by inputs and outputs.** Declare what each task reads and writes so a warm run replays it; exclude tests, stories and docs from build inputs. Cost: an hour of config, and a wrong input means a stale result, so verify with a warm run.
 3. **Incremental work.** Incremental compilers, build caches and configuration caches (TypeScript `incremental`, the Angular CLI cache, Gradle build and configuration cache, Maven build cache extension). Cost: disk space; some plugins are incompatible and need a check run.
 4. **Keep the tool warm.** A daemon (Nx daemon, Gradle daemon, mvnd) or watch mode keeps the graph or JVM in memory. Cost: memory; a stale daemon needs a restart.

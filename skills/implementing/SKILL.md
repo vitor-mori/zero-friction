@@ -10,7 +10,7 @@ The in-session path for small work. Medium and large work runs in the `implement
 ## 1. Prepare
 
 1. Create a branch from `gitHost.baseBranch` named for the change (`fix/button-default-color`), unless the person is already on a working branch for it.
-2. Load the stack skills: in `.zero-friction/config.json`, `stackSkills` maps globs to skill names; load with the Skill tool each skill whose glob matches a file you will touch. They hold the stack's rules (naming, patterns, test style), so loading them before editing avoids a review round.
+2. Load the stack skills: for each file you will touch, `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` prints its project, `stackSkills` and commands; load with the Skill tool each skill it lists. They hold the stack's rules (naming, patterns, test style), so loading them before editing avoids a review round.
 3. Climb the reuse ladder (base rule 2) using the map `handling-requests` already made.
 
 ## 2. Tests: which ones
@@ -29,19 +29,19 @@ Outside the TDD cases, write the test after the code; the questions and research
 
 When the change adds or reshapes a reusable UI component (a design system or component library), read [references/ui-components.md](references/ui-components.md) first.
 
-Edit the files. The PostToolUse hook formats and lints each edited file with `commands.formatFile` and `commands.lintFile`; a lint failure comes back as an error to fix in the same turn. Fix the cause; do not disable a rule to pass.
+Edit the files. The PostToolUse hook formats and lints each edited file with `commands.formatFile` and `commands.lintFile` of that file's project; a lint failure comes back as an error to fix in the same turn. Fix the cause; do not disable a rule to pass.
 
 ## 4. Run what the change reaches
 
-Run `commands.affectedTests` with `{files}` set to the changed files. Never the full suite: the pipeline runs it. When the change reaches code indirectly (dependency injection, templates, a shared style), include those files in `{files}`.
+Run the `commands.affectedTests` of each changed file's project (from `config.mjs for <file>`) with `{files}` set to that project's changed files. Never the full suite: the pipeline runs it. When the change reaches code indirectly (dependency injection, templates, a shared style), include those files in `{files}`.
 
-At the end of the turn the Stop hook runs `commands.affectedChecks` on the changed files and returns any failure; fix it before handing off.
+At the end of the turn the Stop hook runs `commands.affectedChecks` of each changed file's project and returns any failure; fix it before handing off.
 
 Verify: the test command's output shows the affected tests ran and passed; quote the count in one line only if the person will want it.
 
 ## 5. Where to validate
 
-Decide from the files and `ui.playgrounds` in the config:
+Decide from the files and `ui.playgrounds` (`config.mjs get ui.playgrounds`):
 
 - **Story:** a component's look or behavior in isolation. `checking-ui` opens it, takes the screenshot and gives the direct link.
 - **Playground:** what only shows in a running application (the shell, navigation between routes, module federation, web components). The config's `ui.playgrounds` says which playground covers what; there, the proof is an e2e test plus the link to the screen.
@@ -53,7 +53,7 @@ When something visual changed, show the screenshot and link and ask the person t
 ## 6. Record and hand off
 
 1. `writing-specs`: one row in the History of the subject spec when behavior, API or a visual default changed. No new spec for a small change.
-2. Public API changed in a library: `writing-changelogs` (the breaking-change OK was already given in `handling-requests`).
+2. Public API changed in a library project (`project.type` from `config.mjs for <file>`): `writing-changelogs` (the breaking-change OK was already given in `handling-requests`).
 3. `delivering`: commit, PR or delivery branch.
 
 ## Examples

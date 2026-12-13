@@ -17,7 +17,7 @@ A script does the looking; you decide where to look and read what it returns (ba
 | Shell, routing, micro-frontends, custom elements | yes, in a playground | yes |
 | Logic only | no | no |
 
-The project has UI when `ui.storybookUrl` or `ui.playgrounds` in `.zero-friction/config.json` is filled. With neither, stop here: nothing in this skill applies.
+The project has UI when `ui.storybookUrl` or `ui.playgrounds` is filled (`node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get ui`). With neither, stop here: nothing in this skill applies.
 
 ## 1. Pick the place
 
@@ -39,7 +39,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url <playground-url> --wid
 ```
 
 - `<story-id>` is the workshop's id (in Storybook, e.g. `components-button--complete`). Find it in `<storybookUrl>/index.json` or from the story file's title and export name.
-- Write screenshots to an untracked temporary folder. They become evidence only through `capturing-evidence`.
+- Write screenshots to an untracked temporary folder. They become evidence only through `capturing-evidence` (or `capture.mjs --id <delivery-id>`, which writes into the delivery's evidence folder).
 - Exit code 3 means Playwright is not installed. Say so in one line and offer to add it as a dev dependency; ask first, because it changes the project's package files.
 - Any other non-zero exit: read the message; it usually names a wrong id or a server that is not up.
 

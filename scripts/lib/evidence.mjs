@@ -1,0 +1,131 @@
+// Evidence settings and the pure parts of evidence capture: naming, pairing before/after, the note text.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { matches } from './glob.mjs';
+
+export const EVIDENCE_DEFAULTS = {
+  viewports: [],                 // empty: ui.viewports
+  themes: ['light'],             // light | dark (prefers-color-scheme emulation)
+  imageFormat: 'png',            // png | jpeg
+  jpegQuality: 80,
+  fullPage: false,
+  crop: 'content',               // content (the rendered component plus a margin) | viewport
+  deviceScaleFactor: 1,
+  beforeAfter: 'side-by-side',   // side-by-side (one image per pair) | separate
+  video: { enabled: true, maxSeconds: 30, format: 'webm' }, // webm | mp4 | gif (mp4 and gif need ffmpeg)
+  attachTo: 'tracker',           // tracker | pr | both | none (tracker falls back to the PR when there is no tracker)
+  noteTemplate: '',              // markdown file with {{placeholders}}; empty: the built-in one
+  visualChangeGlobs: ['**/*.{css,scss,sass,less,html,svg}', '**/*.stories.*', '**/*.component.ts', '**/*.{tsx,jsx,vue,svelte}'],
+  mask: [],                      // CSS selectors painted over in screenshots (dates, avatars, random data)
+  disableAnimations: true,
+};
+
+export function evidenceSettings(config) {
+  const own = config.evidence || {};
+  const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}) } };
+  if (!s.viewports?.length) s.viewports = config.ui?.viewports?.length ? config.ui.viewports : [375, 1280];
+  if (!['png', 'jpeg'].includes(s.imageFormat)) s.imageFormat = 'png';
+  if (!['content', 'viewport'].includes(s.crop)) s.crop = 'content';
+  if (!['side-by-side', 'separate'].includes(s.beforeAfter)) s.beforeAfter = 'side-by-side';
+  if (!['tracker', 'pr', 'both', 'none'].includes(s.attachTo)) s.attachTo = 'tracker';
+  s.themes = (s.themes || ['light']).filter((t) => ['light', 'dark'].includes(t));
+  if (!s.themes.length) s.themes = ['light'];
+  return s;
+}
+
+export const slug = (s) => String(s || 'page').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'page';
+
+// One file per label × target × viewport × theme, so before and after pair one to one.
+export function shotName(label, target, width, theme, format) {
+  return `${label}--${slug(target)}--${width}--${theme}.${format === 'jpeg' ? 'jpg' : format}`;
+}
+
+export function parseShot(file) {
+  const m = path.basename(file).match(/^(before|after)--(.+)--(\d+)--(light|dark)\.(png|jpg)$/);
+  return m ? { label: m[1], target: m[2], width: Number(m[3]), theme: m[4], ext: m[5] } : null;
+}
+
+export function pairShots(files) {
+  const by = new Map();
+  for (const f of files) {
+    const p = parseShot(f);
+    if (!p) continue;
+    const key = `${p.target}--${p.width}--${p.theme}`;
+    if (!by.has(key)) by.set(key, { key, ...p, before: null, after: null });
+    by.get(key)[p.label] = f;
+  }
+  return [...by.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+// Files changed that count as a visual change.
+export function visualFiles(files, settings) {
+  return files.filter((f) => settings.visualChangeGlobs.some((g) => matches(g, f)));
+}
+
+const LABELS = {
+  pt: { before: 'Antes', after: 'Depois', title: 'Evidências', video: 'Vídeo', theme: { light: 'claro', dark: 'escuro' } },
+  es: { before: 'Antes', after: 'Después', title: 'Evidencias', video: 'Video', theme: { light: 'claro', dark: 'oscuro' } },
+  en: { before: 'Before', after: 'After', title: 'Evidence', video: 'Video', theme: { light: 'light', dark: 'dark' } },
+};
+export const labelsFor = (lang) => LABELS[String(lang || 'en').slice(0, 2).toLowerCase()] || LABELS.en;
+
+export const DEFAULT_NOTE = `## {{title}}: {{id}}
+
+{{summary}}
+
+{{items}}
+`;
+
+// The text that goes to the tracker issue or the PR: one line per file, with its note, in the specs language.
+export function buildNote({ id, summary = '', entries = [], lang, template }) {
+  const L = labelsFor(lang);
+  const items = entries.map((e) => {
+    const p = parseShot(e.file);
+    const what = p ? `${p.target} · ${p.width}px · ${L.theme[p.theme]}` : path.basename(e.file);
+    const kind = /\.(webm|mp4|gif)$/i.test(e.file) ? `${L.video}: ` : e.pair ? `${L.before} | ${L.after}: ` : p ? `${p.label === 'before' ? L.before : L.after}: ` : '';
+    return `- ${kind}${what}${e.note ? ` — ${e.note}` : ''} (\`${path.basename(e.file)}\`)`;
+  }).join('\n');
+  return (template || DEFAULT_NOTE).replaceAll('{{title}}', L.title).replaceAll('{{id}}', id).replaceAll('{{summary}}', summary).replaceAll('{{items}}', items).replace(/\n{3,}/g, '\n\n');
+}
+
+// index.md lines written by collect.mjs: "![file](file) — note" or "[file](file) — note".
+export function readIndex(dir) {
+  const f = path.join(dir, 'index.md');
+  if (!fs.existsSync(f)) return [];
+  return fs.readFileSync(f, 'utf8').split('\n').map((l) => l.match(/^!?\[([^\]]+)\]\(([^)]+)\)(?:\s+—\s+(.*))?$/)).filter(Boolean)
+    .map((m) => ({ file: m[2], note: (m[3] || '').trim(), pair: /^pair--/.test(m[2]) }));
+}
+
+export async function loadPlaywright(root) {
+  try { return createRequire(path.join(root, 'package.json'))('playwright'); } catch {}
+  try { return await import('playwright'); } catch { return null; }
+}
+
+export const NO_ANIMATIONS_CSS = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}';
+
+// Launches Chromium: Playwright's own build first, then the installed Chrome or Edge, so no download is needed.
+// Returns null when none starts (callers exit 3 and say how to see the page by hand).
+export async function launchBrowser(pw) {
+  for (const opts of [{}, { channel: 'chrome' }, { channel: 'msedge' }]) {
+    try { return await pw.chromium.launch(opts); } catch { /* try the next one */ }
+  }
+  return null;
+}
+
+// The area the rendered content takes (Storybook's root, else everything in body), plus a margin, so a small
+// component is not lost in an empty viewport. Null when nothing is visible (callers fall back to the viewport).
+export async function contentClip(page, margin = 16) {
+  return page.evaluate((m) => {
+    const root = document.querySelector('#storybook-root, #root') || document.body;
+    let r = null;
+    for (const el of root.querySelectorAll('*')) {
+      const b = el.getBoundingClientRect();
+      if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') continue;
+      r = r ? { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom };
+    }
+    if (!r) return null;
+    const x = Math.max(0, r.l - m); const y = Math.max(0, r.t - m + scrollY);
+    return { x, y, width: Math.min(document.documentElement.scrollWidth, r.r + m) - x, height: r.b - r.t + 2 * m };
+  }, margin);
+}

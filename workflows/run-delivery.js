@@ -119,7 +119,7 @@ const checkPrompt = (again) => [
   `Run the end-of-delivery checks for delivery ${delivery}${again ? ' again, after the fix round' : ''}.`,
   again ? '' : `0. Copy the block states the implementers wrote in their worktrees: ${script('delivery/merge-block-states.mjs')} ${delivery}.`,
   again ? '' : `1. Assemble the delivery branch: ${assembleCmd}. If it reports a conflict, return passed=false with conflict set to the files and stop.`,
-  `2. In the worktree .claude/worktrees/delivery-${delivery}, read .zero-friction/config.json from the main checkout and run commands.affectedChecks (replace {files} with the files changed against ${base}) and commands.affectedTests.`,
+  `2. In the worktree .claude/worktrees/delivery-${delivery}, list the files changed against ${base}; for each one run ${script('config/config.mjs')} for <file> (from the main checkout) to get the commands of its project, then run each distinct affectedChecks command once with {files} replaced by that project's changed files, and each distinct affectedTests command the same way.`,
   `3. Run ${script('delivery/close-plan.mjs')} --check inside that worktree.`,
   'Do not fix anything. Return the JSON: passed, failures (command and a two-line summary of each failure).',
 ].filter(Boolean).join('\n');

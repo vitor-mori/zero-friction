@@ -2,7 +2,7 @@
 
 A private Claude Code plugin that picks the steps of a delivery by the size of the request. A small change goes straight from the request to a PR; only a large one gets questions, a plan, worktrees and a full review.
 
-- One living spec per subject, with a dated History table. A new request edits the existing spec.
+- One living spec per subject, in its own folder (`<area>/<subject>/spec.md`, plus `glossary.md` for its own terms), with a dated History table. A new request edits the existing spec.
 - ADRs only for decisions that cross subjects.
 - A delivery plan per delivery (`.zero-friction/deliveries/<id>/`), which is also the state file that agents, sessions and other models read to continue the work. It is deleted when the delivery closes.
 - `handling-requests` routes every request and shows the path in one line before starting.
@@ -35,7 +35,7 @@ Then ask Claude to set the project up (the `setting-up-projects` skill). Until t
 | `hooks/hooks.json` | Hook wiring; the scripts are in `scripts/hooks/` |
 | `scripts/` | Deterministic steps the skills call; see [scripts/README.md](scripts/README.md) |
 | `stacks/` | Ready-made stack skills (Nx, Angular, Spring Boot, Flutter, JS/TS lint and format, component workshops); setup copies the ones a project uses into its `.claude/skills/` |
-| `templates/` | Config, spec, decision, plan, block and glossary templates copied by setup |
+| `templates/` | Config, spec, subject glossary, decision, plan, block and glossary templates copied by setup |
 | `evals/` | EDD cases, fixtures and results |
 | `tests/` | `node --test` suite for scripts, hooks and the workflow |
 

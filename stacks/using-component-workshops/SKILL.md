@@ -91,7 +91,9 @@ Suggest these where the project does not follow them yet, each with its cost; do
 - **Storybook:** `"ui": { "storybookUrl": "http://localhost:{port}" }`. The scripts replace `{port}` with the slot's storybook port from `.zf-slot` (slot 0, the main checkout, is `worktree.portBase`), so several worktrees can run their own Storybook at once. The dev script has to accept a port, for example `"storybook": "storybook dev"` called with `-p <port>`.
 - **Ladle, Histoire, Widgetbook:** `capture.mjs --story` builds Storybook URLs, so record these as a `ui.playgrounds` entry, `{ "name": "workshop", "url": "http://localhost:{port}", "start": "<serve command with the port>", "covers": ["components"] }`, and replace `{port}` with the same storybook port.
 - **No workshop:** `ui.playgrounds` lists the app routes or playground app that show the shared components.
-- **stackSkills:** map `**/*.stories.*`, `.storybook/**`, `**/*.mdx` (and `widgetbook/**` in Flutter) to this skill.
+- **stackSkills:** map `**/*.stories.*`, `.storybook/**`, `**/*.mdx` (and `widgetbook/**` in Flutter) to this skill, at the top level or in the `stackSkills` of the project that owns the workshop.
+- **Published Storybook:** a deployed Storybook where built components are checked goes in `designSystem.sources` as `{ "kind": "storybook", "url": "...", "role": "component-check" }`; another DS's Storybook the project follows gets `role: "design-reference"`.
+- **Evidence:** `capture.mjs --story <id> --width <w> --id <delivery-id>` writes the screenshot into that delivery's evidence folder (`<paths.deliveries>/<id>/evidence/` by default, deleted with the plan once `delivering` attached it to the issue or PR; `<paths.evidence>/<id>/` when the config keeps evidence elsewhere).
 
 ## Official MCP server
 

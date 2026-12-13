@@ -1,6 +1,6 @@
 # Usage skills for a library's consumers
 
-The process comes from the particles design system and applies to any library whose consumers use Claude Code (or other agent tools). A usage skill teaches how to use the package; it is part of the library's product, versioned with it.
+The process comes from a design system library and applies to any library whose consumers use Claude Code (or other agent tools). A usage skill teaches how to use the package; it is part of the library's product, versioned with it.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 # A filled spec
 
-The template is `templates/spec.md`. This is what a short, finished spec looks like, with `languages.specs: "en"`.
+The template is `templates/spec.md`. This is what a short, finished spec looks like, with `languages.specs: "en"`, saved as `components/button/spec.md` with `components/button/glossary.md` next to it.
 
 ```markdown
 # Button
@@ -21,12 +21,13 @@ A clickable control that starts an action. It renders a native `<button>` and su
 
 ## Terms
 
-- variant: the button's visual style. Not the same as a theme variant (see foundations/color.md).
+[glossary.md](<glossary.md>)
 
 ## Related
 
-- shared/focus-ring.md: focus outline
-- foundations/typography.md: label size
+- shared/focus-ring/spec.md: focus outline
+- foundations/typography/spec.md: label size
+- [0002-tokens-from-one-package](<../../../adr/0002-tokens-from-one-package.md>): where the color tokens come from
 
 ## DS divergences
 
@@ -42,11 +43,20 @@ A clickable control that starts an action. It renders a native `<button>` and su
 | 2026-12-12 | aria-label required when there is no visible text | screen readers announced only "button" | PRT-123 |
 ```
 
+And `components/button/glossary.md`:
+
+```markdown
+# Terms: Button
+
+- variant: the button's visual style. Not the same as a theme variant (see foundations/color/glossary.md).
+```
+
 What to notice:
 
 - The first paragraph says what the subject is and does today.
 - Behavior is a list of current rules. The History explains how they got there.
 - The divergence lives here because it is about the button, not about the color foundation.
+- The "Terms" section is only a link; a subject with no terms of its own has no `glossary.md` and no "Terms" section.
 - No section holds request text, task lists or status; those belong to the delivery plan, which is deleted when the delivery closes.
 
 ## The same headings in pt-BR
@@ -57,6 +67,7 @@ What to notice:
 ## Comportamento
 ## API pública
 ## Termos
+[glossary.md](<glossary.md>)
 ## Relacionadas
 ## Divergências do DS
 | O que difere | Por quê | Desde |

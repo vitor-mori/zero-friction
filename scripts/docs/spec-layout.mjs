@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Spec layout: one folder per subject, <paths.specs>/<area>/<subject>/spec.md, with glossary.md next to it only
+// when the subject has its own terms. The global glossary (paths.glossary) keeps the project-wide terms and an
+// index that links each term to the subject glossaries that define it.
+//   spec-layout.mjs plan      lists the flat specs (<area>/<subject>.md) and where each would go (writes nothing)
+//   spec-layout.mjs migrate   moves them: spec.md, the "Terms" section into glossary.md, links rewritten, index refreshed
+//   spec-layout.mjs index     rebuilds the index of the global glossary from the subject glossaries
+// Add --json for machine output.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig } from '../lib/config.mjs';
+import { HEADINGS, SPEC_FILE, GLOSSARY_FILE, sectionRange } from '../lib/specs.mjs';
+import { relPosix } from '../lib/run.mjs';
+
+const SKIP = new Set([SPEC_FILE, GLOSSARY_FILE, 'README.md', 'index.md']);
+const posix = (p) => p.split(path.sep).join('/');
+
+function walk(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, out); else out.push(p);
+  }
+  return out;
+}
+
+export function planLayout(root, config) {
+  const specsDir = path.join(root, config.paths.specs);
+  const moves = walk(specsDir)
+    .filter((f) => f.endsWith('.md') && !SKIP.has(path.basename(f)))
+    .map((f) => ({ from: relPosix(root, f), to: relPosix(root, path.join(f.slice(0, -3), SPEC_FILE)) }));
+  return { specs: posix(config.paths.specs), moves };
+}
+
+// Bullets of the "Terms" section that are real terms (not template placeholders).
+function termsOf(text) {
+  const r = sectionRange(text, HEADINGS.terms);
+  if (!r) return { range: null, items: [], heading: null };
+  const items = r.lines.slice(r.start + 1, r.end).filter((l) => /^\s*[-*]\s+\S/.test(l) && !/\{\{/.test(l));
+  return { range: r, items, heading: r.lines[r.start].replace(/^##\s+/, '').trim() };
+}
+
+function rewriteLinks(text, fromDir, toDir, moved) {
+  return text.replace(/\]\(([^)\s#]+\.md)(#[^)]*)?\)/g, (m, target, hash = '') => {
+    if (/^[a-z]+:/i.test(target)) return m;
+    const abs = path.resolve(fromDir, target);
+    const dest = moved.get(abs) || abs;
+    if (dest === abs && fromDir === toDir) return m;
+    let rel = posix(path.relative(toDir, dest));
+    if (!rel.startsWith('.')) rel = rel || path.basename(dest);
+    return `](${rel}${hash})`;
+  });
+}
+
+export function migrateLayout(root, config) {
+  const plan = planLayout(root, config);
+  const specsDir = path.join(root, config.paths.specs);
+  const moved = new Map(plan.moves.map((m) => [path.join(root, m.from), path.join(root, m.to)]));
+  const plain = plan.moves.map((m) => {
+    const oldRel = posix(path.relative(specsDir, path.join(root, m.from)));
+    return { re: new RegExp(`(?<![\\w./-])((?:${escapeRe(plan.specs)}/)?)${escapeRe(oldRel)}(?![\\w-])`, 'g'), to: posix(path.relative(specsDir, path.join(root, m.to))) };
+  });
+  const glossaries = [];
+  for (const [from, to] of moved) {
+    let text = rewriteLinks(fs.readFileSync(from, 'utf8'), path.dirname(from), path.dirname(to), moved);
+    const t = termsOf(text);
+    if (t.range) {
+      const lines = t.range.lines;
+      if (t.items.length) {
+        const title = (text.match(/^#\s+(.+)$/m) || [])[1]?.trim() || path.basename(path.dirname(to));
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.writeFileSync(path.join(path.dirname(to), GLOSSARY_FILE), `# ${t.heading}: ${title}\n\n${t.items.join('\n')}\n`);
+        glossaries.push(relPosix(root, path.join(path.dirname(to), GLOSSARY_FILE)));
+        lines.splice(t.range.start + 1, t.range.end - t.range.start - 1, '', `[${GLOSSARY_FILE}](${GLOSSARY_FILE})`, '');
+      } else lines.splice(t.range.start, t.range.end - t.range.start);
+      text = lines.join('\n');
+    }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, text);
+    fs.rmSync(from);
+  }
+  // Links and plain mentions in the other docs and in AGENTS.md.
+  const others = [...walk(path.join(root, path.dirname(config.paths.specs))).filter((f) => f.endsWith('.md')), path.join(root, 'AGENTS.md'), path.join(root, 'CLAUDE.md')]
+    .filter((f, i, a) => fs.existsSync(f) && a.indexOf(f) === i);
+  for (const f of others) {
+    const before = fs.readFileSync(f, 'utf8');
+    let text = moved.size && ![...moved.values()].includes(f) ? rewriteLinks(before, path.dirname(f), path.dirname(f), moved) : before;
+    for (const p of plain) text = text.replace(p.re, (m, prefix) => `${prefix}${p.to}`);
+    if (text !== before) fs.writeFileSync(f, text);
+  }
+  const index = refreshIndex(root, config);
+  return { ...plan, glossaries, index };
+}
+
+function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+const LABELS = {
+  pt: { index: 'Índice', term: 'Termo', where: 'Glossários' },
+  es: { index: 'Índice', term: 'Término', where: 'Glosarios' },
+  en: { index: 'Index', term: 'Term', where: 'Glossaries' },
+};
+
+// Rebuilds the global glossary's index table: each term of a subject glossary → links to the glossaries that define it.
+export function refreshIndex(root, config) {
+  const file = path.join(root, config.paths.glossary);
+  const specsDir = path.join(root, config.paths.specs);
+  const lang = String(config.languages?.specs || 'en').slice(0, 2).toLowerCase();
+  const L = LABELS[lang] || LABELS.en;
+  const terms = new Map();
+  for (const g of walk(specsDir).filter((f) => path.basename(f) === GLOSSARY_FILE).sort()) {
+    const rel = posix(path.relative(path.dirname(file), g));
+    const label = posix(path.relative(specsDir, path.dirname(g)));
+    for (const l of fs.readFileSync(g, 'utf8').split('\n')) {
+      const m = l.match(/^\s*[-*]\s+\**([^:*]+?)\**\s*:/);
+      if (!m) continue;
+      const key = m[1].trim();
+      if (!terms.has(key.toLowerCase())) terms.set(key.toLowerCase(), { term: key, links: [] });
+      terms.get(key.toLowerCase()).links.push(`[${label}](${rel})`);
+    }
+  }
+  const rows = [...terms.values()].sort((a, b) => a.term.localeCompare(b.term)).map((t) => `| ${t.term} | ${t.links.join(', ')} |`);
+  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : `# Glossary\n`;
+  const r = sectionRange(text, HEADINGS.index);
+  const heading = r ? r.lines[r.start] : `## ${L.index}`;
+  const block = [heading, '', `| ${L.term} | ${L.where} |`, '|---|---|', ...rows, ''];
+  if (r) { r.lines.splice(r.start, r.end - r.start, ...block); text = r.lines.join('\n'); }
+  else text = `${text.trimEnd()}\n\n${block.join('\n')}`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+  return { file: relPosix(root, file), terms: rows.length };
+}
+
+if (isMain(import.meta.url)) {
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
+  const cmd = _[0] || 'plan';
+  const { root, configured, config } = loadConfig();
+  if (!configured) { console.error('zero-friction is not set up here (no .zero-friction/config.json).'); process.exit(2); }
+  let r;
+  if (cmd === 'plan') r = planLayout(root, config);
+  else if (cmd === 'migrate') r = migrateLayout(root, config);
+  else if (cmd === 'index') r = refreshIndex(root, config);
+  else { console.error('Usage: spec-layout.mjs plan | migrate | index [--json]'); process.exit(2); }
+  if (flags.json) console.log(JSON.stringify(r, null, 2));
+  else if (cmd === 'index') console.log(`${r.terms} term(s) in the index of ${r.file}`);
+  else {
+    if (!r.moves.length) console.log('Every spec already uses the folder layout.');
+    for (const m of r.moves) console.log(`${cmd === 'plan' ? 'would move' : 'moved'} ${m.from} -> ${m.to}`);
+    if (r.glossaries?.length) console.log(`glossaries: ${r.glossaries.join(', ')}`);
+    if (r.index) console.log(`${r.index.terms} term(s) in the index of ${r.index.file}`);
+  }
+}

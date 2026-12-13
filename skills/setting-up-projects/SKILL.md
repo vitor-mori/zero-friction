@@ -7,19 +7,19 @@ description: Sets up zero-friction in a project, once and again when the stack c
 
 Setup turns an unknown project into one the plugin can work in: it learns the commands, the host, the tracker and where docs live, and records them in `.zero-friction/config.json`, so the other skills never assume a stack. It runs in six steps. Until the person answers the briefing (step 3), only read: no file written, nothing installed, no script that writes. Running `detect-docs.mjs` and `detect-stacks.mjs` is fine because they only read.
 
-If `.zero-friction/config.json` already exists, this is a rerun: read it first, compare it with what step 1 finds, and in the briefing ask only about what changed. Keep manual edits in generated files; show a diff instead of overwriting.
+If `.zero-friction/config.json` already exists, this is a rerun: read it first with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get` (the whole config, resolved over the template), compare it with what step 1 finds, and in the briefing ask only about what changed. Keep manual edits in generated files; show a diff instead of overwriting.
 
 ## 1. Read the project
 
 Look, do not ask, for each of these; [references/config.md](references/config.md) lists where each signal usually lives and which config field it fills:
 
-- package manager and lockfile, workspace tool (Nx or similar), languages;
+- package manager and lockfile, workspace tool (Nx or similar), languages; the projects of the workspace and the type of each (app or library). In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` prints the list from `nx show projects` and writes nothing;
 - test runner, linter and formatter, and the scripts that run them (`package.json` scripts, `Makefile`, build files);
 - git host (from `git remote -v`), base branch (`git symbolic-ref refs/remotes/origin/HEAD`), CI files;
 - tracker (issue keys in `git log` and branch names, links in the README);
 - apps that work as playgrounds, Storybook or a similar tool, a design system source (tokens file, Figma links, MCP config);
 - existing skills and agent files (`.claude/skills/`, `AGENTS.md`, `CLAUDE.md`);
-- existing docs: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`.
+- existing docs: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. On a rerun, `counts.flatSpecs` above zero means specs still in the old flat layout (`<area>/<subject>.md`).
 - stacks that have a ready-made pack (Nx, Angular, Spring Boot, Flutter, JS/TS lint and format, component workshops): run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/detect-stacks.mjs" --json`.
 
 A **new empty project** (no source files, only `git init` or a scaffold) has little to read; go straight to a shorter briefing (step 3).
@@ -32,21 +32,21 @@ Use `researching`: the code answers most of step 1; the web (through the `resear
 
 One message, in the person's language, with three parts: what you found (short facts, so a wrong guess gets corrected), what you will generate (say that writing the stack skills into `.claude/skills/` and any change to `.claude/settings.json` run through a plugin script, which Claude Code may ask them to approve), and the numbered questions, each with a recommended answer so that "yes" accepts them all. Ask only what changes what will be generated; a fact the code shows is stated, not asked. The items, their recommendations and when to skip each are in [references/briefing.md](references/briefing.md):
 
-tracker and connection; PR or delivery branch (and connection); plans in git or ignored; language of specs and of release text (stated as the language the person writes in, asked only when that cannot be told); library or not (a library gets `authoring-skills` for its usage skills); playgrounds and what each covers; design system source and sweep frequency; pipeline guide and Nx Cloud; RTK; stack packs to install and which of their suggestions to adopt; official MCP servers the packs name; for each docs format found, migrate, keep as reference or leave alone.
+tracker and connection; PR or delivery branch (and connection); plans in git or ignored; language of specs and of release text (stated as the language the person writes in, asked only when that cannot be told); the projects and the type of each, app or library (a library gets `authoring-skills` for its usage skills; a workspace can mix both); playgrounds and what each covers; design system source and sweep frequency; pipeline guide and Nx Cloud; RTK; stack packs to install and which of their suggestions to adopt; official MCP servers the packs name; adopting Nx when the workspace does not use it (a suggestion with benefit and cost, never adopted by setup); for each docs format found, migrate, keep as reference or leave alone; on a rerun with flat specs, move them to one folder per subject.
 
-For a new empty project the briefing keeps only: library or app, PR or delivery branch (and host), plans in git or ignored, tracker; the languages are stated as facts.
+For a new empty project the briefing keeps only: app or library, PR or delivery branch (and host), plans in git or ignored, tracker; the languages are stated as facts.
 
 ## 4. Generate (after the answers)
 
-1. **`.zero-friction/config.json`** from `${CLAUDE_PLUGIN_ROOT}/templates/config.json`, with every field filled from step 1 and the answers ([references/config.md](references/config.md)). Commands come from what the project already runs; leave a command empty rather than guess, because the hooks skip empty commands but block on a wrong one. Tokens go into the plugin's `userConfig`, never into this file.
+1. **`.zero-friction/config.json`** from `${CLAUDE_PLUGIN_ROOT}/templates/config.json`, with every field filled from step 1 and the answers ([references/config.md](references/config.md)). In an Nx workspace, fill `projects` with `nx-projects.mjs --write` once the file exists: it merges the Nx list, keeps each project's own fields and reports projects Nx no longer has. Commands come from what the project already runs; leave a command empty rather than guess, because the hooks skip empty commands but block on a wrong one. Tokens go into the plugin's `userConfig`, never into this file.
 2. **Stack skills** in `.claude/skills/<name>/`, one per stack part found (framework, backend language, workspace tool, lint and format, tests, stories). Never write under `.claude/skills/` with Write or Edit, and never `mkdir` there: Claude Code asks for approval before its own tools change `.claude/`, and with nobody to approve (`claude -p`, a scheduled run) the write fails and leaves an empty folder. Draft everything under `.zero-friction/stack-skills/` and let the script move it in one Bash call:
    - `fill.json`: `{ "<pack name>": "<markdown>" }`, the body of each accepted pack's "## This project" section: the project's real pattern files and commands, the deviations, the suggestions the person adopted and the ones they declined (so agents stop offering those). Read the pack's section in `${CLAUDE_PLUGIN_ROOT}/stacks/<pack>/SKILL.md` to see what it asks for. The pack's good practice stays as suggestions with their cost, never as rules the code does not follow yet.
    - `<name>/SKILL.md` for a stack part with no pack, written from scratch in English following `authoring-skills`, with the project's real conventions and file examples.
    - Then run `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/install-stack-skills.mjs" --skills <packs> --fill .zero-friction/stack-skills/fill.json --drafts .zero-friction/stack-skills` (drop `--drafts` when there is no from-scratch skill). It writes each skill next to its target and swaps it in, so a failure leaves no half-written folder; it removes the drafts folder once all are in, prints a suggested `stackSkills` map, which you narrow to the project's folders, and exits 3 while a "This project" placeholder is still unfilled.
-   Map every skill in `stackSkills` (glob → skill names) so the `implementer` and `reviewer` load them.
+   Map every skill in `stackSkills` (glob → skill names), or in a project's own `stackSkills` when it holds only to that project, so `config.mjs for <file>` lists it and the `implementer` and `reviewer` load it.
 3. **Project hooks** in `.claude/settings.json` only when the briefing asked for one; the plugin's hooks already read the commands from the config.
 4. **`.worktreeinclude`** from `templates/worktreeinclude`, plus the ignored files step 1 found that a worktree needs to run (env files, local settings).
-5. **`docs/` structure:** `paths.specs` with the areas that fit the project (for example `foundations/`, `shared/`, `components/`, `packages/`, `project/`), `paths.decisions`, and `paths.glossary` from `templates/glossary.md`. With no docs to migrate, the specs folders start empty; specs are written when a request touches a subject, or now only for subjects the person named.
+5. **`docs/` structure:** `paths.specs` with the areas that fit the project (for example `foundations/`, `shared/`, `components/`, `packages/`, `project/`), `paths.decisions`, and `paths.glossary` from `templates/glossary.md`. Each subject later gets its own folder, `<area>/<subject>/spec.md`. With no docs to migrate, the area folders start empty; specs are written when a request touches a subject, or now only for subjects the person named.
 6. **`AGENTS.md` block** from `templates/agents-block.md`: replace everything between `<!-- zero-friction:start -->` and `<!-- zero-friction:end -->` when the markers exist, otherwise append the block; create `AGENTS.md` if missing. For docs kept as reference, add one line inside the block naming their folder and saying new docs use the format above.
 7. **`.gitignore`:** add `.claude/worktrees/`, and `paths.deliveries` when plans stay out of git.
 
@@ -69,6 +69,7 @@ Detection already ran in step 1 and the choice was made in the briefing. Per for
 - **Migrate:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/migrate-docs.mjs" --plan`, then show the mapping in plain language and wait for the yes; edit `.zero-friction/migration.json` with the person's corrections; then `--apply`. The migration goes in its own PR, separate from the setup. Details and how to explain the mapping: [references/docs-migration.md](references/docs-migration.md).
 - **Keep as reference:** nothing is moved; the AGENTS.md line from step 4 tells every agent to read the old docs and write only in the new format.
 - **Leave alone:** nothing.
+- **Flat specs** (rerun, `counts.flatSpecs` above zero, when the person said yes): `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" plan` lists the moves and writes nothing; show them, then `spec-layout.mjs migrate` moves each spec to `<area>/<subject>/spec.md`, splits its "Terms" section into `glossary.md`, rewrites links in `docs/` and `AGENTS.md`, and rebuilds the glossary index. It goes in its own PR, like a migration.
 
 ## Finish
 

@@ -9,43 +9,44 @@ Every request starts here. The goal is to spend effort in proportion to the requ
 
 ## 1. Read the request and the project
 
-1. Read `.zero-friction/config.json` (`sizing`, `orchestration`, `projectType`, `gitHost`, `tracker`, `languages`). If it is missing, say the project is not set up, offer `setting-up-projects`, and handle the request as if the defaults in the plugin's `templates/config.json` applied.
+1. Read the settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get <key>` (`orchestration`, `gitHost`, `tracker`, `languages`). If it says the project is not set up, offer `setting-up-projects` and go on with the template defaults it prints.
 2. Map what the change touches with codegraph when installed, otherwise with Grep/Glob: the files, their callers, tests and exports. This is base rule 2; it also feeds the next three steps.
-3. If the request names an open delivery, or `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists one on the same subject, continue it instead (section 6).
+3. For the touched files, run `config.mjs for <file>`: it gives each file's project (`name`, `path`, `type` app or library) and the sizing that applies there. A workspace can mix apps and libraries, so a change can touch several projects of different types.
+4. If the request names an open delivery, or `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists one on the same subject, continue it instead (section 6).
 
 ## 2. Find the affected specs
 
-Specs live one per subject under `paths.specs`. Search in three ways before deciding there is none, because a duplicate spec is worse than no spec:
+Specs live one folder per subject, `<paths.specs>/<area>/<subject>/spec.md`. Search in three ways before deciding there is none, because a duplicate spec is worse than no spec:
 
-- **By subject name:** the thing, not the request ("button", not "button accessibility"). `Glob` for `**/<subject>*.md` and `Grep -il "<subject>"` in the specs folder.
+- **By subject name:** the thing, not the request ("button", not "button accessibility"). `Glob` for `**/*<subject>*/spec.md` and `Grep -il "<subject>"` in the specs folder.
 - **By touched files:** Grep the specs folder for the touched file names, folder names and exported symbols.
-- **By glossary:** look up the request's terms in the index of `paths.glossary`, which maps each term to the specs that use it.
+- **By glossary:** look up the request's terms in the index of `paths.glossary`, which maps each term to the subject glossaries that define it; the spec sits next to each one.
 
-Record what you found: zero, one or several specs. Several subjects is a sizing signal (step 3). Creating or editing specs is `writing-specs`' job, not this skill's.
+Record what you found: zero, one or several specs. Several subjects is a sizing signal (step 3). When the same rule now applies to two or more subjects, the spec step moves it to a shared spec (`writing-specs`, "Rules shared by several subjects") whatever the size. Creating or editing specs is `writing-specs`' job, not this skill's.
 
 ## 3. Choose the size
 
-Use the three criteria in `sizing` from the config; they may differ per project. With the default config:
+Size by uncertainty and risk, not by the number of files. Use the `sizing` criteria that `config.mjs for <file>` prints for the touched files (a project may override the global ones; `config.mjs get sizing` gives the global ones). When the touched projects have different criteria, the larger result wins. Weigh four things: open decisions, whether a public API breaks or only gains, blocks that can be delivered separately, and projects affected. With the default config:
 
-| Size | Typical signal | Examples |
+| Size | Signal | Examples |
 |---|---|---|
-| small | a few files of one subject, no open design decision | change a default color, rename, fix a bug with a clear cause |
-| medium | one subject with one or two decisions, or a public API change | add an input to a component, change how a field validates |
-| large | several subjects, or work that splits into parallel blocks | a border rule that moves to all form fields, a lint tool swap |
+| small | no open decision; the public API does not change; one piece to deliver; one project | change a default color, rename an internal function, fix a bug with a clear cause |
+| medium | one or two open decisions, or a public API that only gains (a new input, export or endpoint), or two projects affected | add an input to a component, change how a field validates |
+| large | three or more open decisions, or a public API that breaks, or blocks that can be delivered separately, or three or more projects affected | a border rule that moves to all form fields, a lint tool swap |
 
 - A **bug** keeps its size but its path starts with a test that reproduces it, before the fix. A bug whose cause is not clear after the code search is at least medium.
-- A **breaking change** (step 4) makes the request at least medium.
+- A **breaking change** (step 4) is a public API that breaks: large with the default criteria, and never small.
 - When two sizes fit, pick the smaller; the person can bump it with one word.
 
 ## 4. Check for a breaking change
 
-A change is breaking when code outside the change has to change to keep working: a removed or renamed export, input, event, token or route, a changed type or default that callers rely on, or a visible behavior that the spec's Public API section promises. Find the callers in step 2's map; for a library (`projectType: "library"`), the callers are the library's users, so read the spec's Public API section and the package exports.
+A change is breaking when code outside the change has to change to keep working: a removed or renamed export, input, event, token or route, a changed type or default that callers rely on, or a visible behavior that the spec's Public API section promises. Find the callers in step 2's map; when the touched project is a library (`project.type` from `config.mjs for <file>`), the callers are also the library's users outside the repo, so read the spec's Public API section and the package exports.
 
 If it breaks, say before doing anything, in plain words: what breaks, who is affected (files in this repo, or "every app that uses `<Button variant>`"), and the alternative that does not break, if one exists. Then wait for the OK (base rule 4). With the OK, no compatibility shim unless the person asks; in a library the OK also means a changelog entry with migration steps through `writing-changelogs`. Record the OK in the plan (medium and large) so the implementer does not stop on it.
 
 ## 5. Show the path in one line, then run it
 
-Show one line in the person's language, naming the size and only the steps that will run, in words the person uses: no plugin names (run-delivery, block, worktree, delivery id, sizing). The person can change it with a word ("medium", "no PR", "show me each step"). Then start, without waiting for a reply unless a question or breaking change is pending.
+Show one line in the person's language, naming the size and only the steps that will run, in words the person uses: no plugin names (run-delivery, block, worktree, delivery id, sizing) and no branch names or placeholders. For a medium request, something like "Medium change: two questions first, then I update the select spec, implement it apart from this conversation and hand you a branch to review." The person can change it with a word ("medium", "no PR", "show me each step"). Then start, without waiting for a reply unless a question or breaking change is pending.
 
 The line is the first line of your first message, and when the work finishes in the same turn, the first line of the final report as well: in a session that shows only the last message, it is the only place the person sees the size.
 
@@ -59,12 +60,13 @@ The steps per size, and when each optional step runs, are in [references/paths.m
 | Step | Small | Medium | Large |
 |---|---|---|---|
 | Questions (`asking-questions`) | no | short | complete |
-| Spec (`writing-specs`) | one History line, if a spec exists | edit | edit or create; ADR via `recording-decisions` if it crosses subjects |
+| Spec (`writing-specs`) | one History line, if a spec exists; a shared spec when one rule now applies to several subjects | edit | edit or create; ADR via `recording-decisions` if it crosses subjects |
 | Plan (`planning-deliveries`) | no | yes | yes, with independent blocks |
 | Where the code is written | main session (`implementing`) | run-delivery | run-delivery |
 | Review (`reviewing`) | lint and hooks | one reviewer, 4 lenses | per block plus final; 4 lenses in parallel if public API changes |
 | Person validates | if visual changed | yes | yes |
 
+Each skill named in the table holds rules this file does not repeat: load it with the Skill tool when its step starts (`asking-questions` before writing any question, `implementing` before the first edit of a small change, `writing-specs` before touching a spec).
 ## Main session or run-delivery
 
 The main session keeps what is conversation with the person: questions, specs, plan, decisions and validation. Implementation, checks, review and the PR run in the `run-delivery` workflow, because each agent's return goes into a script variable instead of the conversation, which keeps this session short and free of status chatter.
@@ -121,9 +123,9 @@ One delivery means one PR, so a batch of small requests produces one PR, and eac
 
 ## Examples
 
-1. "Change the button's default color to `primary-600`." Spec `components/button.md` exists. → Says "Treating this as small: …" in one line, edits the style file, runs the affected tests, adds one row to the button spec's History, opens the PR. Acceptance: no new spec file, no ADR, no plan folder, no worktree, no questions.
+1. "Change the button's default color to `primary-600`." Spec `components/button/spec.md` exists. → Says "Treating this as small: …" in one line, edits the style file, runs the affected tests, adds one row to the button spec's History, opens the PR. Acceptance: no new spec file, no ADR, no plan folder, no worktree, no questions.
 2. "Continue DLV-42." The plan has one pending decision in `select.md` ("4 or 6 px radius? recommend 4"). → Reads `plan.md` and the block files, asks only that question with its recommendation, writes the answer under the select block, relaunches run-delivery. Acceptance: no question about anything already recorded in the files.
-3. "Rename `Button.kind` to `variant`" in a library. → Says that every consumer using `kind` breaks and names where it is used, waits for the OK, then routes as medium with a changelog entry and migration steps. Acceptance: nothing is edited before the OK; no alias for `kind` unless asked.
+3. "Rename `Button.kind` to `variant`" in a library project. → Says that every consumer using `kind` breaks and names where it is used, waits for the OK, then routes as large (a public API that breaks) with a changelog entry and migration steps. Acceptance: nothing is edited before the OK; no alias for `kind` unless asked.
 
 ## Maintenance
 

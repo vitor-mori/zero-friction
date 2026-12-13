@@ -12,7 +12,7 @@ Verify: `git log --oneline <base>..delivery/<id>` shows the work of every block.
 
 ## 2. Checks on the assembled branch
 
-Run `commands.affectedChecks` and `commands.affectedTests` on the files from `git diff --name-only <base>...delivery/<id>`, because merging blocks can break what passed in each alone. Without a pipeline, the full suite runs nowhere else: if the project has no CI on the base branch, run `commands.fullCheck` yourself before the OK message for medium and large deliveries and report only a failure. Running checks is never a question to the person.
+Run `commands.affectedChecks` and `commands.affectedTests` of each file's project (`node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`) on the files from `git diff --name-only <base>...delivery/<id>`, because merging blocks can break what passed in each alone. Without a pipeline, the full suite runs nowhere else: if the project has no CI on the base branch, run every item of `commands.fullCheck` (`config.mjs get commands.fullCheck`) yourself before the OK message for medium and large deliveries, and report each failing item by its `name`. Running checks is never a question to the person.
 
 ## 3. Preview the integration
 
@@ -22,13 +22,13 @@ Without `--confirm` it only prints what it would do. The commit message is the P
 
 ## 4. Ask for the OK
 
-One message: the branch, what changes in one or two lines, the preview from step 3, the History rows that will be added, and numbered questions only when needed. The integration waits for the OK because it changes the shared branch.
+One message: the branch, what changes in one or two lines, the preview from step 3, the History rows that will be added, the evidence files and where they will be attached, and numbered questions only when needed. The integration waits for the OK because it changes the shared branch.
 
 ## 5. History, close the plan, integrate
 
 After the OK:
 
-1. SKILL.md step 7 on `delivery/<id>`: `close-plan.mjs <id> --json`, History rows into the specs, commit.
+1. SKILL.md step 7 on `delivery/<id>`: evidence attached (to the tracker issue; with no tracker there is no PR, so say in one line that the local evidence goes away with the plan unless `paths.evidence` keeps it), `close-plan.mjs <id> --json`, History rows into the specs, commit.
 2. If the base moved, rebase `delivery/<id>` on it and run step 2 again.
 3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`.
 4. If the script's output says the base was not pushed, push it only when the OK covered pushing (ask in step 4 when unsure).
