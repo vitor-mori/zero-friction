@@ -52,8 +52,7 @@ For a batch of small requests, each request is one block, usually with `Depends 
 
 Then decide where the blocks run, from `orchestration` (`config.mjs get orchestration`):
 
-- `mode: "workflow"` or `"main"`: always run-delivery, or always the main session with implementer agents.
-- `mode: "auto"` (default): run-delivery when at least `minIndependentBlocks` (default 2) blocks have no file in common and each has its own check, or when the work would fill this session's context (many files to read, a long fix loop). Otherwise the main session runs the blocks with implementer agents in order. Parallel agents cost several times the tokens of one session, so they pay only where blocks really run side by side.
+- Run-delivery or the main session: the rules (`orchestration.mode` and the `auto` conditions) are in one place, [handling-requests, "Main session or run-delivery"](../handling-requests/SKILL.md#main-session-or-run-delivery). Apply them to the blocks you just drew.
 - Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the expected size in the plan's State line ("3 blocks, about N agent runs"), and if the work grows past `tokenBudget` or the appetite written in the plan, stop and ask whether to cut scope instead of growing the delivery.
 - Every decision the person has to make is asked and recorded (step 4) before run-delivery starts: a workflow cannot ask in the middle.
 

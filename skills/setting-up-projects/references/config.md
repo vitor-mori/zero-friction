@@ -101,7 +101,7 @@ When many projects share a rule, write it once in `tagRules`, keyed by tag, inst
 
 ## Orchestration
 
-`orchestration` decides when a delivery runs in the `run-delivery` workflow instead of the main session: `mode` `auto` (workflow when the plan has at least `minIndependentBlocks` blocks with no dependency between them), `workflow` or `main`; `maxParallel` caps the blocks that run at once; `tokenBudget` is the warning line for one delivery. Older `workflowMinBlocks` and `workflowMinRequests` still work and are read as `minIndependentBlocks`.
+`orchestration` decides when a delivery runs in the `run-delivery` workflow instead of the main session: `mode` `auto`, `workflow` or `main` (what `auto` weighs is in [handling-requests, "Main session or run-delivery"](../../handling-requests/SKILL.md#main-session-or-run-delivery); `minIndependentBlocks` is its block count); `maxParallel` caps the blocks that run at once; `tokenBudget` is the warning line for one delivery. Older `workflowMinBlocks` and `workflowMinRequests` still work and are read as `minIndependentBlocks`.
 
 ## Repeated code
 

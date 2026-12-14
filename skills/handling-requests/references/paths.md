@@ -53,7 +53,7 @@ Same as its size, with one change at the start: write a test that fails because 
 
 ## Batch of small requests
 
-When two or more small requests arrive together and each touches more than code (in `orchestration.mode` `auto` or `workflow`):
+When two or more small requests arrive together and each touches more than code (in `orchestration.mode` `auto` or `workflow`; the full rule is in [SKILL.md, "Main session or run-delivery"](../SKILL.md#main-session-or-run-delivery)):
 
 1. `planning-deliveries`: one delivery, one block per request, `Depends on: none` unless two touch the same files (then chain them or merge them into one block).
 2. run-delivery: one implementer per request in parallel; checks and review run once at the end of the batch.
