@@ -75,7 +75,7 @@ Public API changed: no | yes: <what>
 | `install-stack-skills.mjs [--skills a,b] [--fill f.json] [--drafts dir] [--force] [--dry-run]` | The only way setup writes `.claude/skills/` (Claude Code asks approval for its own Write/Edit there, so headless runs would fail). Copies the chosen packs (without `stack.json`), fills each one's "## This project" section from `--fill` (`{"<skill>": "<markdown>"}`), installs the from-scratch skills in `--drafts` (one folder each, with a `SKILL.md`) and removes that folder once all are in. Each skill is written beside its target and swapped in, so no empty folder is left; an empty folder counts as not installed. Keeps a skill the project already has unless `--force`, and prints the suggested `stackSkills` map from each pack's default globs. Exits 1 on an unknown pack or bad input, 3 while a `<!-- setup:` placeholder is left. |
 | `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Exits 1 when something is pending, 2 without a config. |
 
-Templates copied by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
+`setup/agents-block.mjs [--reference <folder>] [--dry-run]` writes the `AGENTS.md` block from `templates/agents-block.md` with the config's folders, in place between its markers. Templates used by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
 
 ## Docs (`scripts/docs/`)
 

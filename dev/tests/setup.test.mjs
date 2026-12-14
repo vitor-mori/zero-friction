@@ -27,3 +27,20 @@ test('enable-autoupdate leaves a plugin the person disabled as disabled', () => 
   const s = enableAutoUpdate({ enabledPlugins: { 'zero-friction@zero-friction': false } }, { source: { source: 'github', repo: 'a/b' } });
   assert.equal(s.enabledPlugins['zero-friction@zero-friction'], false);
 });
+
+test('agents-block writes the block from the config paths, replaces it in place and keeps the rest of AGENTS.md', () => {
+  const root = repo();
+  write(root, '.zero-friction/config.json', JSON.stringify({ paths: { specs: 'documentation/specs/', decisions: 'documentation/adr' }, projects: [{ name: 'kit', path: 'libs/kit', type: 'library', decisions: 'libs/kit/docs/adr' }] }));
+  write(root, 'AGENTS.md', '# Agents\n\nHouse rules.\n');
+  for (let i = 0; i < 2; i++) assert.equal(run('setup/agents-block.mjs', { cwd: root, args: ['--reference', 'openspec'] }).code, 0);
+  const text = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  assert.match(text, /^# Agents\n\nHouse rules\.\n\n<!-- zero-friction:start -->/);
+  assert.equal(text.split('zero-friction:start').length, 2);
+  assert.match(text, /`documentation\/specs\/<area>\/<subject>\/spec\.md`/);
+  assert.match(text, /`documentation\/adr\/`/);
+  assert.match(text, /kit \(`libs\/kit`\) keeps its own ADRs in `libs\/kit\/docs\/adr\/`/);
+  assert.match(text, /`openspec\/` holds older docs kept as reference/);
+  assert.doesNotMatch(text, /\{\{/);
+  write(root, 'AGENTS.md', 'x\n<!-- zero-friction:start -->\nold\n');
+  assert.equal(run('setup/agents-block.mjs', { cwd: root }).code, 1);
+});
