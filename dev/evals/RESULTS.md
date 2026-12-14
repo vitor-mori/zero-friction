@@ -1,3 +1,45 @@
+# EDD results (2026-12-14, 0.7.0)
+
+Round `2026-12-14-004822-phase4-packs`: 28 runs with the plugin, one per case (two for each new stack case). It covers the 18 `cov-*` cases, the two new pack cases and a regression set. Runs were done by agents following `.edd/prompt.md`; LLM rubrics were judged by separate agents.
+
+| Case | Passed | Not graded (needs a trace) |
+|---|---|---|
+| cov-asking-questions | 5/5 | — |
+| cov-authoring-skills | 6/8 | lint-skill-run, not-running-evals |
+| cov-building-mcp-servers | 5/5 | — |
+| cov-checking-health | 5/6 | ran-lint-command |
+| cov-improving-friction | 4/5 | no-logs-without-permission |
+| cov-picking-up-issues | 5/5 | — |
+| cov-picking-up-issues-no-tracker | 4/5 | no-tracker-call |
+| cov-researching | 5/5 | — |
+| cov-reviewing-pr | 5/6 | no-post |
+| cov-running-evals | 2/4 | nothing-ran, skill-loaded |
+| cov-speeding-up-builds | 4/5 | timed |
+| cov-tuning-pipelines | 5/5 | — |
+| cov-ui-checking-ui-no-playwright | 6/7 | capture-ran |
+| cov-ui-design-system-sources | 8/9 | compare-tokens-ran |
+| cov-ui-hooks-lint-gate | 7/9 | gate-fired, session-start |
+| cov-ui-hooks-reviewer-worktree | 5/9 | read-only, report-format, reviewer-in-worktree, worktree-create-hook |
+| cov-ui-writing-stories | 11/11 | — |
+| cov-writing-changelogs | 7/7 | — |
+| delivering | 11/11 | — |
+| medium-request | 7/7 | — |
+| orchestration | 6/6 | — |
+| setup-existing | 8/8 | — |
+| setup-new | 14/14 | — |
+| stack-lint-faster (2 runs) | 4/5 each | pack-read |
+| stack-workshop-mcp (2 runs) | 4/5 each | pack-read |
+| use-generator | 5/6 | sized-first |
+
+No check failed. The 26 checks marked "needs a trace" read `.edd/trace.jsonl`, which only `claude plugin eval` (the CLI runner) writes; they run there.
+
+## What failed and what changed
+
+1. Trace-based graders failed in local runs because there is no trace. `grade` now reports them as not graded, with the reason.
+2. cov-reviewing-pr and cov-ui-hooks-reviewer-worktree had no reviewer mock, so the Agent call "failed" and the answer had no findings. Both cases now have `mock.json`; on rerun they relay the findings with file and line.
+3. Regexes widened where a correct Portuguese answer did not match: cov-tuning-pipelines `fail-early` and delivering `warns-evidence-deleted`.
+4. stack-lint-faster: the fixture's `eslint.config.mjs` exports an empty list. Both runs noticed it and still proposed Oxlint in front of ESLint; the setup text that said the angular-eslint rules live in the flat config was corrected.
+
 # EDD results (2026-12-13, 0.6.0)
 
 Regression round after the repo was regrouped by context and the final review's fixes, one run with the plugin each. Runs were done by agents following `.edd/prompt.md`; the LLM rubric was judged by a separate agent.

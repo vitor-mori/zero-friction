@@ -412,8 +412,14 @@ function grade() {
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(merged, null, 2));
   for (const r of results) {
     const fails = r.rows.filter((x) => x.pass === false);
-    console.log(`${r.case}/${r.run}: ${r.rows.filter((x) => x.pass).length}/${r.rows.length} pass${fails.length ? ' | FAIL ' + fails.map((f) => `${f.grader} (${f.detail})`).join('; ') : ''}${r.rows.some((x) => x.pass === null) ? ' | judge pending' : ''}`);
+    console.log(`${r.case}/${r.run}: ${r.rows.filter((x) => x.pass).length}/${r.rows.length} pass${fails.length ? ' | FAIL ' + fails.map((f) => `${f.grader} (${f.detail})`).join('; ') : ''}${skipped(r.rows)}`);
   }
+}
+
+// Checks that gave no verdict: an llm grader without .edd/judge.json, or one that needs the CLI trace.
+function skipped(rows) {
+  const open = rows.filter((x) => x.pass === null);
+  return open.length ? ` | not graded: ${open.map((x) => `${x.grader} (${/trace/.test(x.detail || '') ? 'needs a trace' : 'judge pending'})`).join('; ')}` : '';
 }
 
 function where() {

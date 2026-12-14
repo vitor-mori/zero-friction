@@ -1,0 +1,9 @@
+{
+  "Agent": {
+    "status": "done",
+    "findings": [
+      { "lens": "api-docs", "severity": "medium", "file": "projects/acme-ui/src/lib/select/select.component.ts", "line": 24, "text": "New public input placeholder is missing from the select spec's public API and from CHANGELOG Unreleased." },
+      { "lens": "correctness", "severity": "low", "file": "projects/acme-ui/src/lib/select/select.component.ts", "line": 10, "text": "With placeholder empty and no value, the trigger button has no text and no accessible name." }
+    ]
+  }
+}
