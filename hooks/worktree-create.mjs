@@ -32,13 +32,28 @@ function walk(dir, root, outList) {
   }
 }
 
+// Files git ignores (the only ones a new worktree lacks), listed by git itself so large ignored folders cost no
+// JavaScript walk. node_modules and other worktrees are left out. Falls back to a walk when git cannot list them.
+function ignoredFiles(root) {
+  const out = tryGit(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude).claude/worktrees'], root);
+  if (out == null) { const all = []; walk(root, root, all); return all; }
+  return out.split('\0').filter(Boolean);
+}
+
+// The files named in .worktreeinclude (gitignore-style patterns) that git ignores, as Claude Code's own
+// worktrees copy them: a tracked file is already in the worktree, an untracked one that is not ignored is not copied.
 export function includedFiles(root) {
   const f = path.join(root, '.worktreeinclude');
   if (!fs.existsSync(f)) return [];
   const patterns = fs.readFileSync(f, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   if (!patterns.length) return [];
-  const all = []; walk(root, root, all);
-  return all.filter((rel) => patterns.some((p) => matches(p.replace(/^\//, ''), rel) || rel.startsWith(p.replace(/\/$/, '') + '/')));
+  const hit = (rel, p) => {
+    const anchored = p.startsWith('/'); const q = p.replace(/^\//, '').replace(/\/$/, '');
+    if (rel === q || rel.startsWith(q + '/')) return true;
+    if (matches(q, rel)) return true;
+    return !anchored && !q.includes('/') && (matches(`**/${q}`, rel) || rel.split('/').slice(0, -1).includes(q));
+  };
+  return ignoredFiles(root).filter((rel) => patterns.some((p) => hit(rel, p)));
 }
 
 export function createWorktree(name, cwd) {

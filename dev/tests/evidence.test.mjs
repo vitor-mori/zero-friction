@@ -103,3 +103,12 @@ test('check-recorder: cache path per OS, Playwright missing, ffmpeg build missin
   assert.equal(checkRecorder(root, { env }).code, 4);
   assert.equal(run('evidence/check-recorder.mjs', { args: ['--json'], cwd: root }).code, 4);
 });
+
+test('check-browser: Playwright missing, no browser, ready; writes nothing', async () => {
+  const { checkBrowser } = await import('../../scripts/ui/check-browser.mjs');
+  assert.equal((await checkBrowser('/x', { load: async () => null })).code, 3);
+  assert.equal((await checkBrowser('/x', { load: async () => ({}), launch: async () => null })).code, 5);
+  let closed = false;
+  const r = await checkBrowser('/x', { load: async () => ({}), launch: async () => ({ close: async () => { closed = true; } }) });
+  assert.equal(r.code, 0); assert.ok(closed);
+});

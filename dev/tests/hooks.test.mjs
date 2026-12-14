@@ -214,6 +214,16 @@ test('worktree-create makes the worktree, copies ignored files, assigns slots an
   assert.equal(again.stdout.trim(), wt);
 });
 
+test('worktree-create copies only ignored files the include list names, at any depth, never node_modules', async () => {
+  const { includedFiles } = await import('../../hooks/worktree-create.mjs');
+  const root = repo();
+  write(root, '.gitignore', '.env\nnode_modules/\ndist/\nnotes.txt\n');
+  write(root, '.env', 'A\n'); write(root, 'apps/web/.env', 'B\n'); write(root, 'node_modules/x/.env', 'C\n');
+  write(root, 'dist/big.js', 'x'); write(root, 'notes.txt', 'n'); write(root, 'tracked.env.example', 'e');
+  write(root, '.worktreeinclude', '.env\n/dist/\n');
+  assert.deepEqual(includedFiles(root).sort(), ['.env', 'apps/web/.env', 'dist/big.js']);
+});
+
 test('worktree-create fails with a non-zero exit outside git or with a bad name', () => {
   const r = run('hooks/worktree-create.mjs', { input: { name: '../evil', cwd: repo() } });
   assert.notEqual(r.code, 0);

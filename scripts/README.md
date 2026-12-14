@@ -105,6 +105,7 @@ Templates for specs, subject glossaries, the glossary index and decisions are in
 | Command | What it does |
 |---|---|
 | `ui/capture.mjs (--story <id> \| --url <url>) [--width 1280] [--id <delivery>] [--out file.png]` | Opens the page with Playwright, takes a screenshot, collects console errors, prints the direct link. Exits 3 when Playwright is not installed. |
+| `ui/check-browser.mjs [--json]` | Checks that Playwright loads and a Chromium starts, without opening a page or writing a file. Exit 3 without Playwright, 5 when no browser starts. |
 | `evidence/collect.mjs <id> <file...> [--note "..."]` | Copies screenshots or videos into the delivery's `evidence/` folder (deleted with the plan) or, when `paths.evidence` is set, into `<paths.evidence>/<id>/`, and updates its `index.md`. `--json` reports `kept`: true when the evidence outlives the delivery. |
 | `evidence/visual-changes.mjs [--base <ref>]` | Lists changed files that match `evidence.visualChangeGlobs`. Exit 0 when there is a visual change, 1 when there is none. |
 | `evidence/shoot.mjs --id <id> --label before\|after (--story <id> [--base <url>] \| --url <url> [--name <n>])` | One screenshot per `evidence.viewports` × `evidence.themes`, cropped to the content, animations frozen, `mask` painted over; collected into the delivery's evidence. Exit 3 without Playwright or a browser. |
