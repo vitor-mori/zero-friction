@@ -359,6 +359,7 @@ export function gradeOne(g, dir, finalText) {
   }
   if (t === 'shell') {
     const r = sh(g.run, dir, { EDD_PLUGIN: PLUGIN.split(path.sep).join("/"), EDD_RAN: `node ${path.join(HERE, "ran.mjs").split(path.sep).join("/")}` });
+    if (r.status === 77) return { pass: null, detail: 'needs a trace (run it with claude plugin eval)' };
     return { pass: r.status === (g.expect_exit ?? 0), detail: `exit ${r.status}` };
   }
   if (t === 'tool_used') {

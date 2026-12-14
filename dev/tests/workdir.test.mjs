@@ -33,3 +33,18 @@ test('rounds: prepare starts a dated round, later commands use the newest, clean
   cleanRounds(0, root);
   assert.throws(() => roundDir({ root }), /No EDD round yet/);
 });
+
+test('ran.mjs: order with --before, --not, and exit 77 without a trace', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const ran = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'evals', 'ran.mjs');
+  const dir = tmp('zf-ran-');
+  const run = (...a) => spawnSync(process.execPath, [ran, ...a], { cwd: dir }).status;
+  assert.equal(run('x', '--tool', 'Skill'), 77);
+  fs.mkdirSync(path.join(dir, '.edd'));
+  const use = (skill) => ({ type: 'tool_use', name: 'Skill', input: { skill } });
+  fs.writeFileSync(path.join(dir, '.edd/trace.jsonl'), JSON.stringify({ message: { content: [use('zero-friction:handling-requests'), use('zero-friction:generating-code')] } }) + '\n');
+  assert.equal(run('handling-requests', '--tool', 'Skill', '--before', 'generating-code'), 0);
+  assert.equal(run('generating-code', '--tool', 'Skill', '--before', 'handling-requests'), 1);
+  assert.equal(run('running-evals', '--tool', 'Skill', '--not'), 0);
+  assert.equal(run('running-evals', '--tool', 'Skill'), 1);
+});
