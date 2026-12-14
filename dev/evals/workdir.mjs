@@ -50,11 +50,11 @@ export function outWarning(out, repo) {
   return '';
 }
 
-// Rounds, newest first.
+// Rounds, newest first: only folders named by stamp() (date first), so other folders kept under runs/ are never listed or cleaned.
 export function listRounds(root = workRoot()) {
   const runs = path.join(root, 'runs');
   if (!fs.existsSync(runs)) return [];
-  return fs.readdirSync(runs, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort().reverse();
+  return fs.readdirSync(runs, { withFileTypes: true }).filter((e) => e.isDirectory() && /^\d{4}-\d{2}-\d{2}-/.test(e.name)).map((e) => e.name).sort().reverse();
 }
 
 // Deletes all but the newest `keep` rounds. Returns the deleted names.

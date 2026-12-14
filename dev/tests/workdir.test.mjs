@@ -27,8 +27,10 @@ test('rounds: prepare starts a dated round, later commands use the newest, clean
   assert.equal(roundDir({ root }), b);
   assert.equal(roundDir({ root, round: 'latest', starts: true }), b, 'a baseline joins the newest round');
   assert.equal(roundDir({ root, out: 'rel/dir' }), path.resolve('rel/dir'));
-  assert.deepEqual(listRounds(root), [path.basename(b), path.basename(a)]);
+  fs.mkdirSync(path.join(root, 'runs', 'edd'), { recursive: true });
+  assert.deepEqual(listRounds(root), [path.basename(b), path.basename(a)], 'folders not named by date are not rounds');
   assert.deepEqual(cleanRounds(1, root), [path.basename(a)]);
+  assert.ok(fs.existsSync(path.join(root, 'runs', 'edd')), 'clean leaves them alone');
   assert.equal(roundDir({ root }), b);
   cleanRounds(0, root);
   assert.throws(() => roundDir({ root }), /No EDD round yet/);
