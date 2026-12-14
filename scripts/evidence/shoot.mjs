@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Takes the before or after screenshots of one story or page for a delivery: one per viewport × theme from the
 // config's `evidence` settings, saved into the delivery's evidence folder and listed in its index.md.
-// Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <storybook url>] | --url <url>) [--note "..."] [--json]
+// Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <storybook url>] | --url <url>) [--name <short>] [--note "..."] [--json]
 // Exit 3 when Playwright is not installed; 1 when the page logged console errors (the shots are still saved).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,7 +43,7 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const label = flags.label;
   if (typeof flags.id !== 'string' || !['before', 'after'].includes(label) || (!flags.story && !flags.url)) {
-    console.error('Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <url>] | --url <url>) [--note "..."] [--json]');
+    console.error('Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <url>] | --url <url>) [--name <short>] [--note "..."] [--json]');
     process.exit(2);
   }
   const { root, config } = loadConfig();

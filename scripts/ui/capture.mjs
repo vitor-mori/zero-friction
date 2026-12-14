@@ -3,11 +3,10 @@
 // Exit 3 when Playwright is not installed.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, evidenceDir } from '../lib/config.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
-import { launchBrowser } from '../lib/evidence.mjs';
+import { launchBrowser, loadPlaywright } from '../lib/evidence.mjs';
 
 export function storyUrls(base, storyId) {
   const b = base.replace(/\/$/, '');
@@ -15,11 +14,6 @@ export function storyUrls(base, storyId) {
 }
 
 export function resolveBase(configured, port) { return (configured || 'http://localhost:{port}').replace('{port}', String(port)); }
-
-async function loadPlaywright(root) {
-  try { return createRequire(path.join(root, 'package.json'))('playwright'); } catch {}
-  try { return await import('playwright'); } catch { return null; }
-}
 
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs();

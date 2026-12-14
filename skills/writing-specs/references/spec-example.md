@@ -1,6 +1,6 @@
 # A filled spec
 
-The template is `templates/spec.md`. This is what a short, finished spec looks like, with `languages.specs: "en"`, saved as `components/button/spec.md` with `components/button/glossary.md` next to it.
+The template is `scripts/docs/templates/spec.md`. This is what a short, finished spec looks like, with `languages.specs: "en"`, saved as `components/button/spec.md` with `components/button/glossary.md` next to it.
 
 ```markdown
 # Button

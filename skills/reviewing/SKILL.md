@@ -59,6 +59,6 @@ When the PR is not the person's:
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Entrada e roteamento" (Revisão row), "PR por entrega", "Referência: migração do particles" (4 fixed reviewers → one reviewer with 4 lenses); `agents/reviewer.md`.
+- Sources: `dev/SPEC.md` sections "Entrada e roteamento" (Revisão row), "PR por entrega", "Referência: migração do particles" (4 fixed reviewers → one reviewer with 4 lenses); `agents/reviewer.md`.
 - Date: 2026-12-12.
 - Known limits: the reviewer reads only what it is pointed to; a missing spec in the prompt weakens the correctness and api-docs lenses.

@@ -52,6 +52,6 @@ To another skill (usually `asking-questions` or `handling-requests`): the facts,
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Perguntas e pesquisa" and "A base" (rule 3); `agents/researcher.md`; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
+- Sources: `dev/SPEC.md` sections "Perguntas e pesquisa" and "A base" (rule 3); `agents/researcher.md`; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
 - Date: 2026-12-12.
 - Known limits: whether codegraph understands Angular templates and dependency injection is not yet confirmed (spec, "Não confirmado"); for those, confirm impact with Grep too.

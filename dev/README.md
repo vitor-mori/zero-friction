@@ -1,0 +1,33 @@
+# Working on the plugin
+
+Everything here is for changing zero-friction itself; installed projects never read it.
+
+- `SPEC.md`: the design, in Portuguese.
+- `tests/`: `npm test` runs the node test suite for scripts, hooks and the workflow.
+- `evals/`: EDD cases, fixtures, the local runner (`run-local.mjs`) and `RESULTS.md`.
+
+## The repo and the work folder
+
+The repo holds only the plugin and these dev files. What a session produces while working on the plugin (EDD rounds, their logs, snapshots of older versions, patches) goes to one work folder, never into the repo and never next to the clone:
+
+```text
+<work>/                       ZF_WORK_DIR, or <system temp>/zero-friction
+  runs/<date-time[-label]>/   one EDD round: <case>/<run>/, results.json, run.log
+  runs/LATEST                 the newest round; grade, report and judge use it by default
+  snapshots/<name>/           the plugin at an older ref (git worktree), for prepare --plugin
+  patches/                    patches kept between sessions
+```
+
+On Windows the default is `%TEMP%\zero-friction`. Set `ZF_WORK_DIR` to keep it somewhere stable, for example `C:\Dev\zf-work`, but not as a sibling of the clone and not inside it: Claude Code reads `CLAUDE.md` and `.claude/` up the folder tree, so a case run inside the repo would see the repo's own settings.
+
+```bash
+node dev/evals/run-local.mjs prepare small-request,delivering --runs 1 --label regress   # new round
+node dev/evals/run-local.mjs prepare small-request --runs 1 --baseline --round latest   # same round, no plugin
+node dev/evals/run-local.mjs grade small-request,delivering                             # newest round
+node dev/evals/run-local.mjs report                                                     # table for RESULTS.md
+node dev/evals/run-local.mjs where                                                      # work folder, rounds, snapshots
+node dev/evals/run-local.mjs snapshot v0.5.0 --name v050                                # then prepare ... --plugin <printed dir>
+node dev/evals/run-local.mjs clean --keep 5 [--snapshots]
+```
+
+Every command also appends its output to the round's `run.log`, so there is no reason to redirect output into a `.log` file. `--out <dir>` still works and warns when the folder sits next to the repo or inside it.

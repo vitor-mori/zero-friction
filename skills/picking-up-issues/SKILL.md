@@ -11,7 +11,7 @@ The tracker holds what was asked; the specs and delivery plans hold what is bein
 
 Read `tracker` with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get tracker`: `kind`, `connection` (the MCP server, CLI or API chosen at setup) and `issuePattern` (the key format, such as `PRT-\d+`). If `kind` is `none`, say the tracker is not set up and offer `setting-up-projects`; stop there.
 
-The SessionStart hook only counts assigned issues; this skill runs when the person asks.
+The SessionStart hook does not read the tracker; this skill runs when the person asks.
 
 ## 2. List what has no spec or plan
 
@@ -57,6 +57,6 @@ When the person asks what changed, or starts the day: summarize since the last s
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` section "Issues atribuídas"; `templates/config.json` (`tracker`).
+- Sources: `dev/SPEC.md` section "Issues atribuídas"; `scripts/config/templates/config.json` (`tracker`).
 - Date: 2026-12-12.
 - Known limits: "since the last session" depends on what the connection can filter by date; when it cannot, use the last 24 hours and say so in one line.

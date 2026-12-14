@@ -4,13 +4,16 @@
 // index that links each term to the subject glossaries that define it.
 //   spec-layout.mjs plan      lists the flat specs (<area>/<subject>.md) and where each would go (writes nothing)
 //   spec-layout.mjs migrate   moves them: spec.md, the "Terms" section into glossary.md, links rewritten, index refreshed
-//   spec-layout.mjs index     rebuilds the index of the global glossary from the subject glossaries
+//   spec-layout.mjs index     rebuilds the index of the global glossary from the subject glossaries, plus the list of
+//                             words that several subjects define differently
+//   spec-layout.mjs retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>]
+//                             moves a subject's folder to <area>/_retired/<subject>/ with a History row, and refreshes the index
 // Add --json for machine output.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { HEADINGS, SPEC_FILE, GLOSSARY_FILE, sectionRange } from '../lib/specs.mjs';
+import { HEADINGS, SPEC_FILE, GLOSSARY_FILE, RETIRED_DIR, sectionRange, appendHistoryRow } from '../lib/specs.mjs';
 import { relPosix } from '../lib/run.mjs';
 
 const SKIP = new Set([SPEC_FILE, GLOSSARY_FILE, 'README.md', 'index.md']);
@@ -20,7 +23,7 @@ function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out); else out.push(p);
+    if (e.isDirectory()) { if (e.name !== RETIRED_DIR) walk(p, out); } else out.push(p);
   }
   return out;
 }
@@ -29,6 +32,8 @@ export function planLayout(root, config) {
   const specsDir = path.join(root, config.paths.specs);
   const moves = walk(specsDir)
     .filter((f) => f.endsWith('.md') && !SKIP.has(path.basename(f)))
+    // A file beside a subject's spec.md (examples.md, notes.md) belongs to that subject, not a flat spec.
+    .filter((f) => !fs.existsSync(path.join(path.dirname(f), SPEC_FILE)))
     .map((f) => ({ from: relPosix(root, f), to: relPosix(root, path.join(f.slice(0, -3), SPEC_FILE)) }));
   return { specs: posix(config.paths.specs), moves };
 }
@@ -96,39 +101,75 @@ export function migrateLayout(root, config) {
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 const LABELS = {
-  pt: { index: 'Índice', term: 'Termo', where: 'Glossários' },
-  es: { index: 'Índice', term: 'Término', where: 'Glosarios' },
-  en: { index: 'Index', term: 'Term', where: 'Glossaries' },
+  pt: { index: 'Índice', term: 'Termo', where: 'Glossários', same: 'Mesma palavra, outro sentido', subject: 'Assunto', meaning: 'Sentido', retired: 'aposentado', replaced: 'substituído por' },
+  es: { index: 'Índice', term: 'Término', where: 'Glosarios', same: 'Misma palabra, otro sentido', subject: 'Asunto', meaning: 'Sentido', retired: 'retirado', replaced: 'reemplazado por' },
+  en: { index: 'Index', term: 'Term', where: 'Glossaries', same: 'Same word, different meaning', subject: 'Subject', meaning: 'Meaning', retired: 'retired', replaced: 'replaced by' },
 };
+const labelsFor = (config) => LABELS[String(config.languages?.specs || 'en').slice(0, 2).toLowerCase()] || LABELS.en;
+
+function replaceSection(text, names, block) {
+  const r = sectionRange(text, names);
+  if (r) { r.lines.splice(r.start, r.end - r.start, ...block); return r.lines.join('\n'); }
+  return block.length ? `${text.trimEnd()}\n\n${block.join('\n')}` : text;
+}
+const cell = (s) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 
 // Rebuilds the global glossary's index table: each term of a subject glossary → links to the glossaries that define it.
 export function refreshIndex(root, config) {
   const file = path.join(root, config.paths.glossary);
   const specsDir = path.join(root, config.paths.specs);
-  const lang = String(config.languages?.specs || 'en').slice(0, 2).toLowerCase();
-  const L = LABELS[lang] || LABELS.en;
+  const L = labelsFor(config);
   const terms = new Map();
   for (const g of walk(specsDir).filter((f) => path.basename(f) === GLOSSARY_FILE).sort()) {
     const rel = posix(path.relative(path.dirname(file), g));
     const label = posix(path.relative(specsDir, path.dirname(g)));
     for (const l of fs.readFileSync(g, 'utf8').split('\n')) {
-      const m = l.match(/^\s*[-*]\s+\**([^:*]+?)\**\s*:/);
+      const m = l.match(/^\s*[-*]\s+\**([^:*]+?)\**\s*:\s*(.*)$/);
       if (!m) continue;
       const key = m[1].trim();
-      if (!terms.has(key.toLowerCase())) terms.set(key.toLowerCase(), { term: key, links: [] });
-      terms.get(key.toLowerCase()).links.push(`[${label}](${rel})`);
+      if (!terms.has(key.toLowerCase())) terms.set(key.toLowerCase(), { term: key, links: [], meanings: [] });
+      const t = terms.get(key.toLowerCase());
+      t.links.push(`[${label}](${rel})`);
+      t.meanings.push({ link: `[${label}](${rel})`, text: m[2].trim() });
     }
   }
-  const rows = [...terms.values()].sort((a, b) => a.term.localeCompare(b.term)).map((t) => `| ${t.term} | ${t.links.join(', ')} |`);
+  const sorted = [...terms.values()].sort((a, b) => a.term.localeCompare(b.term));
+  const rows = sorted.map((t) => `| ${t.term} | ${t.links.join(', ')} |`);
+  // A word defined by several subjects: show each meaning side by side, so a reader (or the AI) picks the right one.
+  const shared = sorted.filter((t) => t.meanings.length > 1);
+  const sameRows = shared.flatMap((t) => t.meanings.map((m) => `| ${t.term} | ${m.link} | ${cell(m.text.length > 120 ? `${m.text.slice(0, 117)}...` : m.text)} |`));
   let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : `# Glossary\n`;
   const r = sectionRange(text, HEADINGS.index);
   const heading = r ? r.lines[r.start] : `## ${L.index}`;
-  const block = [heading, '', `| ${L.term} | ${L.where} |`, '|---|---|', ...rows, ''];
-  if (r) { r.lines.splice(r.start, r.end - r.start, ...block); text = r.lines.join('\n'); }
-  else text = `${text.trimEnd()}\n\n${block.join('\n')}`;
+  text = replaceSection(text, HEADINGS.index, [heading, '', `| ${L.term} | ${L.where} |`, '|---|---|', ...rows, '']);
+  const s = sectionRange(text, HEADINGS.sameWord);
+  const sameHeading = s ? s.lines[s.start] : `## ${L.same}`;
+  text = replaceSection(text, HEADINGS.sameWord, shared.length ? [sameHeading, '', `| ${L.term} | ${L.subject} | ${L.meaning} |`, '|---|---|---|', ...sameRows, ''] : []);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
-  return { file: relPosix(root, file), terms: rows.length };
+  return { file: relPosix(root, file), terms: rows.length, sameWord: shared.map((t) => t.term) };
+}
+
+// Moves <area>/<subject>/ to <area>/_retired/<subject>/, adds a History row saying why, and refreshes the index.
+// Links from other specs are left as they are on purpose: the reviewer and the person see them and decide.
+export function retireSubject(root, config, subject, { reason, replacedBy, date = new Date().toISOString().slice(0, 10) } = {}) {
+  const specsDir = path.join(root, config.paths.specs);
+  const rel = posix(subject).replace(/\/spec\.md$/, '').replace(/^\/+|\/+$/g, '');
+  const parts = rel.split('/');
+  if (parts.length < 2 || parts.includes(RETIRED_DIR) || parts.includes('..')) throw new Error(`expected <area>/<subject>, got "${subject}"`);
+  const from = path.join(specsDir, rel);
+  if (!fs.existsSync(path.join(from, SPEC_FILE))) throw new Error(`no ${SPEC_FILE} in ${relPosix(root, from)}`);
+  if (!reason) throw new Error('--reason is required: the History row has to say why');
+  const to = path.join(specsDir, ...parts.slice(0, -1), RETIRED_DIR, parts[parts.length - 1]);
+  if (fs.existsSync(to)) throw new Error(`${relPosix(root, to)} already exists`);
+  const L = labelsFor(config);
+  const change = replacedBy ? `${L.retired}, ${L.replaced} ${replacedBy}` : L.retired;
+  appendHistoryRow(path.join(from, SPEC_FILE), [date, change, cell(reason), '-']);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(from, to);
+  const linkers = walk(specsDir).filter((f) => f.endsWith('.md') && fs.readFileSync(f, 'utf8').includes(rel)).map((f) => relPosix(root, f));
+  const index = refreshIndex(root, config);
+  return { from: relPosix(root, from), to: relPosix(root, to), stillLinkedFrom: linkers, index };
 }
 
 if (isMain(import.meta.url)) {
@@ -140,9 +181,17 @@ if (isMain(import.meta.url)) {
   if (cmd === 'plan') r = planLayout(root, config);
   else if (cmd === 'migrate') r = migrateLayout(root, config);
   else if (cmd === 'index') r = refreshIndex(root, config);
-  else { console.error('Usage: spec-layout.mjs plan | migrate | index [--json]'); process.exit(2); }
+  else if (cmd === 'retire') {
+    try { r = retireSubject(root, config, _[1] || '', { reason: flags.reason, replacedBy: flags['replaced-by'] }); }
+    catch (e) { console.error(e.message); process.exit(1); }
+  }
+  else { console.error('Usage: spec-layout.mjs plan | migrate | index | retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>] [--json]'); process.exit(2); }
   if (flags.json) console.log(JSON.stringify(r, null, 2));
-  else if (cmd === 'index') console.log(`${r.terms} term(s) in the index of ${r.file}`);
+  else if (cmd === 'index') console.log(`${r.terms} term(s) in the index of ${r.file}${r.sameWord.length ? `; defined differently by several subjects: ${r.sameWord.join(', ')}` : ''}`);
+  else if (cmd === 'retire') {
+    console.log(`moved ${r.from} -> ${r.to}`);
+    if (r.stillLinkedFrom.length) console.log(`still linked from (update or keep on purpose): ${r.stillLinkedFrom.join(', ')}`);
+  }
   else {
     if (!r.moves.length) console.log('Every spec already uses the folder layout.');
     for (const m of r.moves) console.log(`${cmd === 'plan' ? 'would move' : 'moved'} ${m.from} -> ${m.to}`);

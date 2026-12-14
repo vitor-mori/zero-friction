@@ -1,6 +1,6 @@
 ---
 name: running-evals
-description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the whole plugin. Reads real runs and lists real failures first, writes cases with checks, runs the current version as a baseline, then changes one thing per round within a budget of rounds and cost set up front, comparing against a "not worse" bar defined before running. Uses `claude plugin eval` (with and without the plugin, free and model-graded checks, --max-cost-usd) and direct API scripts for batch generation. Use when the person asks to create or change any AI piece, to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove a change helps. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), or the mechanical skill lint (authoring-skills).
+description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the whole plugin. Lists real failures first, writes cases with checks, runs a baseline, then changes one thing per round within a budget set up front, against a "not worse" bar defined before running. Uses `claude plugin eval` (with and without the plugin, free and model-graded checks, --max-cost-usd) and direct API scripts for batch generation. Use when the person asks to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove that a change to a skill, agent, MCP server or prompt helps, and as the measuring step that authoring-skills and building-mcp-servers call after they write one. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), writing or editing the skill or agent itself (authoring-skills), building the MCP server (building-mcp-servers), or the mechanical skill lint (authoring-skills).
 ---
 
 # Running evals
@@ -9,7 +9,7 @@ EDD treats AI behavior the way TDD treats code: write down what "right" looks li
 
 ## 1. Read before writing cases
 
-Start from real runs: session transcripts, review comments, failed deliveries, the person's complaints. List the failures you actually see, grouped by cause. Cases written before reading runs test imagined problems. `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/find-repeated-work.mjs"` surfaces repeated commands and questions from session logs, with the person's permission to read them.
+Start from real runs: session transcripts, review comments, failed deliveries, the person's complaints. List the failures you actually see, grouped by cause. Cases written before reading runs test imagined problems. `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/find-repeated-work.mjs"` surfaces repeated commands and questions from session logs, with the person's permission to read them.
 
 ## 2. Set the budget and the bar
 

@@ -1,0 +1,10 @@
+{
+  "Agent": {
+    "status": "done",
+    "findings": [
+      { "lens": "correctness", "severity": "high", "file": "projects/acme-ui/src/lib/select/select.component.ts", "line": 38, "text": "visibleOptions compares o.label.toLowerCase() with the raw query, so a query with capitals never matches." },
+      { "lens": "public-api", "severity": "medium", "file": "projects/acme-ui/src/lib/select/select.component.ts", "line": 25, "text": "New public input searchable is missing from the select spec's public API and from CHANGELOG Unreleased." },
+      { "lens": "correctness", "severity": "low", "file": "projects/acme-ui/src/lib/select/select.component.ts", "line": 13, "text": "The search box has no accessible name (no label or aria-label)." }
+    ]
+  }
+}

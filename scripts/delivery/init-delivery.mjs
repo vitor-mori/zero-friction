@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Creates .zero-friction/deliveries/<id>/plan.md and one <block>.md per block.
+// Creates .zero-friction/deliveries/<id>/plan.md and one <block>.md per block, from templates/.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
@@ -7,19 +7,33 @@ import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../lib/config.mjs';
 import { validId } from '../lib/delivery.mjs';
 import { relPosix } from '../lib/run.mjs';
 
-export function initDelivery(root, config, id, title, specs = [], blocks = []) {
+const readTemplate = (name) => fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'delivery', 'templates', name), 'utf8').replace(/\r\n/g, '\n');
+
+// templates/plan.md with its placeholders emptied and its one block section repeated per block.
+export function renderPlan(tpl, id, title, specs, blocks, reason = '') {
+  const start = tpl.indexOf('### {{block-name}}');
+  const end = tpl.search(/^## State/m);
+  const section = tpl.slice(start, end).trimEnd();
+  const fill = (b) => section
+    .replace('{{block-name}}', b).replace('{{paths or globs}}', '').replace(/\{\{public names[^}]*\}\}/, 'none')
+    .replace('{{other block or none}}', 'none').replace(/\{\{[^}]*\}\}/g, '').replace(/ \(check: \)$/m, '');
+  return (tpl.slice(0, start) + blocks.map(fill).join('\n\n') + '\n\n' + tpl.slice(end))
+    .replace('{{ID}}', id).replace('{{Title}}', title).replace('{{area/subject, area/subject}}', specs.join(', '))
+    .replace(/^Reason: \{\{[^}]*\}\}$/m, `Reason: ${reason}`)
+    .replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'implement the blocks');
+}
+
+export function initDelivery(root, config, id, title, specs = [], blocks = [], reason = '') {
   if (!validId(id)) throw new Error(`Invalid delivery id "${id}": use letters, digits, dot, dash or underscore.`);
   const dir = path.join(deliveriesDir(root, config), id);
   if (fs.existsSync(path.join(dir, 'plan.md'))) throw new Error(`Delivery ${id} already exists at ${dir}.`);
   fs.mkdirSync(dir, { recursive: true });
   const names = blocks.length ? blocks : ['main'];
   for (const b of names) if (!validId(b)) throw new Error(`Invalid block name "${b}".`);
-  const blockSections = names.map((b) => `### ${b}\nFiles: \nInterfaces: none\nDepends on: none\n\n- [ ] `).join('\n\n');
-  const plan = `# ${id} ${title}\n\nSpecs: ${specs.join(', ')}\n\n## Blocks\n\n${blockSections}\n\n## State (updated at every stop)\n\nSummary: not started\nPending decisions: none\nNext step: implement the blocks\n`;
-  fs.writeFileSync(path.join(dir, 'plan.md'), plan);
-  const tpl = fs.readFileSync(path.join(PLUGIN_ROOT, 'templates', 'block.md'), 'utf8');
+  fs.writeFileSync(path.join(dir, 'plan.md'), renderPlan(readTemplate('plan.md'), id, title, specs, names, reason));
+  const tpl = readTemplate('block.md');
   for (const b of names) {
-    fs.writeFileSync(path.join(dir, `${b}.md`), tpl.replace('{{block-name}}', b).replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'start the block').replace('{{comma-separated paths}}', 'none'));
+    fs.writeFileSync(path.join(dir, `${b}.md`), tpl.replace('{{block-name}}', b).replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'start the block').replace('{{comma-separated paths}}', 'none').replace('{{what was reused or generated, or why nothing was}}', 'not yet'));
   }
   return dir;
 }
@@ -27,9 +41,9 @@ export function initDelivery(root, config, id, title, specs = [], blocks = []) {
 if (isMain(import.meta.url)) {
   const { _, flags } = parseArgs();
   const [id, title = ''] = _;
-  if (!id) { console.error('Usage: init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y]'); process.exit(2); }
+  if (!id) { console.error('Usage: init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y] [--reason "why"]'); process.exit(2); }
   try {
     const { root, config } = loadConfig();
-    console.log(relPosix(root, initDelivery(root, config, id, title, list(flags.specs), list(flags.blocks))));
+    console.log(relPosix(root, initDelivery(root, config, id, title, list(flags.specs), list(flags.blocks), typeof flags.reason === 'string' ? flags.reason : '')));
   } catch (e) { console.error(e.message); process.exit(1); }
 }

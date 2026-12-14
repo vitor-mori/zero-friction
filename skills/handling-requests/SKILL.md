@@ -22,6 +22,8 @@ Specs live one folder per subject, `<paths.specs>/<area>/<subject>/spec.md`. Sea
 - **By touched files:** Grep the specs folder for the touched file names, folder names and exported symbols.
 - **By glossary:** look up the request's terms in the index of `paths.glossary`, which maps each term to the subject glossaries that define it; the spec sits next to each one.
 
+Read each found spec's "Open questions" section: a question the request depends on joins this request's questions (it counts toward the size's limit), even on a request that would otherwise be small. One the request does not touch stays where it is.
+
 Record what you found: zero, one or several specs. Several subjects is a sizing signal (step 3). When the same rule now applies to two or more subjects, the spec step moves it to a shared spec (`writing-specs`, "Rules shared by several subjects") whatever the size. Creating or editing specs is `writing-specs`' job, not this skill's.
 
 ## 3. Choose the size
@@ -67,15 +69,18 @@ The steps per size, and when each optional step runs, are in [references/paths.m
 | Person validates | if visual changed | yes | yes |
 
 Each skill named in the table holds rules this file does not repeat: load it with the Skill tool when its step starts (`asking-questions` before writing any question, `implementing` before the first edit of a small change, `writing-specs` before touching a spec).
-## Main session or run-delivery
+
+### Main session or run-delivery
 
 The main session keeps what is conversation with the person: questions, specs, plan, decisions and validation. Implementation, checks, review and the PR run in the `run-delivery` workflow, because each agent's return goes into a script variable instead of the conversation, which keeps this session short and free of status chatter.
 
-Start run-delivery when any of these holds:
+`orchestration.mode` decides (`config.mjs get orchestration`): `workflow` always uses run-delivery for planned work, `main` never does, and `auto` (the default) starts it when any of these holds:
 
-- the plan has `orchestration.workflowMinBlocks` (default 2) or more blocks;
-- `orchestration.workflowMinRequests` (default 2) or more small requests arrive together and each touches more than code (a spec, a skill, a changelog, a test);
-- the request is medium or large, even with one block, unless the person wants to follow step by step.
+- the plan has `orchestration.minIndependentBlocks` (default 2) or more blocks with no file in common, each with its own check;
+- two or more small requests arrive together and each touches more than code (a spec, a skill, a changelog, a test), so each becomes an independent block;
+- the request is medium or large and its work would fill this session's context (many files to read, a long fix loop), even with one block, unless the person wants to follow step by step.
+
+Parallel agents cost several times the tokens of one session, so a single block, or blocks that must run one after another, run with one implementer agent from the main session instead. Older configs with `workflowMinBlocks`/`workflowMinRequests` read as `auto` with that block count.
 
 Stay in the main session for a single small request that touches one or two files, a question about the code, or when the person asks to follow each step.
 
@@ -91,10 +96,10 @@ Arguments:
 ```json
 {"pluginRoot": "${CLAUDE_PLUGIN_ROOT}", "delivery": "<id>", "blocks": [{"name": "<block>", "dependsOn": []}],
  "baseBranch": "<gitHost.baseBranch>", "mode": "<gitHost.mode>", "lenses": ["correctness","reuse","api-docs","project-rules"],
- "parallelReview": false}
+ "parallelReview": false, "maxParallel": <orchestration.maxParallel>}
 ```
 
-`blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API.
+`blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API; `maxParallel` caps how many implementers run at once.
 
 ## 6. Continue an open delivery
 
@@ -129,6 +134,6 @@ One delivery means one PR, so a batch of small requests produces one PR, and eac
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Entrada e roteamento", "Decisões na sessão principal, trabalho no workflow", "Arquivo de estado como canal", "Decisões no meio do workflow"; [Claude Code workflows](https://code.claude.com/docs/en/workflows).
-- Date: 2026-12-12.
-- Known limits: the thresholds in `orchestration` are first guesses that EDD will tune. Workflows on the Pro plan must be enabled in `/config`; if the Workflow tool is unavailable, run the blocks with the `implementer` agent one by one and say so in one line. A workflow does not resume by itself after the session goes to the background; relaunch it.
+- Sources: `dev/SPEC.md` sections "Entrada e roteamento", "Decisões na sessão principal, trabalho no workflow", "Arquivo de estado como canal", "Decisões no meio do workflow"; [Claude Code workflows](https://code.claude.com/docs/en/workflows).
+- Date: 2026-12-13.
+- Known limits: `minIndependentBlocks` and `maxParallel` are first guesses that EDD will tune; `tokenBudget` is checked by the plan's estimate, not measured. Workflows on the Pro plan must be enabled in `/config`; if the Workflow tool is unavailable, run the blocks with the `implementer` agent one by one and say so in one line. A workflow does not resume by itself after the session goes to the background; relaunch it.

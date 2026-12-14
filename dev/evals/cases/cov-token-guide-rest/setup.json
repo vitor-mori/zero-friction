@@ -1,0 +1,10 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/zf-config",
+    "acme-ui/zf-docs"
+  ],
+  "steps": [
+    "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.gitHost={kind:'bitbucket',mode:'pr',baseBranch:'main',connection:'rest'};c.tracker={kind:'jira',connection:'rest',issuePattern:'ACME-\\\\\\\\d+'};fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\" && git commit -qam 'bitbucket and jira over REST'"
+  ]
+}

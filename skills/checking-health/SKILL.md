@@ -13,9 +13,11 @@ Run every check, collect the results, then report once. Each result names the co
 
 ### 1. Config
 
-- The file parses as JSON and holds the keys of `${CLAUDE_PLUGIN_ROOT}/templates/config.json`. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled. Older forms still work and are not findings on their own: `projectType` (read as one root project), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`).
-- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" projects` lists the projects; each `path` exists. In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` lists what Nx has; a project missing from either side is a finding, and the fix is `nx-projects.mjs --write`.
-- Every skill named in `stackSkills`, top level and per project, has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/skills/lint-skill.mjs" .claude/skills/*` passes.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0. It checks the file against `scripts/config/templates/config.schema.json` (an error is a finding) and warns on older forms, which still work and are not findings on their own: `projectType` (read as one root project), `workflowMinBlocks` (read as `orchestration.minIndependentBlocks`), a string `commands.fullCheck` (one item named `full`), and `designSystem.source` with `tokensFile` (one source with role `design-reference`). A project `path` that does not exist and a `tagRules` tag no project has are findings. A key the template has and the project lacks means the plugin was updated after setup; the template value applies until it is filled.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/agents-block.mjs" --dry-run` prints the `AGENTS.md` block the config calls for; when `AGENTS.md` has no block, or its block names other folders, that is a finding, and the fix is the same command without `--dry-run`.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs"` lists what the workspace has (Nx, package.json or pnpm workspaces, Gradle, Maven); a project missing from either side is a finding, and the fix is `workspace-projects.mjs --write`.
+- Every `generators` entry still runs: its command with the generator's dry-run flag exits 0 (skip entries without one and say so).
+- Every skill named in `stackSkills`, top level and per project, has a folder under `.claude/skills/`, and `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/lint-skill.mjs" .claude/skills/*` passes.
 
 ### 2. Commands
 
@@ -32,14 +34,16 @@ Commands can differ per project. For each project, pick one tracked file inside 
 
 An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
 
+A command or `package.json` script with an unquoted `**` glob (`node --test src/**/*.test.mjs`) is a finding: npm runs it through `sh`, which reads `**` as `*`, so files in deeper folders are skipped and the run still passes. The fix is to quote the glob so the tool expands it.
+
 ### 3. Dependencies and add-ons
 
 - Project dependencies installed and in sync with the lockfile, using the package manager's own check (for example `npm ls --depth=0`, `pnpm ls --depth=0`, `./mvnw -q -o dependency:resolve`); a missing or mismatched package is the finding, and the fix is the install command, run after the yes.
 - **codegraph:** installed for the project, and its index newer than the last commit that touched source files. Use its own status command (`codegraph --help` lists it); an index older than the last source commit is stale, and the fix is to re-index.
 - **context-mode:** listed in `/plugin` as enabled.
 - **RTK:** only when it was chosen at setup; `rtk --version` answers.
-- **Playwright:** only when `ui.storybookUrl` or `ui.playgrounds` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url about:blank` exits 3 when it is missing.
-- **Git host and tracker:** the connection in `gitHost.connection` and `tracker.connection` answers a read-only call (for example `gh auth status`, `glab auth status`, or listing one item through the MCP server). A failure here usually means an expired token in the plugin's `userConfig`.
+- **Playwright:** only when `ui.storybookUrl` or `ui.playgrounds` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/check-browser.mjs"` exits 3 when Playwright is missing and 5 when no browser starts; it opens no page and writes no file. When video is on (`evidence.video.enabled` not false), `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check-recorder.mjs"` exits 1 when Playwright's ffmpeg build is missing on this machine; the fix is `npx playwright install ffmpeg`, after the person's yes. It also says when `video.format` is mp4 or gif and ffmpeg is not on PATH.
+- **Git host and tracker:** the connection in `gitHost.connection` and `tracker.connection` answers a read-only call (for example `gh auth status`, `glab auth status`, or listing one item through the MCP server). A failure here usually means an expired login or token. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/token-guide.mjs"`: for a REST connection it says whether the token (and, for Atlassian, the account email) is set, and where to create one with which permissions; report a missing one with that guide, as `setting-up-projects` "Tokens" says.
 
 ### 4. Deliveries
 
@@ -47,11 +51,11 @@ An empty command is fine (the hooks skip it); say so only when the stack now has
 
 ### 5. Docs in another format
 
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference (the line in the `AGENTS.md` block names them). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone. A `counts.flatSpecs` above zero means specs still in the flat layout (`<area>/<subject>.md`); the fix is `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" plan`, then `migrate` after the yes.
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" --json`. Ignore the plugin's own `docs/` structure and formats the person chose to keep as reference or leave alone (`docsKeptAsReference` in the config). Anything new gets the three choices from `setting-up-projects` step 6: migrate, keep as reference, leave alone. A `counts.flatSpecs` above zero means specs still in the flat layout (`<area>/<subject>.md`); the fix is `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" plan`, then `migrate` after the yes.
 
 ## Report
 
-One message, in the person's language, with only what failed or needs attention (no section or list of what passed: one closing line with the count is enough), as a table: check, what is wrong, proof (command and exit code), proposed fix. Under it, numbered questions for the fixes, each with a recommendation, so "yes" applies them all. A proposed replacement command must already work in the project: take it from `package.json` scripts or a tool present in `node_modules/.bin`, and run it once on the same sample file before proposing it; never propose a tool that is not installed. When everything passes, one line: how many checks ran and that all passed.
+One message, in the person's language, with only what failed or needs attention (no section or list of what passed: one closing line with the count is enough), as a table: check, what is wrong, proof (command and exit code), proposed fix. Under it, numbered questions for the fixes, each with a recommendation, so "yes" applies them all. A proposed replacement command must already work in the project: take it from `package.json` scripts or a tool present in `node_modules/.bin`, and run it once on the same sample file before proposing it; never propose a tool that is not installed. A tool that `npx` runs only from its own download cache is not installed. When the config names a tool the project lacks, the fix is the working command; installing that tool is a separate question, after it. When everything passes, one line: how many checks ran and that all passed.
 
 Fixes change the project (config edits, installs, re-indexing), so they wait for the yes. A fix to a command is verified by running the check again.
 
@@ -63,6 +67,6 @@ Fixes change the project (config edits, installs, re-indexing), so they wait for
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
+- Sources: `dev/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
 - Date: 2026-12-12.
 - Known limits: codegraph's status command is not named in the spec, so the check reads it from `codegraph --help`. Whether codegraph indexes Angular templates and dependency injection is not confirmed, so a fresh index can still miss those links. The format check assumes the repository is formatted with `formatFile`; a repo that never was will show every file as changed.

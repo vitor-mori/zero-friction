@@ -2,7 +2,7 @@
 
 Node 20+ ES modules with no dependencies. Skills call them with `node "${CLAUDE_PLUGIN_ROOT}/scripts/<dir>/<name>.mjs"`. Every script prints a short human summary by default and JSON with `--json`, and exits non-zero only when the caller has to act.
 
-All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `templates/config.json` and normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
+All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `scripts/config/templates/config.json` and normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
 
 ## Config (`scripts/config/`)
 
@@ -11,31 +11,44 @@ All scripts find the project root by walking up from the current directory to th
 | `config.mjs get [<key.path>]` | Prints a value resolved over the template (objects and lists as JSON). Skills use this instead of reading the JSON. Exits 1 on an unknown key. |
 | `config.mjs for <file>` | Prints what applies to one file: its project (`name`, `path`, `type`, longest path wins), stack skills, commands (`formatFile` and `lintFile` already matched, `affectedChecks`, `affectedTests`, `fullCheck`) and sizing, with the project's overrides. Globs inside a project are relative to its path; commands run from the repository root. |
 | `config.mjs projects` | Prints the projects list. |
+| `config.mjs validate [--json]` | Checks the config against `scripts/config/templates/config.schema.json`, warns on older fields (`projectType`, `workflowMin*`, a string `fullCheck`, `designSystem.source`), project paths that do not exist and `tagRules` tags no project has. Exits 1 on errors. |
 
-## Hooks (`scripts/hooks/`)
+`config.mjs for <file>` also returns the project's `tags`, the `generators` that apply, `createdBy` (the generator that makes this kind of file), `specs` (specs whose `targets` match the file, with their glossary) and `decisions` (the ADR folder). A project gets the `tagRules` of each of its tags; its own fields win.
+
+## Reuse and generators (`scripts/reuse/`)
+
+| Command | What it does |
+|---|---|
+| `reuse/list-generators.mjs [--for <file>] [--json] [--root dir]` | Lists generators the project has: the config's `generators`, Nx local plugins and `nx.json` defaults, Angular schematics, Plop, turbo gen, mason bricks, JHipster, Gradle `gen*` tasks and package scripts named `gen*`/`new*`/`scaffold*`. `--for` keeps the ones for that file's project. |
+| `reuse/reuse-scan.mjs [--base ref] [--files a,b] [--json]` | Finds blocks of `reuse.minLines` meaningful lines in what the change added that repeat code elsewhere in the project. `reuse.scan`: `builtin` (default), `jscpd`, `cpd`, `command` or `off`; an external engine that fails falls back to builtin. |
+
+## Hooks (`hooks/`)
 
 Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 
 | Script | Event | What it does |
 |---|---|---|
-| `session-start.mjs` | SessionStart | Injects `core/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, and a hint when other doc formats are found. Stays under 10,000 characters. |
+| `session-start.mjs` | SessionStart | Injects `hooks/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, and a hint when other doc formats are found. Stays under 10,000 characters. |
 | `lint-file.mjs` | PostToolUse on Edit, Write, MultiEdit | Runs `commands.formatFile` and `commands.lintFile` for the edited file (glob → command, `{file}` placeholder). Lint failure exits 2 so Claude sees the error. No config, no match: does nothing. |
-| `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. Skips read-only agents and turns with no changes. |
-| `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout. |
+| `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. When the checks pass, runs the reuse scan and blocks once per finding with where the code repeats; the same finding never blocks twice. Skips read-only agents and turns with no changes. |
+| `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout; denies, once per path and session, a Write of a new file that a registered generator creates, naming its command. |
 | `worktree-create.mjs` | WorktreeCreate (or `--name <n>` from a workflow agent) | Creates `.claude/worktrees/<name>` on branch `worktree-<name>`, copies `.worktreeinclude` matches, writes `.zf-slot` with a slot number and ports, runs `worktree.install`, prints the path. |
+| `worktree-remove.mjs` | WorktreeRemove | Removes the worktree when it has no uncommitted changes; deletes its branch only when it has no commits of its own. |
 | `report-format.mjs` | SubagentStop | Rejects a zero-friction agent's final report when required sections are missing (see agents). |
 
 ## Deliveries (`scripts/delivery/`)
 
+Templates for the plan and each block are in `scripts/delivery/templates/`.
+
 | Command | What it does |
 |---|---|
-| `init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y]` | Creates `.zero-friction/deliveries/<id>/plan.md` and one `<block>.md` per block from the templates. Prints the folder path. |
+| `init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y] [--reason "why"]` | Creates `.zero-friction/deliveries/<id>/plan.md` (from `templates/plan.md`, with the `Reason:` line that becomes the History reason) and one `<block>.md` per block (from `templates/block.md`). Prints the folder path. |
 | `status.mjs [--json]` | Lists open deliveries: title, age in days, stale flag, items done/total, block statuses, pending decisions. |
 | `merge-block-states.mjs <id>` | Writes the "State" section of `plan.md` from the block files (summary, pending decisions, next step). |
-| `close-plan.mjs <id> [--force]` | Refuses while items are open or decisions are pending (unless `--force`); prints the history lines to add to the specs (JSON with `--json`) and deletes the delivery folder (`git rm` when tracked). |
+| `close-plan.mjs <id> [--force] [--dry-run]` | Refuses while items are open or decisions are pending (unless `--force`); prints the history lines to add to the specs (JSON with `--json`) and deletes the delivery folder (`git rm` when tracked). `--dry-run` prints the rows and deletes nothing. |
 | `close-plan.mjs --check` | Exits 1 when any delivery folder is still committed or staged. Run before opening a PR. |
 | `assemble-delivery.mjs <id> --branches a,b [--base main]` | Creates or updates branch `delivery/<id>` in its own worktree (`.claude/worktrees/delivery-<id>`) and merges each block branch; the main checkout is not switched. Stops at the first conflict and lists its files. |
-| `integrate.mjs <branch> [--base main] [--message "..."] [--confirm]` | Branch-only mode: squash-merges the delivery branch into the base. Without `--confirm` it only prints what it would do. |
+| `integrate.mjs <branch> [--base main] [--message "..."] [--confirm]` | Branch-only mode: squash-merges the delivery branch into the base, removes its worktree and deletes the branch. Never pushes. Without `--confirm` it only prints what it would do. |
 | `ports.mjs [--json]` | Prints the slot and ports of the current worktree (slot 0 in the main checkout). |
 
 Block file format, written only by the agent that owns the block:
@@ -55,52 +68,52 @@ Public API changed: no | yes: <what>
 
 | Command | What it does |
 |---|---|
+| `workspace-projects.mjs [--from auto\|nx\|workspaces\|gradle\|maven] [--write] [--json]` | Reads the projects from Nx (with tags), package.json or pnpm workspaces, Gradle `settings` includes or Maven modules, in the shape of `config.projects`; `--write` merges like `nx-projects.mjs`. |
 | `nx-projects.mjs [--write] [--json] [--nx "<cmd>"]` | Reads `nx show projects` and each project's root and type into the shape of `config.projects`. With `--write`, merges into the config: new projects added, existing ones keep their own fields, projects Nx no longer has are kept and reported. |
 | `enable-autoupdate.mjs [--repo owner/name \| --path dir] [--marketplace name]` | Sets `autoUpdate: true` on the zero-friction marketplace in `.claude/settings.json`, declares the context-mode marketplace and enables both plugins. Keeps every other setting, and leaves a plugin the person disabled as disabled. |
+| `detect-stacks.mjs [--json] [--root <dir>]` | Read-only. Matches the project against every `stacks/*/stack.json` (files, package dependencies, file contents) and lists the packs that apply with the signal that matched. Skips dependencies, build output and worktrees. |
+| `install-stack-skills.mjs [--skills a,b] [--fill f.json] [--drafts dir] [--force] [--dry-run]` | The only way setup writes `.claude/skills/` (Claude Code asks approval for its own Write/Edit there, so headless runs would fail). Copies the chosen packs (without `stack.json`), fills each one's "## This project" section from `--fill` (`{"<skill>": "<markdown>"}`), installs the from-scratch skills in `--drafts` (one folder each, with a `SKILL.md`) and removes that folder once all are in. Each skill is written beside its target and swapped in, so no empty folder is left; an empty folder counts as not installed. Keeps a skill the project already has unless `--force`, and prints the suggested `stackSkills` map from each pack's default globs. Exits 1 on an unknown pack or bad input, 3 while a `<!-- setup:` placeholder is left. |
+| `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Exits 1 when something is pending, 2 without a config. |
+| `token-guide.mjs [--json] [--git-host k --git-connection c] [--tracker k --tracker-connection c]` | Read-only. Says, for the config's git host and tracker (or the flags, before setup), whether the plugin's options need a token: only a REST connection does; a logged-in CLI or an MCP server leaves them empty. For a needed token: which kind, where to create it, the minimum permissions, and whether it is set (never its value). GitHub as host and tracker shares one token; Bitbucket and Jira also need `api_user`. Exits 1 when a needed value is not set, 2 without a config or flags. |
+
+`setup/agents-block.mjs [--reference <folder>] [--dry-run]` writes the `AGENTS.md` block from `templates/agents-block.md` with the config's folders, in place between its markers. Templates used by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
 
 ## Docs (`scripts/docs/`)
+
+Templates for specs, subject glossaries, the glossary index and decisions are in `scripts/docs/templates/`.
 
 | Command | What it does |
 |---|---|
 | `detect-docs.mjs [--json]` | Detects OpenSpec, mattpocock, Spec Kit and custom doc folders and counts what each holds. On a set-up project, `counts.flatSpecs` lists specs still in the flat layout. |
-| `spec-layout.mjs plan \| migrate \| index` | Spec layout is `<paths.specs>/<area>/<subject>/spec.md` plus `glossary.md` when the subject has its own terms. `plan` lists flat specs and their new place; `migrate` moves them, turns each "Terms" section into `glossary.md` (or drops it when empty), rewrites links in `docs/` and `AGENTS.md`, and rebuilds the index; `index` rebuilds the index table of `paths.glossary` (term → subject glossaries). |
+| `spec-layout.mjs retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>]` | Moves a subject's folder to `<area>/_retired/<subject>/` with a History row, refreshes the glossary index and prints the specs that still link to it. Searches, the index and checks skip `_retired/`. |
+| `spec-layout.mjs plan \| migrate \| index` | Spec layout is `<paths.specs>/<area>/<subject>/spec.md` plus `glossary.md` when the subject has its own terms. `plan` lists flat specs and their new place; `migrate` moves them, turns each "Terms" section into `glossary.md` (or drops it when empty), rewrites links in `docs/` and `AGENTS.md`, and rebuilds the index; `index` rebuilds the index table of `paths.glossary` (term → subject glossaries) and a "Same word, different meaning" table for words several subjects define. |
 | `migrate-docs.mjs --plan [--format f]` | Writes a proposed mapping to `.zero-friction/migration.json` and prints it. Nothing else is written. |
 | `migrate-docs.mjs --apply [--mapping file]` | Executes an approved mapping. Each entry is `{source, target, kind}` with kind `spec`, `history`, `plan`, `decision`, `glossary`, `delete` or `keep`. |
 
-## Skills (`scripts/skills/`)
+## Friction: skills, repeated work and feedback (`scripts/friction/`)
 
 | Command | What it does |
 |---|---|
 | `lint-skill.mjs <path...> [--json]` | Checks SKILL.md and agent files: under 500 lines, frontmatter with name and description, gerund name, "Not for" in the description, one-level reference links, a table of contents in references over 100 lines, no all-caps ALWAYS/NEVER/MUST. |
 | `find-repeated-work.mjs [--dir <sessions>] [--json]` | Reads Claude Code session logs (`~/.claude/projects/<project>/*.jsonl` by default) and lists repeated shell commands and repeated questions. |
-
-## Friction feedback (`scripts/feedback/`)
-
-| Command | What it does |
-|---|---|
 | `send-feedback.mjs record --pattern --piece --where --scope local\|generalizable` | Appends an item (FF-n) to `.zero-friction/friction-feedback.md`. |
 | `send-feedback.mjs pending [--json]` | Lists generalizable items not sent yet. |
 | `send-feedback.mjs send --items --title --body-file [--repo]` | Opens one issue in the plugin repository with the approved text through `gh` and marks the items (exit 0). Without a signed-in `gh`, prints the GitHub MCP fields and a prefilled link (exit 3) and marks nothing. |
 | `send-feedback.mjs mark --items (--url \| --link)` | Marks items sent through the MCP, or handed over as a link. |
 
-## UI, evidence, design system
+## Evidence (`scripts/evidence/`) and UI (`scripts/ui/`)
 
 | Command | What it does |
 |---|---|
 | `ui/capture.mjs (--story <id> \| --url <url>) [--width 1280] [--id <delivery>] [--out file.png]` | Opens the page with Playwright, takes a screenshot, collects console errors, prints the direct link. Exits 3 when Playwright is not installed. |
+| `ui/check-browser.mjs [--json]` | Checks that Playwright loads and a Chromium starts, without opening a page or writing a file. Exit 3 without Playwright, 5 when no browser starts. |
 | `evidence/collect.mjs <id> <file...> [--note "..."]` | Copies screenshots or videos into the delivery's `evidence/` folder (deleted with the plan) or, when `paths.evidence` is set, into `<paths.evidence>/<id>/`, and updates its `index.md`. `--json` reports `kept`: true when the evidence outlives the delivery. |
 | `evidence/visual-changes.mjs [--base <ref>]` | Lists changed files that match `evidence.visualChangeGlobs`. Exit 0 when there is a visual change, 1 when there is none. |
 | `evidence/shoot.mjs --id <id> --label before\|after (--story <id> [--base <url>] \| --url <url> [--name <n>])` | One screenshot per `evidence.viewports` × `evidence.themes`, cropped to the content, animations frozen, `mask` painted over; collected into the delivery's evidence. Exit 3 without Playwright or a browser. |
 | `evidence/compose.mjs --id <id>` | With `evidence.beforeAfter: side-by-side`, puts each before/after pair in one labelled image (labels in `languages.specs`). |
+| `evidence/check-recorder.mjs [--json]` | Checks that this machine can record evidence videos: Playwright in the project, Playwright's own ffmpeg build in its browsers cache (`PLAYWRIGHT_BROWSERS_PATH`, else the OS cache folder), and ffmpeg on PATH when `video.format` is mp4 or gif. Exit 1 with `npx playwright install ffmpeg` when the build is missing (once per machine and Playwright version, CI included), 3 without Playwright, 4 when video is off. |
 | `evidence/record.mjs --id <id> (--story <id> \| --url <url>) --steps <steps.json>` | Records the flow (click, fill, press, hover, waitFor, wait), capped at `evidence.video.maxSeconds`, converted to `video.format` when ffmpeg is on PATH. Without Playwright's recorder: numbered frames in one image. Exit 4 when video is off. |
 | `evidence/note.mjs --id <id> [--summary "..."]` | Writes `note.md` from `evidence.noteTemplate` and the index, and prints `attachTo` (tracker, pr) and `kept`. |
 | `lib/evidence.mjs` | Evidence settings with defaults (`evidenceSettings`), shot names and pairing, the note text. |
-| `design-system/compare-tokens.mjs [--tokens file] [--json]` | Compares the DS tokens with the CSS custom properties in `designSystem.styleGlobs` and finds raw colors. Divergences already listed in a spec's "DS divergences" table are skipped. Exits 1 on new findings. |
-
-## Stacks (`scripts/stacks/`)
-
-| Command | What it does |
-|---|---|
-| `detect-stacks.mjs [--json] [--root <dir>]` | Read-only. Matches the project against every `stacks/*/stack.json` (files, package dependencies, file contents) and lists the packs that apply with the signal that matched. Skips dependencies, build output and worktrees. |
-| `install-stack-skills.mjs [--skills a,b] [--fill f.json] [--drafts dir] [--force] [--dry-run]` | The only way setup writes `.claude/skills/` (Claude Code asks approval for its own Write/Edit there, so headless runs would fail). Copies the chosen packs (without `stack.json`), fills each one's "## This project" section from `--fill` (`{"<skill>": "<markdown>"}`), installs the from-scratch skills in `--drafts` (one folder each, with a `SKILL.md`) and removes that folder once all are in. Each skill is written beside its target and swapped in, so no empty folder is left; an empty folder counts as not installed. Keeps a skill the project already has unless `--force`, and prints the suggested `stackSkills` map from each pack's default globs. Exits 1 on an unknown pack or bad input, 3 while a `<!-- setup:` placeholder is left. |
-| `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Exits 1 when something is pending, 2 without a config. |
+| `lib/plugin-options.mjs` | The plugin's options (`git_host_token`, `tracker_token`, `api_user`). Claude Code gives them only to hooks; `exportOptions` (run by the SessionStart hook) writes the ones set into `CLAUDE_ENV_FILE` as `ZF_GIT_HOST_TOKEN`, `ZF_TRACKER_TOKEN` and `ZF_API_USER`, so scripts and CLIs run through Bash can read them. A value with a quote or line break is skipped. Nothing prints a value. |
+| `ui/compare-tokens.mjs [--tokens file] [--json]` | Compares the DS tokens with the CSS custom properties in `designSystem.styleGlobs` and finds raw colors. Divergences already listed in a spec's "DS divergences" table are skipped. Exits 1 on new findings. |

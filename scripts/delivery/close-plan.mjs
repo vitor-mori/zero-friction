@@ -4,21 +4,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir } from '../lib/config.mjs';
+import { loadConfig, deliveriesDir, DELIVERIES } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
 import { tryGit } from '../lib/run.mjs';
 
 export function trackedDeliveryFiles(root, config) {
-  const rel = config.paths?.deliveries || '.zero-friction/deliveries';
+  const rel = DELIVERIES;
   const head = tryGit(['ls-tree', '-r', '--name-only', 'HEAD', '--', rel], root) || '';
   const staged = tryGit(['diff', '--cached', '--name-only', '--diff-filter=AM', '--', rel], root) || '';
   const deletedStaged = new Set((tryGit(['diff', '--cached', '--name-only', '--diff-filter=D', '--', rel], root) || '').split('\n').filter(Boolean));
   return [...new Set([...head.split('\n'), ...staged.split('\n')].filter((f) => f && !deletedStaged.has(f)))];
 }
 
-export function historyRows(d, date) {
-  const issue = /^[A-Z][A-Z0-9]+-\d+$/.test(d.id) ? d.id : '-';
-  const reason = (d.state['Summary'] || '').split('\n')[0] || '-';
+export function historyRows(d, date, config) {
+  let pattern = /^[A-Z][A-Z0-9]+-\d+$/;
+  try { if (config?.tracker?.issuePattern) pattern = new RegExp(`^(?:${config.tracker.issuePattern})$`); } catch {}
+  const issue = pattern.test(d.id) ? d.id : '-';
+  // The plan's Reason line says why; without it, the State summary with the block prefixes taken out.
+  const summary = (d.state['Summary'] || '').split('\n')[0].replace(/(^|\s)[\w.-]+ \([\w-]+\):\s*/g, '$1').trim();
+  const reason = d.reason || (summary && summary !== 'not started' ? summary : '') || '-';
   const specs = d.specs.length ? d.specs : ['<subject spec>'];
   return specs.map((spec) => ({ spec, row: [date, d.title || d.id, reason, issue] }));
 }
@@ -32,8 +36,8 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   if (d.pending.length) problems.push(`${d.pending.length} pending decision(s)`);
   const notDone = d.blocks.filter((b) => b.status !== 'done');
   if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
-  if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date) };
-  const rows = historyRows(d, date);
+  if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date, config) };
+  const rows = historyRows(d, date, config);
   if (!dryRun) {
     const rel = path.relative(root, dir);
     const tracked = tryGit(['ls-files', '--', rel], root);

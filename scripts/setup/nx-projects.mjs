@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lists the projects of an Nx workspace in the shape of config.projects: { name, path, type }.
+// Lists the projects of an Nx workspace in the shape of config.projects: { name, path, type, tags }.
 // With --write, merges them into .zero-friction/config.json: new projects are added, existing ones keep
 // their own fields (stackSkills, commands, sizing) and get their path and type refreshed; projects Nx no
 // longer has are listed as removed but kept, so a person decides.
@@ -16,7 +16,8 @@ export function readNxProjects(root, nx = 'npx nx') {
   const names = JSON.parse(run(`${nx} show projects --json`, root));
   return names.sort().map((name) => {
     const p = JSON.parse(run(`${nx} show project ${JSON.stringify(name)} --json`, root));
-    return { name, path: (p.root || '.').replace(/\\/g, '/') || '.', type: p.projectType === 'library' ? 'library' : 'app' };
+    const tags = Array.isArray(p.tags) && p.tags.length ? { tags: [...p.tags].sort() } : {};
+    return { name, path: (p.root || '.').replace(/\\/g, '/') || '.', type: p.projectType === 'library' ? 'library' : 'app', ...tags };
   });
 }
 

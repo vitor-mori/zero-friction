@@ -80,7 +80,7 @@ When the pipeline is green on the head commit and no blocker comment is open, se
 
 - the PR link and what changes in one or two lines;
 - the clear comments you applied, and the draft replies;
-- the specs that will get a History row, with the text of the row;
+- the specs that will get a History row, with the text of the row (`close-plan.mjs <id> --dry-run --json` prints it);
 - the evidence files and the issue or PR they will be attached to, when there are any (attaching is visible to others, so it goes in this OK);
 - numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
 
@@ -90,7 +90,7 @@ The merge waits for this OK because it changes the shared branch. An OK the pers
 
 The OK marks the delivery delivered. First share the evidence, because closing the plan deletes the delivery folder and, by default, the evidence in it. `config.mjs get paths.evidence` says where it is (the same `kept` that `collect.mjs --json` returned):
 
-- **Empty, `kept: false`** (default, `<paths.deliveries>/<id>/evidence/`): attach the files and the text that `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/note.mjs" --id <id> --json` returns (`files`, `note`) to the places in its `attachTo` (`tracker`, `pr`, both, or none), through the configured connection, then tell the person in one line that the plan and the local evidence are deleted when the plan closes. With no connection or `attachTo` empty, say that in the same line, before closing.
+- **Empty, `kept: false`** (default, `.zero-friction/deliveries/<id>/evidence/`): attach the files and the text that `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/note.mjs" --id <id> --json` returns (`files`, `note`) to the places in its `attachTo` (`tracker`, `pr`, both, or none), through the configured connection, then tell the person in one line that the plan and the local evidence are deleted when the plan closes. With no connection or `attachTo` empty, say that in the same line, before closing.
 - **A folder outside the deliveries folder, `kept: true`** (`<paths.evidence>/<id>/`): no warning; link the kept files from the issue or the PR instead of attaching them.
 
 Then, for a delivery with a plan folder, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" <id> --json`. It refuses while items are open or decisions are pending; show what is open and use `--force` only on the person's word. On success it prints the History rows per spec and deletes the folder.
@@ -119,6 +119,6 @@ Remove this delivery's worktrees (`git worktree list`, then `git worktree remove
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket); [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
+- Sources: `dev/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket); [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
 - Date: 2026-12-12.
-- Known limits: `close-plan.mjs` has no preview, so the History rows shown in step 6 are written from the plan's State summary and the specs it lists. The History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.
+- Known limits: the History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.

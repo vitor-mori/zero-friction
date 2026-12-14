@@ -12,10 +12,10 @@ One plan per delivery, not one file per ticket. The plan lists what will be done
 The id is the tracker issue key when the work has one (`PRT-123`), otherwise a short kebab-case name of the change (`outline-border`). It names the folder and the branch `delivery/<id>`.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --blocks shared-border,select
+node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --blocks shared-border,select --reason "<why, in one line>"
 ```
 
-The script creates `plan.md` and one `<block>.md` per block from the templates and prints the folder path. If the folder already exists, the delivery is open: read it and continue it (see `handling-requests`) instead of planning again.
+The script creates `plan.md` and one `<block>.md` per block from the templates and prints the folder path. `--reason` fills the plan's `Reason:` line: why the change is made, in the person's words and in `languages.specs`, with no plugin words (block, delivery, State). When the delivery closes it becomes the Reason column of the specs' History, so fill it before the plan is shown; edit the line later if the reason changes. If the folder already exists, the delivery is open: read it and continue it (see `handling-requests`) instead of planning again.
 
 ## 2. Cut the work into blocks
 
@@ -37,14 +37,24 @@ Depends on: shared-border
 - **Interfaces:** public names the block changes (exports, inputs, events, tokens, routes), or `none`.
 - **Depends on:** the block that must finish first, or `none`.
 - **Items:** a checkbox list; each item names the check that proves it (a test, a story, a command, a screenshot). An item without a check cannot be closed honestly.
+- **Reuse and generation:** three lines every block answers before it is implemented, because models rarely pick a refactor on their own but do when asked a direct question:
+  - *Similar code found:* search for code of the same shape the block will add (`Grep` for the class or function skeleton, `Glob` for the folder pattern) and list the paths, or write "none" after searching.
+  - *Generator:* run `node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs"` and name the one the block uses for new files, or "none exists".
+  - *Shared piece:* the existing piece the block reuses; or the abstraction it proposes when this is the third copy of code that changes for the same reason (`extracting-generators` decides between a generator and a shared base); or one line on why the copies stay apart. A shared piece the person has not approved is a pending decision, not an item.
 
-## 3. Decide what runs in parallel
+## 3. Decide what runs in parallel, and where
 
 Two blocks run in parallel only when they share no file and no interface. If they cross, either set `Depends on` so they run in order, or merge them into one block. Parallel blocks that edit the same file produce merge conflicts that `assemble-delivery.mjs` stops on, and that costs more than running them in order.
 
 Verify: for every pair of blocks with `Depends on: none` between them, their Files globs do not overlap and their Interfaces lists share no name.
 
 For a batch of small requests, each request is one block, usually with `Depends on: none`.
+
+Then decide where the blocks run, from `orchestration` (`config.mjs get orchestration`):
+
+- Run-delivery or the main session: the rules (`orchestration.mode` and the `auto` conditions) are in one place, [handling-requests, "Main session or run-delivery"](../handling-requests/SKILL.md#main-session-or-run-delivery). Apply them to the blocks you just drew.
+- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the expected size in the plan's State line ("3 blocks, about N agent runs"), and if the work grows past `tokenBudget` or the appetite written in the plan, stop and ask whether to cut scope instead of growing the delivery.
+- Every decision the person has to make is asked and recorded (step 4) before run-delivery starts: a workflow cannot ask in the middle.
 
 ## 4. Record what the person already decided
 
@@ -59,7 +69,7 @@ The implementer stops on any breaking change the plan does not record as approve
 
 ## 5. Fill the State section
 
-The plan's "State" section uses the handoff format (summary in 2–3 sentences, pending decisions, next step). Start it as "Summary: not started. Pending decisions: none. Next step: run-delivery." After each stop of the workflow, merge the block files into it:
+The plan's "State" section uses the handoff format (summary in 2–3 sentences, pending decisions, next step). `init-delivery.mjs` already writes the starting State. After each stop of the workflow, merge the block files into it:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/merge-block-states.mjs" <id>
@@ -85,12 +95,12 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 
 ## Examples
 
-1. Medium: "add a `clearable` input to the select." → One block, Files limited to the select folder, Interfaces `SelectComponent.clearable`, two items each with a check. Acceptance: one plan folder, one block file, no tracker issue without a yes.
+1. Medium: "add a `clearable` input to the select." → One block, Files limited to the select folder, Interfaces `SelectComponent.clearable`, two items each with a check, the reuse item filled (the text field's clear button found and reused). Acceptance: one plan folder, one block file, no tracker issue without a yes, no empty reuse line.
 2. Large: outline border for text field and select. → Blocks `shared-border` and `select`, with `select` depending on `shared-border` because both touch the field styles. Acceptance: no two blocks with overlapping Files run in parallel.
 3. Batch of three small requests that each edit code and a spec. → One delivery, three blocks with `Depends on: none` and disjoint Files. Acceptance: one plan, one PR at the end.
 
 ## Maintenance
 
-- Sources: `docs/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `templates/plan.md`, `templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
-- Date: 2026-12-12.
+- Sources: `dev/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `scripts/delivery/templates/plan.md`, `scripts/delivery/templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
+- Date: 2026-12-13.
 - Known limits: file overlap is checked by reading globs, not by the script; an indirect coupling (dependency injection, a shared template) can still conflict, and `assemble-delivery.mjs` reports it at merge time.

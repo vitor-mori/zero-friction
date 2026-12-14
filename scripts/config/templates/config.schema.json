@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vitor-mori/zero-friction/scripts/config/templates/config.schema.json",
+  "title": "zero-friction project config",
+  "description": "Settings of .zero-friction/config.json. Read them with config.mjs get/for; check them with config.mjs validate.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "globMap": { "type": "object", "additionalProperties": { "type": "string" }, "description": "glob -> command with {file}" },
+    "checkList": {
+      "description": "Named commands. An older single string is still read.",
+      "anyOf": [
+        { "type": "string" },
+        { "type": "array", "items": { "anyOf": [ { "type": "string" }, { "type": "object", "required": ["run"], "properties": { "name": { "type": "string" }, "run": { "type": "string" } }, "additionalProperties": false } ] } }
+      ]
+    },
+    "commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "formatFile": { "$ref": "#/$defs/globMap" },
+        "lintFile": { "$ref": "#/$defs/globMap" },
+        "affectedChecks": { "type": "array", "items": { "type": "string" } },
+        "affectedTests": { "type": "string" },
+        "fullCheck": { "$ref": "#/$defs/checkList" }
+      }
+    },
+    "stackSkills": {
+      "description": "A list of skill names for the whole project, or glob -> skill name(s).",
+      "anyOf": [
+        { "type": "array", "items": { "type": "string" } },
+        { "type": "object", "additionalProperties": { "anyOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" } } ] } }
+      ]
+    },
+    "sizing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "small": { "type": "string" }, "medium": { "type": "string" }, "large": { "type": "string" } }
+    },
+    "generator": {
+      "type": "object",
+      "required": ["name", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Short name, e.g. component, crud-endpoint, feature" },
+        "command": { "type": "string", "description": "Command that runs it, with <placeholders> for its options, e.g. npx nx g @acme/tools:component <name> --project <project>" },
+        "creates": { "type": "array", "items": { "type": "string" }, "description": "Globs of the files it creates; a hand-written new file there gets a reminder" },
+        "dryRun": { "type": "string", "description": "Flag or command for a preview, e.g. --dry-run" },
+        "project": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" }
+      }
+    },
+    "projectRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stackSkills": { "$ref": "#/$defs/stackSkills" },
+        "commands": { "$ref": "#/$defs/commands" },
+        "sizing": { "$ref": "#/$defs/sizing" },
+        "generators": { "type": "array", "items": { "$ref": "#/$defs/generator" } }
+      }
+    }
+  },
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer" },
+    "projectType": { "type": "string", "description": "Older field; use projects[].type" },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "type": { "enum": ["app", "library", "tool", "e2e", "docs"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "stackSkills": { "$ref": "#/$defs/stackSkills" },
+          "commands": { "$ref": "#/$defs/commands" },
+          "sizing": { "$ref": "#/$defs/sizing" },
+          "generators": { "type": "array", "items": { "$ref": "#/$defs/generator" } },
+          "decisions": { "type": "string", "description": "Own ADR folder for a published library with decisions of its own" }
+        }
+      }
+    },
+    "tagRules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/projectRules" }, "description": "tag (e.g. type:ui) -> settings for every project with that tag" },
+    "languages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "specs": { "type": "string" }, "release": { "type": "string" } }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "specs": { "type": "string" }, "decisions": { "type": "string" }, "glossary": { "type": "string" },
+        "deliveries": { "type": "string", "description": "Older field, ignored: plans always live in .zero-friction/deliveries" }, "evidence": { "type": "string" }
+      }
+    },
+    "deliveriesInGit": { "type": "boolean" },
+    "staleDeliveryDays": { "type": "number", "minimum": 0 },
+    "commands": { "$ref": "#/$defs/commands" },
+    "maxGateAttempts": { "type": "integer", "minimum": 1 },
+    "sizing": { "$ref": "#/$defs/sizing" },
+    "orchestration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["auto", "workflow", "main"] },
+        "minIndependentBlocks": { "type": "integer", "minimum": 1 },
+        "maxParallel": { "type": "integer", "minimum": 1 },
+        "tokenBudget": { "type": "integer", "minimum": 0 },
+        "workflowMinBlocks": { "type": "integer", "description": "Older field; read as minIndependentBlocks" },
+        "workflowMinRequests": { "type": "integer", "description": "Older field; no longer used" }
+      }
+    },
+    "generators": { "type": "array", "items": { "$ref": "#/$defs/generator" } },
+    "reuse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scan": { "enum": ["builtin", "jscpd", "cpd", "command", "off"] },
+        "minLines": { "type": "integer", "minimum": 3 },
+        "ignoreIdentifiers": { "type": "boolean" },
+        "include": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } },
+        "command": { "type": "string", "description": "For scan: command. Prints duplicates; {files} is replaced by the changed files" }
+      }
+    },
+    "gitHost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "description": "github, gitlab, bitbucket or none" },
+        "mode": { "enum": ["pr", "branch-only"] },
+        "baseBranch": { "type": "string" },
+        "connection": { "type": "string" }
+      }
+    },
+    "tracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "description": "jira, github, linear or none" },
+        "connection": { "type": "string" },
+        "issuePattern": { "type": "string" },
+        "project": { "type": "string" }
+      }
+    },
+    "stackSkills": { "$ref": "#/$defs/stackSkills" },
+    "protectMainCheckout": { "type": "boolean" },
+    "worktree": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "portBase": { "type": "integer" }, "portsPerSlot": { "type": "integer" }, "install": { "type": "string" } }
+    },
+    "ui": {
+      "type": "object",
+      "description": "Where the UI can be seen. A project has UI when storybookUrl or playgrounds is filled",
+      "properties": {
+        "storybookUrl": { "type": "string", "description": "Base URL of Storybook (or Histoire, Ladle, Widgetbook)" },
+        "playgrounds": { "type": "array", "description": "Running apps that show what a story cannot (shell, routes, micro-frontends)", "items": { "type": "object", "properties": { "name": { "type": "string" }, "url": { "type": "string" }, "start": { "type": "string" }, "covers": { "type": "array", "items": { "type": "string" } } } } },
+        "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "budgets": {
+          "type": "object",
+          "description": "Limits checking-ui compares against when a Lighthouse or network tool is installed. Empty: no limit is checked",
+          "additionalProperties": false,
+          "properties": {
+            "lighthouse": { "type": "object", "description": "Lowest acceptable category scores, 0 to 100", "additionalProperties": false, "properties": { "performance": { "type": "integer", "minimum": 0, "maximum": 100 }, "accessibility": { "type": "integer", "minimum": 0, "maximum": 100 }, "bestPractices": { "type": "integer", "minimum": 0, "maximum": 100 }, "seo": { "type": "integer", "minimum": 0, "maximum": 100 } } },
+            "network": { "type": "object", "description": "Most the page may load", "additionalProperties": false, "properties": { "maxTransferKb": { "type": "integer", "minimum": 1 }, "maxRequests": { "type": "integer", "minimum": 1 } } }
+          }
+        }
+      }
+    },
+    "designSystem": {
+      "type": "object",
+      "properties": {
+        "sources": { "type": "array", "items": { "type": "object", "required": ["kind"], "properties": { "kind": { "type": "string" }, "role": { "type": "string" }, "file": { "type": "string" }, "url": { "type": "string" } } } },
+        "styleGlobs": { "type": "array", "items": { "type": "string" } },
+        "sweep": { "type": "string" },
+        "source": { "type": "string", "description": "Older field; use sources" },
+        "tokensFile": { "type": "string", "description": "Older field; use sources[].file" },
+        "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "description": "How proof of a change is captured and attached. Every field is optional; skills/capturing-evidence/references/settings.md explains each",
+      "additionalProperties": false,
+      "properties": {
+        "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Widths in px, one screenshot per width. Empty: ui.viewports, or 375 and 1280" },
+        "themes": { "type": "array", "items": { "enum": ["light", "dark"] } },
+        "imageFormat": { "enum": ["png", "jpeg"] },
+        "jpegQuality": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Used with imageFormat jpeg (default 80)" },
+        "crop": { "enum": ["content", "viewport"] },
+        "fullPage": { "type": "boolean", "description": "With crop viewport, the whole scrolled page" },
+        "deviceScaleFactor": { "type": "number", "minimum": 1, "maximum": 4 },
+        "beforeAfter": { "enum": ["side-by-side", "separate"] },
+        "video": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean" }, "maxSeconds": { "type": "integer", "minimum": 1 }, "format": { "enum": ["webm", "mp4", "gif"], "description": "mp4 and gif need ffmpeg" } } },
+        "attachTo": { "enum": ["tracker", "pr", "both", "none"] },
+        "noteTemplate": { "type": "string", "description": "Markdown file with {{title}}, {{id}}, {{summary}}, {{items}}. Empty: the built-in note" },
+        "visualChangeGlobs": { "type": "array", "items": { "type": "string" }, "description": "Changed files that count as a visual change" },
+        "mask": { "type": "array", "items": { "type": "string" }, "description": "CSS selectors painted over before capturing (dates, avatars, random data)" },
+        "disableAnimations": { "type": "boolean" }
+      }
+    },
+    "docsKeptAsReference": { "type": "array", "items": { "type": "string" }, "description": "Docs formats (as detect-docs names them: openspec, mattpocock, speckit, custom) the person chose to keep as reference or leave alone; SessionStart and checking-health do not offer them again" }
+  }
+}

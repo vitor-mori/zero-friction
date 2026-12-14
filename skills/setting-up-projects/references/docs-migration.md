@@ -5,6 +5,7 @@
 - [Formats and how they map](#formats-and-how-they-map)
 - [The three choices](#the-three-choices)
 - [Showing the mapping](#showing-the-mapping)
+- [Questions the old docs leave open](#questions-the-old-docs-leave-open)
 - [Applying it](#applying-it)
 - [Flat specs from an earlier setup](#flat-specs-from-an-earlier-setup)
 
@@ -39,16 +40,32 @@ After `--plan`, read `.zero-friction/migration.json` (entries `{source, target, 
 > **Deleted (4):** finished tickets in `issues/`; their content is already in History.
 > **Kept as is (1):** `openspec/project.md`.
 >
-> Anything to change? Reply yes to apply, or tell me which entry to move.
+> **Questions the docs leave open (2):**
+> 1. The select closes on blur; should Escape close it too? I recommend yes, the same as the menu.
+> 2. Should the search match accents ("Sao" finds "São")? I recommend yes, because the country names have them.
+>
+> Reply yes to apply the mapping with these answers, or tell me which entry to move and which answer to change.
 
 Point out entries the script was unsure about (two sources merged into one target, a `kind` guessed from the file name) so the person checks those first.
 
+## Questions the old docs leave open
+
+A migration is the moment each subject's rules get read together, so it is also when the questions they never settled show up. After `--plan`, and before showing the mapping:
+
+1. Take the `question` entries of `migration.json`: the explicit ones the script found (an "Open questions" section, `TBD`, `TODO`, `??`, Spec Kit's `[NEEDS CLARIFICATION: …]`).
+2. Read each subject's sources together, with the code they describe, and look for what nobody wrote down: a case with no outcome (empty, error, disabled), a vague rule, two sources that disagree, a spec that says one thing while the code does another, a word used two ways. The full checklist is in `asking-questions`, "Questions docs leave open".
+3. Filter as `asking-questions` says: what the code answers goes into the spec as a fact; what would not change a rule is dropped. Add each question you keep as a `question` entry (`{kind, source, target, text}`) so `--apply` writes it into the target's "Open questions" section if it stays unanswered.
+4. Put the questions that survive in the same message as the mapping, numbered, each with its recommendation, grouped by subject, at most seven; one "yes" then accepts the mapping and every recommendation. More than seven: ask the seven that change the most rules and say how many more stay in the specs' "Open questions" sections, to be asked when a request touches that subject.
+5. If nothing survives, the message has the mapping only and no line about questions.
+
+On `--apply`, each answered question becomes a rule: write it into the spec's Behavior or Public API (through `writing-specs`) and remove its `question` entry before applying, or delete the bullet afterwards. Unanswered ones stay as bullets in "Open questions", and a question about an open change lands in its delivery plan, where the delivery asks it when it resumes.
+
 ## Applying it
 
-1. Apply the person's corrections by editing the entries in `.zero-friction/migration.json`; allowed kinds are `spec`, `history`, `plan`, `decision`, `glossary`, `delete` and `keep`.
+1. Apply the person's corrections by editing the entries in `.zero-friction/migration.json`; allowed kinds are `spec`, `history`, `plan`, `decision`, `glossary`, `question`, `delete` and `keep`. A `question` follows its spec or plan when you change that entry's target.
 2. On a new branch: `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/migrate-docs.mjs" --apply`.
-3. Verify: every `target` exists; no `source` remains except `keep` entries; each new spec has the sections of `templates/spec.md` with headings in `languages.specs`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists the migrated plans.
-4. Terms imported into `paths.glossary` that belong to one subject move to that subject's `glossary.md` (from `templates/subject-glossary.md`), and its spec's "Terms" section links to it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the glossary index.
+3. Verify: every `target` exists; each answered question is a rule in its spec and no longer in "Open questions"; no `source` remains except `keep` entries; each new spec has the sections of `scripts/docs/templates/spec.md` with headings in `languages.specs`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists the migrated plans.
+4. Terms imported into `paths.glossary` that belong to one subject move to that subject's `glossary.md` (from `scripts/docs/templates/subject-glossary.md`), and its spec's "Terms" section links to it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the glossary index.
 5. Delete `.zero-friction/migration.json`, commit, and hand the branch to `delivering`.
 
 ## Flat specs from an earlier setup

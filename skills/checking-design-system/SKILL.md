@@ -34,7 +34,7 @@ Any other source (an MCP, an API, a file) follows the closest of these. If the s
 ## 2. Compare tokens
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/design-system/compare-tokens.mjs" --json
+node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/compare-tokens.mjs" --json
 ```
 
 It compares the DS tokens (the `file` of the first source with `kind: "tokens"`, or `--tokens <file>` when you exported them from a source in step 1) with the CSS custom properties in `designSystem.styleGlobs`, and lists raw colors used where a token exists. Divergences already listed in a spec's "DS divergences" table are skipped. Exit 1 means new findings. For a delivery, keep only findings in the files it changed.

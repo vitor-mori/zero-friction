@@ -8,16 +8,16 @@
 - [Stack skills](#stack-skills)
 - [Checking the result](#checking-the-result)
 
-Start from `${CLAUDE_PLUGIN_ROOT}/templates/config.json` and replace every value with what the project shows. The scripts merge the project file over the template, so a field left at the template value means the template's tools (Prettier, ESLint, tsc, Vitest), which may not exist here. Tool names below are examples, not defaults.
+Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and replace every value with what the project shows. The scripts merge the project file over the template, so a field left at the template value means the template's tools (Prettier, ESLint, tsc, Vitest), which may not exist here. Tool names below are examples, not defaults.
 
 ## Fields
 
 | Field | Where the signal lives | Value |
 |---|---|---|
-| `projects` | workspace tool (`nx-projects.mjs` in Nx), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app` or `library`; see [Projects](#projects). An older `projectType` still works as one root project |
+| `projects` | workspace tool (`workspace-projects.mjs`: Nx, package.json or pnpm workspaces, Gradle, Maven), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app` or `library`; see [Projects](#projects). An older `projectType` still works as one root project |
 | `languages.specs`, `languages.release` | the language the person writes in (briefing item 4); the template leaves them empty so English is never kept by default | language code, such as `pt-BR` or `en` |
 | `paths.*` | keep the template paths unless docs already live elsewhere and the person kept them | paths relative to the root |
-| `paths.evidence` | briefing item 3 | empty by default: evidence goes to `<paths.deliveries>/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
+| `paths.evidence` | briefing item 3 | empty by default: evidence goes to `.zero-friction/deliveries/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
 | `evidence` (viewports, themes, format, crop, before/after, video, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme; `attachTo` follows briefing item 3 |
 | `deliveriesInGit` | briefing item 3 | `true` or `false` |
 | `staleDeliveryDays` | template | keep 3 unless the person said otherwise |
@@ -34,12 +34,13 @@ Start from `${CLAUDE_PLUGIN_ROOT}/templates/config.json` and replace every value
 | `worktree.portBase`, `portsPerSlot` | ports the dev servers use | keep the template unless they collide |
 | `ui.storybookUrl` | Storybook config and its dev script | local URL, such as `http://localhost:6006` |
 | `ui.playgrounds` | briefing item 6 | `[{ "name": "...", "url": "...", "start": "<command>", "covers": ["shell", "routes"] }]` |
+| `ui.budgets` | briefing item 6, only when the team has performance targets | `{ "lighthouse": { "performance": 90 }, "network": { "maxTransferKb": 500 } }`; empty: no limit is checked |
 | `ui.viewports` | template, or breakpoints in the styles | list of widths |
 | `designSystem.sources` | briefing item 7; tokens file, Figma links, MCP config | list of `{ kind, url?, file?, role }`: `kind` `figma`, `claude-artifact`, `storybook` or `tokens`; `role` `design-reference` (where the design comes from) or `component-check` (where built components are checked, such as a public Storybook). Empty when there is none. The tokens comparison uses the first `tokens` entry's `file`. An older `source` with `tokensFile` still works |
 | `designSystem.styleGlobs` | where styles live | globs |
 | `designSystem.sweep` | briefing item 7 | `none`, or frequency and where it runs |
 
-Tokens and passwords go into the plugin's `userConfig`, which Claude Code keeps in its credential store, never into `config.json`, because the config is committed.
+Tokens and passwords go into the plugin's options (`/plugin configure`), which Claude Code keeps in its credential store, never into `config.json`, because the config is committed. Only a REST connection needs one; [Tokens](../SKILL.md#tokens) says how to guide the person.
 
 ## Commands
 
@@ -57,7 +58,7 @@ These are the defaults for every project. A project's own `commands` overrides t
 
 ## Projects
 
-One entry per project in the repository; a single-project repository has one entry, `{ "name": "root", "path": ".", "type": "app" }`. In an Nx workspace, `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/nx-projects.mjs"` prints the list from `nx show projects`; with `--write` it merges it into the config, keeps each project's own fields and reports projects Nx no longer has (remove those only on the person's word).
+One entry per project in the repository; a single-project repository has one entry, `{ "name": "root", "path": ".", "type": "app" }`. `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs"` prints the list (`--from auto|nx|workspaces|gradle|maven`; auto tries them in that order); with `--write` it merges it into the config, keeps each project's own fields and reports projects the workspace no longer has (remove those only on the person's word). In Nx the entries carry the project's `tags`.
 
 Each entry can override, for that project only:
 
@@ -74,9 +75,42 @@ Each entry can override, for that project only:
 
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` shows what applies to a file after these overrides; use it to check the result.
 
+### Rules by tag
+
+When many projects share a rule, write it once in `tagRules`, keyed by tag, instead of copying it into each project. A project gets the rules of every tag it has; its own `stackSkills`, `commands` and `sizing` still win.
+
+```json
+"tagRules": {
+  "type:ui": { "stackSkills": ["writing-angular-components", "writing-stories"], "sizing": { "medium": "any change to an exported component" } },
+  "scope:payments": { "sizing": { "large": "any change to money handling" } }
+}
+```
+
+## Generators
+
+`generators` lists the generators the team uses, so agents run them instead of writing the same files by hand:
+
+```json
+"generators": [
+  { "name": "feature", "command": "npx nx g @acme/tools:feature --name={name}", "creates": ["libs/*/src/lib/features/**"], "dryRun": "--dry-run", "description": "feature folder with store, service and routes" }
+]
+```
+
+- `creates`: globs of the files it makes. When an agent writes a new file there by hand, the write hook stops it once and names the command.
+- `project` or `tags` limit an entry to some projects; a project can also have its own `generators`.
+- `reuse/list-generators.mjs` finds the candidates; keep only what the team really uses. The `extracting-generators` skill adds entries later.
+
+## Orchestration
+
+`orchestration` decides when a delivery runs in the `run-delivery` workflow instead of the main session: `mode` `auto`, `workflow` or `main` (what `auto` weighs is in [handling-requests, "Main session or run-delivery"](../../handling-requests/SKILL.md#main-session-or-run-delivery); `minIndependentBlocks` is its block count); `maxParallel` caps the blocks that run at once; `tokenBudget` is the warning line for one delivery. Older `workflowMinBlocks` and `workflowMinRequests` still work and are read as `minIndependentBlocks`.
+
+## Repeated code
+
+`reuse` sets the check that runs when a block ends: `scan` `builtin` (default), `jscpd`, `cpd`, `command` (your own, in `command`) or `off`; `minLines` is the smallest repeated block reported (6); `include` and `exclude` are globs. `ignoreIdentifiers: true` also finds copies with renamed variables, with more noise. The check shows its note once per finding and never blocks twice.
+
 ## Stack skills
 
-One skill per part of the stack that has its own rules: a UI framework, a backend language, the workspace tool, tests, stories. When the plugin has a pack for that part (`${CLAUDE_PLUGIN_ROOT}/stacks/<name>/`, found by `scripts/stacks/detect-stacks.mjs`), start from the pack: `scripts/stacks/install-stack-skills.mjs` copies it and prints the pack's default globs for `stackSkills`. Each one:
+One skill per part of the stack that has its own rules: a UI framework, a backend language, the workspace tool, tests, stories. When the plugin has a pack for that part (`${CLAUDE_PLUGIN_ROOT}/stacks/<name>/`, found by `scripts/setup/detect-stacks.mjs`), start from the pack: `scripts/setup/install-stack-skills.mjs` copies it and prints the pack's default globs for `stackSkills`. Each one:
 
 - has a gerund name (`writing-angular-components`, `working-in-nx`) and follows `authoring-skills`;
 - says what the project actually does, with paths to two or three files that show it, so the implementer copies the project's pattern instead of a generic one;
@@ -87,7 +121,7 @@ Map each skill to the globs where it applies, for example `{ "libs/**/*.ts": ["w
 
 ## Checking the result
 
-- The file parses: `node -e "JSON.parse(require('fs').readFileSync('.zero-friction/config.json','utf8'))"`.
+- The file is valid: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0 (errors) and lists warnings for older fields and missing paths.
 - Every command runs: `checking-health` runs each one on a sample file.
 - `config.mjs for <file>` on one file of each project prints the expected project, stack skills and commands.
-- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/stacks/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.
+- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.

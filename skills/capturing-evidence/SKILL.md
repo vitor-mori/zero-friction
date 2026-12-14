@@ -45,7 +45,7 @@ Only when a flow changed and `evidence.video.enabled` is true. The steps come fr
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/record.mjs" --id <delivery-id> --story <story-id> --steps <steps.json> --note "<what the flow shows>"
 ```
 
-It stops at `video.maxSeconds` (it says so when it cut), converts to `video.format` (mp4 or gif) when ffmpeg is installed, and keeps webm otherwise. Without Playwright's video recorder it saves the flow as numbered frames in one image and says how to install the recorder: report that, and install it only with the person's yes.
+With `crop: content` the video frames only the area the steps use, enlarged so it stays sharp, with a short pause between steps. It stops at `video.maxSeconds` (it says so when it cut), converts to `video.format` (mp4 or gif) when ffmpeg is installed, and keeps webm otherwise. Without Playwright's video recorder it saves the flow as numbered frames in one image and says how to install the recorder: report that, and install it only with the person's yes. `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check-recorder.mjs"` tells beforehand: exit 1 means the ffmpeg build is missing and prints `npx playwright install ffmpeg`, needed once per machine and Playwright version, CI included.
 
 ## 3. The note
 
@@ -72,6 +72,7 @@ The reply to the person shows the note, then one line with where it goes (the `a
 |---|---|
 | Playwright (exit 3) | give the story's direct link so the person can see it, and offer to install Playwright; never install it without a yes |
 | Before server not running | start it on the base branch in a temporary worktree; if that is not possible, take only the after shots and say the before is missing |
+| Playwright's ffmpeg build (`check-recorder.mjs` exit 1) | numbered frames in one image; offer `npx playwright install ffmpeg`, run only on a yes |
 | ffmpeg for mp4 or gif | keep webm and say so |
 
 ## How to verify

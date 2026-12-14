@@ -56,7 +56,7 @@ Run the project's accessibility check for the touched stories (in Storybook, the
 | Chrome DevTools MCP | network, console with stack traces, performance, Lighthouse, applied CSS | isolated Chrome with a clean state each time |
 | Claude in Chrome | flows that need the person's login, recording a GIF | uses the real session; less repeatable |
 
-Use them only when installed; if one would settle the question and is missing, suggest it with its cost instead of installing it. Lighthouse and network budgets apply only when the project's config defines limits; the template has no field for them yet, so look for one the project added.
+Use them only when installed; if one would settle the question and is missing, suggest it with its cost instead of installing it. Lighthouse and network budgets apply only when `ui.budgets` sets limits (`lighthouse.performance`, `accessibility`, `bestPractices`, `seo` as lowest scores 0 to 100; `network.maxTransferKb`, `maxRequests`): report each limit missed with its number, and nothing when they are empty.
 
 ## 5. Report
 
@@ -78,4 +78,4 @@ Report only what differs from the expected result or fails, each with the screen
 
 - Sources: plugin spec, sections "Validação visual e playgrounds" and "Testes"; [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp); [Claude in Chrome](https://code.claude.com/docs/en/chrome).
 - Written 2026-12-12.
-- Known limits: `capture.mjs` needs a running server and Playwright; the config template has no field for Lighthouse or network limits; checks through Claude in Chrome depend on the person's session and cannot be repeated exactly.
+- Known limits: `capture.mjs` needs a running server and Playwright; checks through Claude in Chrome depend on the person's session and cannot be repeated exactly.
