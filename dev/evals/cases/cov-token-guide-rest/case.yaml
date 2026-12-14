@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: cov-token-guide-rest
+context:
+  scaffold_script: scaffold.sh

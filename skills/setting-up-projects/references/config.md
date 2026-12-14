@@ -40,7 +40,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `designSystem.styleGlobs` | where styles live | globs |
 | `designSystem.sweep` | briefing item 7 | `none`, or frequency and where it runs |
 
-Tokens and passwords go into the plugin's `userConfig`, which Claude Code keeps in its credential store, never into `config.json`, because the config is committed.
+Tokens and passwords go into the plugin's options (`/plugin configure`), which Claude Code keeps in its credential store, never into `config.json`, because the config is committed. Only a REST connection needs one; [Tokens](../SKILL.md#tokens) says how to guide the person.
 
 ## Commands
 

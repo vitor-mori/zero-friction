@@ -24,6 +24,8 @@ claude plugin install zero-friction@zero-friction --scope project
 
 Then ask Claude to set the project up (the `setting-up-projects` skill). Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in `.claude/settings.json`. Installed copies update only when `version` in `.claude-plugin/plugin.json` goes up, so bump it on every release. For a private repo, background updates need `GITHUB_TOKEN` set.
 
+`/plugin configure zero-friction@<marketplace>` holds three optional values: a git host token, a tracker token and the Atlassian account email. Only a connection through the REST API needs them; a logged-in CLI (`gh`, `glab`) or an MCP server leaves them empty. Ask Claude "which token do I need?" and it says whether one is needed, which, where to create it and with which permissions (`scripts/setup/token-guide.mjs`). Paste the value only in that dialog, never in the chat.
+
 ## Layout
 
 Grouped by context. The first five folders are where Claude Code looks for plugin parts; everything the skills run sits in `scripts/`, one folder per context with its own templates; `dev/` is only for working on the plugin.

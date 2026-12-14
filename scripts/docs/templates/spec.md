@@ -31,6 +31,10 @@ targets:
 | What differs | Why | Since |
 |---|---|---|
 
+## Open questions
+
+- {{A question this spec does not settle yet, with the recommended answer. Remove the section when there are none.}}
+
 ## History
 
 | Date | Change | Reason | Issue |

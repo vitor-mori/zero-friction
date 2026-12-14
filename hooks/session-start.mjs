@@ -8,6 +8,7 @@ import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../scripts/lib/config.mj
 import { listDeliveries, ageDays } from '../scripts/lib/delivery.mjs';
 import { detectDocs } from '../scripts/docs/detect-docs.mjs';
 import { sweepWorktrees } from '../scripts/lib/worktrees.mjs';
+import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 
 const LIMIT = 10000;
 
@@ -51,6 +52,13 @@ if (isMain(import.meta.url)) {
   // Leftover clean worktrees from earlier sessions (Claude Code does not always call WorktreeRemove).
   let swept = [];
   try { const { root, configured } = loadConfig(cwd); if (configured) swept = sweepWorktrees(root); } catch {}
-  const note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
+  let note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
+  // Tokens from /plugin configure reach Bash only through CLAUDE_ENV_FILE. Names only, never values.
+  try {
+    const { exported, skipped } = exportOptions();
+    const names = (keys) => keys.map((k) => OPTIONS.find((o) => o.key === k)).map((o) => `${o.label} (${o.env})`).join(', ');
+    if (exported.length) note += `\n- Plugin options available to scripts: ${names(exported)}. Never print them.`;
+    if (skipped.length) note += `\n- Plugin options not exported because they contain a quote or line break: ${names(skipped)}. Ask the person to set them again in /plugin configure.`;
+  } catch {}
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd) + note } });
 }

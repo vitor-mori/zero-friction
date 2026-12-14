@@ -43,7 +43,7 @@ A command or `package.json` script with an unquoted `**` glob (`node --test src/
 - **context-mode:** listed in `/plugin` as enabled.
 - **RTK:** only when it was chosen at setup; `rtk --version` answers.
 - **Playwright:** only when `ui.storybookUrl` or `ui.playgrounds` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/check-browser.mjs"` exits 3 when Playwright is missing and 5 when no browser starts; it opens no page and writes no file. When video is on (`evidence.video.enabled` not false), `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check-recorder.mjs"` exits 1 when Playwright's ffmpeg build is missing on this machine; the fix is `npx playwright install ffmpeg`, after the person's yes. It also says when `video.format` is mp4 or gif and ffmpeg is not on PATH.
-- **Git host and tracker:** the connection in `gitHost.connection` and `tracker.connection` answers a read-only call (for example `gh auth status`, `glab auth status`, or listing one item through the MCP server). A failure here usually means an expired token in the plugin's `userConfig`.
+- **Git host and tracker:** the connection in `gitHost.connection` and `tracker.connection` answers a read-only call (for example `gh auth status`, `glab auth status`, or listing one item through the MCP server). A failure here usually means an expired login or token. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/token-guide.mjs"`: for a REST connection it says whether the token (and, for Atlassian, the account email) is set, and where to create one with which permissions; report a missing one with that guide, as `setting-up-projects` "Tokens" says.
 
 ### 4. Deliveries
 

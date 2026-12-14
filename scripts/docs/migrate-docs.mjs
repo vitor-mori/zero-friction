@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
-import { appendHistoryRow, HEADINGS, sectionRange } from '../lib/specs.mjs';
+import { addOpenQuestion, appendHistoryRow, HEADINGS, sectionRange } from '../lib/specs.mjs';
 import { detectDocs, decisionsDir } from './detect-docs.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -18,14 +18,53 @@ function summaryOf(text) {
   return firstLine(text, /^#\s+(.+)$/m) || '';
 }
 
+// Questions an old doc leaves open in writing: bullets under an "Open questions"-like heading,
+// Spec Kit's [NEEDS CLARIFICATION: ...] markers and lines marked TBD, TODO or "??". The session
+// adds the questions it finds by reading (gaps, vague rules, conflicts); these are the explicit ones.
+const QUESTION_HEADING = /^(#{2,4})\s+(open questions?|unresolved( questions)?|questions|perguntas( em aberto)?|pend[eê]ncias|d[uú]vidas|preguntas( abiertas)?)\s*$/i;
+export function findOpenQuestions(text) {
+  const out = [];
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  let level = 0;
+  for (const line of lines) {
+    const h = line.match(/^(#{1,6})\s/);
+    if (h) {
+      const q = line.match(QUESTION_HEADING);
+      level = q ? q[1].length : (level && h[1].length > level ? level : 0);
+      continue;
+    }
+    for (const m of line.matchAll(/\[NEEDS CLARIFICATION:\s*([^\]]+)\]/gi)) out.push(m[1].trim());
+    const bullet = line.match(/^\s*(?:[-*]|\d+[.)])\s+(?:\[ \]\s+)?(.+)$/)?.[1]?.trim();
+    if (level && bullet) out.push(bullet);
+    else if (!/NEEDS CLARIFICATION/i.test(line) && /\bTBD\b|\bTODO\b|\?\?|\(\?\)/.test(line)) out.push((bullet || line).replace(/^\s*(?:TBD|TODO)\s*[:-]?\s*/i, '').trim());
+  }
+  return [...new Set(out.filter(Boolean))];
+}
+
+function questionEntries(root, files, target) {
+  const out = [];
+  for (const f of files) {
+    if (!fs.existsSync(path.join(root, f))) continue;
+    for (const text of findOpenQuestions(read(root, f))) out.push({ kind: 'question', source: f, target, text });
+  }
+  return out;
+}
+
 export function planMigration(root, onlyFormat) {
   const entries = [];
+  const questions = [];
   const formats = detectDocs(root).formats;
   for (const f of formats) {
     if (onlyFormat && f.format !== onlyFormat) continue;
     if (f.format === 'openspec') {
-      for (const cap of f.items.specs) entries.push({ kind: 'spec', source: `openspec/specs/${cap}/spec.md`, target: `docs/specs/${cap}/spec.md`, note: 'choose the area folder (components, shared, foundations, packages, project)' });
-      for (const ch of f.items.changes) entries.push({ kind: 'plan', source: `openspec/changes/${ch}`, target: `.zero-friction/deliveries/${ch}/plan.md` });
+      for (const cap of f.items.specs) {
+        entries.push({ kind: 'spec', source: `openspec/specs/${cap}/spec.md`, target: `docs/specs/${cap}/spec.md`, note: 'choose the area folder (components, shared, foundations, packages, project)' });
+        questions.push(...questionEntries(root, [`openspec/specs/${cap}/spec.md`], `docs/specs/${cap}/spec.md`));
+      }
+      for (const ch of f.items.changes) {
+        entries.push({ kind: 'plan', source: `openspec/changes/${ch}`, target: `.zero-friction/deliveries/${ch}/plan.md` });
+        questions.push(...questionEntries(root, ['proposal.md', 'design.md', 'tasks.md'].map((x) => `openspec/changes/${ch}/${x}`), `.zero-friction/deliveries/${ch}/plan.md`));
+      }
       for (const ar of f.items.archived) {
         const dir = `openspec/changes/archive/${ar}`;
         const date = (ar.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || today();
@@ -37,7 +76,10 @@ export function planMigration(root, onlyFormat) {
     }
     if (f.format === 'mattpocock') {
       for (const s of f.items.scratch) {
-        if (fs.existsSync(path.join(root, `.scratch/${s}/spec.md`))) entries.push({ kind: 'spec', source: `.scratch/${s}/spec.md`, target: `docs/specs/${s}/spec.md`, note: 'specs of the same subject merge into one target' });
+        if (fs.existsSync(path.join(root, `.scratch/${s}/spec.md`))) {
+          entries.push({ kind: 'spec', source: `.scratch/${s}/spec.md`, target: `docs/specs/${s}/spec.md`, note: 'specs of the same subject merge into one target' });
+          questions.push(...questionEntries(root, [`.scratch/${s}/spec.md`], `docs/specs/${s}/spec.md`));
+        }
         const issues = path.join(root, `.scratch/${s}/issues`);
         if (fs.existsSync(issues)) for (const i of fs.readdirSync(issues).filter((x) => x.endsWith('.md'))) {
           const t = fs.readFileSync(path.join(issues, i), 'utf8');
@@ -52,7 +94,11 @@ export function planMigration(root, onlyFormat) {
     if (f.format === 'speckit') {
       if (f.counts.constitution) entries.push({ kind: 'spec', source: '.specify/memory/constitution.md', target: 'docs/specs/project/conventions/spec.md' });
       for (const feat of f.items.features) {
-        if (fs.existsSync(path.join(root, `specs/${feat}/spec.md`))) entries.push({ kind: 'spec', source: `specs/${feat}/spec.md`, target: `docs/specs/${feat.replace(/^\d{3}-/, '')}/spec.md`, note: 'features of the same subject merge' });
+        if (fs.existsSync(path.join(root, `specs/${feat}/spec.md`))) {
+          const target = `docs/specs/${feat.replace(/^\d{3}-/, '')}/spec.md`;
+          entries.push({ kind: 'spec', source: `specs/${feat}/spec.md`, target, note: 'features of the same subject merge' });
+          questions.push(...questionEntries(root, [`specs/${feat}/spec.md`], target));
+        }
         for (const extra of ['plan.md', 'tasks.md', 'research.md']) if (fs.existsSync(path.join(root, `specs/${feat}/${extra}`))) entries.push({ kind: 'delete', source: `specs/${feat}/${extra}`, note: 'implementation notes of a finished feature' });
       }
     }
@@ -66,7 +112,9 @@ export function planMigration(root, onlyFormat) {
       entries.push({ kind: 'keep', source: `${adrTarget}/${a}`, note: 'already in paths.decisions; if it is about one subject, change to kind history on that spec' });
     }
   }
-  return { root, created: today(), entries };
+  // Questions go last, so their spec or plan exists when --apply writes them. When the person changes
+  // a spec's target (the area folder), --apply moves its questions along (same source folder).
+  return { root, created: today(), entries: [...entries, ...questions] };
 }
 
 function rm(root, rel) { fs.rmSync(path.join(root, rel), { recursive: true, force: true }); }
@@ -103,6 +151,9 @@ function writeSpec(root, target, source, content) {
 export function applyMigration(root, mapping) {
   const done = [];
   const removeAfter = new Set();
+  // A spec or plan whose target the person changed takes its questions along.
+  const targetOf = new Map(mapping.entries.filter((e) => e.kind === 'spec' || e.kind === 'plan').map((e) => [e.source, e.target]));
+  const movedTarget = (e) => { for (const [src, t] of targetOf) if (e.source === src || e.source.startsWith(`${src}/`)) return t; return e.target; };
   for (const e of mapping.entries) {
     switch (e.kind) {
       case 'keep': break;
@@ -138,6 +189,7 @@ export function applyMigration(root, mapping) {
         removeAfter.add(e.source); break;
       }
       case 'delete': removeAfter.add(e.source); break;
+      case 'question': e.target = movedTarget(e); addOpenQuestion(path.join(root, e.target), e.text); break;
       default: throw new Error(`Unknown kind "${e.kind}" for ${e.source}`);
     }
     done.push(e);
@@ -157,7 +209,7 @@ if (isMain(import.meta.url)) {
     if (flags.json) console.log(JSON.stringify(plan, null, 2));
     else {
       console.log(`Proposed mapping (${plan.entries.length} entries) written to ${path.relative(root, mappingFile).split(path.sep).join('/')}. Nothing else changed.`);
-      for (const e of plan.entries) console.log(`- ${e.kind}: ${e.source}${e.target ? ` → ${e.target}` : ''}${e.note ? `  (${e.note})` : ''}`);
+      for (const e of plan.entries) console.log(`- ${e.kind}: ${e.source}${e.target ? ` → ${e.target}` : ''}${e.text ? `: ${e.text}` : ''}${e.note ? `  (${e.note})` : ''}`);
     }
   } else if (flags.apply) {
     if (!fs.existsSync(mappingFile)) { console.error(`No mapping at ${mappingFile}. Run --plan first and get the person's yes.`); process.exit(1); }

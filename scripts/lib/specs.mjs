@@ -8,6 +8,7 @@ export const HEADINGS = {
   terms: ['Terms', 'Termos', 'Términos', 'Terminos'],
   index: ['Index', 'Índice', 'Indice'],
   sameWord: ['Same word, different meaning', 'Mesma palavra, outro sentido', 'Misma palabra, otro sentido'],
+  openQuestions: ['Open questions', 'Perguntas em aberto', 'Preguntas abiertas'],
 };
 
 // Layout: <paths.specs>/<area>/<subject>/spec.md, plus glossary.md next to it only when the subject has its own terms.
@@ -48,6 +49,35 @@ export function appendHistoryRow(file, cells) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
+}
+
+// Bullets of a spec's (or plan's) "Open questions" section: questions the doc does not settle yet.
+export function openQuestions(text) {
+  const r = sectionRange(text, HEADINGS.openQuestions);
+  if (!r) return [];
+  return r.lines.slice(r.start + 1, r.end).map((l) => l.match(/^\s*[-*]\s+(.+)$/)?.[1]?.trim()).filter(Boolean);
+}
+
+// Adds one question to the "Open questions" section, created right before History (or at the end). Skips a duplicate.
+export function addOpenQuestion(file, question) {
+  const q = question.replace(/\s+/g, ' ').trim();
+  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : `# ${path.basename(file, '.md')}\n`;
+  if (openQuestions(text).some((x) => x.toLowerCase() === q.toLowerCase())) return false;
+  const r = sectionRange(text, HEADINGS.openQuestions);
+  if (r) {
+    let last = r.start;
+    for (let i = r.start + 1; i < r.end; i++) if (r.lines[i].trim()) last = i;
+    r.lines.splice(last + 1, 0, ...(last === r.start ? ['', `- ${q}`] : [`- ${q}`]));
+    text = r.lines.join('\n');
+  } else {
+    const h = sectionRange(text, HEADINGS.history);
+    const block = ['## Open questions', '', `- ${q}`, ''];
+    if (h) { h.lines.splice(h.start, 0, ...block); text = h.lines.join('\n'); }
+    else text = `${text.replace(/\s*$/, '')}\n\n${block.join('\n')}`;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+  return true;
 }
 
 export function listSpecs(specsDir) {

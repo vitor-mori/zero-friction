@@ -22,6 +22,8 @@ Specs live one folder per subject, `<paths.specs>/<area>/<subject>/spec.md`. Sea
 - **By touched files:** Grep the specs folder for the touched file names, folder names and exported symbols.
 - **By glossary:** look up the request's terms in the index of `paths.glossary`, which maps each term to the subject glossaries that define it; the spec sits next to each one.
 
+Read each found spec's "Open questions" section: a question the request depends on joins this request's questions (it counts toward the size's limit), even on a request that would otherwise be small. One the request does not touch stays where it is.
+
 Record what you found: zero, one or several specs. Several subjects is a sizing signal (step 3). When the same rule now applies to two or more subjects, the spec step moves it to a shared spec (`writing-specs`, "Rules shared by several subjects") whatever the size. Creating or editing specs is `writing-specs`' job, not this skill's.
 
 ## 3. Choose the size

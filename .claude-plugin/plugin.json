@@ -1,6 +1,6 @@
 {
   "name": "zero-friction",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Size-aware delivery flow for Claude Code: living specs per subject, delivery plans as the shared state between agents, a workflow that keeps implementation out of the main session, quality gates in hooks, and one PR per delivery.",
   "author": { "name": "Vitor" },
   "repository": "https://github.com/vitor-mori/zero-friction",
@@ -10,17 +10,23 @@
   "userConfig": {
     "git_host_token": {
       "type": "string",
-      "title": "Git host token",
-      "description": "Token for the git host API (Bitbucket, GitHub or GitLab) when setup chooses the REST API. Leave empty when using a CLI or MCP.",
+      "title": "Git host token (only for REST)",
+      "description": "Leave empty when the project talks to GitHub, GitLab or Bitbucket through a logged-in CLI (gh, glab) or an MCP server. Fill only when setup chose the REST API: a GitHub fine-grained token, a GitLab personal access token or an Atlassian API token for Bitbucket. Ask Claude \"which token do I need?\" for the exact page and permissions. Paste it only here, never in the chat.",
       "required": false,
       "sensitive": true
     },
     "tracker_token": {
       "type": "string",
-      "title": "Tracker token",
-      "description": "Token for the issue tracker API (Jira or other) when setup chooses the REST API.",
+      "title": "Tracker token (only for REST)",
+      "description": "Leave empty when the tracker is reached through an MCP server or a CLI, or when the tracker is GitHub Issues (the git host token covers it). Fill only when setup chose the REST API: an Atlassian API token for Jira or a Linear API key. Paste it only here, never in the chat.",
       "required": false,
       "sensitive": true
+    },
+    "api_user": {
+      "type": "string",
+      "title": "Atlassian account email (only for Bitbucket or Jira over REST)",
+      "description": "The email of the Atlassian account that owns the token above; Bitbucket and Jira REST calls send it with the token. Leave empty for GitHub, GitLab, Linear, or any connection through a CLI or MCP server.",
+      "required": false
     }
   }
 }

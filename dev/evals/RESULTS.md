@@ -1,3 +1,19 @@
+# EDD results (2026-12-14, 0.8.0)
+
+Four cases, one run each, runner and judge subagents (`run-local.mjs prepare`/`grade`), round `2026-12-14-020919-phase5`. 0 fails.
+
+| Case | Passed |
+|---|---|
+| docs-migration-questions (new) | 4/4 |
+| docs-migration (new grader: no forced questions) | 7/7 |
+| cov-token-guide-rest (new) | 5/5 |
+| cov-token-guide-cli (new) | 2/2 |
+
+- docs-migration-questions: the three questions the old docs leave open (Escape, accents, minimum characters) came numbered with recommendations, beside the mapping; the TBD the code answers (clearing emits null) became a rule, not a question.
+- docs-migration: the five questions were each tied to a doc and a gap against the code or config; none generic.
+- cov-token-guide-rest: one Atlassian API token each for Bitbucket and Jira, scopes, account email, paste only in `/plugin configure`.
+- cov-token-guide-cli: with `gh` logged in, the options stay empty.
+
 # EDD results (2026-12-14, 0.7.1, with trace)
 
 Runs with `run-local.mjs cli` (claude -p with the plugin, stream-json trace), so the checks marked "needs a trace" in the 0.7.0 round ran. 16 cases, one run each: the 14 cases that had trace-only checks plus evidence-configured and evidence-logic-only (the video recorder changed). 13 passed in full on the first run.

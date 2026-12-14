@@ -14,7 +14,7 @@ Read Figma through the Figma MCP server (the Dev Mode server in the desktop app,
 | Image of a frame, to compare with a story screenshot | `get_screenshot` |
 | Code Connect mapping (Figma component → code component) | `get_code_connect_map` |
 
-Without the MCP, the Figma REST API works with a personal token kept in the plugin's `userConfig` (the credential store), never in the repository.
+Without the MCP, the Figma REST API works with a personal token the person keeps in an environment variable on their machine (for example `FIGMA_TOKEN`), never in the repository or the chat.
 
 ## What to read
 

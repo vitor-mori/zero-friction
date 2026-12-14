@@ -2,7 +2,7 @@
 
 ## Connection options
 
-`gitHost.connection` names the option chosen at setup. The token lives in the plugin's `userConfig` (Claude Code's credential store), never in `config.json`.
+`gitHost.connection` names the option chosen at setup. Through the MCP server or the CLI, the plugin's token options stay empty. With the REST API, the Atlassian API token and its account email set in `/plugin configure` reach scripts as `ZF_GIT_HOST_TOKEN` and `ZF_API_USER`, sent as Basic auth (email as user, token as password); neither goes into `config.json`. `token-guide.mjs` lists the scopes.
 
 | Option | What it covers | Notes |
 |---|---|---|

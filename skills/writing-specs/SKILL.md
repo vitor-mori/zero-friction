@@ -28,6 +28,7 @@ Read `languages.specs` with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.m
 | Terms | Termos |
 | Related | Relacionadas |
 | DS divergences | Divergências do DS |
+| Open questions | Perguntas em aberto |
 | History | Histórico |
 | Date / Change / Reason / Issue | Data / Mudança / Motivo / Issue |
 
@@ -38,6 +39,7 @@ For another language, translate the titles once and reuse the same words in ever
 1. Change only the sections the request affects. Behavior holds the current rules, one per line; replace a rule that changed instead of adding "now X instead of Y".
 2. Add one row at the end of the History table (format below). For a small change, add it now. For a medium or large delivery, the row comes from the plan's summary when the delivery closes (`delivering` runs `close-plan.mjs`, which prints the rows), so while planning edit only the sections and do not write a row that would be duplicated.
 3. A change that touches two subjects edits both specs, each with its own History row.
+4. When the change answers a bullet of "Open questions", write the answer as a rule in Behavior or Public API and remove the bullet; remove the section when it is empty. The question's History row is the change's row.
 
 For a small request, the only edit is usually the History row. If the default color changes and the Behavior or Public API section names the color, update that line too; nothing else.
 
@@ -63,6 +65,7 @@ Describe what the subject does today, read from the code, not only the change be
 - Fill `targets` in the front matter with the globs of the files the subject lives in (`libs/ui/src/lib/button/**`, `src/main/java/**/order/**`). With targets, `config.mjs for <file>` hands the spec and its glossary to the implementer and reviewer of any change to those files, so nobody has to search for it. Use folder globs, not single files, so a new file in the subject is covered; a shared spec lists the files of every subject that follows it. Leave the front matter out only for a project preference with no files of its own.
 - Remove "Public API" when the subject has none.
 - Remove "DS divergences" when `designSystem.sources` is empty.
+- "Open questions" holds what the spec does not settle yet, one bullet each with the recommended answer (`asking-questions` decides what deserves one). Remove the section when there are none; never write a placeholder bullet.
 - Terms of its own: create `glossary.md` next to the spec from `${CLAUDE_PLUGIN_ROOT}/scripts/docs/templates/subject-glossary.md` and keep the spec's "Terms" section as the link to it. No terms of its own: no `glossary.md`, and remove the "Terms" section. A term that means the same in the whole project goes in the global glossary's "Project-wide terms" instead.
 - "Related" lists other specs as `<area>/<subject>/spec.md` and links the ADRs in `paths.decisions` that apply to the subject.
 - After adding or changing a subject glossary, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` to rebuild the index of the global glossary. Never edit the index by hand.

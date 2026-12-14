@@ -1,11 +1,13 @@
 ---
 name: asking-questions
-description: Asks the person only what changes what will be done, after researching what the code and the web can answer, in one numbered message with a recommended answer for each so that "yes" accepts all. Use for the short questions of a medium request, the complete questions of a large one, the pending decisions a delivery returns, and any time a choice belongs to the person (business rule, team agreement, visual choice the spec does not settle). Not for facts the code answers (use researching), not for small requests with no open decision, and not for review comments.
+description: Asks the person only what changes what will be done, after researching what the code and the web can answer, numbered with a recommended answer for each so that "yes" accepts all, in rounds when one answer decides which questions come next. Also reads specs, plans and migrated docs for the questions they leave open (gaps, vague rules, conflicts, Open questions sections). Use for the short questions of a medium request, the complete questions of a large one, the pending decisions a delivery returns, the questions a docs migration or a spec review uncovers, and any time a choice belongs to the person (business rule, team agreement, visual choice the spec does not settle). Not for facts the code answers (use researching), not for small requests with no open decision, and not for review comments.
 ---
 
 # Asking questions
 
-Every question costs the person a context switch. A good set of questions is short, complete in one message, and easy to accept.
+Every question costs the person a context switch. A good set of questions is short, easy to accept, and leaves nothing silently assumed: what is not asked is either answered by the code or written down as an assumption the person can see.
+
+Think of the open decisions as a tree: some answers decide which other questions exist at all (no search → no question about accents in the search). Ask the decisions whose prerequisites are settled; the ones that hang on an open answer wait for the next round.
 
 ## 1. Research first
 
@@ -19,10 +21,26 @@ For each candidate, ask: if the person answered the other way, would the code, t
 |---|---|
 | Small | None, unless a breaking change needs the OK |
 | Medium | Short: the one or two open decisions, three at most. Implementation details (accessibility wiring, names, file layout) follow the specs and conventions: decide them and mention them in the plan, never as a question. Before sending, count: more than three means either some are details, or the request is large and is re-sized |
-| Large | Complete: scope, behavior, public API and breaking changes, visual choices, what is left out |
+| Large | Complete, in rounds: scope, behavior, public API and breaking changes, visual choices, what is left out. The first round holds the decisions the rest depend on |
+| Docs review (migration, a spec someone asks to check) | The open questions that change a rule, at most seven per round; the rest stay in the spec's "Open questions" section (see below) |
 | Pending decisions from a delivery | Exactly those recorded in the plan and block files |
 
 If nothing survives the filter, ask nothing and say nothing about it (base rule 7).
+
+Details decided without asking are not lost: write each one in the plan (or the spec) as `Assumed: … (YYYY-MM-DD)`, so the person sees it while reviewing and can overturn it with a word. Never present an assumption as something the person decided.
+
+## Rounds
+
+Medium requests and delivery decisions fit in one round. For a large request or a docs review:
+
+1. List every open decision and, for each, which other decision it depends on.
+2. Round one: the decisions with no open prerequisite. Questions that depend on an answer not given yet are left out of this message, not asked as "if yes, then…".
+3. After the reply, record the answers (section 4), drop the questions the answers made moot, and send the next round only if something is still open. A reply that accepts everything with "yes" settles the round in one step.
+4. Stop when nothing is open. Do not start building on a branch whose question is still open; the rest of the work can go on.
+
+## Terms
+
+When the person uses a word for something the glossary names differently, or one word for two things ("item" for both the option and the selected value), settle it before the questions that use it: one question with the glossary's word recommended. The answer goes into the subject's `glossary.md` through `writing-specs`. A word that already matches the glossary is never asked about.
 
 ## 3. Write them
 
@@ -42,14 +60,30 @@ If nothing survives the filter, ask nothing and say nothing about it (base rule 
 
 Write each answer where the work reads it: in the spec when it is a rule of the subject (through `writing-specs`), and in `plan.md` under its block as `Decided: … (YYYY-MM-DD)` when a delivery is open. A partial answer ("yes to 1 and 3, 2 is 6 px") takes the recommendation for anything not mentioned.
 
+## Questions docs leave open
+
+Specs, plans and migrated docs (OpenSpec, mattpocock, Spec Kit) often carry decisions nobody made. When reviewing one, look for:
+
+- Explicit markers: an "Open questions" section, `[NEEDS CLARIFICATION: …]` (Spec Kit), `TBD`, `TODO`, `??`. `migrate-docs.mjs --plan` already lists these as `question` entries.
+- Rules with no outcome for a case the code must handle: empty list, error, loading, disabled, no permission, very long text.
+- Vague rules that two people would build differently: "fast", "appropriate", "large lists", "should usually".
+- Conflicts: two sources merged into one spec that state different rules, or a spec that says one thing while the code does another (ask which one is intended, recommending the code's behavior when the code is in use).
+- A term used with two meanings across the merged docs.
+
+Run the usual filter on each: a fact the code answers is written into the spec, not asked; a question whose answer would not change a rule is dropped. What survives becomes numbered questions with recommendations, grouped by subject, in rounds as above. If the docs are complete, ask nothing: a clean spec with no questions is a good result, not a gap to fill.
+
+Questions the person does not answer now (they say "later", or there are more than one round should hold) stay as bullets in the subject's "Open questions" section, each with its recommendation. When a later request touches that subject, `handling-requests` brings in the ones the request depends on. An answered question leaves the section: the rule goes into Behavior or Public API.
+
 ## Examples
 
 1. Medium: "add a clear button to the select." Code shows the select already emits `changed`. → One question at most (clear value on options change?), with recommendation. Acceptance: no question about which event to emit, because the code answers it.
 2. Delivery returns two pending decisions. → One message with exactly those two, numbered, each with the block's recommendation. Acceptance: nothing else asked.
 3. Small: "change the default color." → No question and no "no questions" line. Acceptance: the message has no question section.
+4. Large: "add search to the select." Open: search on or off by default, match accents, minimum characters, server-side filtering. Accents and minimum characters only matter if filtering is on the client. → Round one asks the default and client vs server; round two, after "client", asks accents and minimum characters. Acceptance: round one does not ask about accents.
+5. Migration of an OpenSpec select spec with "the list closes on blur (TBD: also on Escape?)" and a design.md "Open Questions: match accents?". → Both appear as numbered questions with recommendations next to the mapping; the code already closes on Escape, so that one is written as a fact with no question. Acceptance: no question the code answers; an unanswered one is in the spec's "Open questions".
 
 ## Maintenance
 
-- Sources: `dev/SPEC.md` sections "A base" (questions in the `grilling` format), "Perguntas e pesquisa", "Decisões no meio do workflow"; [mattpocock/skills](https://github.com/mattpocock/skills) (question format).
-- Date: 2026-12-12.
+- Sources: `dev/SPEC.md` sections "A base" (questions in the `grilling` format), "Perguntas e pesquisa", "Decisões no meio do workflow"; [mattpocock/skills](https://github.com/mattpocock/skills) (`grilling`: design tree, rounds by frontier, facts looked up not asked, nothing silently assumed; `grill-with-docs`: terms settled into the glossary); [Spec Kit](https://github.com/github/spec-kit) (`[NEEDS CLARIFICATION]` markers).
+- Date: 2026-12-14.
 - Known limits: the "changes the result" filter is judgment; the EDD cases measure how many questions survive per size.

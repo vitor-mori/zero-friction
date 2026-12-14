@@ -200,3 +200,26 @@ test('spec-layout leaves extra files beside a subject spec alone', () => {
   const r = run('docs/spec-layout.mjs', { args: ['plan', '--json'], cwd: root });
   assert.deepEqual(r.json.moves.map((m) => m.from), ['docs/specs/components/select.md'], r.stderr);
 });
+
+test('migrate-docs carries the questions old docs leave open into the spec or plan', () => {
+  const root = openspecProject();
+  write(root, 'openspec/specs/select/spec.md', '# Select\n\n- single selection\n- the list closes on blur (TBD: also on Escape?)\n');
+  write(root, 'openspec/changes/select-search/design.md', '# Design\n\n## Decisions\n- filter on the client\n\n## Open Questions\n- Match accents (São = Sao)?\n- Minimum characters before filtering?\n\n## Risks\n- long lists\n');
+  write(root, '.specify/memory/constitution.md', '# Constitution\n');
+  write(root, 'specs/002-login/spec.md', '# Login\n\n- Lock the account after [NEEDS CLARIFICATION: how many failed attempts?]\n');
+  run('docs/migrate-docs.mjs', { args: ['--plan'], cwd: root });
+  const file = path.join(root, '.zero-friction/migration.json');
+  const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const qs = m.entries.filter((e) => e.kind === 'question');
+  assert.deepEqual(qs.map((q) => q.text).sort(), ['Match accents (São = Sao)?', 'Minimum characters before filtering?', 'how many failed attempts?', 'the list closes on blur (TBD: also on Escape?)'].sort());
+  assert.ok(!qs.some((q) => /long lists|filter on the client/.test(q.text)));
+  // The person moves the select spec into components/: its questions follow.
+  for (const e of m.entries) if (e.kind === 'spec' && e.source.includes('select')) e.target = 'docs/specs/components/select/spec.md';
+  fs.writeFileSync(file, JSON.stringify(m));
+  assert.equal(run('docs/migrate-docs.mjs', { args: ['--apply'], cwd: root }).code, 0);
+  const select = fs.readFileSync(path.join(root, 'docs/specs/components/select/spec.md'), 'utf8');
+  assert.match(select, /## Open questions\n\n- the list closes on blur \(TBD: also on Escape\?\)\n[\s\S]*## History/);
+  const plan = fs.readFileSync(path.join(root, '.zero-friction/deliveries/select-search/plan.md'), 'utf8');
+  assert.equal((plan.match(/Match accents/g) || []).length, 1);
+  assert.match(fs.readFileSync(path.join(root, 'docs/specs/login/spec.md'), 'utf8'), /## Open questions\n\n- how many failed attempts\?/);
+});

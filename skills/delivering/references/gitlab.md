@@ -8,7 +8,7 @@ The spec does not list GitLab options, so setup researches them and records the 
 
 | Option | Notes |
 |---|---|
-| `glab` CLI | Check with `glab auth status`. The token lives in the plugin's `userConfig` (Claude Code's credential store), passed as `GITLAB_TOKEN`; it never goes into `config.json`. |
+| `glab` CLI | Check with `glab auth status`; `glab auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches scripts as `ZF_GIT_HOST_TOKEN` (`PRIVATE-TOKEN` header); it never goes into `config.json`. |
 | GitLab MCP server | Tool names vary by server; map each step below to the closest tool. |
 | REST API (`/api/v4/projects/:id/merge_requests`, `/pipelines`, `/jobs/:id/trace`) | When neither of the above is available. |
 
