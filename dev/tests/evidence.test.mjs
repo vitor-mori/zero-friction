@@ -88,19 +88,19 @@ test('check-recorder: cache path per OS, Playwright missing, ffmpeg build missin
   assert.equal(checkRecorder(root, { findCore: () => null }).code, 3);
   const cache = path.join(root, '.pw');
   const env = { PLAYWRIGHT_BROWSERS_PATH: cache };
-  const missing = checkRecorder(root, { env });
+  const missing = checkRecorder(root, { findCore: () => cache, env });
   assert.equal(missing.code, 1);
   assert.equal(missing.install, INSTALL);
   assert.match(missing.message, /CI included/);
   write(cache, 'ffmpeg-1011/ffmpeg-linux', 'bin');
   assert.ok(hasFfmpegBuild(cache));
-  assert.equal(checkRecorder(root, { env }).code, 0);
+  assert.equal(checkRecorder(root, { findCore: () => cache, env }).code, 0);
   write(root, '.zero-friction/config.json', JSON.stringify({ ui: { storybookUrl: 'x' }, evidence: { video: { format: 'mp4' } } }));
-  const mp4 = checkRecorder(root, { env, system: () => false });
+  const mp4 = checkRecorder(root, { findCore: () => cache, env, system: () => false });
   assert.equal(mp4.code, 0);
   assert.match(mp4.message, /needs ffmpeg on PATH/);
   write(root, '.zero-friction/config.json', JSON.stringify({ evidence: { video: { enabled: false } } }));
-  assert.equal(checkRecorder(root, { env }).code, 4);
+  assert.equal(checkRecorder(root, { findCore: () => cache, env }).code, 4);
   assert.equal(run('evidence/check-recorder.mjs', { args: ['--json'], cwd: root }).code, 4);
 });
 

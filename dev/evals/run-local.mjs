@@ -6,6 +6,7 @@
 // Every output goes under one work folder (dev/README.md, "Work folder"), never beside the repo.
 //
 //   node dev/evals/run-local.mjs prepare <case|all> [--runs 2] [--baseline] [--round <name>|latest] [--label x] [--plugin <dir>]
+//   node dev/evals/run-local.mjs cli <case,case> [--runs 1] [--budget 5] [--baseline]   # runs claude -p per case and keeps the trace, so trace-only checks run
 //   node dev/evals/run-local.mjs grade <case|all> [--round <name>]       # default: the newest round
 //   node dev/evals/run-local.mjs report [--round <name>]
 //   node dev/evals/run-local.mjs where                                    # the work folder and its rounds

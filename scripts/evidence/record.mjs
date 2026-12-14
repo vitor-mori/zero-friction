@@ -45,14 +45,34 @@ export function validateSteps(steps) {
   return null;
 }
 
-async function runStep(page, s) {
+// The area a flow uses: the union of the content box after load and after each step, from the top-left corner,
+// so the recorded viewport keeps the page layout. Null when nothing is measured.
+async function flowBox(browser, target, steps, viewport, settings) {
+  const ctx = await browser.newContext({ viewport, colorScheme: settings.themes[0] });
+  try {
+    const page = await ctx.newPage();
+    await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
+    if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
+    let r = await contentClip(page, 24);
+    for (const s of steps) {
+      await runStep(page, s, 0);
+      const c = await contentClip(page, 24);
+      if (c && r) r = { x: Math.min(r.x, c.x), y: Math.min(r.y, c.y), width: Math.max(r.x + r.width, c.x + c.width) - Math.min(r.x, c.x), height: Math.max(r.y + r.height, c.y + c.height) - Math.min(r.y, c.y) };
+      else r = r || c;
+    }
+    if (!r) return null;
+    return { width: Math.min(viewport.width, Math.ceil(r.x + r.width)), height: Math.min(viewport.height, Math.ceil(r.y + r.height)) };
+  } catch { return null; } finally { await ctx.close(); }
+}
+
+async function runStep(page, s, beat = 800) {
   if (s.click) await page.click(s.click);
   else if (s.fill) await page.fill(s.fill[0], String(s.fill[1] ?? ''));
   else if (s.press) await page.keyboard.press(s.press);
   else if (s.hover) await page.hover(s.hover);
   else if (s.waitFor) await page.waitForSelector(s.waitFor);
   else if (s.wait) await page.waitForTimeout(Number(s.wait));
-  await page.waitForTimeout(400); // a beat between steps so a person can follow the video
+  if (beat) await page.waitForTimeout(beat); // a beat between steps so a person can follow the video
 }
 
 const hasFfmpeg = () => spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
@@ -80,11 +100,21 @@ if (isMain(import.meta.url)) {
   const width = Math.max(...settings.viewports);
   const browser = await launchBrowser(pw);
   if (!browser) { console.error(`No browser could start (Playwright's Chromium, Chrome or Edge). Record ${link} by hand.`); process.exit(3); }
+  // With crop "content", a dry run of the steps measures the area the flow uses, and the video records only that
+  // area, scaled up so a small component stays readable. Otherwise it records the whole viewport.
+  let view = { width, height: 800 }; let scale = 1;
+  if (settings.crop === 'content') {
+    const box = await flowBox(browser, target, steps, { width, height: 800 }, settings);
+    if (box) { view = box; scale = Math.max(1, Math.min(3, Math.floor(960 / box.width))); }
+  }
   // Playwright records video with its own ffmpeg build; without it, each step becomes a frame of a numbered strip.
   let context; let page; let video = true;
   try {
-    context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: settings.themes[0], recordVideo: { dir: tmpDir, size: { width, height: 800 } } });
+    const size = { width: view.width * scale, height: view.height * scale };
+    context = await browser.newContext({ viewport: size, colorScheme: settings.themes[0], recordVideo: { dir: tmpDir, size } });
     page = await context.newPage();
+    // CSS zoom enlarges the page itself, so the video frames stay sharp (Playwright would only stretch a small video).
+    if (scale > 1) await page.addInitScript((z) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.zoom = String(z); }), scale);
   } catch (e) {
     if (!/ffmpeg/i.test(String(e.message))) throw e;
     video = false;
@@ -100,7 +130,7 @@ if (isMain(import.meta.url)) {
     await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
     if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
     const L = labelsFor(config.languages?.specs);
-    if (!video) await frame(L.step.start);
+    if (!video) await frame(L.step.start); else await page.waitForTimeout(800); // hold the first state so a person sees where the flow starts
     for (const s of steps) {
       if ((Date.now() - started) / 1000 > settings.video.maxSeconds) { truncated = true; break; }
       await runStep(page, s);

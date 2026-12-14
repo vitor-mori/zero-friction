@@ -1,3 +1,32 @@
+# EDD results (2026-12-14, 0.7.1, with trace)
+
+Runs with `run-local.mjs cli` (claude -p with the plugin, stream-json trace), so the checks marked "needs a trace" in the 0.7.0 round ran. 16 cases, one run each: the 14 cases that had trace-only checks plus evidence-configured and evidence-logic-only (the video recorder changed). 13 passed in full on the first run.
+
+| Case | Passed |
+|---|---|
+| cov-authoring-skills | 8/8 |
+| cov-checking-health | 5/6, then 6/6 in two reruns |
+| cov-improving-friction | 5/5 |
+| cov-picking-up-issues-no-tracker | 5/5 |
+| cov-reviewing-pr | 6/6 |
+| cov-running-evals | 4/4 |
+| cov-speeding-up-builds | 5/5 |
+| cov-ui-checking-ui-no-playwright | 7/7 |
+| cov-ui-design-system-sources | 9/9 |
+| cov-ui-hooks-lint-gate | 8/9, 9/9 after the grader fix |
+| cov-ui-hooks-reviewer-worktree | 9/9 |
+| evidence-configured | 7/7 |
+| evidence-logic-only | 3/3 |
+| stack-lint-faster | 5/5 |
+| stack-workshop-mcp | 4/5 in three runs, then 5/5 in two runs |
+| use-generator | 6/6 |
+
+## What failed and what changed
+
+1. cov-checking-health proposed `npx oxlint`, which ran only from npx's download cache. checking-health now says such a tool is not installed, and installing the tool the config names is a separate question after the working command.
+2. cov-ui-hooks-lint-gate: the run ran lint and the focus check itself and fixed them before stopping, so the exit gate had nothing to block. `gate-fired` now also passes when the run ran the affected checks itself.
+3. stack-workshop-mcp never stated what installing the addon changes. The pack now gives that cost: a dev dependency and an `addons` entry in `.storybook/main.*`.
+
 # EDD results (2026-12-14, 0.7.0)
 
 Round `2026-12-14-004822-phase4-packs`: 28 runs with the plugin, one per case (two for each new stack case). It covers the 18 `cov-*` cases, the two new pack cases and a regression set. Runs were done by agents following `.edd/prompt.md`; LLM rubrics were judged by separate agents.
