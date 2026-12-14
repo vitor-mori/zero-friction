@@ -3,19 +3,25 @@
 // (for example, no authenticated CLI). It prepares each case as a git repo, builds the
 // prompt a runner agent receives, and grades the result with the same grader files that
 // `claude plugin eval` reads. Grader types `unchanged` and `shell` are local extensions.
+// Every output goes under one work folder (dev/README.md, "Work folder"), never beside the repo.
 //
-//   node dev/evals/run-local.mjs prepare <case|all> [--runs 2] [--baseline] [--out /tmp/edd]
-//   node dev/evals/run-local.mjs grade <case|all> [--out /tmp/edd]
-//   node dev/evals/run-local.mjs report [--out /tmp/edd]
+//   node dev/evals/run-local.mjs prepare <case|all> [--runs 2] [--baseline] [--round <name>|latest] [--label x] [--plugin <dir>]
+//   node dev/evals/run-local.mjs grade <case|all> [--round <name>]       # default: the newest round
+//   node dev/evals/run-local.mjs report [--round <name>]
+//   node dev/evals/run-local.mjs where                                    # the work folder and its rounds
+//   node dev/evals/run-local.mjs snapshot <git ref> [--name x]            # plugin at that ref, for --plugin
+//   node dev/evals/run-local.mjs clean [--keep 5] [--snapshots]           # deletes older rounds (and the snapshots)
 //   node dev/evals/run-local.mjs scaffold <case> <dir>     # used by each case's scaffold.sh under `claude plugin eval --scaffold`
 //   node dev/evals/run-local.mjs check <case> <workspace> [--trace file]   # graders-local/ on a kept `claude plugin eval` workspace
+// --out <dir> still names a round folder directly.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { workRoot, roundDir, outWarning, listRounds, cleanRounds } from './workdir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PLUGIN = path.resolve(HERE, '..', '..');
+const REPO = path.resolve(HERE, '..', '..');
 const CASES = path.join(HERE, 'cases');
 const FIXTURES = path.join(HERE, 'fixtures');
 
@@ -23,7 +29,24 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
 const flag = (name) => argv.includes(`--${name}`);
-const OUT = path.resolve(opt('out', '/tmp/edd'));
+// The plugin under test: this repo, or a snapshot made with `snapshot`.
+const PLUGIN = path.resolve(opt('plugin', REPO));
+const ROUND_CMDS = ['prepare', 'grade', 'report', 'judge', 'cli'];
+let OUT = '';
+if (ROUND_CMDS.includes(cmd)) {
+  try { OUT = roundDir({ out: opt('out'), round: opt('round'), label: opt('label'), starts: ['prepare', 'cli'].includes(cmd) }); }
+  catch (e) { console.error(e.message); process.exit(1); }
+  const warn = outWarning(opt('out'), REPO);
+  if (warn) console.error(warn);
+  // Everything the command prints also lands in <round>/run.log, so nobody redirects output into a loose file.
+  fs.mkdirSync(OUT, { recursive: true });
+  const log = path.join(OUT, 'run.log');
+  fs.appendFileSync(log, `\n$ run-local.mjs ${argv.join(' ')}  (${new Date().toISOString()})\n`);
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream);
+    stream.write = (chunk, ...rest) => { try { fs.appendFileSync(log, chunk); } catch {} return write(chunk, ...rest); };
+  }
+}
 
 const BASH = process.platform === 'win32' ? 'bash' : '/bin/bash';
 const sh = (command, cwd, env = {}) => spawnSync(command, { cwd, shell: BASH, encoding: 'utf8', env: { ...process.env, ...env } });
@@ -378,6 +401,36 @@ function grade() {
   }
 }
 
+function where() {
+  const root = workRoot();
+  console.log(`work folder: ${root}${process.env.ZF_WORK_DIR ? ' (ZF_WORK_DIR)' : ''}`);
+  const rounds = listRounds(root);
+  console.log(rounds.length ? `rounds (newest first):\n${rounds.map((r) => `  ${path.join(root, 'runs', r)}`).join('\n')}` : 'no rounds yet');
+  const snaps = path.join(root, 'snapshots');
+  if (fs.existsSync(snaps)) for (const s of fs.readdirSync(snaps)) console.log(`snapshot: ${path.join(snaps, s)}`);
+}
+
+// A detached worktree of the plugin at a ref, under <work>/snapshots/, for `prepare --plugin <dir>`.
+function snapshot() {
+  const ref = argv[1];
+  if (!ref || ref.startsWith('--')) { console.error('usage: run-local.mjs snapshot <git ref> [--name x]'); process.exit(2); }
+  const name = (opt('name') || ref).replace(/[^\w.-]+/g, '-');
+  const dir = path.join(workRoot(), 'snapshots', name);
+  if (fs.existsSync(dir)) { console.log(dir); return; }
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  git(`worktree add --detach "${dir}" ${ref}`, REPO);
+  console.log(dir);
+}
+
+function clean() {
+  console.log(`deleted ${cleanRounds(Number(opt('keep', 5))).length} older round(s) under ${path.join(workRoot(), 'runs')}`);
+  if (!flag('snapshots')) return;
+  const snaps = path.join(workRoot(), 'snapshots');
+  if (fs.existsSync(snaps)) for (const s of fs.readdirSync(snaps)) sh(`git worktree remove --force "${path.join(snaps, s)}"`, REPO);
+  sh('git worktree prune', REPO);
+  console.log('removed the snapshots');
+}
+
 function report() {
   const res = JSON.parse(fs.readFileSync(path.join(OUT, 'results.json'), 'utf8'));
   const lines = ['# EDD results', '', 'Generated by `node dev/evals/run-local.mjs report`.', '', '| Case | Run | Passed | Failed checks |', '|---|---|---|---|'];
@@ -395,4 +448,7 @@ else if (cmd === 'judge') rejudge();
 else if (cmd === 'check') check();
 else if (cmd === 'grade') grade();
 else if (cmd === 'report') report();
-else if (cmd) { console.error('usage: run-local.mjs prepare|grade|report|scaffold|check'); process.exit(1); }
+else if (cmd === 'where') where();
+else if (cmd === 'snapshot') snapshot();
+else if (cmd === 'clean') clean();
+else if (cmd) { console.error('usage: run-local.mjs prepare|grade|report|where|snapshot|clean|scaffold|check'); process.exit(1); }

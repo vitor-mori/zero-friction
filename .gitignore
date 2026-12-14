@@ -1,5 +1,5 @@
 node_modules/
-# EDD output stays outside the repo (run-local writes to /tmp/edd); these catch runs pointed inside it
+# EDD output goes to the work folder (dev/README.md); these catch runs pointed inside the repo
 dev/evals/.runs/
 dev/evals/cases/results/
 .edd/

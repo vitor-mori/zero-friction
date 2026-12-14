@@ -46,6 +46,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   friction/          skill lint, repeated work, feedback to the plugin
   lib/               shared modules
 dev/
+  README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md
@@ -58,7 +59,7 @@ npm test                                  # scripts, hooks and workflow
 node scripts/friction/lint-skill.mjs skills agents stacks
 claude plugin validate .
 claude plugin eval dev/evals/cases        # needs a signed-in Claude Code
-node dev/evals/run-local.mjs prepare all  # without one; runs go to /tmp/edd, outside the repo
+node dev/evals/run-local.mjs prepare all  # without one; rounds go to the work folder (dev/README.md)
 ```
 
 Requires Node 20 or newer. The scripts have no dependencies.

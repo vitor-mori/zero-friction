@@ -16,11 +16,11 @@ With an authenticated CLI: `claude plugin eval dev/evals/cases --max-cost-usd 5`
 Without one, `run-local.mjs` prepares each case as a git repo and builds the prompt a runner agent receives, then grades the result:
 
 ```bash
-node dev/evals/run-local.mjs prepare all --runs 2          # writes /tmp/edd/<case>/<run>/.edd/prompt.md
-node dev/evals/run-local.mjs prepare small-request --runs 1 --baseline   # same prompt without the plugin
+node dev/evals/run-local.mjs prepare all --runs 2          # new round: <work>/runs/<date-time>/<case>/<run>/.edd/prompt.md
+node dev/evals/run-local.mjs prepare small-request --runs 1 --baseline --round latest   # same round, without the plugin
 # run an agent per prompt file; it writes .edd/final.md and .edd/calls.jsonl
-node dev/evals/run-local.mjs grade all
-node dev/evals/run-local.mjs report > dev/evals/RESULTS.md
+node dev/evals/run-local.mjs grade all     # the newest round
+node dev/evals/run-local.mjs report        # paste the table into dev/evals/RESULTS.md
 ```
 
 Local-only grader types: `unchanged` (globs that must not change since the start) and `shell` (a command that must exit 0). The runner calls the plugin's real hooks through `.edd/hook.sh`; Workflow and Agent calls are recorded in `.edd/calls.jsonl` and answered from `mock.json`.
