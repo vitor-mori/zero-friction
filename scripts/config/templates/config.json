@@ -9,7 +9,6 @@
     "specs": "docs/specs",
     "decisions": "docs/adr",
     "glossary": "docs/GLOSSARY.md",
-    "deliveries": ".zero-friction/deliveries",
     "evidence": ""
   },
   "deliveriesInGit": false,

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copies screenshots or videos into the delivery's evidence folder (<paths.deliveries>/<id>/evidence/, or
+// Copies screenshots or videos into the delivery's evidence folder (.zero-friction/deliveries/<id>/evidence/, or
 // <paths.evidence>/<id>/ when the config sets one) and updates its index.md.
 import fs from 'node:fs';
 import path from 'node:path';

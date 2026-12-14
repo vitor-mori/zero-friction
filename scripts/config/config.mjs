@@ -27,6 +27,7 @@ export function validateConfig(root, raw) {
   const schema = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.schema.json'), 'utf8'));
   const errors = validate(schema, raw);
   const warnings = [];
+  if (raw.paths?.deliveries && raw.paths.deliveries.replace(/\/+$/, '') !== '.zero-friction/deliveries') warnings.push(`paths.deliveries is no longer read; plans always live in .zero-friction/deliveries (${raw.paths.deliveries} is ignored)`);
   if (raw.projectType) warnings.push('projectType is an older field; projects[].type replaces it');
   if (raw.orchestration?.workflowMinBlocks !== undefined || raw.orchestration?.workflowMinRequests !== undefined) warnings.push('orchestration.workflowMinBlocks/workflowMinRequests are older fields; they are read as mode "auto" with minIndependentBlocks');
   if (typeof raw.commands?.fullCheck === 'string') warnings.push('commands.fullCheck is one string; a list of { name, run } lets each check be reported by name');

@@ -17,7 +17,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `projects` | workspace tool (`workspace-projects.mjs`: Nx, package.json or pnpm workspaces, Gradle, Maven), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app` or `library`; see [Projects](#projects). An older `projectType` still works as one root project |
 | `languages.specs`, `languages.release` | the language the person writes in (briefing item 4); the template leaves them empty so English is never kept by default | language code, such as `pt-BR` or `en` |
 | `paths.*` | keep the template paths unless docs already live elsewhere and the person kept them | paths relative to the root |
-| `paths.evidence` | briefing item 3 | empty by default: evidence goes to `<paths.deliveries>/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
+| `paths.evidence` | briefing item 3 | empty by default: evidence goes to `.zero-friction/deliveries/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
 | `evidence` (viewports, themes, format, crop, before/after, video, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme; `attachTo` follows briefing item 3 |
 | `deliveriesInGit` | briefing item 3 | `true` or `false` |
 | `staleDeliveryDays` | template | keep 3 unless the person said otherwise |

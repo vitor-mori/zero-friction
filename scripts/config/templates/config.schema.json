@@ -96,7 +96,7 @@
       "additionalProperties": false,
       "properties": {
         "specs": { "type": "string" }, "decisions": { "type": "string" }, "glossary": { "type": "string" },
-        "deliveries": { "type": "string" }, "evidence": { "type": "string" }
+        "deliveries": { "type": "string", "description": "Older field, ignored: plans always live in .zero-friction/deliveries" }, "evidence": { "type": "string" }
       }
     },
     "deliveriesInGit": { "type": "boolean" },

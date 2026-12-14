@@ -93,7 +93,7 @@ Suggest these where the project does not follow them yet, each with its cost; do
 - **No workshop:** `ui.playgrounds` lists the app routes or playground app that show the shared components.
 - **stackSkills:** map `**/*.stories.*`, `.storybook/**`, `**/*.mdx` (and `widgetbook/**` in Flutter) to this skill, at the top level or in the `stackSkills` of the project that owns the workshop.
 - **Published Storybook:** a deployed Storybook where built components are checked goes in `designSystem.sources` as `{ "kind": "storybook", "url": "...", "role": "component-check" }`; another DS's Storybook the project follows gets `role: "design-reference"`.
-- **Evidence:** `capture.mjs --story <id> --width <w> --id <delivery-id>` writes the screenshot into that delivery's evidence folder (`<paths.deliveries>/<id>/evidence/` by default, deleted with the plan once `delivering` attached it to the issue or PR; `<paths.evidence>/<id>/` when the config keeps evidence elsewhere).
+- **Evidence:** `capture.mjs --story <id> --width <w> --id <delivery-id>` writes the screenshot into that delivery's evidence folder (`.zero-friction/deliveries/<id>/evidence/` by default, deleted with the plan once `delivering` attached it to the issue or PR; `<paths.evidence>/<id>/` when the config keeps evidence elsewhere).
 
 ## Official MCP server
 

@@ -4,12 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir } from '../lib/config.mjs';
+import { loadConfig, deliveriesDir, DELIVERIES } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
 import { tryGit } from '../lib/run.mjs';
 
 export function trackedDeliveryFiles(root, config) {
-  const rel = config.paths?.deliveries || '.zero-friction/deliveries';
+  const rel = DELIVERIES;
   const head = tryGit(['ls-tree', '-r', '--name-only', 'HEAD', '--', rel], root) || '';
   const staged = tryGit(['diff', '--cached', '--name-only', '--diff-filter=AM', '--', rel], root) || '';
   const deletedStaged = new Set((tryGit(['diff', '--cached', '--name-only', '--diff-filter=D', '--', rel], root) || '').split('\n').filter(Boolean));

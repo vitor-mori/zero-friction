@@ -95,6 +95,7 @@ export function normalizeConfig(input) {
   if (!Array.isArray(config.generators)) config.generators = [];
   config.generators = config.generators.filter((g) => g && g.name && g.command).map((g) => ({ ...g, creates: [].concat(g.creates || []) }));
   if (!config.tagRules || typeof config.tagRules !== 'object') config.tagRules = {};
+  config.paths = { ...(config.paths || {}), deliveries: DELIVERIES };
   return config;
 }
 
@@ -243,20 +244,32 @@ export function configFor(config, relFile, matches, root) {
   };
 }
 
-export function deliveriesDir(root, config) {
-  return path.join(root, config.paths?.deliveries || '.zero-friction/deliveries');
+// Plans always live here: the workflow, the agents, the hooks and AGENTS.md name this folder.
+export const DELIVERIES = '.zero-friction/deliveries';
+
+// The main checkout of a path inside one of the plugin's worktrees (.claude/worktrees/<name>), or the path itself.
+// Plans and evidence belong to the main checkout: a worktree's copy disappears with the worktree.
+export function mainCheckoutRoot(root) {
+  const marker = `${path.sep}.claude${path.sep}worktrees${path.sep}`;
+  const abs = path.resolve(root);
+  const i = abs.indexOf(marker);
+  return i >= 0 ? abs.slice(0, i) : abs;
+}
+
+export function deliveriesDir(root) {
+  return path.join(mainCheckoutRoot(root), DELIVERIES);
 }
 
 // Evidence lives in the delivery folder (deleted with the plan) unless paths.evidence points elsewhere.
 export function evidenceDir(root, config, id) {
   const custom = config.paths?.evidence;
-  return custom ? path.join(root, custom, id) : path.join(deliveriesDir(root, config), id, 'evidence');
+  return custom ? path.join(mainCheckoutRoot(root), custom, id) : path.join(deliveriesDir(root), id, 'evidence');
 }
 
 // True when evidence outlives the delivery: paths.evidence is set and is not inside the deliveries folder.
 export function evidenceKept(root, config) {
   const custom = config.paths?.evidence;
   if (!custom) return false;
-  const rel = path.relative(deliveriesDir(root, config), path.join(root, custom));
+  const rel = path.relative(deliveriesDir(root), path.join(mainCheckoutRoot(root), custom));
   return rel.startsWith('..') || path.isAbsolute(rel);
 }
