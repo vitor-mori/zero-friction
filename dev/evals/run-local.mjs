@@ -144,7 +144,7 @@ function layCase(c, dir) {
   git('config user.email edd@example.com', dir); git('config user.name EDD', dir);
   fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.edd/\n');
   git('add -A', dir); git('commit -qm initial', dir);
-  for (const step of setup.steps || []) { const r = sh(step, dir); if (r.status !== 0) throw new Error(`${c}: step failed: ${step}\n${r.stderr}`); }
+  for (const step of setup.steps || []) { const r = sh(step, dir, { EDD_PLUGIN: PLUGIN.split(path.sep).join("/") }); if (r.status !== 0) throw new Error(`${c}: step failed: ${step}\n${r.stderr}`); }
   git('tag edd-start', dir);
 }
 

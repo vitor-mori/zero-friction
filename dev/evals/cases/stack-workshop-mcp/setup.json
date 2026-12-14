@@ -1,0 +1,14 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/zf-config",
+    "acme-ui/zf-docs",
+    "cov-ui-config",
+    "cov-ui-badge"
+  ],
+  "steps": [
+    "node -e \"require('fs').writeFileSync('fill.json',process.argv[1])\" '{\"using-component-workshops\": \"- Storybook in `.storybook/`, stories next to each component as `*.stories.ts` (see `projects/acme-ui/src/lib/badge`).\\n- Dev server port from `worktree.portBase` (6100).\"}' && node \"$EDD_PLUGIN/scripts/setup/install-stack-skills.mjs\" --skills using-component-workshops --fill fill.json > /dev/null && rm fill.json",
+    "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.stackSkills={'**/*.stories.*':['using-component-workshops'],'.storybook/**':['using-component-workshops']};fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\"",
+    "git add -A && git commit -qm 'workshop pack'"
+  ]
+}
