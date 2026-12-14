@@ -34,6 +34,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `worktree.portBase`, `portsPerSlot` | ports the dev servers use | keep the template unless they collide |
 | `ui.storybookUrl` | Storybook config and its dev script | local URL, such as `http://localhost:6006` |
 | `ui.playgrounds` | briefing item 6 | `[{ "name": "...", "url": "...", "start": "<command>", "covers": ["shell", "routes"] }]` |
+| `ui.budgets` | briefing item 6, only when the team has performance targets | `{ "lighthouse": { "performance": 90 }, "network": { "maxTransferKb": 500 } }`; empty: no limit is checked |
 | `ui.viewports` | template, or breakpoints in the styles | list of widths |
 | `designSystem.sources` | briefing item 7; tokens file, Figma links, MCP config | list of `{ kind, url?, file?, role }`: `kind` `figma`, `claude-artifact`, `storybook` or `tokens`; `role` `design-reference` (where the design comes from) or `component-check` (where built components are checked, such as a public Storybook). Empty when there is none. The tokens comparison uses the first `tokens` entry's `file`. An older `source` with `tokensFile` still works |
 | `designSystem.styleGlobs` | where styles live | globs |

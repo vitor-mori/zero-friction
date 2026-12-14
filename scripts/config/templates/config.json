@@ -45,7 +45,8 @@
   "ui": {
     "storybookUrl": "",
     "playgrounds": [],
-    "viewports": [375, 1280]
+    "viewports": [375, 1280],
+    "budgets": { "lighthouse": {}, "network": {} }
   },
   "designSystem": {
     "sources": [],

@@ -158,10 +158,20 @@
     },
     "ui": {
       "type": "object",
+      "description": "Where the UI can be seen. A project has UI when storybookUrl or playgrounds is filled",
       "properties": {
-        "storybookUrl": { "type": "string" },
-        "playgrounds": { "type": "array" },
-        "viewports": { "type": "array", "items": { "type": "integer" } }
+        "storybookUrl": { "type": "string", "description": "Base URL of Storybook (or Histoire, Ladle, Widgetbook)" },
+        "playgrounds": { "type": "array", "description": "Running apps that show what a story cannot (shell, routes, micro-frontends)", "items": { "type": "object", "properties": { "name": { "type": "string" }, "url": { "type": "string" }, "start": { "type": "string" }, "covers": { "type": "array", "items": { "type": "string" } } } } },
+        "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "budgets": {
+          "type": "object",
+          "description": "Limits checking-ui compares against when a Lighthouse or network tool is installed. Empty: no limit is checked",
+          "additionalProperties": false,
+          "properties": {
+            "lighthouse": { "type": "object", "description": "Lowest acceptable category scores, 0 to 100", "additionalProperties": false, "properties": { "performance": { "type": "integer", "minimum": 0, "maximum": 100 }, "accessibility": { "type": "integer", "minimum": 0, "maximum": 100 }, "bestPractices": { "type": "integer", "minimum": 0, "maximum": 100 }, "seo": { "type": "integer", "minimum": 0, "maximum": 100 } } },
+            "network": { "type": "object", "description": "Most the page may load", "additionalProperties": false, "properties": { "maxTransferKb": { "type": "integer", "minimum": 1 }, "maxRequests": { "type": "integer", "minimum": 1 } } }
+          }
+        }
       }
     },
     "designSystem": {
@@ -175,7 +185,27 @@
         "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" }
       }
     },
-    "evidence": { "type": "object" },
+    "evidence": {
+      "type": "object",
+      "description": "How proof of a change is captured and attached. Every field is optional; skills/capturing-evidence/references/settings.md explains each",
+      "additionalProperties": false,
+      "properties": {
+        "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Widths in px, one screenshot per width. Empty: ui.viewports, or 375 and 1280" },
+        "themes": { "type": "array", "items": { "enum": ["light", "dark"] } },
+        "imageFormat": { "enum": ["png", "jpeg"] },
+        "jpegQuality": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Used with imageFormat jpeg (default 80)" },
+        "crop": { "enum": ["content", "viewport"] },
+        "fullPage": { "type": "boolean", "description": "With crop viewport, the whole scrolled page" },
+        "deviceScaleFactor": { "type": "number", "minimum": 1, "maximum": 4 },
+        "beforeAfter": { "enum": ["side-by-side", "separate"] },
+        "video": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean" }, "maxSeconds": { "type": "integer", "minimum": 1 }, "format": { "enum": ["webm", "mp4", "gif"], "description": "mp4 and gif need ffmpeg" } } },
+        "attachTo": { "enum": ["tracker", "pr", "both", "none"] },
+        "noteTemplate": { "type": "string", "description": "Markdown file with {{title}}, {{id}}, {{summary}}, {{items}}. Empty: the built-in note" },
+        "visualChangeGlobs": { "type": "array", "items": { "type": "string" }, "description": "Changed files that count as a visual change" },
+        "mask": { "type": "array", "items": { "type": "string" }, "description": "CSS selectors painted over before capturing (dates, avatars, random data)" },
+        "disableAnimations": { "type": "boolean" }
+      }
+    },
     "docsKeptAsReference": { "type": "array", "items": { "type": "string" }, "description": "Docs formats (as detect-docs names them: openspec, mattpocock, speckit, custom) the person chose to keep as reference or leave alone; SessionStart and checking-health do not offer them again" }
   }
 }

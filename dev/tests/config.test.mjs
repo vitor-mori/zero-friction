@@ -121,6 +121,19 @@ test('the template config is valid against its own schema', async () => {
   assert.deepEqual(validate(schema, JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))), []);
 });
 
+test('the schema checks evidence and ui budgets field by field', async () => {
+  const { validate } = await import('../../scripts/lib/schema.mjs');
+  const dir = path.join(PLUGIN, 'scripts', 'config', 'templates');
+  const schema = JSON.parse(fs.readFileSync(path.join(dir, 'config.schema.json'), 'utf8'));
+  const base = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+  const errs = validate(schema, { ...base,
+    evidence: { ...base.evidence, imageFormat: 'gif', video: { format: 'avi' }, cropp: 'x' },
+    ui: { ...base.ui, budgets: { lighthouse: { performance: 120 }, network: { maxRequests: 0 } } } });
+  const text = errs.join('\n');
+  for (const want of [/imageFormat.*not one of/, /video\.format.*not one of/, /unknown key cropp/, /performance: above 100/, /maxRequests: below 1/]) assert.match(text, want);
+  assert.deepEqual(validate(schema, { ...base, ui: { ...base.ui, budgets: { lighthouse: { accessibility: 95 }, network: { maxTransferKb: 500 } } } }), []);
+});
+
 test('config for gives the ADR folder: the project\'s own for a library that has one, the global one otherwise', () => {
   const c = normalizeConfig({ paths: { decisions: 'docs/adr' }, projects: [
     { name: 'kit', path: 'libs/kit', type: 'library', decisions: 'libs/kit/docs/adr' },
