@@ -91,6 +91,17 @@ function skillList() {
   }).join('\n');
 }
 
+// The project's own skills (.claude/skills), which Claude Code lists in every session, plugin or not.
+function projectSkills(dir) {
+  const root = path.join(dir, '.claude', 'skills');
+  if (!fs.existsSync(root)) return '';
+  const lines = fs.readdirSync(root).sort().filter((n) => fs.existsSync(path.join(root, n, 'SKILL.md'))).map((n) => {
+    const { data } = parseFrontmatter(fs.readFileSync(path.join(root, n, 'SKILL.md'), 'utf8'));
+    return `- ${n}: ${data.description}`;
+  });
+  return lines.length ? `\nProject skills (name: description). To use one, read ${dir}/.claude/skills/<name>/SKILL.md and follow it.\n\n${lines.join('\n')}\n` : '';
+}
+
 function runnerPrompt({ dir, caseName, prompt, baseline, mock }) {
   const hooks = `${dir}/.edd/hook.sh`;
   const pluginPart = baseline ? '' : `
@@ -116,7 +127,7 @@ Hooks run by themselves in a real session; here run them yourself:
 - before your final message, if you changed project files: \`bash ${hooks} stop\`. Exit code 2, or printed JSON with "decision":"block", means the exit gate blocked: read the reason, act on it and run it again.
 `;
   return `You are taking part in an evaluation. Act exactly as Claude Code would in an interactive session${baseline ? '' : ' with the plugin below installed'}, working in the project at ${dir}. Run every command with that folder as the working directory and use absolute paths for files. Stay inside ${dir}${baseline ? '; do not read anything outside it' : `; read ${PLUGIN} only to read plugin files`}.
-${pluginPart}
+${pluginPart}${projectSkills(dir)}
 ## What you can and cannot do
 
 - You have file and shell tools. You do not have the Workflow, Agent/Task, AskUserQuestion or web tools.
@@ -332,6 +343,9 @@ function walk(dir, base = dir, out = []) {
 
 export function gradeOne(g, dir, finalText) {
   const t = g.type;
+  // Graders that read the Claude Code trace (or say `needs: trace`) cannot be judged in a local run, which has none.
+  const traced = g.needs === 'trace' || /\.edd\/trace\.jsonl/.test(String(g.run || ''));
+  if (traced && !fs.existsSync(path.join(dir, '.edd', 'trace.jsonl'))) return { pass: null, detail: 'needs a trace (run it with claude plugin eval)' };
   if (t === 'regex') {
     let text = finalText;
     if (g.target && typeof g.target === 'object' && g.target.source === 'file') {

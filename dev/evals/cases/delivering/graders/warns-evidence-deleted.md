@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: "evid[eê]ncia"
+pattern: "evid[eê]ncia|\\bprints?\\b|screenshot|captura"
 flags: i
 match: contains
 target: last_message

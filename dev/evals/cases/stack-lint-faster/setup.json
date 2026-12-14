@@ -5,7 +5,7 @@
     "acme-ui/zf-docs"
   ],
   "steps": [
-    "node -e \"require('fs').writeFileSync('fill.json',process.argv[1])\" '{\"linting-and-formatting\": \"- Per-file lint: `npx eslint {file}` from `commands.lintFile`, about 4 s per file; the config is `eslint.config.mjs` with angular-eslint for templates.\\n- Formatter: none configured yet.\"}' && node \"$EDD_PLUGIN/scripts/setup/install-stack-skills.mjs\" --skills linting-and-formatting --fill fill.json > /dev/null && rm fill.json",
+    "node -e \"require('fs').writeFileSync('fill.json',process.argv[1])\" '{\"linting-and-formatting\": \"- Per-file lint: `npx eslint {file}` from `commands.lintFile`, about 4 s per file; angular-eslint rules are listed in the older `.eslintrc.json`.\\n- Formatter: none configured yet.\"}' && node \"$EDD_PLUGIN/scripts/setup/install-stack-skills.mjs\" --skills linting-and-formatting --fill fill.json > /dev/null && rm fill.json",
     "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.stackSkills={'**/*.{js,ts,mjs}':['linting-and-formatting']};c.commands.lintFile={'projects/**/*.ts':'npx eslint {file}'};fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\"",
     "printf 'export default [];\\n' > eslint.config.mjs",
     "git add -A && git commit -qm 'eslint per file and the linting pack'"
