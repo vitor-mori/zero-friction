@@ -42,7 +42,7 @@ Templates for the plan and each block are in `scripts/delivery/templates/`.
 
 | Command | What it does |
 |---|---|
-| `init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y]` | Creates `.zero-friction/deliveries/<id>/plan.md` and one `<block>.md` per block (from `templates/block.md`). Prints the folder path. |
+| `init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y] [--reason "why"]` | Creates `.zero-friction/deliveries/<id>/plan.md` (from `templates/plan.md`, with the `Reason:` line that becomes the History reason) and one `<block>.md` per block (from `templates/block.md`). Prints the folder path. |
 | `status.mjs [--json]` | Lists open deliveries: title, age in days, stale flag, items done/total, block statuses, pending decisions. |
 | `merge-block-states.mjs <id>` | Writes the "State" section of `plan.md` from the block files (summary, pending decisions, next step). |
 | `close-plan.mjs <id> [--force] [--dry-run]` | Refuses while items are open or decisions are pending (unless `--force`); prints the history lines to add to the specs (JSON with `--json`) and deletes the delivery folder (`git rm` when tracked). `--dry-run` prints the rows and deletes nothing. |

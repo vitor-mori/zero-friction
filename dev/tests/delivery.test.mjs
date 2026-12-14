@@ -174,3 +174,17 @@ test('close-plan uses the configured issue pattern for the Issue column', async 
   assert.equal(historyRows(d, '2026-01-01', {})[0].row[3], '-');
   assert.equal(historyRows({ ...d, id: 'ABC-1' }, '2026-01-01', { tracker: { issuePattern: '(' } })[0].row[3], 'ABC-1');
 });
+
+test('init-delivery renders the plan template with a Reason line; History uses it, or the summary without block prefixes', async () => {
+  const root = repo({});
+  run('delivery/init-delivery.mjs', { args: ['DLV-5', 'Border', '--blocks', 'a,b', '--reason', 'forms looked inconsistent'], cwd: root });
+  const plan = fs.readFileSync(path.join(root, D, 'DLV-5/plan.md'), 'utf8');
+  assert.match(plan, /^Reason: forms looked inconsistent$/m);
+  assert.match(plan, /### a\nFiles: \n[\s\S]*### b\n/);
+  assert.doesNotMatch(plan, /\{\{/);
+  const { historyRows } = await import('../../scripts/delivery/close-plan.mjs');
+  const { readDelivery } = await import('../../scripts/lib/delivery.mjs');
+  assert.equal(historyRows(readDelivery(path.join(root, D, 'DLV-5')), 'd', {})[0].row[2], 'forms looked inconsistent');
+  const noReason = { id: 'x', title: 't', reason: '', specs: [], state: { Summary: 'main (done): Select now uses the outline border. extra (done): Docs.' } };
+  assert.equal(historyRows(noReason, 'd', {})[0].row[2], 'Select now uses the outline border. Docs.');
+});

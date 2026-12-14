@@ -20,7 +20,9 @@ export function historyRows(d, date, config) {
   let pattern = /^[A-Z][A-Z0-9]+-\d+$/;
   try { if (config?.tracker?.issuePattern) pattern = new RegExp(`^(?:${config.tracker.issuePattern})$`); } catch {}
   const issue = pattern.test(d.id) ? d.id : '-';
-  const reason = (d.state['Summary'] || '').split('\n')[0] || '-';
+  // The plan's Reason line says why; without it, the State summary with the block prefixes taken out.
+  const summary = (d.state['Summary'] || '').split('\n')[0].replace(/(^|\s)[\w.-]+ \([\w-]+\):\s*/g, '$1').trim();
+  const reason = d.reason || (summary && summary !== 'not started' ? summary : '') || '-';
   const specs = d.specs.length ? d.specs : ['<subject spec>'];
   return specs.map((spec) => ({ spec, row: [date, d.title || d.id, reason, issue] }));
 }

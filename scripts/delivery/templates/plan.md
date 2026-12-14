@@ -1,6 +1,7 @@
 # {{ID}} {{Title}}
 
 Specs: {{area/subject, area/subject}}
+Reason: {{why the change is made, in one line in the specs' language; it becomes the History row's Reason}}
 
 ## Blocks
 

@@ -71,6 +71,7 @@ export function readDelivery(dir) {
   const heading = (plan.match(/^# (.+)$/m) || [])[1] || id;
   const title = heading.startsWith(id) ? heading.slice(id.length).trim() : heading.trim();
   const specs = ((plan.match(/^Specs:\s*(.+)$/m) || [])[1] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const reason = ((plan.match(/^Reason:[ \t]*(.*)$/m) || [])[1] || '').trim();
   const done = (plan.match(/^\s*- \[x\]/gim) || []).length;
   const open = (plan.match(/^\s*- \[ \]/gm) || []).length;
   const stateIdx = plan.search(/^## State/m);
@@ -85,7 +86,7 @@ export function readDelivery(dir) {
   if (!pending.length && hasPending(state['Pending decisions'])) pending.push({ block: null, text: state['Pending decisions'] });
   let mtime = 0;
   for (const f of [planFile, ...blocks.map((b) => b.file)]) if (fs.existsSync(f)) mtime = Math.max(mtime, fs.statSync(f).mtimeMs);
-  return { id, dir, title, specs, items: { done, open, total: done + open }, state, blocks, pending, mtime };
+  return { id, dir, title, specs, reason, items: { done, open, total: done + open }, state, blocks, pending, mtime };
 }
 
 export function listDeliveries(root) {
