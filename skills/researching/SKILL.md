@@ -1,6 +1,6 @@
 ---
 name: researching
-description: Answers what a request needs to know from the right source: the code (Explore agent plus codegraph), the web (researcher agent, so pages stay out of the main context) or the person, for what only they know. Use before asking questions, when a question about the code comes in, when a request is complex, performance-sensitive or depends on a practice that may have changed, or when the person asks to research, compare or find out how something works. Not for asking the person (use asking-questions), not for editing code, and not for reviewing a diff (use reviewing).
+description: Answers what a request needs to know from the right source: the code (Explore agent plus codegraph), the web (researcher agent, so pages stay out of the main context) or the person, for what only they know. Use before asking questions, when a question about the code comes in, when a request is complex, performance-sensitive or depends on a practice that may have changed, or when the person asks to research, compare or find out how something works. After answering it also looks for one to three things the person did not ask about (an uninstalled domain pack, an official vendor skill or MCP server, a tool that automates a check) and offers them as optional suggestions. Not for asking the person (use asking-questions), not for editing code, and not for reviewing a diff (use reviewing).
 ---
 
 # Researching
@@ -36,6 +36,20 @@ Start the `researcher` agent (Agent tool) with one question, what would settle i
 
 When a finding suggests a change (a new library, a different pattern), bring it to the person as a suggestion in the project's own style, with its cost (migration effort, new dependency, risk). Do not switch on your own.
 
+## Beyond the question
+
+The person asks about what they already thought of. Once the answer is ready, spend one short look on what they did not think of, and offer at most three findings as suggestions. Each one names what it gives this project, its cost (time, a new dependency, a setting to keep) and stays a choice: nothing is installed, enabled or changed because of it (base rule 3).
+
+Where to look, cheapest first:
+
+- **Domain packs not installed:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-stacks.mjs" --json --not-installed --kind domain`. Offer one when the request touches its concern (a new screen without `making-uis-accessible`, a migration without `migrating-databases`), using its `suggest` text.
+- **A check a script already does:** contrast ratio, axe scan, bundle size, migration lint. A suggestion that replaces a manual review with a script is worth more than advice.
+- **Official tools from the vendor of what the project uses:** a vendor-published skill, MCP server or CLI (for example the database vendor's own Postgres skill). The researcher agent checks that it exists today and who publishes it.
+
+Third-party skills and MCP servers run with the agent's permissions, and install counts on skill directories can be inflated. So a suggestion of one says who publishes it, recommends reading its files before installing, prefers vendor-published ones and a pinned commit, and never one that fetches its instructions from the web at run time.
+
+Skip this section when the answer already covers it, when the person asked for something narrow and quick, or when nothing found clears the bar of "would change what they do". One suggestion that fits beats three generic ones; none is a fine result.
+
 ## Several questions
 
 Independent questions run in parallel: several Explore or researcher agents in one message. Stop when the question is answered, or when two or three more searches add nothing new.
@@ -49,9 +63,10 @@ To another skill (usually `asking-questions` or `handling-requests`): the facts,
 1. "Where is the cart total calculated?" → Grep or codegraph, answer with file and line. Acceptance: no agent started for a single lookup; the answer names the file.
 2. Large request to replace RxJS with signals for local state. → Explore agent maps the current uses; researcher agent checks the framework's current guidance and migration notes. Acceptance: findings with dated sources; no code changed.
 3. Before asking "which date format should the field accept?" → The code search finds the project's date utility already parses ISO and the locale format. Acceptance: that question is not asked.
+4. "How do I add a status column to the orders table?" on a Spring service with Flyway and no `migrating-databases` skill. → Answer from the code (next migration number, entity) and add one suggestion: the domain pack for safe migrations, which covers locks and expand/contract, with its cost. Acceptance: the answer comes first; the suggestion is marked optional; nothing is installed.
 
 ## Maintenance
 
-- Sources: `dev/SPEC.md` sections "Perguntas e pesquisa" and "A base" (rule 3); `agents/researcher.md`; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
-- Date: 2026-12-12.
+- Sources: `dev/SPEC.md` sections "Perguntas e pesquisa" and "A base" (rule 3); `agents/researcher.md`; [Vercel: AGENTS.md outperforms skills in agent evals](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) (2026-01-27), on skills that go unused unless something points to them; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
+- Date: 2026-12-15.
 - Known limits: whether codegraph understands Angular templates and dependency injection is not yet confirmed (spec, "Não confirmado"); for those, confirm impact with Grep too.

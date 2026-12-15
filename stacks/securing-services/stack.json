@@ -1,0 +1,71 @@
+{
+  "skill": "securing-services",
+  "kind": "domain",
+  "label": "Application security (OWASP Top 10:2025, secrets, dependencies)",
+  "suggest": "Recommend yes for any service that handles logins, personal data or money, and for anything reachable from the internet. Later for a local-only tool or a library without network or file access.",
+  "detect": {
+    "files": [
+      "**/Dockerfile",
+      "**/.env.example",
+      "**/application*.{yml,yaml,properties}"
+    ],
+    "packageDeps": [
+      "express",
+      "fastify",
+      "@nestjs/core",
+      "hono",
+      "koa",
+      "next",
+      "nuxt",
+      "passport",
+      "next-auth",
+      "@auth/core",
+      "jsonwebtoken",
+      "jose",
+      "bcrypt",
+      "argon2"
+    ],
+    "contains": [
+      {
+        "files": "**/pom.xml",
+        "pattern": "spring-boot-starter-(web|webflux|security)|quarkus|micronaut"
+      },
+      {
+        "files": "**/build.gradle*",
+        "pattern": "spring-boot-starter-(web|webflux|security)|quarkus|micronaut|io\\.ktor"
+      },
+      {
+        "files": "**/requirements*.txt",
+        "pattern": "([Ff]ast[Aa][Pp][Ii])|[Dd]jango|[Ff]lask"
+      },
+      {
+        "files": "**/pyproject.toml",
+        "pattern": "([Ff]ast[Aa][Pp][Ii])|[Dd]jango|[Ff]lask"
+      },
+      {
+        "files": "**/go.mod",
+        "pattern": "gin-gonic/gin|labstack/echo|go-chi/chi|gofiber/fiber"
+      },
+      {
+        "files": "**/*.csproj",
+        "pattern": "Microsoft\\.AspNetCore"
+      }
+    ]
+  },
+  "globs": [
+    "**/*.{java,kt,py,go,cs,rb,php}",
+    "**/*.controller.ts",
+    "**/*.service.ts",
+    "**/server/**",
+    "**/api/**",
+    "**/middleware*",
+    "**/auth/**",
+    "**/Dockerfile",
+    "**/.env.example",
+    "**/application*.{yml,yaml,properties}",
+    ".github/workflows/**",
+    "**/package.json",
+    "**/pom.xml",
+    "**/build.gradle*"
+  ]
+}

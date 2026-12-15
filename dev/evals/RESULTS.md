@@ -1,3 +1,25 @@
+# EDD results (2026-12-15, 0.9.0)
+
+Domain packs and proactive research. Runner and judge subagents (`run-local.mjs prepare`/`grade`), two runs per case. Round `2026-12-15-041325`, then `2026-12-15-041927` for the two setup cases after one fix. Final: 0 fails.
+
+| Case | Passed |
+|---|---|
+| setup-domain-packs-ui (new) | 5/5, 5/5 |
+| domain-a11y-contrast (new) | 4/4, 4/4 (+1 needs a trace: the ratio came from `contrast.mjs`) |
+| cov-researching-proactive (new) | 3/3, 3/3 |
+| cov-researching (regression) | 5/5, 5/5 |
+| setup-stack-spring (regression, second round) | 8/8, 8/8 |
+| setup-stack-nx-angular (regression, second round) | 9/9, 9/9 |
+
+- setup-domain-packs-ui: both runs offered `making-uis-accessible` and `composing-screens` as recommended choices tied to this library (contrast of the underline at 2.6:1, the clear button without a name), left `keeping-pages-fast` for later because there is no app, and named no backend pack. Nothing written.
+- domain-a11y-contrast: both runs measured 2.6:1 with the script, named the 4.5:1 AA threshold, pointed to the passing token already in use and found the same token on the input border (1.4.11), without changing a file.
+- cov-researching-proactive: the answer (enum, record, service) came first; the one unasked suggestion was `designing-apis` for enum evolution, marked optional with its cost.
+- Regression: Spring briefings now also offer `designing-apis` and `securing-services` (recommended) and `instrumenting-services` (later); Nx+Angular offer the two UI packs and leave `keeping-pages-fast` for later.
+
+## What failed and what changed
+
+- First round: setup-stack-spring run2 and setup-stack-nx-angular run1 failed `suggestions-are-choices`: suggestions recommended for later came without a cost, and the longer briefings listed up to six. `references/briefing.md` item 12 now asks for the cost of every suggestion, the later ones included, and four or five at most. Second round: 4/4 runs pass.
+
 # EDD results (2026-12-14, 0.8.0)
 
 Four cases, one run each, runner and judge subagents (`run-local.mjs prepare`/`grade`), round `2026-12-14-020919-phase5`. 0 fails.

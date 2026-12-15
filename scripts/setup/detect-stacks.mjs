@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// Detects which stack packs (stacks/*/stack.json) apply to a project. Read-only.
+// Detects which packs (stacks/*/stack.json) apply to a project. Read-only.
+// A pack is a stack pack (a framework or tool the project uses) or, with "kind": "domain", a domain pack
+// (accessibility, API design, migrations...) that fits what the project builds; setup offers both, installs neither on its own.
+// --not-installed keeps only the packs the project has not installed (no .claude/skills/<pack>/SKILL.md), which is what
+// researching uses to suggest a pack the person did not ask about.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,15 +81,22 @@ export function detectStacks(root, { packs = loadPacks() } = {}) {
       const hit = files.filter((f) => matches(rule.files, f)).find((f) => rx.test(read(root, f)));
       if (hit) signals.push(`${hit} matches /${rule.pattern}/`);
     }
-    if (signals.length) found.push({ skill: pack.skill, label: pack.label, signals, globs: pack.globs || [], mcp: pack.mcp || null });
+    if (signals.length) {
+      found.push({
+        skill: pack.skill, label: pack.label, kind: pack.kind || 'stack', signals, globs: pack.globs || [], mcp: pack.mcp || null,
+        suggest: pack.suggest || null, installed: fs.existsSync(path.join(root, '.claude', 'skills', pack.skill, 'SKILL.md')),
+      });
+    }
   }
   return { root, scanned: files.length, truncated: files.length >= MAX_FILES, stacks: found };
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json']);
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'not-installed']);
   const result = detectStacks(path.resolve(flags.root || findProjectRoot()), { packs: loadPacks(flags.stacks || STACKS_DIR) });
+  if (flags['not-installed']) result.stacks = result.stacks.filter((s) => !s.installed);
+  if (flags.kind) result.stacks = result.stacks.filter((s) => s.kind === flags.kind);
   if (flags.json) console.log(JSON.stringify(result, null, 2));
-  else if (!result.stacks.length) console.log('No stack pack matches this project.');
-  else for (const s of result.stacks) console.log(`${s.skill} (${s.label}): ${s.signals.join('; ')}`);
+  else if (!result.stacks.length) console.log(flags['not-installed'] ? 'Every pack that matches this project is installed.' : 'No stack pack matches this project.');
+  else for (const s of result.stacks) console.log(`${s.skill} [${s.kind}${s.installed ? ', installed' : ''}] (${s.label}): ${s.signals.slice(0, 3).join('; ')}${s.signals.length > 3 ? `; +${s.signals.length - 3} more` : ''}`);
 }

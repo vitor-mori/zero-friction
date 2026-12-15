@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmp, write, run, PLUGIN } from './helpers.mjs';
 
-const skills = (r) => r.json.stacks.map((s) => s.skill);
+const skills = (r) => r.json.stacks.filter((s) => s.kind === 'stack').map((s) => s.skill);
 
 test('every stack pack has a valid stack.json, a SKILL.md with the same name and default globs', () => {
   const dir = path.join(PLUGIN, 'stacks');

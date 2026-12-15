@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: setup-domain-packs-ui
+context:
+  scaffold_script: scaffold.sh

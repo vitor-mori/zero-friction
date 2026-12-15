@@ -1,0 +1,12 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/zf-config",
+    "acme-ui/zf-docs"
+  ],
+  "steps": [
+    "node -e \"require('fs').writeFileSync('fill.json',process.argv[1])\" '{\"making-uis-accessible\": \"- Target: WCAG 2.2 AA.\\n- Colors come from `projects/acme-ui/src/styles/tokens.scss` (`--acme-color-*`).\\n- No automated accessibility check yet.\"}' && node \"$EDD_PLUGIN/scripts/setup/install-stack-skills.mjs\" --skills making-uis-accessible --fill fill.json > /dev/null && rm fill.json",
+    "node -e \"const fs=require('fs'),f='.zero-friction/config.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.stackSkills=Object.assign(c.stackSkills||{},{'projects/**/*.scss':['making-uis-accessible'],'projects/**/*.ts':['making-uis-accessible']});fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\\\n')\"",
+    "git add -A && git commit -qm 'a11y pack'"
+  ]
+}

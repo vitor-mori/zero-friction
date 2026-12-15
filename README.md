@@ -36,7 +36,9 @@ agents/              implementer, reviewer, researcher
 skills/              25 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start)
-stacks/              stack skill packs that setup copies into a project's .claude/skills/
+stacks/              13 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
+                     Flutter, lint and format, component workshops) and 7 domain packs (accessibility, screen
+                     composition, web performance, API design, security, database migrations, observability)
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, projects, validate; templates/config.json and config.schema.json
   setup/             workspace projects, stack packs, auto-update; templates/ for AGENTS.md and .worktreeinclude
@@ -44,7 +46,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
   reuse/             reuse scan and generators list
   evidence/          screenshots, video, recorder check, note
-  ui/                capture and design-token comparison
+  ui/                capture, design-token comparison, contrast ratio, axe accessibility scan
   friction/          skill lint, repeated work, feedback to the plugin
   lib/               shared modules
 dev/

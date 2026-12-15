@@ -1,0 +1,43 @@
+{
+  "skill": "making-uis-accessible",
+  "kind": "domain",
+  "label": "Accessibility of user interfaces (WCAG 2.2, ABNT NBR 17225)",
+  "suggest": "Recommend yes for any project with screens people use: agents produce inaccessible UI by default (a 2026 study found no fully accessible site among 90 agent-built ones), and the check is scripted. Recommend later only for an internal tool the team says has no accessibility requirement.",
+  "detect": {
+    "files": [
+      "**/*.{jsx,tsx,vue,svelte,astro}",
+      "**/*.component.html",
+      "**/templates/**/*.html",
+      "index.html",
+      "src/index.html"
+    ],
+    "packageDeps": [
+      "react",
+      "react-dom",
+      "react-native",
+      "@angular/core",
+      "vue",
+      "svelte",
+      "solid-js",
+      "lit",
+      "preact",
+      "next",
+      "nuxt",
+      "astro",
+      "@remix-run/react",
+      "@builder.io/qwik"
+    ],
+    "contains": [
+      {
+        "files": "**/pubspec.yaml",
+        "pattern": "sdk:\\s*flutter"
+      }
+    ]
+  },
+  "globs": [
+    "**/*.{html,jsx,tsx,vue,svelte,astro,dart}",
+    "**/*.component.ts",
+    "**/*.{css,scss}",
+    "**/*.stories.*"
+  ]
+}
