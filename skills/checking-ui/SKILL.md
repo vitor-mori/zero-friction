@@ -49,6 +49,8 @@ Then read each screenshot (the Read tool shows images) against what the change s
 
 Run the project's accessibility check for the touched stories (in Storybook, the a11y addon inside the story test, through `commands.affectedTests`). A violation that the change introduced is a finding to fix; silencing the rule is not a fix, because base rule 2 never trades accessibility for fewer lines.
 
+When the project has no accessibility check, or the change touched colors: `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/contrast.mjs" <fg> <bg>` gives the WCAG ratio of each text/background pair (or `--pairs file.json --css <tokens.css>` for several, resolving `var(--x)`), and `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/a11y-scan.mjs" --story <id>` runs axe-core on the screen through the project's Playwright. The scan exits 3 when axe-core or a browser is missing: report that and suggest the dependency with its cost; do not install it. Automated checks find only part of the problems, so when the project has the `making-uis-accessible` skill, follow its keyboard walk for the touched component.
+
 ## 4. When the script is not enough
 
 | Tool | Use it for | Why |

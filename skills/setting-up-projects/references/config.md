@@ -117,6 +117,8 @@ One skill per part of the stack that has its own rules: a UI framework, a backen
 - carries the good practice from step 2 only as suggestions with their cost, not as rules the code does not follow yet;
 - for Nx or Angular, includes a short note on the official MCP server when it was installed.
 
+Domain packs (`kind: domain` in `stack.json`: `making-uis-accessible`, `composing-screens`, `keeping-pages-fast`, `designing-apis`, `securing-services`, `migrating-databases`, `instrumenting-services`) install the same way and go into `stackSkills` the same way, so the `implementer` and `reviewer` load them for the files they cover without having to decide to. Narrow their default globs to the project's folders (for example only `apps/**` and `libs/ui/**` for accessibility), and fill "This project" with the level the team chose and the checks it already runs. A domain pack the person declines is not written; `researching` can suggest it again later when a request touches its concern.
+
 Map each skill to the globs where it applies, for example `{ "libs/**/*.ts": ["writing-angular-components"], "**/*.spec.ts": ["writing-tests"] }`, or, when a skill holds for one project only, put it in that project's `stackSkills`.
 
 ## Checking the result

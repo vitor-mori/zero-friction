@@ -1,0 +1,66 @@
+{
+  "skill": "migrating-databases",
+  "kind": "domain",
+  "label": "Database schema changes and migrations (expand and contract, locks, backfills)",
+  "suggest": "Recommend yes whenever the project keeps schema migrations: a migration that locks a big table or drops a column still in use is the change most likely to take production down, and the safe shape is mechanical.",
+  "detect": {
+    "files": [
+      "**/db/migration/**",
+      "**/db/changelog/**",
+      "**/prisma/schema.prisma",
+      "**/schema.prisma",
+      "**/drizzle.config.*",
+      "**/alembic.ini",
+      "**/db/migrate/**",
+      "**/migrations/*.sql",
+      "**/Migrations/*.cs"
+    ],
+    "packageDeps": [
+      "prisma",
+      "@prisma/client",
+      "drizzle-kit",
+      "drizzle-orm",
+      "knex",
+      "typeorm",
+      "sequelize",
+      "kysely",
+      "node-pg-migrate",
+      "@mikro-orm/core"
+    ],
+    "contains": [
+      {
+        "files": "**/pom.xml",
+        "pattern": "flyway|liquibase"
+      },
+      {
+        "files": "**/build.gradle*",
+        "pattern": "flyway|liquibase"
+      },
+      {
+        "files": "**/requirements*.txt",
+        "pattern": "[Aa]lembic|[Dd]jango"
+      },
+      {
+        "files": "**/pyproject.toml",
+        "pattern": "[Aa]lembic|[Dd]jango"
+      },
+      {
+        "files": "**/go.mod",
+        "pattern": "golang-migrate|pressly/goose|ariga\\.io/atlas"
+      }
+    ]
+  },
+  "globs": [
+    "**/db/migration/**",
+    "**/db/changelog/**",
+    "**/migrations/**",
+    "**/Migrations/**",
+    "**/db/migrate/**",
+    "**/*.prisma",
+    "**/drizzle/**",
+    "**/schema.{ts,sql}",
+    "**/*Entity.{java,kt}",
+    "**/entities/**",
+    "**/models.py"
+  ]
+}

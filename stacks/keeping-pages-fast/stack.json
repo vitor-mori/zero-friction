@@ -1,0 +1,39 @@
+{
+  "skill": "keeping-pages-fast",
+  "kind": "domain",
+  "label": "Web performance in the browser (Core Web Vitals, bundles, images)",
+  "suggest": "Recommend yes for a web app people load in a browser, especially public or mobile-heavy ones; later for an internal back-office tool; skip for a library without a demo app (bundle size of the library is still covered by its build budgets).",
+  "detect": {
+    "files": [
+      "index.html",
+      "src/index.html",
+      "**/vite.config.*",
+      "**/next.config.*",
+      "**/nuxt.config.*",
+      "**/astro.config.*"
+    ],
+    "packageDeps": [
+      "react-dom",
+      "@angular/core",
+      "vue",
+      "svelte",
+      "solid-js",
+      "preact",
+      "next",
+      "nuxt",
+      "astro",
+      "vite",
+      "@remix-run/react"
+    ]
+  },
+  "globs": [
+    "**/*.{html,jsx,tsx,vue,svelte,astro}",
+    "**/*.component.ts",
+    "**/routes/**",
+    "**/app.routes.ts",
+    "**/vite.config.*",
+    "**/next.config.*",
+    "angular.json",
+    "**/project.json"
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "skill": "instrumenting-services",
+  "kind": "domain",
+  "label": "Observability (structured logs, metrics, traces with OpenTelemetry)",
+  "suggest": "Recommend yes for a deployed service, more so with several services calling each other; later for a library, a CLI or a service not yet in production. When the project already uses a vendor (Datadog, Sentry, New Relic), the pack works with it and only suggests OpenTelemetry.",
+  "detect": {
+    "files": [
+      "**/otel-collector*.{yml,yaml}",
+      "**/logback*.xml",
+      "**/log4j2*.xml"
+    ],
+    "packageDeps": [
+      "@opentelemetry/api",
+      "@opentelemetry/sdk-node",
+      "pino",
+      "winston",
+      "prom-client",
+      "@sentry/node",
+      "dd-trace",
+      "newrelic",
+      "express",
+      "fastify",
+      "@nestjs/core",
+      "hono",
+      "koa"
+    ],
+    "contains": [
+      {
+        "files": "**/pom.xml",
+        "pattern": "micrometer|opentelemetry|spring-boot-starter-actuator|spring-boot-starter-web"
+      },
+      {
+        "files": "**/build.gradle*",
+        "pattern": "micrometer|opentelemetry|spring-boot-starter-actuator|spring-boot-starter-web"
+      },
+      {
+        "files": "**/requirements*.txt",
+        "pattern": "[Oo]pen[Tt]elemetry|opentelemetry|structlog|prometheus.client|([Ff]ast[Aa][Pp][Ii])|[Dd]jango|[Ff]lask"
+      },
+      {
+        "files": "**/pyproject.toml",
+        "pattern": "[Oo]pen[Tt]elemetry|opentelemetry|structlog|prometheus.client|([Ff]ast[Aa][Pp][Ii])|[Dd]jango|[Ff]lask"
+      },
+      {
+        "files": "**/go.mod",
+        "pattern": "go\\.opentelemetry\\.io|prometheus/client_golang|go\\.uber\\.org/zap"
+      }
+    ]
+  },
+  "globs": [
+    "**/*.{java,kt,py,go,cs}",
+    "**/*.controller.ts",
+    "**/*.service.ts",
+    "**/server/**",
+    "**/main.ts",
+    "**/instrumentation.*",
+    "**/logback*.xml",
+    "**/application*.{yml,yaml,properties}",
+    "**/otel-collector*"
+  ]
+}

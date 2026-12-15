@@ -1,0 +1,38 @@
+{
+  "skill": "composing-screens",
+  "kind": "domain",
+  "label": "Composing screens and components (states, forms, layout, design system first)",
+  "suggest": "Recommend yes when the project builds screens or a component library. In a project with a design system the pack defers to it; without one it adds a way to choose a visual direction instead of the generic look agents default to.",
+  "detect": {
+    "files": [
+      "**/*.{jsx,tsx,vue,svelte,astro}",
+      "**/*.component.html"
+    ],
+    "packageDeps": [
+      "react",
+      "react-dom",
+      "react-native",
+      "@angular/core",
+      "vue",
+      "svelte",
+      "solid-js",
+      "lit",
+      "preact",
+      "next",
+      "nuxt",
+      "astro",
+      "@remix-run/react"
+    ],
+    "contains": [
+      {
+        "files": "**/pubspec.yaml",
+        "pattern": "sdk:\\s*flutter"
+      }
+    ]
+  },
+  "globs": [
+    "**/*.{html,jsx,tsx,vue,svelte,astro,dart}",
+    "**/*.component.ts",
+    "**/*.{css,scss}"
+  ]
+}
