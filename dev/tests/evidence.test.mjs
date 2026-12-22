@@ -16,8 +16,8 @@ test('evidence settings: defaults, ui.viewports fallback, overrides and invalid 
   assert.deepEqual(d.themes, ['light']);
   assert.equal(d.beforeAfter, 'side-by-side');
   assert.deepEqual(d.video, { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true });
-  assert.equal(d.audio.narration, false);
-  assert.equal(d.audio.music, 'none');
+  assert.deepEqual(d.audio, { music: 'none', musicVolume: 0.12 });
+  assert.deepEqual(evidenceSettings({ evidence: { audio: { narration: true, tts: 'auto', music: 'synth' } } }).audio, { music: 'synth', musicVolume: 0.12 });
   assert.equal(d.maxUploadMB, 10);
   const o = evidenceSettings({ evidence: { viewports: [800], themes: ['light', 'dark', 'neon'], imageFormat: 'gifx', video: { enabled: false }, attachTo: 'both' } });
   assert.deepEqual(o.viewports, [800]);
@@ -25,7 +25,7 @@ test('evidence settings: defaults, ui.viewports fallback, overrides and invalid 
   assert.equal(o.imageFormat, 'png');
   assert.deepEqual(o.video, { enabled: false, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true });
   assert.equal(evidenceSettings({ evidence: { video: { format: 'avi' } } }).video.format, 'mp4');
-  assert.equal(evidenceSettings({ languages: { specs: 'pt-BR' } }).audio.lang, 'pt-BR');
+
   assert.equal(o.attachTo, 'both');
   assert.deepEqual(evidenceSettings({}).viewports, [375, 1280]);
 });
@@ -114,9 +114,9 @@ test('check-recorder: cache path per OS, Playwright missing, ffmpeg build missin
   assert.equal(sc.code, 0);
   assert.equal(sc.recorder, 'screencast');
   assert.match(sc.message, /AV1/);
-  write(root, '.zero-friction/config.json', JSON.stringify({ evidence: { audio: { narration: true } } }));
-  const quiet = checkRecorder(root, { findCore: () => cache, env, version: () => [1, 63, 0], system: () => true, sound: (st) => ({ code: 1, narration: st.audio.narration, engine: null, message: 'no engine' }) });
-  assert.match(quiet.message, /no engine/);
+  write(root, '.zero-friction/config.json', JSON.stringify({ evidence: { audio: { music: 'missing.mp3' } } }));
+  const music = checkRecorder(root, { findCore: () => cache, env, version: () => [1, 63, 0], system: () => true });
+  assert.match(music.message, /missing.mp3, which does not exist/);
   write(root, '.zero-friction/config.json', JSON.stringify({ evidence: { video: { enabled: false } } }));
   assert.equal(checkRecorder(root, { findCore: () => cache, env }).code, 4);
   assert.equal(run('evidence/check-recorder.mjs', { args: ['--json'], cwd: root }).code, 4);
@@ -131,8 +131,8 @@ test('check-browser: Playwright missing, no browser, ready; writes nothing', asy
   assert.equal(r.code, 0); assert.ok(closed);
 });
 
-test('video script: older step list, scenes, labels, narration text and errors', async () => {
-  const { normalizeScript, stepLabel, sayFor, sayForScene, beatFor, cardMs, validateSteps } = await import('../../scripts/lib/video-script.mjs');
+test('video script: older step list, scenes, labels, reading time and errors', async () => {
+  const { normalizeScript, stepLabel, beatFor, cardMs, readMs, validateSteps } = await import('../../scripts/lib/video-script.mjs');
   const { labelsFor } = await import('../../scripts/lib/evidence.mjs');
   const L = labelsFor('pt-BR');
   const old = normalizeScript([{ click: 'button[aria-label="Aumentar"]' }], { story: 'counter--default' });
@@ -140,88 +140,81 @@ test('video script: older step list, scenes, labels, narration text and errors',
   assert.equal(old.script.scenes[0].story, 'counter--default');
   assert.match(normalizeScript([{ click: 'x' }]).error, /no target/);
   const s = normalizeScript({ title: 'DEV-1', scenes: [
-    { title: 'Erro abaixo do campo', description: 'A mensagem saiu de cima', story: 'field--error', theme: 'dark', viewport: 375, steps: [{ fill: ['input', 'x'], label: 'Digita um valor inválido', say: 'Um valor inválido mostra o erro.' }, { press: 'Tab' }] },
+    { title: 'Erro abaixo do campo', description: 'A mensagem saiu de cima', story: 'field--error', theme: 'dark', viewport: 375, steps: [{ fill: ['input', 'x'], label: 'Digita um valor inválido', say: 'ignorado' }, { press: 'Tab' }] },
     { url: 'http://localhost:4200/checkout', steps: [{ check: '#terms' }, { select: ['#plan', 'pro'] }] },
   ], outro: ['Ícone novo no botão'] });
   assert.equal(s.error, undefined);
   assert.equal(s.script.scenes[0].theme, 'dark');
+  assert.equal(s.script.scenes[0].say, undefined);
   assert.equal(s.script.scenes[1].url, 'http://localhost:4200/checkout');
   assert.deepEqual(s.script.outro, ['Ícone novo no botão']);
   assert.equal(stepLabel(s.script.scenes[0].steps[0], L), 'Digita um valor inválido');
   assert.equal(stepLabel({ click: 'button[aria-label="Aumentar"]' }, L), 'clique em "Aumentar"');
   assert.equal(stepLabel({ check: '#terms' }, L), 'marca #terms');
-  assert.equal(sayFor(s.script.scenes[0].steps[0], L), 'Um valor inválido mostra o erro.');
-  assert.equal(sayFor({ press: 'Tab' }, L), 'tecla Tab');
-  assert.equal(sayForScene(s.script.scenes[0]), 'Erro abaixo do campo. A mensagem saiu de cima');
-  assert.equal(beatFor(900, 0), 900);
-  assert.equal(beatFor(900, 2.4), 2650);
-  assert.ok(cardMs('a', '') >= 1500 && cardMs('a b c d e f g h i j k l m n o p', 'q r s t') <= 4000);
-  assert.equal(cardMs('a', '', 5), 5300);
+  assert.equal(readMs('ok'), 2000);
+  assert.equal(readMs('x'.repeat(500)), 8000);
+  assert.equal(readMs('Sai do campo: o erro aparece embaixo'), 1200 + 36 * 65);
+  assert.equal(beatFor(900, ''), 900);
+  assert.equal(beatFor(900, 'Sai do campo: o erro aparece embaixo'), readMs('Sai do campo: o erro aparece embaixo'));
+  assert.ok(cardMs('a', '') >= 2600 && cardMs('a', 'b'.repeat(400), ['c']) === 8600);
   assert.match(normalizeScript({ scenes: [{ story: 'a', steps: [{ fill: 'x' }] }] }).error, /fill takes/);
   assert.match(normalizeScript({ scenes: [{ story: 'a', theme: 'neon', steps: [{ click: 'x' }] }] }).error, /theme/);
   assert.match(validateSteps([{ click: 'x', hover: 'y' }]), /use one of/);
   assert.equal(validateSteps([{ click: 'x', label: 'l', say: 's' }]), null);
 });
-
-test('video ffmpeg arguments: join, narration placed on the timeline, music under it, conversion, shrinking', async () => {
+test('video ffmpeg arguments: join, texts laid at fixed places on the timeline, music, conversion, shrinking', async () => {
   const v = await import('../../scripts/lib/video-script.mjs');
-  const c = v.concatArgs(['a.webm', 'b.webm'], 'out.mp4', { width: 1280, height: 720 });
-  assert.deepEqual(c.filter((x, i) => c[i - 1] === '-i'), ['a.webm', 'b.webm']);
-  assert.match(c[c.indexOf('-filter_complex') + 1], /concat=n=2:v=1:a=0/);
-  assert.deepEqual(v.placeNarration([{ clip: 0, at: 100, file: 'a.wav' }, { clip: 1, at: 50, file: 'b.wav' }, { clip: 1, at: 9 }], [3000, 2000]), [{ file: 'a.wav', at: 100 }, { file: 'b.wav', at: 3050 }]);
-  const both = v.mixArgs({ video: 'j.mp4', out: 'o.mp4', seconds: 10, narration: [{ file: 'a.wav', at: 100 }], music: 'm.wav', musicVolume: 0.2 });
-  const f = both[both.indexOf('-filter_complex') + 1];
-  assert.match(f, /adelay=100\|100/);
-  assert.match(f, /sidechaincompress/);
-  assert.match(f, /volume=0.2/);
-  assert.ok(both.includes('-stream_loop'));
-  assert.ok(both.includes('aac'));
+  const c = v.composeArgs(['a.webm', { file: 'b.webm', startMs: 640 }], 'out.mp4', { width: 1280, height: 720, band: 96, overlays: [{ file: 'cap.png', x: 0, y: 624, from: 1000, to: 3500 }, { file: 'card.png', x: 0, y: 0, from: 0, to: 2000 }] });
+  assert.deepEqual(c.filter((x, i) => c[i - 1] === '-i'), ['a.webm', 'b.webm', 'cap.png', 'card.png']);
+  assert.deepEqual(c.slice(3, 7), ['-ss', '0.640', '-i', 'b.webm']);
+  const g = c[c.indexOf('-filter_complex') + 1];
+  assert.match(g, /scale=1280:624/);
+  assert.match(g, /concat=n=2:v=1:a=0\[c\]/);
+  assert.match(g, /pad=1280:720:0:0/);
+  assert.match(g, /\[2:v\]overlay=0:624:enable='between\(t,1\.000,3\.500\)'/);
+  assert.match(g, /\[3:v\]overlay=0:0:enable='between\(t,0\.000,2\.000\)'\[s2\]/);
+  assert.equal(c[c.indexOf('-map') + 1], '[s2]');
+  assert.doesNotMatch(v.composeArgs(['a'], 'o')[v.composeArgs(['a'], 'o').indexOf('-filter_complex') + 1], /pad=1280:720:0:0/);
+  assert.deepEqual(v.placeOnTimeline([{ clip: 0, from: 100, to: 900, text: 'a' }, { clip: 1, from: 50, to: 2050, text: 'b' }, { clip: 5, from: 0, to: 1 }], [3000, 2000]),
+    [{ clip: 0, from: 100, to: 900, text: 'a' }, { clip: 1, from: 3050, to: 5050, text: 'b' }]);
+  const m = v.mixArgs({ video: 'j.mp4', out: 'o.mp4', seconds: 10, music: 'm.wav', musicVolume: 0.2 });
+  assert.match(m[m.indexOf('-filter_complex') + 1], /volume=0.2/);
+  assert.ok(m.includes('-stream_loop') && m.includes('aac'));
   assert.equal(v.mixArgs({ video: 'j', out: 'o', seconds: 3 }), null);
   assert.ok(v.mixArgs({ video: 'j', out: 'o.webm', seconds: 3, music: 'm', format: 'webm' }).includes('libopus'));
   assert.ok(v.convertArgs('i', 'o.gif', 'gif').join(' ').includes('palettegen'));
   assert.ok(v.shrinkArgs('i', 'o', 2).includes('36'));
   assert.match(v.synthMusicArgs(12, 'm.wav').join(' '), /aevalsrc=.*d=12/);
+  assert.match(v.captionHtml('a <b>', { width: 1280, band: 96 }), /width:1280px;height:96px.*a &lt;b&gt;/s);
+  assert.match(v.cardHtml({ title: 'T', text: 'x', items: ['i1'] }), /<h1>T<\/h1><p>x<\/p><ul><li>i1<\/li><\/ul>/);
 });
-
-test('text to speech: engine per OS, a custom command without a shell, nothing found', async () => {
-  const { ttsCommand, splitCommand } = await import('../../scripts/lib/video-script.mjs');
-  const all = () => true;
-  assert.equal(ttsCommand({ platform: 'darwin', has: all, text: 'Oi', out: '/t/a.wav' }).out, '/t/a.aiff');
-  const w = ttsCommand({ platform: 'win32', has: all, text: "it's", out: 'C:/t/a.wav', lang: 'pt-BR' });
-  assert.equal(w.engine, 'sapi');
-  assert.match(w.args.at(-1), /Speak\('it''s'\)/);
-  assert.match(w.args.at(-1), /pt\*/);
-  const e = ttsCommand({ platform: 'linux', has: (c) => c === 'espeak-ng', text: 'Oi', out: 'a.wav', lang: 'pt-BR' });
-  assert.deepEqual([e.cmd, ...e.args], ['espeak-ng', '-v', 'pt-br', '-w', 'a.wav', 'Oi']);
-  assert.equal(ttsCommand({ platform: 'linux', has: all, text: 'x', out: 'a.wav', piperModel: 'v.onnx' }).stdin, 'x');
-  assert.equal(ttsCommand({ platform: 'linux', has: () => false, text: 'x', out: 'a.wav' }), null);
-  const c = ttsCommand({ setting: 'mytts --text {text} --out "{out}" --lang {lang}', text: 'a; rm -rf /', out: 'o.wav', lang: 'pt' });
-  assert.deepEqual([c.cmd, ...c.args], ['mytts', '--text', 'a; rm -rf /', '--out', 'o.wav', '--lang', 'pt']);
-  assert.equal(ttsCommand({ setting: 'none', has: all, text: 'x', out: 'o' }), null);
-  assert.deepEqual(splitCommand(`a "b c" 'd e' f`), ['a', 'b c', 'd e', 'f']);
-});
-
-test('sound with ffmpeg: generated track and narration mixed onto a video', { skip: !(await import('../../scripts/evidence/audio.mjs')).hasFfmpeg() && 'ffmpeg is not installed' }, async () => {
+test('ffmpeg for real: captions and a card laid over joined clips at their times, then music under it', { skip: !(await import('../../scripts/evidence/audio.mjs')).hasFfmpeg() && 'ffmpeg is not installed' }, async () => {
   const { ffmpeg, duration, musicFor, addSound } = await import('../../scripts/evidence/audio.mjs');
+  const { composeArgs } = await import('../../scripts/lib/video-script.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-snd-'));
-  const video = path.join(dir, 'v.mp4');
-  assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=white:s=320x240:d=4', '-pix_fmt', 'yuv420p', video]).ok);
-  const voice = path.join(dir, 'n.wav');
-  assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', 'sine=f=440:d=1', voice]).ok);
+  const clip = (n, c) => { const f = path.join(dir, n); assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', `color=c=${c}:s=400x300:d=2`, '-pix_fmt', 'yuv420p', f]).ok); return f; };
+  const a = clip('a.mp4', 'white'); const b = clip('b.mp4', 'gray');
+  const png = (n, c, s) => { const f = path.join(dir, n); assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', `color=c=${c}:s=${s}`, '-frames:v', '1', f]).ok); return f; };
+  const cap = png('cap.png', 'red', '640x48'); const card = png('card.png', 'blue', '640x360');
+  const joined = path.join(dir, 'j.mp4');
+  const r = ffmpeg(composeArgs([a, { file: b, startMs: 500 }], joined, { width: 640, height: 360, band: 48, overlays: [{ file: card, x: 0, y: 0, from: 0, to: 1000 }, { file: cap, x: 0, y: 312, from: 1500, to: 3000 }] }));
+  assert.equal(r.error, '');
+  assert.ok(Math.abs(duration(joined) - 3.5) < 0.3);
+  const px = (t, y) => { const o = spawnSync(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg', ['-v', 'error', '-ss', String(t), '-i', joined, '-frames:v', '1', '-vf', `crop=2:2:320:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' }).stdout; return [...o].slice(0, 3); };
+  assert.ok(px(0.5, 180)[2] > 150 && px(0.5, 180)[0] < 80, 'the card covers the frame at 0.5 s');
+  assert.ok(px(1.2, 180)[0] > 200, 'the white scene shows after the card');
+  assert.ok(px(2.0, 330)[0] > 150 && px(2.0, 330)[2] < 80, 'the caption sits in the band at 2 s');
+  assert.ok(px(1.2, 330)[0] < 60, 'the band is dark when no caption is up');
   const audio = { music: 'synth', musicVolume: 0.12 };
-  const m = musicFor(audio, 4, dir, dir);
+  const m = musicFor(audio, 3.5, dir, dir);
   assert.ok(m.file && fs.existsSync(m.file));
   const out = path.join(dir, 'o.mp4');
-  const r = addSound({ video, out, seconds: 4, narration: [{ file: voice, at: 1000 }], music: m.file, audio, format: 'mp4' });
-  assert.equal(r.error, undefined);
-  assert.ok(Math.abs(duration(out) - 4) < 0.3);
+  assert.equal(addSound({ video: joined, out, seconds: 3.5, music: m.file, audio, format: 'mp4' }).error, undefined);
   const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', out], { encoding: 'utf8' }).stdout;
-  assert.match(probe, /h264/);
-  assert.match(probe, /aac/);
+  if (probe) { assert.match(probe, /h264/); assert.match(probe, /aac/); }
   assert.match(musicFor({ music: 'nope.mp3' }, 4, dir, dir).error, /does not exist/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
-
 test('attach: plan per tracker and host, gh version, sizes, Jira upload over REST, records once', async () => {
   const { plan, githubRef, atLeast, adfFromText, fitFiles, jiraSend } = await import('../../scripts/evidence/attach.mjs');
   assert.deepEqual(githubRef('https://github.com/o/r/issues/12'), { repo: 'o/r', number: '12' });
@@ -335,7 +328,7 @@ test('overlay installs once the page has a body, and again after the page drops 
 
 test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without ffprobe; clips cut at the loaded page', async () => {
   const { findFfmpeg } = await import('../../scripts/evidence/audio.mjs');
-  const { parseDuration, concatArgs } = await import('../../scripts/lib/video-script.mjs');
+  const { parseDuration } = await import('../../scripts/lib/video-script.mjs');
   const only = (ok) => (b) => b === ok;
   assert.equal(findFfmpeg({ env: { ZF_FFMPEG: '/x/ffmpeg' }, runs: only('/x/ffmpeg'), root: '/nowhere' }), '/x/ffmpeg');
   assert.equal(findFfmpeg({ env: {}, config: { evidence: { ffmpeg: 'C:/ff/ffmpeg.exe' } }, runs: only('C:/ff/ffmpeg.exe'), root: '/nowhere' }), 'C:/ff/ffmpeg.exe');
@@ -348,6 +341,5 @@ test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without
   assert.equal(findFfmpeg({ env: {}, root, runs: only('/static/ffmpeg') }), '/static/ffmpeg');
   assert.equal(parseDuration('Input #0\n  Duration: 00:00:31.48, start: 0.000000'), 31.48);
   assert.equal(parseDuration('no header'), 0);
-  const c = concatArgs([{ file: 'a.webm', startMs: 640 }, 'b.webm']);
-  assert.deepEqual(c.slice(0, 6), ['-y', '-ss', '0.640', '-i', 'a.webm', '-i']);
+
 });

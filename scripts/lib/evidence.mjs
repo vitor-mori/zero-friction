@@ -16,8 +16,9 @@ export const EVIDENCE_DEFAULTS = {
   // One video per delivery, a scene per story or page. mp4 (H.264) plays everywhere, Jira and Safari included, and
   // needs ffmpeg on PATH; without it the video stays webm. gif has no sound.
   video: { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true },
-  // Sound is optional: narration of each step (local text to speech) and/or a background track. Needs ffmpeg.
-  audio: { narration: false, music: 'none', musicVolume: 0.12, tts: 'auto', voice: '', lang: '', piperModel: '' },
+  // Sound is optional: a background track (none, synth or a file the project may use). Needs ffmpeg. No narration:
+  // the texts on screen, each up long enough to read, carry the story.
+  audio: { music: 'none', musicVolume: 0.12 },
   maxUploadMB: 10,               // larger videos are shrunk before attaching (GitHub's limit for videos on free plans)
   attachTo: 'tracker',           // tracker | pr | both | none (tracker falls back to the PR when there is no tracker)
   noteTemplate: '',              // markdown file with {{placeholders}}; empty: the built-in one
@@ -31,8 +32,7 @@ export function evidenceSettings(config) {
   const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}) }, audio: { ...EVIDENCE_DEFAULTS.audio, ...(own.audio || {}) } };
   if (!['webm', 'mp4', 'gif'].includes(s.video.format)) s.video.format = 'mp4';
   if (!(Number(s.maxUploadMB) > 0)) s.maxUploadMB = EVIDENCE_DEFAULTS.maxUploadMB;
-  if (!s.audio.lang) s.audio.lang = config.languages?.specs || 'en';
-  if (!s.audio.music) s.audio.music = 'none';
+  s.audio = { music: s.audio.music || 'none', musicVolume: Number(s.audio.musicVolume) >= 0 ? Number(s.audio.musicVolume) : 0.12 }; // narration keys from 0.11 are ignored
   if (!s.viewports?.length) s.viewports = config.ui?.viewports?.length ? config.ui.viewports : [375, 1280];
   if (!['png', 'jpeg'].includes(s.imageFormat)) s.imageFormat = 'png';
   if (!['content', 'viewport'].includes(s.crop)) s.crop = 'content';

@@ -34,9 +34,7 @@
 | `scenes[].story` or `url` | a story id (opened from the story server, or `--base`) or a playground page |
 | `scenes[].theme`, `viewport` | `light` or `dark`; a width in px. Default: the first theme in the settings and the widest viewport |
 | `steps[]` | one action each: `click`, `fill` `["<selector>", "value"]`, `press` (a key), `hover`, `check`, `select` `["<selector>", "value"]`, `waitFor` (a selector), `wait` (ms) |
-| `steps[].label` | the caption and the contact sheet line; without it the step reads as `clique em "Aumentar"` |
-| `steps[].say` | what the narrator says, when it should differ from the label (narration on only) |
-| `scenes[].say` | what the narrator says over the card; default: its title and description |
+| `steps[].label` | the caption and the contact sheet line; without it the step reads as `clique em "Aumentar"`. A `wait` or `waitFor` without a label is only a pause, with no caption |
 | `outro` | what else the delivery changed that the video does not show, as the closing card |
 
 ## Choosing the scenes
@@ -47,7 +45,7 @@ A reviewer should understand the change from the video alone, in the order they 
 - **Dark theme** only when the change adds a component, a color or an element whose contrast could differ; otherwise light only.
 - **A narrow viewport** only when the layout changes with the width.
 - **Network waits:** when a step loads data, add `waitFor` on what appears after it, so the video shows the loading and the result rather than a jump.
-- **Labels say what the reviewer should notice** ("o erro aparece embaixo"), not only the action ("tecla Tab"). Keep them under about 60 characters, because they sit on one line.
+- **Labels say what the reviewer should notice** ("o erro aparece embaixo"), not only the action ("tecla Tab"). Keep them under about 60 characters, so they fit the band on one or two lines; each stays up for its reading time, so a longer label makes a slower video.
 
 ## Steps from the tests
 

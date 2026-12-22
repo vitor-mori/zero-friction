@@ -88,7 +88,7 @@
     "deviceScaleFactor": 1,
     "beforeAfter": "side-by-side",
     "video": { "enabled": true, "maxSeconds": 120, "format": "mp4", "width": 1280, "height": 720, "paceMs": 900, "highlight": true, "captions": true, "cards": true, "sheet": true },
-    "audio": { "narration": false, "music": "none", "musicVolume": 0.12, "tts": "auto", "voice": "", "lang": "", "piperModel": "" },
+    "audio": { "music": "none", "musicVolume": 0.12 },
     "maxUploadMB": 10,
     "attachTo": "tracker",
     "noteTemplate": "",

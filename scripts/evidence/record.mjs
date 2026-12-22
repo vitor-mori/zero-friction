@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Records the evidence video of a delivery: one video, one scene per story or page, with the steps the tests
-// already check. Each scene opens with a short card (its title and what changed); each step rings its target,
-// dims the rest and shows a caption; a last card can list what else the delivery brings. Optional sound: each
-// step narrated by a local text-to-speech engine, and a background track (generated or the project's file).
+// already check. Each scene opens with a card (its title and what changed); each step rings its target and dims
+// the rest while its caption shows in a band at the bottom; a last card can list what else the delivery brings.
+// Cards and captions are laid over the joined video by ffmpeg, so they keep the same font, size and place in
+// every scene, and each stays up long enough to be read. No narration. Optional background music.
 // Also saves a contact sheet: one frame per step with its caption, so a reviewer (or the agent) checks the
 // whole flow at a glance. Everything goes into the delivery's evidence folder.
 //
@@ -21,11 +22,11 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, evidenceDir } from '../lib/config.mjs';
 import { evidenceSettings, labelsFor, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
-import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, sayFor, sayForScene, beatFor, cardMs, overlayScript, placeNarration, concatArgs, convertArgs, CAPTION_BAND } from '../lib/video-script.mjs';
+import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, beatFor, cardMs, overlayScript, placeOnTimeline, composeArgs, convertArgs, captionHtml, cardHtml, CAPTION_BAND, VIDEO_BAND } from '../lib/video-script.mjs';
 import { storyUrls, resolveBase } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { collect } from './collect.mjs';
-import { hasFfmpeg, ffmpeg, duration, speak, musicFor, addSound } from './audio.mjs';
+import { hasFfmpeg, ffmpeg, duration, musicFor, addSound } from './audio.mjs';
 
 export { STEP_KINDS, stepLabel, validateSteps };
 
@@ -52,7 +53,12 @@ async function runStep(page, s) {
   else if (s.wait) await page.waitForTimeout(Number(s.wait));
 }
 
-const box = async (page, sel) => { try { return sel ? await page.locator(sel).first().boundingBox({ timeout: 3000 }) : null; } catch { return null; } };
+// The target's box, or null when it is not on screen (gone after the step, as when a click changes the view), so
+// the ring never stays on an empty spot. isVisible does not wait, so a target that left costs no time.
+const box = async (page, sel) => {
+  if (!sel) return null;
+  try { const loc = page.locator(sel).first(); return (await loc.isVisible()) ? await loc.boundingBox({ timeout: 1000 }) : null; } catch { return null; }
+};
 const ov = (page, fn, ...a) => page.evaluate(([f, args]) => window.__zfEvidence?.[f]?.(...args), [fn, a]).catch(() => {});
 
 // The area a scene uses: the union of the content box after load and after each step, so the video frames only
@@ -137,23 +143,17 @@ if (isMain(import.meta.url)) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-record-'));
   const notes = [];
   const ff = hasFfmpeg();
+  // With ffmpeg, cards and captions are laid over the joined video at fixed places; without it they are drawn on
+  // the page, so the video still carries them.
+  const laid = ff && (V.captions || V.cards);
+  const band = laid && V.captions ? VIDEO_BAND : 0;
+  if (!ff && (V.captions || V.cards)) notes.push('ffmpeg is not found, so captions and cards are drawn on the page (their size and place follow each scene) instead of in a fixed band');
 
-  // Narration first, so each step waits as long as its sentence takes.
-  const A = settings.audio;
-  const narrate = A.narration && ff;
-  if (A.narration && !ff) notes.push('narration needs ffmpeg (PATH, ZF_FFMPEG, evidence.ffmpeg or ffmpeg-static); the captions carry the text');
-  let n = 0;
-  const voice = (text) => {
-    if (!narrate || !text) return null;
-    const r = speak(text, path.join(tmpDir, `say-${++n}.wav`), A);
-    if (r.error) { if (!notes.some((x) => x.startsWith('narration:'))) notes.push(`narration: ${r.error}; the captions carry the text`); return null; }
-    return r;
-  };
-
-  const clips = []; const clipMs = []; const events = []; const frames = [];
+  const clips = []; const clipMs = []; const texts = []; const frames = [];
   let truncated = false; let mode = ''; let sheet = null;
   const started = Date.now();
   const widest = Math.max(...settings.viewports);
+  const outroItems = script.outro;
   try {
     for (const [i, sc] of script.scenes.entries()) {
       if ((Date.now() - started) / 1000 > V.maxSeconds) { truncated = true; break; }
@@ -163,9 +163,10 @@ if (isMain(import.meta.url)) {
       let size = { width, height: 800 }; let zoom = 1;
       if (settings.crop === 'content') {
         const b = await sceneBox(browser, target, sc.steps, { width, height: 800 }, theme, settings);
-        // Room under the content for the caption, so it never covers the component.
-        const band = V.captions ? CAPTION_BAND : 0;
-        if (b) { zoom = Math.max(1, Math.min(3, Math.floor(Math.min(V.width / b.width, V.height / (b.height + band))))); size = { width: b.width * zoom, height: (b.height + band) * zoom }; }
+        // On the page only when the caption is drawn there: room under the content so it never covers it.
+        const room = !laid && V.captions ? CAPTION_BAND : 0;
+        const stageH = V.height - band;
+        if (b) { zoom = Math.max(1, Math.min(3, Math.floor(Math.min(V.width / b.width, stageH / (b.height + room))))); size = { width: b.width * zoom, height: (b.height + room) * zoom }; }
       }
       // An even size: video encoders refuse odd widths and heights.
       size = { width: size.width + (size.width % 2), height: Math.max(size.height + (size.height % 2), 240) };
@@ -177,55 +178,66 @@ if (isMain(import.meta.url)) {
       await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
       if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
       await page.evaluate(overlayScript());
-      if ((V.highlight || V.captions || V.cards) && !(await page.evaluate(() => !!document.querySelector('[data-zf-evidence]')).catch(() => false))
-        && !notes.some((x) => x.startsWith('overlay'))) notes.push('overlay: the page did not take the layer that draws cards, rings and captions, so the video has none of them; check the contact sheet');
+      if ((V.highlight || (!laid && (V.captions || V.cards))) && !(await page.evaluate(() => !!document.querySelector('[data-zf-evidence]')).catch(() => false))
+        && !notes.some((x) => x.startsWith('overlay'))) notes.push(`overlay: the page did not take the layer that draws the rings${laid ? '' : ', cards and captions'}, so the video has none of them; check the contact sheet`);
       const lead = at(); // the blank moment before the page loaded is cut when the scenes are joined
+      const rel = () => at() - lead;
       const shot = async (label) => {
         const p = path.join(tmpDir, `frame-${String(frames.length + 1).padStart(3, '0')}.png`);
         await page.screenshot({ path: p });
         frames.push({ file: p, label });
       };
-      if (V.cards && (sc.title || sc.description)) {
-        const v = voice(sayForScene(sc));
-        if (v) events.push({ clip: i, at: at() - lead, file: v.file });
-        await ov(page, 'card', sc.title, sc.description, []);
-        await page.waitForTimeout(cardMs(sc.title, sc.description, v?.seconds));
-        await ov(page, 'card', '', '', []);
-      }
-      await page.waitForTimeout(500); // the first state, before anything happens
+      const card = async (title, text, items) => {
+        const ms = cardMs(title, text, items);
+        const from = rel();
+        if (!laid) await ov(page, 'card', title, text, items);
+        await page.waitForTimeout(ms);
+        if (!laid) await ov(page, 'card', '', '', []);
+        texts.push({ kind: 'card', clip: i, from, to: rel(), title, text, items });
+      };
+      if (V.cards && (sc.title || sc.description)) await card(sc.title, sc.description, []);
+      await page.waitForTimeout(600); // the first state, before anything happens
       if (V.sheet || rec.mode === 'frames') await shot(sc.title ? `${sc.title}: ${L.step.start}` : L.step.start);
       for (const s of sc.steps) {
         if ((Date.now() - started) / 1000 > V.maxSeconds) { truncated = true; break; }
+        // A wait with no label is only a pause for the page: no ring, caption, frame or reading time.
+        if ((s.wait || s.waitFor) && !s.label) { await runStep(page, s); continue; }
         const label = stepLabel(s, L);
-        const v = voice(sayFor(s, L));
-        if (v) events.push({ clip: i, at: at() - lead, file: v.file });
         await page.evaluate(overlayScript()); // after a navigation the layer is new
         const sel = selectorOf(s);
+        const from = rel();
         if (V.highlight) await ov(page, 'ring', await box(page, sel));
-        if (V.captions) await ov(page, 'caption', label);
-        if (V.highlight && sel) await page.waitForTimeout(350); // see the target before it changes
+        if (V.captions && !laid) await ov(page, 'caption', label);
+        if (V.highlight && sel) await page.waitForTimeout(400); // see the target before it changes
         await runStep(page, s);
         if (V.highlight) await ov(page, 'ring', await box(page, sel));
-        await page.waitForTimeout(Math.max(200, beatFor(V.paceMs, v?.seconds) - 350));
+        // The step stays until its caption has been read.
+        await page.waitForTimeout(Math.max(300, beatFor(V.paceMs, V.captions ? label : '') - (rel() - from)));
         if ((V.sheet || rec.mode === 'frames') && !s.wait && !s.waitFor) await shot(label);
         if (V.highlight) await ov(page, 'ring', null);
+        if (V.captions) texts.push({ kind: 'caption', clip: i, from, to: rel(), text: label });
       }
-      if (V.captions) await ov(page, 'caption', '');
-      if (i === script.scenes.length - 1 && script.outro.length && V.cards) {
-        const v = voice(`${L.outro}: ${script.outro.join('. ')}`);
-        if (v) events.push({ clip: i, at: at() - lead, file: v.file });
-        await ov(page, 'card', L.outro, '', script.outro);
-        await page.waitForTimeout(cardMs(L.outro, script.outro.join(' '), v?.seconds));
-      }
+      if (V.captions && !laid) await ov(page, 'caption', '');
+      if (i === script.scenes.length - 1 && outroItems.length && V.cards) await card(L.outro, '', outroItems);
       const ms = at();
       const clip = await rec.stop();
       if (clip) {
         const total = ff ? Math.round(duration(clip) * 1000) || ms : ms;
         // The recording started a little before t0 (screencast) or at the page's creation (recordVideo): cut what
-        // is before the loaded page, keeping the end, so narration stays where it was timed.
+        // is before the loaded page, keeping the end, so the texts stay where they were timed.
         const startMs = Math.max(0, total - (ms - lead));
         clips.push({ file: clip, startMs }); clipMs.push(total - startMs);
       }
+    }
+    // The images laid over the video: one per caption and card, rendered once with the same style.
+    if (laid && clips.length) {
+      const pg = await browser.newPage({ viewport: { width: V.width, height: V.height } });
+      for (const [k, t] of texts.entries()) {
+        await pg.setContent(t.kind === 'card' ? cardHtml(t, { width: V.width, height: V.height }) : captionHtml(t.text, { width: V.width, band: VIDEO_BAND }));
+        t.file = path.join(tmpDir, `text-${String(k + 1).padStart(3, '0')}.png`);
+        await pg.locator('#t').screenshot({ path: t.file });
+      }
+      await pg.close();
     }
     // The contact sheet: every step's frame with its caption, in order.
     if (frames.length && (V.sheet || !clips.length)) {
@@ -239,22 +251,24 @@ if (isMain(import.meta.url)) {
     }
   } finally { await browser.close(); }
 
-  // Join the scenes, add the sound, convert.
+  // Join the scenes, lay the texts over them, add the music, convert.
+  const A = settings.audio;
   let outputs = [];
   let format = '';
   if (clips.length && ff) {
     const joined = path.join(tmpDir, 'joined.mp4');
-    const j = ffmpeg(concatArgs(clips, joined, { width: V.width, height: V.height }));
+    const placed = laid ? placeOnTimeline(texts.filter((t) => t.file), clipMs) : [];
+    const overlays = placed.map((t) => ({ file: t.file, x: 0, y: t.kind === 'card' ? 0 : V.height - VIDEO_BAND, from: t.from, to: t.to }));
+    const j = ffmpeg(composeArgs(clips, joined, { width: V.width, height: V.height, band, overlays }));
     if (!j.ok) { notes.push(`ffmpeg could not join the scenes (${j.error}); kept them apart`); outputs = clips.map((c) => c.file); format = path.extname(clips[0].file).slice(1); }
     else {
       const seconds = duration(joined) || clipMs.reduce((a, b) => a + b, 0) / 1000;
-      const narration = placeNarration(events, clipMs);
       const music = musicFor(A, seconds, tmpDir, root);
       if (music.error) notes.push(music.error);
       format = V.format;
       const out = path.join(tmpDir, `video--${name}.${format}`);
-      if ((narration.length || music.file) && format === 'gif') notes.push('gif has no sound; set evidence.video.format to mp4 to hear the narration or music');
-      const sound = (narration.length || music.file) && format !== 'gif' ? addSound({ video: joined, out, seconds, narration, music: music.file, audio: A, format }) : null;
+      if (music.file && format === 'gif') notes.push('gif has no sound; set evidence.video.format to mp4 to hear the music');
+      const sound = music.file && format !== 'gif' ? addSound({ video: joined, out, seconds, music: music.file, audio: A, format }) : null;
       if (sound?.error) notes.push(sound.error);
       if (!sound?.file) {
         if (format === 'mp4') fs.renameSync(joined, out);
@@ -264,7 +278,7 @@ if (isMain(import.meta.url)) {
     }
   } else if (clips.length) {
     format = path.extname(clips[0].file).slice(1);
-    notes.push(`ffmpeg is not found (PATH, ZF_FFMPEG, evidence.ffmpeg or ffmpeg-static): ${clips.length > 1 ? 'each scene is its own video' : 'the video stays as recorded'}${format === 'mp4' ? ' (AV1, which some players, Safari among them, do not open)' : ''}${A.narration || A.music !== 'none' ? ', with no sound' : ''}`);
+    notes.push(`ffmpeg is not found (PATH, ZF_FFMPEG, evidence.ffmpeg or ffmpeg-static): ${clips.length > 1 ? 'each scene is its own video' : 'the video stays as recorded'}${format === 'mp4' ? ' (AV1, which some players, Safari among them, do not open)' : ''}${A.music !== 'none' ? ', with no music' : ''}`);
     outputs = clips.map((c, i) => { const f = path.join(tmpDir, `video--${name}${clips.length > 1 ? `--${i + 1}` : ''}${path.extname(c.file)}`); fs.renameSync(c.file, f); return f; });
   } else {
     format = 'png-steps';
@@ -278,6 +292,6 @@ if (isMain(import.meta.url)) {
   fs.writeFileSync(path.join(dir, `video--${name}.script.json`), `${JSON.stringify(script, null, 2)}\n`);
   fs.rmSync(tmpDir, { recursive: true, force: true });
   const out = { files: c.copied, sheet: s ? s.copied[0] : null, format, recorder: mode, scenes: script.scenes.length, seconds: Math.round((Date.now() - started) / 1000), truncated,
-    narration: events.length > 0, kept: c.kept, ...(notes.length ? { notes } : {}) };
+    texts: laid ? 'laid over the video' : 'on the page', kept: c.kept, ...(notes.length ? { notes } : {}) };
   console.log(flags.json ? JSON.stringify(out, null, 2) : `${out.files.length ? `video: ${out.files.join(', ')}` : 'no video'}${out.sheet ? `; contact sheet: ${out.sheet}` : ''} (${format}, ${out.scenes} scene(s), ${out.seconds}s${truncated ? ', cut at the limit' : ''})${notes.length ? `\n${notes.join('\n')}` : ''}`);
 }

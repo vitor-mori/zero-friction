@@ -1,3 +1,15 @@
+# EDD results (2026-12-22, 0.12.0)
+
+No narration (the person found the voices bad and overlapping); captions and cards laid over the joined video by ffmpeg at fixed places, each up for its reading time; a ring that leaves when its target does; unlabeled waits as plain pauses. Round `2026-12-22-231311-v0120`.
+
+| Case | Passed |
+|---|---|
+| cov-evidence-video, run1 / run2 | 4/4, 4/4 (+1 needs a trace) |
+
+- First grading failed two checks on the graders, not the runs: both runs recorded the select on its story without a play (`Complete`), as 0.11.1 asks, and one ended a scene with an unlabeled `waitFor`, which 0.12.0 makes a plain pause. The graders now accept both.
+- Run2 found that `check-recorder.mjs` said "ready" while no browser could start; the skill now runs `check-browser.mjs` too.
+- A real ffmpeg run in the unit tests checks the layout: the card covers the frame in its window, the scene shows after it, the caption sits in the band only in its window and the band is dark otherwise. 217 unit tests.
+
 # EDD results (2026-12-22, 0.11.1)
 
 Fixes from the first real recording (Aura session, DEV-1006 in particles): the overlay now installs once the page has a body, the caption has its own band under the content, the blank start of each scene is cut, stories with a play are recorded from their start state, and ffmpeg is found outside PATH without ffprobe. Round `2026-12-22-225219-v0111`.

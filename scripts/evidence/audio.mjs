@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-// Sound for evidence videos: narration with a local text-to-speech engine (no cloud service), a generated or
-// project-supplied background track, and the mix onto the video. Everything here needs ffmpeg on PATH.
-// Usage:
-//   audio.mjs check [--json]                         which engine narrates on this machine, and whether ffmpeg is there
-//   audio.mjs say "<text>" --out <file.wav> [--json] tries the engine (writes a short clip)
+// ffmpeg for evidence videos, and their optional sound: a generated or project-supplied background track mixed
+// onto the video. There is no narration: the texts on screen carry the story.
+// Usage: audio.mjs check [--json]   whether ffmpeg is there and the music the config asks for can be used
 // Exit 0 ready; 1 something the config asks for is missing (printed); 2 bad usage.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,9 +10,8 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
 import { createRequire } from 'node:module';
-import { ttsCommand, synthMusicArgs, mixArgs, parseDuration } from '../lib/video-script.mjs';
+import { synthMusicArgs, mixArgs, parseDuration } from '../lib/video-script.mjs';
 
-const win = process.platform === 'win32';
 
 // Which ffmpeg to run: ZF_FFMPEG or FFMPEG_PATH, then evidence.ffmpeg in the config (a path; the user file is the
 // place for it, since it is this machine's), then the ffmpeg-static package when the project has it, then PATH.
@@ -37,11 +34,6 @@ const ffbin = () => {
   return bin;
 };
 
-export function has(cmd) {
-  const probe = win ? spawnSync('where', [cmd], { stdio: 'ignore' }) : spawnSync('sh', ['-c', `command -v "${cmd.replace(/"/g, '')}"`], { stdio: 'ignore' });
-  return probe.status === 0;
-}
-
 export const hasFfmpeg = () => !!ffbin();
 
 export function ffmpeg(args) {
@@ -57,20 +49,6 @@ export function duration(file) {
   return parseDuration(r.stderr);
 }
 
-// Writes text as speech to out (a wav). Returns { file, seconds } or { error }.
-export function speak(text, out, audio, { check = has } = {}) {
-  const c = ttsCommand({ setting: audio.tts, has: check, text, out, lang: audio.lang, voice: audio.voice, piperModel: audio.piperModel });
-  if (!c) return { error: 'no text-to-speech engine on this machine (macOS say, Windows speech, piper or espeak-ng), and evidence.audio.tts sets no command' };
-  const r = spawnSync(c.cmd, c.args, { input: c.stdin, encoding: 'utf8', timeout: 60000 });
-  if (r.status !== 0 || !fs.existsSync(c.out)) return { error: `${c.engine} failed: ${(r.stderr || r.error?.message || '').trim().slice(0, 200)}` };
-  let file = c.out;
-  if (!file.endsWith('.wav')) { // say writes aiff: one format for the mix
-    const wav = file.replace(/\.\w+$/, '.wav');
-    if (ffmpeg(['-y', '-i', file, wav]).ok) file = wav;
-  }
-  return { file, seconds: duration(file), engine: c.engine };
-}
-
 // The background track for a video of this length: generated, a project file, or none.
 export function musicFor(audio, seconds, tmpDir, root) {
   if (!audio.music || audio.music === 'none') return { file: '' };
@@ -83,39 +61,33 @@ export function musicFor(audio, seconds, tmpDir, root) {
   return fs.existsSync(f) ? { file: f } : { file: '', error: `evidence.audio.music points to ${audio.music}, which does not exist` };
 }
 
-// Puts narration and music on the video. Returns { file } or { error } (the silent video stays usable).
-export function addSound({ video, out, seconds, narration, music, audio, format }) {
-  const args = mixArgs({ video, out, seconds, narration, music, musicVolume: audio.musicVolume, format });
+// Puts the music under the video. Returns { file } or { error } (the silent video stays usable).
+export function addSound({ video, out, seconds, music, audio, format }) {
+  const args = mixArgs({ video, out, seconds, music, musicVolume: audio.musicVolume, format });
   if (!args) return { error: 'nothing to mix' };
   const r = ffmpeg(args);
   return r.ok ? { file: out } : { error: `ffmpeg could not mix the sound: ${r.error}` };
 }
 
-export function audioCheck(settings, { check = has, ff = hasFfmpeg } = {}) {
+export function audioCheck(settings, { ff = hasFfmpeg, root = process.cwd() } = {}) {
   const a = settings.audio;
-  const wants = { narration: !!a.narration, music: a.music && a.music !== 'none' ? a.music : '' };
-  const engine = ttsCommand({ setting: a.tts, has: check, text: 'x', out: 'x.wav', lang: a.lang, voice: a.voice, piperModel: a.piperModel });
+  const music = a.music && a.music !== 'none' ? a.music : '';
   const ffmpegOk = ff();
   const notes = [];
-  if ((wants.narration || wants.music) && !ffmpegOk) notes.push('Sound needs ffmpeg (on PATH, ZF_FFMPEG, evidence.ffmpeg or the ffmpeg-static package); videos stay silent without it.');
-  if (wants.narration && !engine) notes.push('Narration is on but no text-to-speech engine was found: macOS has say, Windows has its own speech, Linux needs piper (with evidence.audio.piperModel) or espeak-ng; or set evidence.audio.tts to a command with {text} and {out}. Captions still show on screen.');
-  return { code: notes.length ? 1 : 0, ...wants, engine: engine?.engine || null, ffmpeg: ffmpegOk, message: notes.join('\n') || (wants.narration || wants.music ? 'Ready to add sound.' : 'Sound is off (evidence.audio).') };
+  if (music && !ffmpegOk) notes.push('Music needs ffmpeg (on PATH, ZF_FFMPEG, evidence.ffmpeg or the ffmpeg-static package); videos stay silent without it.');
+  if (music && music !== 'synth' && !fs.existsSync(path.resolve(root, music))) notes.push(`evidence.audio.music points to ${music}, which does not exist.`);
+  return { code: notes.length ? 1 : 0, music, ffmpeg: ffmpegOk, message: notes.join('\n') || (music ? 'Ready to add music.' : 'No sound (evidence.audio.music is none).') };
 }
 
 if (isMain(import.meta.url)) {
   const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
-  const { config } = loadConfig();
+  const { root, config } = loadConfig();
   const settings = evidenceSettings(config);
   if (_[0] === 'check') {
-    const r = audioCheck(settings);
+    const r = audioCheck(settings, { root });
     console.log(flags.json ? JSON.stringify(r) : r.message);
     process.exit(r.code);
   }
-  if (_[0] === 'say' && _[1] && typeof flags.out === 'string') {
-    const r = speak(_[1], path.resolve(flags.out), settings.audio);
-    console.log(flags.json ? JSON.stringify(r) : r.error || `${r.file} (${r.seconds.toFixed(1)} s, ${r.engine})`);
-    process.exit(r.error ? 1 : 0);
-  }
-  console.error('Usage: audio.mjs check [--json] | audio.mjs say "<text>" --out <file.wav> [--json]');
+  console.error('Usage: audio.mjs check [--json]');
   process.exit(2);
 }
