@@ -20,8 +20,10 @@ export function rewrite(input, env = process.env) {
   const cmd = input.tool_input.command;
   if (/^\s*rtk\s/.test(cmd)) return null;
   const r = spawnSync(bin, ['rewrite', cmd], { encoding: 'utf8', timeout: 3000, env });
+  // The answer is in stdout, not in the exit code: rtk rewrite prints the new command and can exit non-zero
+  // when it rewrote one (seen on Windows, rtk with Git Bash). A rewrite is one line that starts with rtk.
   const next = String(r.stdout || '').trim();
-  if (r.status !== 0 || !next || next === cmd.trim() || next.includes('\n')) return null;
+  if (r.error || r.signal || !next || next === cmd.trim() || next.includes('\n') || !/^rtk\s/.test(next)) return null;
   return { ...input.tool_input, command: next };
 }
 
