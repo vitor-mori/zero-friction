@@ -1,3 +1,7 @@
+# EDD results (2026-12-22, 0.13.1)
+
+Script fixes from the Aura session's 0.13.0 recording (ring measured again through each step's hold, last text kept to the last frame, negative ring offset, music brought to a standard loudness): unit tests only, no skill behaviour changed. 218 unit tests.
+
 # EDD results (2026-12-22, 0.13.0)
 
 The ring in the project's focus style (`evidence.video.ring`, or `ring` in the script), placed through the page's zoom and round the control a person sees; scenes dip through the background and texts fade in and out. 0.12.1 (texts in sync with the picture) is a script fix with unit tests only. Rounds `2026-12-22-233711-v0130` and `2026-12-22-234039-v0130b`.

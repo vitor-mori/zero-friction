@@ -271,7 +271,7 @@
               "color": { "type": "string", "description": "Ring colour: a CSS colour or the design system's variable for focus" },
               "width": { "type": "number", "minimum": 0, "maximum": 12, "description": "Ring width in CSS pixels" },
               "radius": { "type": "number", "minimum": 0, "maximum": 64, "description": "Corner radius in CSS pixels" },
-              "offset": { "type": "number", "minimum": 0, "maximum": 24, "description": "Space between the target and the ring" },
+              "offset": { "type": "number", "minimum": -12, "maximum": 24, "description": "Space between the target and the ring; negative draws it inside, as some focus styles do" },
               "dim": { "type": ["string", "boolean"], "description": "Shade over the rest of the page (a CSS colour), or none / false for no shade" }
             },
             "additionalProperties": false
@@ -283,7 +283,7 @@
         "audio": { "type": "object", "additionalProperties": false, "description": "Optional background music for the video; needs ffmpeg. There is no narration: narration, tts, voice, lang and piperModel are accepted from 0.11 configs and ignored", "properties": {
           "narration": { "type": "boolean", "description": "Ignored (narration was removed in 0.12.0)" },
           "music": { "type": "string", "description": "none, synth (a generated soft track) or the path of an audio file the project may use" },
-          "musicVolume": { "type": "number", "minimum": 0, "maximum": 1 },
+          "musicVolume": { "type": "number", "minimum": 0, "maximum": 1, "description": "Over the track brought to a standard loudness first: 1 is full, 0.5 (default) a background level" },
           "tts": { "type": "string", "description": "Ignored" },
           "voice": { "type": "string", "description": "Ignored" },
           "lang": { "type": "string", "description": "Ignored" },

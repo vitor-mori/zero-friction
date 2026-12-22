@@ -789,3 +789,8 @@ O que a implementação fez diferente ou ainda não confirmou:
 - **No estilo do design system.** `evidence.video.ring` (cor, largura, raio, afastamento, sombra) ou `ring` no roteiro; aceita variáveis CSS da página (`var(--focus-ring, #2563eb)`). A skill tira dos tokens de foco do projeto e só grava no config com um sim.
 - **Transições.** O anel desliza de um alvo ao outro e aparece e some com fade; cada cena entra e sai pela cor do fundo; legendas e cartões entram e saem com fade.
 - **Áudio do particles:** pendente; a música de fundo já aceita um arquivo do projeto (`evidence.audio.music`).
+
+## Notas da implementação (v0.13.1)
+
+- **Da regravação na Aura com a 0.13.0:** o anel é medido de novo a cada ~150 ms enquanto o passo fica na tela, então sai quando o alvo some logo depois do clique (o relógio que passa para os minutos); um texto que termina a menos de 0,8 s do fim fica até o último quadro, sem a página piscar; `ring.offset` aceita negativo (-12 a 24), como o foco do particles (-2 px).
+- **Volume da música:** a trilha passa por `loudnorm` (-16 LUFS) antes do `volume`, então `musicVolume` vale igual para qualquer arquivo; o padrão foi de 0,12 para 0,5 (a trilha do particles saiu com média de -35 dB).

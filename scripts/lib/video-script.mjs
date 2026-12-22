@@ -89,11 +89,11 @@ export function cardMs(title = '', description = '', items = []) {
 // the page, so the page's variables reach it. dim: the shade over the rest of the page, or none.
 export const RING_DEFAULTS = { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' };
 const cssValue = (v, d) => { const t = String(v ?? '').replace(/[<>{};\\`$'"]/g, '').trim(); return t || d; };
-const num = (v, d, max) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.min(Number(v), max) : d);
+const num = (v, d, max, min = 0) => (v !== '' && v !== null && Number.isFinite(Number(v)) && Number(v) >= min ? Math.min(Number(v), max) : d);
 export function ringStyle(ring = {}) {
   const r = { ...RING_DEFAULTS, ...(ring || {}) };
   const dim = r.dim === false || r.dim === 'none' ? 'none' : cssValue(r.dim, RING_DEFAULTS.dim);
-  return { color: cssValue(r.color, RING_DEFAULTS.color), width: num(r.width, 3, 12), radius: num(r.radius, 6, 64), offset: num(r.offset, 4, 24), dim };
+  return { color: cssValue(r.color, RING_DEFAULTS.color), width: num(r.width, 3, 12), radius: num(r.radius, 6, 64), offset: num(r.offset, 4, 24, -12), dim }; // a negative offset draws the ring inside the target, as some focus styles do
 }
 
 // The overlay layer, injected into the page: a scene card, a ring around the target with the rest dimmed, and
@@ -210,12 +210,14 @@ export function synthMusicArgs(seconds, out) {
   return ['-y', '-f', 'lavfi', '-i', `aevalsrc=${expr}:s=44100:d=${s}`, '-af', `lowpass=f=1800,afade=t=in:d=1.5,afade=t=out:st=${Math.max(0, s - 2)}:d=2`, '-c:a', 'pcm_s16le', out];
 }
 
-// ffmpeg: put the background track (looped) under the video, faded in and out.
-export function mixArgs({ video, out, seconds, music = '', musicVolume = 0.12, format = 'mp4' }) {
+// ffmpeg: put the background track (looped) under the video, faded in and out. The track is first brought to a
+// standard loudness (-16 LUFS), so musicVolume means the same for any file: 1 is full, 0.5 (the default) about
+// 6 dB under it, a background level with no voice to compete with.
+export function mixArgs({ video, out, seconds, music = '', musicVolume = 0.5, format = 'mp4' }) {
   if (!music) return null;
   const s = Math.max(1, seconds);
   const args = ['-y', '-i', video, '-stream_loop', '-1', '-i', music,
-    '-filter_complex', `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${musicVolume},afade=t=in:d=1,afade=t=out:st=${Math.max(0, s - 1.5).toFixed(2)}:d=1.5[a]`,
+    '-filter_complex', `[1:a]aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,volume=${musicVolume},afade=t=in:d=1,afade=t=out:st=${Math.max(0, s - 1.5).toFixed(2)}:d=1.5[a]`,
     '-map', '0:v', '-map', '[a]', '-t', String(s)];
   if (format === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '34', '-c:a', 'libopus');
   else args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart');

@@ -17,12 +17,12 @@ All live under `evidence` in `.zero-friction/config.json`. A missing field takes
 | `video.width`, `video.height` | `1280`, `720` | the joined video's frame; each scene is scaled to fit and centred |
 | `video.paceMs` | `900` | the shortest time a step stays on screen; a step with a caption stays at least as long as it takes to read it |
 | `video.highlight` | `true` | ring the step's target and dim the rest |
-| `video.ring` | blue, 3 px, radius 6, offset 4, dim | the ring in the project's own focus style: `color`, `width`, `radius`, `offset`, `dim` (`none` for no shade). Set it from the design system's focus tokens; a CSS variable of the page works (`var(--focus-ring)`) |
+| `video.ring` | blue, 3 px, radius 6, offset 4, dim | the ring in the project's own focus style: `color`, `width`, `radius`, `offset`, `dim` (`offset` may be negative, -12 to 24) (`none` for no shade). Set it from the design system's focus tokens; a CSS variable of the page works (`var(--focus-ring)`) |
 | `video.captions` | `true` | the step's label in a band at the bottom of the frame, same size and place in every scene |
 | `video.cards` | `true` | a full-frame card with the scene's title and description before it; the outro list at the end |
 | `video.sheet` | `true` | a contact sheet next to the video: one frame per step with its caption |
 | `audio.music` | `none` | `synth` (a soft generated track) or the path of an audio file the project may use |
-| `audio.musicVolume` | `0.12` | 0 to 1 |
+| `audio.musicVolume` | `0.5` | 0 to 1, over the track brought to a standard loudness first: 1 is full, 0.5 a background level, the same for any file |
 | `ffmpeg` | `""` | the path of the ffmpeg to use on this machine; set it in the user file (`config.mjs set evidence.ffmpeg <path> --user`). Empty: `ZF_FFMPEG`, `FFMPEG_PATH`, the project's `ffmpeg-static` package, then PATH. ffprobe is not needed |
 | `maxUploadMB` | `10` | larger videos are shrunk before attaching (GitHub's limit for videos on free plans); files still too large are named and left out |
 | `attachTo` | `tracker` | `tracker` (the PR when there is no tracker), `pr`, `both`, `none` |
