@@ -27,6 +27,8 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `gitHost.baseBranch` | `git symbolic-ref refs/remotes/origin/HEAD` | branch name |
 | `gitHost.connection` | briefing item 2 | the option chosen, such as `gh`, `glab`, `mcp:atlassian`, `rest` |
 | `tracker.kind`, `tracker.connection` | briefing item 1 | such as `jira` and `mcp:atlassian`, or `none` and empty |
+| `issueUpdates.mode`, `issueUpdates.on` | briefing item 1b | `ask` with `implemented: ["comment"]` and `prOpened: ["link"]` by default; `auto` only on the person's word, in the project file; `off` when the team does not want the agent writing to issues. Status actions name the workflow's transitions as the tracker shows them (`status:In Progress`) |
+| `issueUpdates.commentTemplate` | only when the team has a format for these comments | a markdown file with `{{summary}}`, `{{items}}`, `{{pr}}` and the other placeholders `updating-issues` lists |
 | `tracker.issuePattern` | keys in `git log --oneline -200` and branch names | a regular expression, such as `[A-Z][A-Z0-9]+-\\d+` |
 | `stackSkills` | the stack skills generated | glob → list of skill names; per project, see [Projects](#projects) |
 | `protectMainCheckout` | template | `false`; `true` only when the person wants implementers kept out of the main checkout |

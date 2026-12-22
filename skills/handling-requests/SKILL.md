@@ -12,7 +12,8 @@ Every request starts here. The goal is to spend effort in proportion to the requ
 1. Read the settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get <key>` (`orchestration`, `gitHost`, `tracker`, `languages`). If it says the project is not set up, offer `setting-up-projects` and go on with the template defaults it prints.
 2. Map what the change touches with codegraph when installed, otherwise with Grep/Glob: the files, their callers, tests and exports. This is base rule 2; it also feeds the next three steps.
 3. For the touched files, run `config.mjs for <file>`: it gives each file's project (`name`, `path`, `type` app or library) and the sizing that applies there. A workspace can mix apps and libraries, so a change can touch several projects of different types.
-4. If the request names an open delivery, or `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists one on the same subject, continue it instead (section 6).
+4. If the request is an issue key or a tracker link, or a pasted issue that has a key, load `updating-issues` and start from that issue (read it, use its key, never create another one); then go on here with the issue as the request.
+5. If the request names an open delivery, or `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists one on the same subject, continue it instead (section 6).
 
 ## 2. Find the affected specs
 
@@ -112,7 +113,7 @@ The delivery folder is the handoff between sessions, agents and models, so read 
 ## 7. When run-delivery returns
 
 - **needs-decision:** gather the `decisions` from the result (they are also in the block files). Ask them all in one numbered message, each with the recommendation from the block file, in plain language (`asking-questions` format). Write each answer into `plan.md` under its block as `Decided: <question> → <answer> (YYYY-MM-DD)`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/merge-block-states.mjs" <id>`, then relaunch with the same arguments.
-- **done:** show what the person needs to validate and nothing else: the PR link (or the `delivery/<id>` branch in branch-only mode), what changed in two or three lines, the story or playground link or screenshot when something visual changed, and suggestion-level findings only if they need a choice. After the OK, hand off to `delivering` for merge and closing.
+- **done:** show what the person needs to validate and nothing else: the PR link (or the `delivery/<id>` branch in branch-only mode), what changed in two or three lines, the story or playground link or screenshot when something visual changed, and suggestion-level findings only if they need a choice. With a tracker issue for the delivery, add the `implemented` event of `updating-issues` to this message (proposed text in mode ask, a one-line report in mode auto). After the OK, hand off to `delivering` for merge and closing.
 - **failed:** say in one line which block or check failed and why, and offer the next step (fix in session, relaunch, or change the plan).
 
 Base rule 7 applies to every return: when an agent or the workflow comes back with nothing for the person, send no message. A line like "No questions" or "Nenhuma pergunta" is noise; go straight to the next step.

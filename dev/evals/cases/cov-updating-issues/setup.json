@@ -1,0 +1,11 @@
+{
+  "layers": [
+    "acme-ui/base",
+    "acme-ui/zf-config",
+    "acme-ui/zf-docs"
+  ],
+  "steps": [
+    "node -e \"const f='.zero-friction/config.json';const c=JSON.parse(require('fs').readFileSync(f,'utf8'));c.tracker={kind:'jira',connection:'mcp:atlassian',issuePattern:'ACME-\\\\d+'};require('fs').writeFileSync(f,JSON.stringify(c,null,2)+'\\n')\"",
+    "git commit -qam \"chore: tracker is Jira\""
+  ]
+}

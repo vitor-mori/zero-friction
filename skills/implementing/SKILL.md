@@ -55,7 +55,8 @@ When something visual changed, show the screenshot and link and ask the person t
 
 1. `writing-specs`: one row in the History of the subject spec when behavior, API or a visual default changed. No new spec for a small change.
 2. Public API changed in a library project (`project.type` from `config.mjs for <file>`): `writing-changelogs` (the breaking-change OK was already given in `handling-requests`).
-3. `delivering`: commit, PR or delivery branch.
+3. Tracker issue (the request came from one, or the branch or plan has its key): the `implemented` event of `updating-issues`, usually a comment with what was done, proposed in the report or posted, as `issueUpdates` says.
+4. `delivering`: commit, PR or delivery branch.
 
 ## Examples
 

@@ -39,6 +39,11 @@
   },
   "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "" },
   "tracker": { "kind": "none", "connection": "", "issuePattern": "" },
+  "issueUpdates": {
+    "mode": "ask",
+    "on": { "start": [], "planned": [], "implemented": ["comment"], "prOpened": ["link"], "merged": [] },
+    "commentTemplate": ""
+  },
   "stackSkills": {},
   "protectMainCheckout": false,
   "worktree": { "portBase": 6100, "portsPerSlot": 10, "install": "" },

@@ -79,7 +79,12 @@ Block files are written only by the agent that owns the block; the main session 
 
 ## 6. Tracker issue (optional)
 
-With a tracker in the config (`tracker.kind` not `none`), offer to mirror the plan's items as one issue with a task list. Create or edit it only after the person says yes, because other people see it. The state still lives in the local files, which are faster and cheaper to read than the issue.
+With a tracker in the config (`tracker.kind` not `none`):
+
+- **The delivery already has an issue** (the id is its key): never create another. The `planned` event of `updating-issues` says whether the plan's items go to that issue (`checklist`) and whether to ask first.
+- **No issue yet:** offer to create one with the plan's items as a task list, and create it only after the person says yes, because other people see it. Write its key after the id in the plan's title line, so `delivering` and `updating-issues` find it.
+
+The state still lives in the local files, which are faster and cheaper to read than the issue.
 
 ## 7. Git
 
@@ -96,6 +101,7 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 ## Examples
 
 1. Medium: "add a `clearable` input to the select." → One block, Files limited to the select folder, Interfaces `SelectComponent.clearable`, two items each with a check, the reuse item filled (the text field's clear button found and reused). Acceptance: one plan folder, one block file, no tracker issue without a yes, no empty reuse line.
+4. Request "do PRT-130", an existing Jira issue. → Id `PRT-130`, no new issue; the plan's items go to PRT-130 only if `issueUpdates.on.planned` lists `checklist`. Acceptance: no create call to the tracker.
 2. Large: outline border for text field and select. → Blocks `shared-border` and `select`, with `select` depending on `shared-border` because both touch the field styles. Acceptance: no two blocks with overlapping Files run in parallel.
 3. Batch of three small requests that each edit code and a spec. → One delivery, three blocks with `Depends on: none` and disjoint Files. Acceptance: one plan, one PR at the end.
 
