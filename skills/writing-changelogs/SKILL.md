@@ -33,7 +33,11 @@ First, where the project's changelog comes from: `node "${CLAUDE_PLUGIN_ROOT}/sc
 - **files** (changesets, Nx version plans): one change file per user-facing change, with its bump and text.
 - **buffer** or **none**: as below.
 
-A project can have both: commits for `CHANGELOG.md` and a buffer for the migration guide and `RELEASE-SUMMARY.md`. Then the migration steps go in the buffer and the commit carries one line that points to them; write each change once and link it, rather than three versions of the same text.
+A library often keeps three texts that look alike but serve different readers, and each is written on its own; never propose merging them:
+
+- **`CHANGELOG.md`:** the project's record, read in the repository; generated from commits or change files where the project does that.
+- **`RELEASE-SUMMARY.md`:** a short human summary, reused in Storybook, issue comments and announcements.
+- **The migration buffer or guide** (such as `CHANGES.md`, frozen per version): the steps that consumers' agents follow to migrate, shipped where those agents read them, because consumers who install the package never see the repository's `CHANGELOG.md`.
 
 For a buffer, use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Add to the unreleased part and leave frozen version sections untouched, because users and tools link to them. Follow the file's existing headings and order.
 

@@ -1,3 +1,14 @@
+# EDD results (2026-12-22, 0.10.4)
+
+Changelog renderer for Nx Release, library scopes next to a general scope, and the three changelog texts kept apart. Regression only, one run each, round `2026-12-22-170545-v0104`; the model-graded check judged in the thread.
+
+| Case | Passed |
+|---|---|
+| cov-writing-commit-messages | 6/6 (+1 needs a trace) |
+| small-request | 12/12 |
+
+- The renderer itself was checked against nx 24.1.1 installed from npm: three change lines in one commit became three entries under their types' titles, the `breaking` line also listed under breaking changes, and a commit without lines rendered as Nx renders it. The unit tests use a stub of nx's renderer (206 tests).
+
 # EDD results (2026-12-22, 0.10.3)
 
 Commit convention and changelog source. Runner subagents (`run-local.mjs prepare`/`grade`), round `2026-12-22-165057-v0103`; the model-graded check judged by a separate agent; the trace-only check stays open.

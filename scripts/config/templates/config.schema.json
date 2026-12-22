@@ -159,6 +159,7 @@
         "types": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }, "description": "Allowed types. Empty: feat fix perf refactor docs style test build ci chore revert" },
         "scopes": { "enum": ["auto", "projects", "any", "none", "list"], "description": "projects: workspace project names; auto: projects when commitlint uses config-nx-scopes, otherwise any" },
         "scopeList": { "type": "array", "items": { "type": "string" } },
+        "projectScopes": { "enum": ["none", "libraries", "all"], "description": "Workspace project names also allowed as scopes next to scopeList: libraries (projects of type library, for a change specific to one library others consume) or all" },
         "requireScope": { "type": "boolean" },
         "maxHeader": { "type": "integer", "minimum": 20 },
         "issueKey": { "enum": ["footer", "subject", "scope", "none"], "description": "Where the issue key goes in the message" },
@@ -179,7 +180,8 @@
       "properties": {
         "source": { "enum": ["auto", "commits", "files", "buffer", "none"], "description": "commits: a tool writes it from history; files: one change file per change (changesets, Nx version plans); buffer: an Unreleased section or buffer file edited per change; auto: detected" },
         "tool": { "type": "string", "description": "The tool that writes it, as detected (nx-release, release-please, changesets, git-cliff, commitizen-py...)" },
-        "preview": { "type": "string", "description": "Command that shows the next changelog without writing it, such as npx nx release changelog --dry-run" }
+        "preview": { "type": "string", "description": "Command that shows the next changelog without writing it, such as npx nx release changelog --dry-run" },
+        "renderer": { "type": "string", "description": "Where the plugin's Nx Release renderer is copied (scripts/commits/changelog-renderer.mjs). Empty: tools/release/changelog-renderer.cjs when installed" }
       }
     },
     "issueUpdates": {

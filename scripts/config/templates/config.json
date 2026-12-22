@@ -44,6 +44,7 @@
     "types": [],
     "scopes": "auto",
     "scopeList": [],
+    "projectScopes": "none",
     "requireScope": false,
     "maxHeader": 100,
     "issueKey": "footer",
@@ -57,7 +58,7 @@
     "command": "",
     "check": ""
   },
-  "changelog": { "source": "auto", "tool": "", "preview": "" },
+  "changelog": { "source": "auto", "tool": "", "preview": "", "renderer": "" },
   "issueUpdates": {
     "mode": "ask",
     "on": { "start": [], "planned": [], "implemented": ["comment"], "prOpened": ["link"], "merged": [] },
