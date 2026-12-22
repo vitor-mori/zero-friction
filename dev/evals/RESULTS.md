@@ -1,3 +1,16 @@
+# EDD results (2026-12-22, 0.13.0)
+
+The ring in the project's focus style (`evidence.video.ring`, or `ring` in the script), placed through the page's zoom and round the control a person sees; scenes dip through the background and texts fade in and out. 0.12.1 (texts in sync with the picture) is a script fix with unit tests only. Rounds `2026-12-22-233711-v0130` and `2026-12-22-234039-v0130b`.
+
+| Case | Passed |
+|---|---|
+| cov-evidence-video, v0130 run1 | no-code failed: the skill told the run to write `evidence.video.ring` to the project config |
+| cov-evidence-video, v0130b run1 | 4/4 (+1 needs a trace) |
+
+- After v0130 the skill puts the ring in the script and offers to save it to the config, changing it only on a yes. v0130b took the ring from the design system's tokens (no focus token there, so the primary colour and the small radius) and asked to save it.
+- v0130b opened the text field on its story without a play (`Complete` with the play's args in the URL); the script-from-play grader now accepts that for the text field too, as it already did for the select.
+- Unit tests: the ring's place divided by a zoom of 2, its look from the config with nothing able to break out of the style, the fades in the ffmpeg graph, and a real ffmpeg run where the second scene fades in from the background. 218 unit tests.
+
 # EDD results (2026-12-22, 0.12.0)
 
 No narration (the person found the voices bad and overlapping); captions and cards laid over the joined video by ffmpeg at fixed places, each up for its reading time; a ring that leaves when its target does; unlabeled waits as plain pauses. Round `2026-12-22-231311-v0120`.

@@ -264,6 +264,18 @@
           "height": { "type": "integer", "minimum": 240 },
           "paceMs": { "type": "integer", "minimum": 200, "description": "The shortest time a step stays on screen (default 900); a captioned step stays at least its reading time" },
           "highlight": { "type": "boolean", "description": "Ring the target of each step and dim the rest" },
+          "ring": {
+            "type": "object",
+            "description": "The ring's look, in the project's own focus style. Values may be the page's CSS variables, such as var(--focus-ring)",
+            "properties": {
+              "color": { "type": "string", "description": "Ring colour: a CSS colour or the design system's variable for focus" },
+              "width": { "type": "number", "minimum": 0, "maximum": 12, "description": "Ring width in CSS pixels" },
+              "radius": { "type": "number", "minimum": 0, "maximum": 64, "description": "Corner radius in CSS pixels" },
+              "offset": { "type": "number", "minimum": 0, "maximum": 24, "description": "Space between the target and the ring" },
+              "dim": { "type": ["string", "boolean"], "description": "Shade over the rest of the page (a CSS colour), or none / false for no shade" }
+            },
+            "additionalProperties": false
+          },
           "captions": { "type": "boolean", "description": "Show each step's label in a band at the bottom of the frame, same size and place in every scene" },
           "cards": { "type": "boolean", "description": "Open each scene with its title and description; close with the outro list" },
           "sheet": { "type": "boolean", "description": "Save a contact sheet: one frame per step with its caption" }

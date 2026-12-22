@@ -23,7 +23,8 @@
       "steps": [{ "fill": ["input", "abc"], "label": "Mesmo valor no tema escuro" }, { "press": "Tab" }]
     }
   ],
-  "outro": ["Ajuste de espaçamento no rótulo", "Teste novo do estado desabilitado"]
+  "outro": ["Ajuste de espaçamento no rótulo", "Teste novo do estado desabilitado"],
+  "ring": { "color": "var(--pt-focus-ring-color, #2563eb)", "width": 2, "radius": 4, "offset": 2 }
 }
 ```
 
@@ -36,6 +37,7 @@
 | `steps[]` | one action each: `click`, `fill` `["<selector>", "value"]`, `press` (a key), `hover`, `check`, `select` `["<selector>", "value"]`, `waitFor` (a selector), `wait` (ms) |
 | `steps[].label` | the caption and the contact sheet line; without it the step reads as `clique em "Aumentar"`. A `wait` or `waitFor` without a label is only a pause, with no caption |
 | `outro` | what else the delivery changed that the video does not show, as the closing card |
+| `ring` | the ring for this recording, over `evidence.video.ring`: `color`, `width`, `radius`, `offset`, `dim`. Take them from the design system's focus tokens; a CSS variable of the page works, with a fallback |
 
 ## Choosing the scenes
 

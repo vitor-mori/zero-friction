@@ -55,9 +55,27 @@ async function runStep(page, s) {
 
 // The target's box, or null when it is not on screen (gone after the step, as when a click changes the view), so
 // the ring never stays on an empty spot. isVisible does not wait, so a target that left costs no time.
+// The box the ring goes round: the target itself, or, when the target is hidden or has no size (a design system's
+// native input under a styled control, a visually hidden checkbox), the nearest visible element around it that a
+// person sees as the control. Null when nothing of it is on screen.
 const box = async (page, sel) => {
   if (!sel) return null;
-  try { const loc = page.locator(sel).first(); return (await loc.isVisible()) ? await loc.boundingBox({ timeout: 1000 }) : null; } catch { return null; }
+  try {
+    const loc = page.locator(sel).first();
+    if (await loc.isVisible()) return await loc.boundingBox({ timeout: 1000 });
+    const found = await loc.evaluate((el) => {
+      const seen = (n) => { const r = n.getBoundingClientRect(); const st = getComputedStyle(n); return r.width >= 4 && r.height >= 4 && st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0; };
+      const label = el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      let n = el.closest('label') || (label && seen(label) ? label : null) || el.parentElement;
+      for (let k = 0; n && k < 4; k += 1, n = n.parentElement) if (n !== document.body && seen(n)) { document.querySelectorAll('[data-zf-target]').forEach((x) => x.removeAttribute('data-zf-target')); n.setAttribute('data-zf-target', ''); return true; }
+      return false;
+    }, null, { timeout: 1000 }).catch(() => false);
+    if (!found) return null;
+    const near = page.locator('[data-zf-target]').first();
+    const b = await near.boundingBox({ timeout: 1000 });
+    await near.evaluate((n) => n.removeAttribute('data-zf-target')).catch(() => {});
+    return b;
+  } catch { return null; }
 };
 const ov = (page, fn, ...a) => page.evaluate(([f, args]) => window.__zfEvidence?.[f]?.(...args), [fn, a]).catch(() => {});
 
@@ -83,9 +101,9 @@ async function sceneBox(browser, target, steps, viewport, theme, settings) {
 
 // Opens a page that records: Playwright's screencast (1.59+) when there is one, else recordVideo. Returns
 // { page, context, stop() -> file | null, mode } ; mode 'frames' when nothing can record video.
-async function openRecorder(browser, { size, theme, zoom, tmpDir, index }) {
+async function openRecorder(browser, { size, theme, zoom, tmpDir, index, ring }) {
   const init = async (page) => {
-    await page.addInitScript(overlayScript());
+    await page.addInitScript(overlayScript(ring));
     if (zoom > 1) await page.addInitScript((z) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.zoom = String(z); }), zoom);
   };
   let context = await browser.newContext({ viewport: size, colorScheme: theme });
@@ -133,6 +151,7 @@ if (isMain(import.meta.url)) {
   const url = typeof flags.url === 'string' ? flags.url : undefined;
   const { script, error } = normalizeScript(input, { story, url, name: typeof flags.name === 'string' ? flags.name : undefined });
   if (error) { console.error(error); process.exit(2); }
+  if (script.ring) V.ring = { ...V.ring, ...script.ring }; // the script's ring wins over the config's
   const name = slug(typeof flags.name === 'string' ? flags.name : script.title || story || (url && new URL(url).pathname.split('/').filter(Boolean).pop()) || 'flow');
   const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, currentPorts().ports.storybook);
   const targetOf = (sc) => (sc.story ? storyUrls(base, sc.story) : { iframe: sc.url, link: sc.url });
@@ -171,14 +190,14 @@ if (isMain(import.meta.url)) {
       }
       // An even size: video encoders refuse odd widths and heights.
       size = { width: size.width + (size.width % 2), height: Math.max(size.height + (size.height % 2), 240) };
-      const rec = await openRecorder(browser, { size, theme, zoom, tmpDir, index: i });
+      const rec = await openRecorder(browser, { size, theme, zoom, tmpDir, index: i, ring: V.ring });
       mode = mode && mode !== rec.mode ? 'mixed' : rec.mode;
       const { page } = rec;
       const t0 = Date.now();
       const at = () => Date.now() - t0;
       await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
       if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
-      await page.evaluate(overlayScript());
+      await page.evaluate(overlayScript(V.ring));
       if ((V.highlight || (!laid && (V.captions || V.cards))) && !(await page.evaluate(() => !!document.querySelector('[data-zf-evidence]')).catch(() => false))
         && !notes.some((x) => x.startsWith('overlay'))) notes.push(`overlay: the page did not take the layer that draws the rings${laid ? '' : ', cards and captions'}, so the video has none of them; check the contact sheet`);
       const lead = at(); // the blank moment before the page loaded is cut when the scenes are joined
@@ -204,7 +223,7 @@ if (isMain(import.meta.url)) {
         // A wait with no label is only a pause for the page: no ring, caption, frame or reading time.
         if ((s.wait || s.waitFor) && !s.label) { await runStep(page, s); continue; }
         const label = stepLabel(s, L);
-        await page.evaluate(overlayScript()); // after a navigation the layer is new
+        await page.evaluate(overlayScript(V.ring)); // after a navigation the layer is new
         const sel = selectorOf(s);
         const from = rel();
         if (V.highlight) await ov(page, 'ring', await box(page, sel));

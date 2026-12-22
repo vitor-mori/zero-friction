@@ -782,3 +782,10 @@ O que a implementação fez diferente ou ainda não confirmou:
 ## Notas da implementação (v0.12.1)
 
 - **Textos em sincronia com a imagem.** Na regravação da Aura com a 0.12.0, os textos entravam ~2 s depois da imagem: o corte do começo de cada cena era contado a partir do fim do clipe, e o `screencast` do Playwright deixa uma sobra depois do último passo (5,04 s gravados viraram 6,88 s). O corte agora conta do começo da gravação (`startMs = lead`, mais o que veio antes de `t0`) e a sobra do fim sai com `-t` (`durMs`).
+
+## Notas da implementação (v0.13.0)
+
+- **Destaque no lugar certo.** O gravador amplia a página com `zoom` para o componente pequeno ficar nítido, e o zoom também multiplicava a posição do anel; o anel agora divide a posição pelo zoom da página. Quando o alvo é um input nativo escondido sob o controle do design system, o anel contorna o controle visível mais próximo (o `label` ou o pai).
+- **No estilo do design system.** `evidence.video.ring` (cor, largura, raio, afastamento, sombra) ou `ring` no roteiro; aceita variáveis CSS da página (`var(--focus-ring, #2563eb)`). A skill tira dos tokens de foco do projeto e só grava no config com um sim.
+- **Transições.** O anel desliza de um alvo ao outro e aparece e some com fade; cada cena entra e sai pela cor do fundo; legendas e cartões entram e saem com fade.
+- **Áudio do particles:** pendente; a música de fundo já aceita um arquivo do projeto (`evidence.audio.music`).

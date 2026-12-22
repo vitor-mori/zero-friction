@@ -65,7 +65,8 @@ export function normalizeScript(input, { story, url, name } = {}) {
       ...target, theme: sc.theme || '', viewport: Number(sc.viewport) || 0, steps: sc.steps });
   }
   const outro = Array.isArray(raw.outro) ? raw.outro.map(String).filter(Boolean) : [];
-  return { script: { title: raw.title ? String(raw.title) : (name || ''), scenes, outro } };
+  const ring = raw.ring && typeof raw.ring === 'object' ? { ...raw.ring } : undefined; // this recording's ring, over evidence.video.ring
+  return { script: { title: raw.title ? String(raw.title) : (name || ''), scenes, outro, ...(ring ? { ring } : {}) } };
 }
 
 // How long a text stays on screen so a person reads it: about 15 characters a second plus a moment to find it,
@@ -83,10 +84,26 @@ export function cardMs(title = '', description = '', items = []) {
   return Math.min(9000, readMs([title, description, ...items].filter(Boolean).join(' ')) + 600);
 }
 
+// The ring's look, from evidence.video.ring: the project's own focus style (its design system's colour, width,
+// radius and offset). A colour may be a CSS variable of the page, such as var(--focus-ring): the layer sits inside
+// the page, so the page's variables reach it. dim: the shade over the rest of the page, or none.
+export const RING_DEFAULTS = { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' };
+const cssValue = (v, d) => { const t = String(v ?? '').replace(/[<>{};\\`$'"]/g, '').trim(); return t || d; };
+const num = (v, d, max) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.min(Number(v), max) : d);
+export function ringStyle(ring = {}) {
+  const r = { ...RING_DEFAULTS, ...(ring || {}) };
+  const dim = r.dim === false || r.dim === 'none' ? 'none' : cssValue(r.dim, RING_DEFAULTS.dim);
+  return { color: cssValue(r.color, RING_DEFAULTS.color), width: num(r.width, 3, 12), radius: num(r.radius, 6, 64), offset: num(r.offset, 4, 24), dim };
+}
+
 // The overlay layer, injected into the page: a scene card, a ring around the target with the rest dimmed, and
 // a caption at the bottom. It sits in a shadow root with pointer-events: none, so it never takes a click and
-// the page's own styles never reach it. Shows in the video and in the contact sheet.
-export function overlayScript() {
+// the page's own styles never reach it. Shows in the video and in the contact sheet. The ring glides from one
+// target to the next and fades in and out, and its place is divided by the page's zoom: the recorder zooms the
+// page to keep a small component sharp, and the zoom also scales the layer's own lengths.
+export function overlayScript(ring) {
+  const R = ringStyle(ring);
+  const shade = R.dim === 'none' ? 'none' : `0 0 0 9999px ${R.dim}`;
   return `(() => {
   // Playwright runs init scripts before the page has a body: install once the document is there, and judge
   // by the element on the page (a navigation or a re-render can remove it), not by a variable.
@@ -99,7 +116,8 @@ export function overlayScript() {
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = '<style>'
-    + '.ring{position:fixed;border:3px solid #2563eb;border-radius:6px;box-shadow:0 0 0 9999px rgba(15,23,42,.42);transition:none;display:none}'
+    + '.ring{position:fixed;left:0;top:0;width:0;height:0;box-sizing:border-box;border:${R.width}px solid ${R.color};border-radius:${R.radius}px;box-shadow:${shade};opacity:0;transition:opacity .25s ease}'
+    + '.ring.on{transition:left .3s ease,top .3s ease,width .3s ease,height .3s ease,opacity .25s ease}'
     + '.cap{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:88vw;background:rgba(15,23,42,.88);color:#fff;font:600 17px/1.35 system-ui,sans-serif;padding:8px 14px;border-radius:8px;display:none;text-align:center}'
     + '.card{position:fixed;inset:0;background:rgba(15,23,42,.94);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:system-ui,sans-serif;text-align:center;padding:24px}'
     + '.card h1{margin:0;font-size:30px;font-weight:700}.card p{margin:0;font-size:18px;opacity:.85;max-width:70ch}.card ul{margin:6px 0 0;padding:0;list-style:none;font-size:18px;line-height:1.6}'
@@ -107,7 +125,13 @@ export function overlayScript() {
   const ring = root.querySelector('.ring'), cap = root.querySelector('.cap'), card = root.querySelector('.card');
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   window.__zfEvidence = {
-    ring(r) { if (!r) { ring.style.display = 'none'; return; } const p = 4; Object.assign(ring.style, { display: 'block', left: (r.x - p) + 'px', top: (r.y - p) + 'px', width: (r.width + 2 * p) + 'px', height: (r.height + 2 * p) + 'px' }); },
+    ring(r) {
+      if (!r) { ring.style.opacity = '0'; return; }
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, p = ${R.offset};
+      const place = { left: (r.x / z - p) + 'px', top: (r.y / z - p) + 'px', width: (r.width / z + 2 * p) + 'px', height: (r.height / z + 2 * p) + 'px' };
+      if (ring.style.opacity !== '1') { ring.classList.remove('on'); Object.assign(ring.style, place); void ring.offsetWidth; ring.classList.add('on'); ring.style.opacity = '1'; }
+      else Object.assign(ring.style, place);
+    },
     caption(t) { cap.textContent = t || ''; cap.style.display = t ? 'block' : 'none'; },
     card(title, text, items) { if (!title && !text && !(items || []).length) { card.style.display = 'none'; return; } card.innerHTML = (title ? '<h1>' + esc(title) + '</h1>' : '') + (text ? '<p>' + esc(text) + '</p>' : '') + ((items || []).length ? '<ul>' + items.map((i) => '<li>' + esc(i) + '</li>').join('') + '</ul>' : ''); card.style.display = 'flex'; },
     clear() { this.ring(null); this.caption(''); this.card(''); },
@@ -132,24 +156,36 @@ export function placeOnTimeline(events, clipMs) {
 // caption band at the bottom) and centred on a neutral background, then lay the caption and card images over it at
 // fixed places, each only between its times. A clip is a path or { file, startMs, durMs }: startMs cuts the blank
 // moment before the page had loaded and durMs the recorder's tail after the last step. overlays: [{ file, x, y, from, to }] with times in ms.
-export function composeArgs(clips, out, { width = 1280, height = 720, band = 0, fps = 25, overlays = [] } = {}) {
+export function composeArgs(clips, out, { width = 1280, height = 720, band = 0, fps = 25, overlays = [], fadeMs = 300, textFadeMs = 200 } = {}) {
   const args = ['-y'];
+  const sec = (ms) => (ms / 1000).toFixed(3);
   for (const c of clips) {
     const file = typeof c === 'string' ? c : c.file;
     const start = typeof c === 'string' ? 0 : Number(c.startMs) || 0;
     const dur = typeof c === 'string' ? 0 : Number(c.durMs) || 0;
-    if (start > 0) args.push('-ss', (start / 1000).toFixed(3));
-    if (dur > 0) args.push('-t', (dur / 1000).toFixed(3));
+    if (start > 0) args.push('-ss', sec(start));
+    if (dur > 0) args.push('-t', sec(dur));
     args.push('-i', file);
   }
-  for (const o of overlays) args.push('-i', o.file);
+  // Each text is a still image looped for as long as it stays up, so it can fade in and out.
+  for (const o of overlays) args.push('-loop', '1', '-framerate', String(fps), '-t', sec(Math.max(1, o.to - o.from)), '-i', o.file);
   const stage = height - band;
-  const parts = clips.map((_, i) => `[${i}:v]scale=${width}:${stage}:force_original_aspect_ratio=decrease,pad=${width}:${stage}:(ow-iw)/2:(oh-ih)/2:color=0xf1f5f9,setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+  // Scenes dip through the frame's background colour instead of cutting: a fade in at the start of each scene and,
+  // where its length is known, a fade out at its end.
+  const parts = clips.map((c, i) => {
+    const dur = typeof c === 'string' ? 0 : Number(c.durMs) || 0;
+    const d = dur ? Math.min(fadeMs, dur / 4) : fadeMs;
+    const fades = fadeMs > 0 ? `,fade=t=in:st=0:d=${sec(d)}:color=0xf1f5f9${dur ? `,fade=t=out:st=${sec(dur - d)}:d=${sec(d)}:color=0xf1f5f9` : ''}` : '';
+    return `[${i}:v]scale=${width}:${stage}:force_original_aspect_ratio=decrease,pad=${width}:${stage}:(ow-iw)/2:(oh-ih)/2:color=0xf1f5f9,setsar=1,fps=${fps},format=yuv420p${fades}[v${i}]`;
+  });
   let graph = `${parts.join(';')};${clips.map((_, i) => `[v${i}]`).join('')}concat=n=${clips.length}:v=1:a=0[c]`;
   graph += band ? `;[c]pad=${width}:${height}:0:0:color=0x0f172a[s0]` : ';[c]null[s0]';
   overlays.forEach((o, k) => {
-    const t = (ms) => (ms / 1000).toFixed(3);
-    graph += `;[s${k}][${clips.length + k}:v]overlay=${o.x || 0}:${o.y || 0}:enable='between(t,${t(o.from)},${t(o.to)})'[s${k + 1}]`;
+    const len = Math.max(1, o.to - o.from);
+    const d = Math.min(textFadeMs, len / 4);
+    const fade = textFadeMs > 0 ? `,fade=t=in:st=0:d=${sec(d)}:alpha=1,fade=t=out:st=${sec(len - d)}:d=${sec(d)}:alpha=1` : '';
+    graph += `;[${clips.length + k}:v]format=rgba${fade},setpts=PTS-STARTPTS+${sec(o.from)}/TB[t${k}]`;
+    graph += `;[s${k}][t${k}]overlay=${o.x || 0}:${o.y || 0}:eof_action=pass:enable='between(t,${sec(o.from)},${sec(o.to)})'[s${k + 1}]`;
   });
   args.push('-filter_complex', graph, '-map', `[s${overlays.length}]`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', out);
   return args;
