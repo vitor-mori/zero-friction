@@ -148,7 +148,8 @@
         "kind": { "type": "string", "description": "jira, github, linear or none" },
         "connection": { "type": "string" },
         "issuePattern": { "type": "string" },
-        "project": { "type": "string" }
+        "project": { "type": "string" },
+        "url": { "type": "string", "description": "The tracker's address (for Jira, https://<site>.atlassian.net). Needed to attach evidence files over REST" }
       }
     },
     "commits": {
@@ -255,7 +256,28 @@
         "fullPage": { "type": "boolean", "description": "With crop viewport, the whole scrolled page" },
         "deviceScaleFactor": { "type": "number", "minimum": 1, "maximum": 4 },
         "beforeAfter": { "enum": ["side-by-side", "separate"] },
-        "video": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean" }, "maxSeconds": { "type": "integer", "minimum": 1 }, "format": { "enum": ["webm", "mp4", "gif"], "description": "mp4 and gif need ffmpeg" } } },
+        "video": { "type": "object", "additionalProperties": false, "properties": {
+          "enabled": { "type": "boolean" },
+          "maxSeconds": { "type": "integer", "minimum": 1, "description": "The whole video, every scene (default 120)" },
+          "format": { "enum": ["webm", "mp4", "gif"], "description": "mp4 (H.264, default) plays everywhere; mp4 and gif need ffmpeg on PATH, without it the video stays as recorded. gif has no sound" },
+          "width": { "type": "integer", "minimum": 320, "description": "Frame size of the joined video (default 1280 x 720); each scene is scaled to fit" },
+          "height": { "type": "integer", "minimum": 240 },
+          "paceMs": { "type": "integer", "minimum": 200, "description": "How long a step stays on screen when it is not narrated (default 900)" },
+          "highlight": { "type": "boolean", "description": "Ring the target of each step and dim the rest" },
+          "captions": { "type": "boolean", "description": "Show each step's label at the bottom" },
+          "cards": { "type": "boolean", "description": "Open each scene with its title and description; close with the outro list" },
+          "sheet": { "type": "boolean", "description": "Save a contact sheet: one frame per step with its caption" }
+        } },
+        "audio": { "type": "object", "additionalProperties": false, "description": "Optional sound for the video; needs ffmpeg on PATH", "properties": {
+          "narration": { "type": "boolean", "description": "Read each step aloud (its say, else its label) with a local text-to-speech engine" },
+          "music": { "type": "string", "description": "none, synth (a generated soft track) or the path of an audio file the project may use" },
+          "musicVolume": { "type": "number", "minimum": 0, "maximum": 1 },
+          "tts": { "type": "string", "description": "auto (say, Windows speech, piper or espeak-ng), none, or a command with {text}, {out}, {lang} and {voice}" },
+          "voice": { "type": "string" },
+          "lang": { "type": "string", "description": "Empty: languages.specs" },
+          "piperModel": { "type": "string", "description": "Path of a piper voice model (.onnx), for piper" }
+        } },
+        "maxUploadMB": { "type": "number", "minimum": 1, "description": "Videos larger than this are shrunk before attaching (default 10, GitHub's limit for videos on free plans)" },
         "attachTo": { "enum": ["tracker", "pr", "both", "none"] },
         "noteTemplate": { "type": "string", "description": "Markdown file with {{title}}, {{id}}, {{summary}}, {{items}}. Empty: the built-in note" },
         "visualChangeGlobs": { "type": "array", "items": { "type": "string" }, "description": "Changed files that count as a visual change" },

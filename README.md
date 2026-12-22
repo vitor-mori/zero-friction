@@ -53,7 +53,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   delivery/          plans, blocks, branches, ports; templates/plan.md and block.md
   docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
   reuse/             reuse scan and generators list
-  evidence/          screenshots, video, recorder check, note
+  evidence/          screenshots, video with scenes and sound, recorder check, note, review page, attach
   ui/                capture, design-token comparison, contrast ratio, axe accessibility scan
   friction/          skill lint, repeated work, feedback to the plugin
   memory/            machine memory found and promoted into the project

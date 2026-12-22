@@ -1,0 +1,56 @@
+# Video script
+
+`record.mjs --script <file>` reads one JSON file. The script also stays next to the video (`video--<name>.script.json`), so the same video can be recorded again after a fix.
+
+```json
+{
+  "title": "DEV-1339 campo com erro",
+  "scenes": [
+    {
+      "title": "Erro abaixo do campo",
+      "description": "A mensagem saiu de cima do campo e ficou embaixo, com o ícone",
+      "story": "forms-text-field--with-error",
+      "steps": [
+        { "fill": ["input", "abc"], "label": "Digita um valor inválido" },
+        { "press": "Tab", "label": "Sai do campo: o erro aparece embaixo" }
+      ]
+    },
+    {
+      "title": "Tema escuro",
+      "description": "As mesmas cores do erro no tema escuro",
+      "story": "forms-text-field--with-error",
+      "theme": "dark",
+      "steps": [{ "fill": ["input", "abc"], "label": "Mesmo valor no tema escuro" }, { "press": "Tab" }]
+    }
+  ],
+  "outro": ["Ajuste de espaçamento no rótulo", "Teste novo do estado desabilitado"]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `title` | the video's name (`video--<title>.mp4`); else `--name`, the first story or the page |
+| `scenes[].title`, `description` | the card that opens the scene: what changed, in the specs language, one line each |
+| `scenes[].story` or `url` | a story id (opened from the story server, or `--base`) or a playground page |
+| `scenes[].theme`, `viewport` | `light` or `dark`; a width in px. Default: the first theme in the settings and the widest viewport |
+| `steps[]` | one action each: `click`, `fill` `["<selector>", "value"]`, `press` (a key), `hover`, `check`, `select` `["<selector>", "value"]`, `waitFor` (a selector), `wait` (ms) |
+| `steps[].label` | the caption and the contact sheet line; without it the step reads as `clique em "Aumentar"` |
+| `steps[].say` | what the narrator says, when it should differ from the label (narration on only) |
+| `scenes[].say` | what the narrator says over the card; default: its title and description |
+| `outro` | what else the delivery changed that the video does not show, as the closing card |
+
+## Choosing the scenes
+
+A reviewer should understand the change from the video alone, in the order they would test it:
+
+- **One scene per story or page whose behaviour changed.** A change that only looks different goes to the before and after screenshots, not to the video.
+- **Dark theme** only when the change adds a component, a color or an element whose contrast could differ; otherwise light only.
+- **A narrow viewport** only when the layout changes with the width.
+- **Network waits:** when a step loads data, add `waitFor` on what appears after it, so the video shows the loading and the result rather than a jump.
+- **Labels say what the reviewer should notice** ("o erro aparece embaixo"), not only the action ("tecla Tab"). Keep them under about 60 characters, because they sit on one line.
+
+## Steps from the tests
+
+- **Story play function:** each `userEvent.click(canvas.getByRole('button', { name: 'Salvar' }))` becomes `{ "click": "role=button[name=\"Salvar\"]" }`; `userEvent.type(field, 'abc')` becomes `fill`; `userEvent.keyboard('{Tab}')` becomes `press: "Tab"`. `expect` calls are checks, not steps: leave them out, but they are good labels.
+- **E2E test:** copy its `page.click`, `page.fill`, `getByRole(...).click()` and `page.goto` (a new scene with `url`) in order.
+- Selectors follow Playwright's syntax: CSS, `role=button[name="Salvar"]`, `text=Salvar`, `[aria-label="Aumentar"]`.

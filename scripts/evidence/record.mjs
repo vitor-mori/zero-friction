@@ -1,61 +1,71 @@
 #!/usr/bin/env node
-// Records a short video of a flow for a delivery, with the steps the test already checks, capped at
-// evidence.video.maxSeconds. Saves it into the delivery's evidence folder (converted to mp4 or gif when
-// evidence.video.format asks for it and ffmpeg is on PATH; otherwise webm, and it says so).
-// Usage: record.mjs --id <delivery> (--story <id> [--base <url>] | --url <url>) --steps <steps.json> [--note "..."] [--json]
-// steps.json: [{ "click": "<selector>" }, { "fill": ["<selector>", "text"] }, { "press": "Enter" }, { "hover": "<selector>" },
-//              { "waitFor": "<selector>" }, { "wait": 500 }]
-// Exit 3 when Playwright is not installed; 4 when video is turned off in the config.
+// Records the evidence video of a delivery: one video, one scene per story or page, with the steps the tests
+// already check. Each scene opens with a short card (its title and what changed); each step rings its target,
+// dims the rest and shows a caption; a last card can list what else the delivery brings. Optional sound: each
+// step narrated by a local text-to-speech engine, and a background track (generated or the project's file).
+// Also saves a contact sheet: one frame per step with its caption, so a reviewer (or the agent) checks the
+// whole flow at a glance. Everything goes into the delivery's evidence folder.
+//
+// Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url>))
+//                   [--base <story server url>] [--name <short name>] [--note "..."] [--json]
+// script.json: { "title": "...", "scenes": [{ "title", "description", "story" | "url", "theme", "viewport",
+//                "steps": [{ "click": "<selector>", "label": "...", "say": "..." }, ...] }], "outro": ["..."] }
+// steps.json (one scene): [{ "click": "<selector>" }, { "fill": ["<selector>", "text"] }, { "press": "Enter" },
+//                { "hover": "<selector>" }, { "check": "<selector>" }, { "select": ["<selector>", "value"] },
+//                { "waitFor": "<selector>" }, { "wait": 500 }]
+// Exit 2 bad usage or script; 3 Playwright or a browser is missing; 4 video is turned off in the config.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { loadConfig, evidenceDir } from '../lib/config.mjs';
 import { evidenceSettings, labelsFor, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
+import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, sayFor, sayForScene, beatFor, cardMs, overlayScript, placeNarration, concatArgs, convertArgs } from '../lib/video-script.mjs';
 import { storyUrls, resolveBase } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { collect } from './collect.mjs';
+import { hasFfmpeg, ffmpeg, duration, speak, musicFor, addSound } from './audio.mjs';
+
+export { STEP_KINDS, stepLabel, validateSteps };
 
 export function stripHtml(frames) {
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const cell = (f, i) => `<figure><figcaption>${i + 1}. ${esc(f.label)}</figcaption><img src="${pathToFileURL(f.file).href}"></figure>`;
-  return `<!doctype html><html><head><style>body{margin:0;padding:16px;display:grid;grid-template-columns:repeat(${Math.min(frames.length, 3)},auto);gap:16px;background:#fff;font:600 15px system-ui,sans-serif;color:#222;width:max-content}figure{margin:0}figcaption{margin:0 0 6px}img{display:block;max-width:480px;border:1px solid #ccc}</style></head><body>${frames.map(cell).join('')}</body></html>`;
+  return `<!doctype html><html><head><style>body{margin:0;padding:16px;display:grid;grid-template-columns:repeat(${Math.min(frames.length, 3)},auto);gap:16px;background:#fff;font:600 15px system-ui,sans-serif;color:#222;width:max-content}figure{margin:0}figcaption{margin:0 0 6px;max-width:480px}img{display:block;max-width:480px;border:1px solid #ccc}</style></head><body>${frames.map(cell).join('')}</body></html>`;
 }
 
-export const STEP_KINDS = ['click', 'fill', 'press', 'hover', 'waitFor', 'wait'];
+const selectorOf = (s) => {
+  const k = Object.keys(s).find((x) => STEP_KINDS.includes(x));
+  if (['press', 'wait'].includes(k)) return null;
+  return Array.isArray(s[k]) ? s[k][0] : s[k];
+};
 
-// A step as a person reads it: 'clique em "Aumentar"' rather than the selector.
-export function stepLabel(s, L) {
-  const [k, v] = Object.entries(s)[0];
-  const sel = Array.isArray(v) ? v[0] : String(v);
-  const name = sel.match(/aria-label=["']?([^"'\]]+)/)?.[1] || sel.match(/has-text\(["']([^"']+)/)?.[1] || sel.match(/text=["']?([^"']+)/)?.[1];
-  if (k === 'press') return `${L.step.press} ${v}`;
-  const what = name ? `"${name}"` : sel;
-  return k === 'fill' ? `${L.step.fill} ${what}: "${v[1] ?? ''}"` : `${L.step[k] || k} ${what}`;
+async function runStep(page, s) {
+  if (s.click) await page.click(s.click);
+  else if (s.fill) await page.fill(s.fill[0], String(s.fill[1] ?? ''));
+  else if (s.press) await page.keyboard.press(s.press);
+  else if (s.hover) await page.hover(s.hover);
+  else if (s.check) await page.check(s.check);
+  else if (s.select) await page.selectOption(s.select[0], String(s.select[1] ?? ''));
+  else if (s.waitFor) await page.waitForSelector(s.waitFor);
+  else if (s.wait) await page.waitForTimeout(Number(s.wait));
 }
 
-export function validateSteps(steps) {
-  if (!Array.isArray(steps) || !steps.length) return 'steps must be a non-empty list';
-  for (const [i, s] of steps.entries()) {
-    const k = Object.keys(s || {});
-    if (k.length !== 1 || !STEP_KINDS.includes(k[0])) return `step ${i + 1}: use one of ${STEP_KINDS.join(', ')}`;
-  }
-  return null;
-}
+const box = async (page, sel) => { try { return sel ? await page.locator(sel).first().boundingBox({ timeout: 3000 }) : null; } catch { return null; } };
+const ov = (page, fn, ...a) => page.evaluate(([f, args]) => window.__zfEvidence?.[f]?.(...args), [fn, a]).catch(() => {});
 
-// The area a flow uses: the union of the content box after load and after each step, from the top-left corner,
-// so the recorded viewport keeps the page layout. Null when nothing is measured.
-async function flowBox(browser, target, steps, viewport, settings) {
-  const ctx = await browser.newContext({ viewport, colorScheme: settings.themes[0] });
+// The area a scene uses: the union of the content box after load and after each step, so the video frames only
+// that area (scaled up so a small component stays sharp). Null when nothing is measured.
+async function sceneBox(browser, target, steps, viewport, theme, settings) {
+  const ctx = await browser.newContext({ viewport, colorScheme: theme });
   try {
     const page = await ctx.newPage();
     await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
     if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
     let r = await contentClip(page, 24);
     for (const s of steps) {
-      await runStep(page, s, 0);
+      await runStep(page, s);
       const c = await contentClip(page, 24);
       if (c && r) r = { x: Math.min(r.x, c.x), y: Math.min(r.y, c.y), width: Math.max(r.x + r.width, c.x + c.width) - Math.min(r.x, c.x), height: Math.max(r.y + r.height, c.y + c.height) - Math.min(r.y, c.y) };
       else r = r || c;
@@ -65,106 +75,198 @@ async function flowBox(browser, target, steps, viewport, settings) {
   } catch { return null; } finally { await ctx.close(); }
 }
 
-async function runStep(page, s, beat = 800) {
-  if (s.click) await page.click(s.click);
-  else if (s.fill) await page.fill(s.fill[0], String(s.fill[1] ?? ''));
-  else if (s.press) await page.keyboard.press(s.press);
-  else if (s.hover) await page.hover(s.hover);
-  else if (s.waitFor) await page.waitForSelector(s.waitFor);
-  else if (s.wait) await page.waitForTimeout(Number(s.wait));
-  if (beat) await page.waitForTimeout(beat); // a beat between steps so a person can follow the video
+// Opens a page that records: Playwright's screencast (1.59+) when there is one, else recordVideo. Returns
+// { page, context, stop() -> file | null, mode } ; mode 'frames' when nothing can record video.
+async function openRecorder(browser, { size, theme, zoom, tmpDir, index }) {
+  const init = async (page) => {
+    await page.addInitScript(overlayScript());
+    if (zoom > 1) await page.addInitScript((z) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.zoom = String(z); }), zoom);
+  };
+  let context = await browser.newContext({ viewport: size, colorScheme: theme });
+  let page = await context.newPage();
+  await init(page);
+  if (page.screencast?.start) {
+    for (const ext of ['webm', 'mp4']) { // webm uses Playwright's ffmpeg build; mp4 is Chromium's own AV1 encoder
+      const file = path.join(tmpDir, `clip-${index}.${ext}`);
+      try {
+        await page.screencast.start({ path: file, size });
+        return { page, context, mode: 'screencast', stop: async () => { await page.screencast.stop(); await context.close(); return fs.existsSync(file) ? file : null; } };
+      } catch { /* try the next format, then recordVideo */ }
+    }
+  }
+  await context.close();
+  try {
+    const dir = path.join(tmpDir, `rv-${index}`);
+    context = await browser.newContext({ viewport: size, colorScheme: theme, recordVideo: { dir, size } });
+    page = await context.newPage();
+    await init(page);
+    return { page, context, mode: 'recordVideo', stop: async () => { const v = page.video(); await context.close(); const f = v && await v.path().catch(() => null); return f && fs.existsSync(f) ? f : null; } };
+  } catch (e) {
+    if (!/ffmpeg/i.test(String(e.message))) throw e;
+    if (context) await context.close().catch(() => {});
+    context = await browser.newContext({ viewport: size, colorScheme: theme });
+    page = await context.newPage();
+    await init(page);
+    return { page, context, mode: 'frames', stop: async () => { await context.close(); return null; } };
+  }
 }
-
-const hasFfmpeg = () => spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
 
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
-  if (typeof flags.id !== 'string' || (!flags.story && !flags.url) || typeof flags.steps !== 'string') {
-    console.error('Usage: record.mjs --id <delivery> (--story <id> [--base <url>] | --url <url>) --steps <steps.json> [--note "..."] [--json]');
-    process.exit(2);
-  }
+  const usage = 'Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url>)) [--base <url>] [--name <name>] [--note "..."] [--json]';
+  if (typeof flags.id !== 'string' || (typeof flags.script !== 'string' && typeof flags.steps !== 'string')) { console.error(usage); process.exit(2); }
   const { root, config } = loadConfig();
   const settings = evidenceSettings(config);
-  if (!settings.video.enabled) { console.error('Video is turned off (evidence.video.enabled is false); take an after screenshot instead.'); process.exit(4); }
-  const steps = JSON.parse(fs.readFileSync(path.resolve(flags.steps), 'utf8'));
-  const bad = validateSteps(steps);
-  if (bad) { console.error(bad); process.exit(2); }
-  let target, link, name;
-  if (flags.story) {
-    const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, currentPorts().ports.storybook);
-    ({ iframe: target, link } = storyUrls(base, flags.story)); name = flags.story;
-  } else { target = link = flags.url; name = typeof flags.name === 'string' ? flags.name : (new URL(flags.url).pathname.split('/').filter(Boolean).pop() || 'page').replace(/\.[a-z]+$/i, ''); }
+  const V = settings.video;
+  if (!V.enabled) { console.error('Video is turned off (evidence.video.enabled is false); take after screenshots instead.'); process.exit(4); }
+  const L = labelsFor(config.languages?.specs);
+  let input;
+  try { input = JSON.parse(fs.readFileSync(path.resolve(flags.script || flags.steps), 'utf8')); } catch (e) { console.error(`Cannot read the script: ${e.message}`); process.exit(2); }
+  const story = typeof flags.story === 'string' ? flags.story : undefined;
+  const url = typeof flags.url === 'string' ? flags.url : undefined;
+  const { script, error } = normalizeScript(input, { story, url, name: typeof flags.name === 'string' ? flags.name : undefined });
+  if (error) { console.error(error); process.exit(2); }
+  const name = slug(typeof flags.name === 'string' ? flags.name : script.title || story || (url && new URL(url).pathname.split('/').filter(Boolean).pop()) || 'flow');
+  const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, currentPorts().ports.storybook);
+  const targetOf = (sc) => (sc.story ? storyUrls(base, sc.story) : { iframe: sc.url, link: sc.url });
+
   const pw = await loadPlaywright(root);
-  if (!pw) { console.error(`Playwright is not installed. Record ${link} by hand, or install it with the person's yes.`); process.exit(3); }
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-record-'));
-  const width = Math.max(...settings.viewports);
+  if (!pw) { console.error(`Playwright is not installed. Record ${targetOf(script.scenes[0]).link} by hand, or install it with the person's yes.`); process.exit(3); }
   const browser = await launchBrowser(pw);
-  if (!browser) { console.error(`No browser could start (Playwright's Chromium, Chrome or Edge). Record ${link} by hand.`); process.exit(3); }
-  // With crop "content", a dry run of the steps measures the area the flow uses, and the video records only that
-  // area, scaled up so a small component stays readable. Otherwise it records the whole viewport.
-  let view = { width, height: 800 }; let scale = 1;
-  if (settings.crop === 'content') {
-    const box = await flowBox(browser, target, steps, { width, height: 800 }, settings);
-    if (box) { view = box; scale = Math.max(1, Math.min(3, Math.floor(960 / box.width))); }
-  }
-  // Playwright records video with its own ffmpeg build; without it, each step becomes a frame of a numbered strip.
-  let context; let page; let video = true;
-  try {
-    const size = { width: view.width * scale, height: view.height * scale };
-    context = await browser.newContext({ viewport: size, colorScheme: settings.themes[0], recordVideo: { dir: tmpDir, size } });
-    page = await context.newPage();
-    // CSS zoom enlarges the page itself, so the video frames stay sharp (Playwright would only stretch a small video).
-    if (scale > 1) await page.addInitScript((z) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.zoom = String(z); }), scale);
-  } catch (e) {
-    if (!/ffmpeg/i.test(String(e.message))) throw e;
-    video = false;
-    if (context) await context.close().catch(() => {});
-    context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: settings.themes[0] });
-    page = await context.newPage();
-  }
+  if (!browser) { console.error(`No browser could start (Playwright's Chromium, Chrome or Edge). Record ${targetOf(script.scenes[0]).link} by hand.`); process.exit(3); }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-record-'));
+  const notes = [];
+  const ff = hasFfmpeg();
+
+  // Narration first, so each step waits as long as its sentence takes.
+  const A = settings.audio;
+  const narrate = A.narration && ff;
+  if (A.narration && !ff) notes.push('narration needs ffmpeg on PATH; the captions carry the text');
+  let n = 0;
+  const voice = (text) => {
+    if (!narrate || !text) return null;
+    const r = speak(text, path.join(tmpDir, `say-${++n}.wav`), A);
+    if (r.error) { if (!notes.some((x) => x.startsWith('narration:'))) notes.push(`narration: ${r.error}; the captions carry the text`); return null; }
+    return r;
+  };
+
+  const clips = []; const clipMs = []; const events = []; const frames = [];
+  let truncated = false; let mode = ''; let sheet = null;
   const started = Date.now();
-  const frames = [];
-  const frame = async (label) => { const p = path.join(tmpDir, `frame-${String(frames.length + 1).padStart(2, '0')}.png`); const clip = settings.crop === 'content' ? await contentClip(page, 24) : null; await page.screenshot({ path: p, ...(clip ? { clip } : {}) }); frames.push({ file: p, label }); };
-  let truncated = false;
+  const widest = Math.max(...settings.viewports);
   try {
-    await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
-    if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
-    const L = labelsFor(config.languages?.specs);
-    if (!video) await frame(L.step.start); else await page.waitForTimeout(800); // hold the first state so a person sees where the flow starts
-    for (const s of steps) {
-      if ((Date.now() - started) / 1000 > settings.video.maxSeconds) { truncated = true; break; }
-      await runStep(page, s);
-      if (!video && !s.wait && !s.waitFor) await frame(stepLabel(s, L));
+    for (const [i, sc] of script.scenes.entries()) {
+      if ((Date.now() - started) / 1000 > V.maxSeconds) { truncated = true; break; }
+      const { iframe: target } = targetOf(sc);
+      const theme = sc.theme || settings.themes[0];
+      const width = sc.viewport || widest;
+      let size = { width, height: 800 }; let zoom = 1;
+      if (settings.crop === 'content') {
+        const b = await sceneBox(browser, target, sc.steps, { width, height: 800 }, theme, settings);
+        if (b) { zoom = Math.max(1, Math.min(3, Math.floor(Math.min(V.width / b.width, V.height / b.height)))); size = { width: b.width * zoom, height: b.height * zoom }; }
+      }
+      // An even size: video encoders refuse odd widths and heights.
+      size = { width: size.width + (size.width % 2), height: Math.max(size.height + (size.height % 2), 240) };
+      const rec = await openRecorder(browser, { size, theme, zoom, tmpDir, index: i });
+      mode = mode && mode !== rec.mode ? 'mixed' : rec.mode;
+      const { page } = rec;
+      const t0 = Date.now();
+      const at = () => Date.now() - t0;
+      await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
+      if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
+      await page.evaluate(overlayScript());
+      const shot = async (label) => {
+        const p = path.join(tmpDir, `frame-${String(frames.length + 1).padStart(3, '0')}.png`);
+        await page.screenshot({ path: p });
+        frames.push({ file: p, label });
+      };
+      if (V.cards && (sc.title || sc.description)) {
+        const v = voice(sayForScene(sc));
+        if (v) events.push({ clip: i, at: at(), file: v.file });
+        await ov(page, 'card', sc.title, sc.description, []);
+        await page.waitForTimeout(cardMs(sc.title, sc.description, v?.seconds));
+        await ov(page, 'card', '', '', []);
+      }
+      await page.waitForTimeout(500); // the first state, before anything happens
+      if (V.sheet || rec.mode === 'frames') await shot(sc.title ? `${sc.title}: ${L.step.start}` : L.step.start);
+      for (const s of sc.steps) {
+        if ((Date.now() - started) / 1000 > V.maxSeconds) { truncated = true; break; }
+        const label = stepLabel(s, L);
+        const v = voice(sayFor(s, L));
+        if (v) events.push({ clip: i, at: at(), file: v.file });
+        await page.evaluate(overlayScript()); // after a navigation the layer is new
+        const sel = selectorOf(s);
+        if (V.highlight) await ov(page, 'ring', await box(page, sel));
+        if (V.captions) await ov(page, 'caption', label);
+        if (V.highlight && sel) await page.waitForTimeout(350); // see the target before it changes
+        await runStep(page, s);
+        if (V.highlight) await ov(page, 'ring', await box(page, sel));
+        await page.waitForTimeout(Math.max(200, beatFor(V.paceMs, v?.seconds) - 350));
+        if ((V.sheet || rec.mode === 'frames') && !s.wait && !s.waitFor) await shot(label);
+        if (V.highlight) await ov(page, 'ring', null);
+      }
+      if (V.captions) await ov(page, 'caption', '');
+      if (i === script.scenes.length - 1 && script.outro.length && V.cards) {
+        const v = voice(`${L.outro}: ${script.outro.join('. ')}`);
+        if (v) events.push({ clip: i, at: at(), file: v.file });
+        await ov(page, 'card', L.outro, '', script.outro);
+        await page.waitForTimeout(cardMs(L.outro, script.outro.join(' '), v?.seconds));
+      }
+      const ms = at();
+      const clip = await rec.stop();
+      if (clip) { clips.push(clip); clipMs.push(ff ? Math.round(duration(clip) * 1000) || ms : ms); }
     }
-  } finally { await context.close(); }
-  let file; let format; let note = '';
-  if (video) {
-    await browser.close();
-    const raw = fs.readdirSync(tmpDir).find((x) => x.endsWith('.webm'));
-    file = path.join(tmpDir, `video--${slug(name)}.webm`);
-    fs.renameSync(path.join(tmpDir, raw), file);
-    format = 'webm';
-    if (settings.video.format !== 'webm') {
-      if (hasFfmpeg()) {
-        const out = file.replace(/\.webm$/, `.${settings.video.format}`);
-        const args = settings.video.format === 'gif' ? ['-y', '-i', file, '-vf', 'fps=10,scale=960:-1:flags=lanczos', out] : ['-y', '-i', file, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out];
-        if (spawnSync('ffmpeg', args, { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0) { file = out; format = settings.video.format; }
-        else note = `ffmpeg could not convert to ${settings.video.format}; kept webm`;
-      } else note = `ffmpeg is not on PATH; kept webm instead of ${settings.video.format}`;
+    // The contact sheet: every step's frame with its caption, in order.
+    if (frames.length && (V.sheet || !clips.length)) {
+      const strip = await browser.newPage();
+      const html = path.join(tmpDir, 'sheet.html');
+      fs.writeFileSync(html, stripHtml(frames));
+      await strip.goto(pathToFileURL(html).href, { waitUntil: 'load' });
+      sheet = path.join(tmpDir, `${clips.length ? 'sheet' : 'flow'}--${name}.png`);
+      await strip.locator('body').screenshot({ path: sheet });
+      await strip.close();
     }
+  } finally { await browser.close(); }
+
+  // Join the scenes, add the sound, convert.
+  let outputs = [];
+  let format = '';
+  if (clips.length && ff) {
+    const joined = path.join(tmpDir, 'joined.mp4');
+    const j = ffmpeg(concatArgs(clips, joined, { width: V.width, height: V.height }));
+    if (!j.ok) { notes.push(`ffmpeg could not join the scenes (${j.error}); kept them apart`); outputs = clips; format = path.extname(clips[0]).slice(1); }
+    else {
+      const seconds = duration(joined) || clipMs.reduce((a, b) => a + b, 0) / 1000;
+      const narration = placeNarration(events, clipMs);
+      const music = musicFor(A, seconds, tmpDir, root);
+      if (music.error) notes.push(music.error);
+      format = V.format;
+      const out = path.join(tmpDir, `video--${name}.${format}`);
+      if ((narration.length || music.file) && format === 'gif') notes.push('gif has no sound; set evidence.video.format to mp4 to hear the narration or music');
+      const sound = (narration.length || music.file) && format !== 'gif' ? addSound({ video: joined, out, seconds, narration, music: music.file, audio: A, format }) : null;
+      if (sound?.error) notes.push(sound.error);
+      if (!sound?.file) {
+        if (format === 'mp4') fs.renameSync(joined, out);
+        else if (!ffmpeg(convertArgs(joined, out, format)).ok) { fs.renameSync(joined, out.replace(/\.\w+$/, '.mp4')); format = 'mp4'; notes.push(`ffmpeg could not convert to ${V.format}; kept mp4`); }
+      }
+      outputs = [fs.existsSync(out) ? out : out.replace(/\.\w+$/, '.mp4')];
+    }
+  } else if (clips.length) {
+    format = path.extname(clips[0]).slice(1);
+    notes.push(`ffmpeg is not on PATH: ${clips.length > 1 ? 'each scene is its own video' : 'the video stays as recorded'}${format === 'mp4' ? ' (AV1, which some players, Safari among them, do not open)' : ''}${A.narration || A.music !== 'none' ? ', with no sound' : ''}`);
+    outputs = clips.map((c, i) => { const f = path.join(tmpDir, `video--${name}${clips.length > 1 ? `--${i + 1}` : ''}${path.extname(c)}`); fs.renameSync(c, f); return f; });
   } else {
-    const strip = await browser.newPage();
-    const html = path.join(tmpDir, 'strip.html');
-    fs.writeFileSync(html, stripHtml(frames));
-    await strip.goto(pathToFileURL(html).href, { waitUntil: 'load' });
-    file = path.join(tmpDir, `flow--${slug(name)}.png`);
-    await strip.locator('body').screenshot({ path: file });
-    await browser.close();
     format = 'png-steps';
-    note = 'no video recorder (Playwright\'s ffmpeg is not installed: npx playwright install ffmpeg, with the person\'s yes); saved the flow as numbered step frames in one image';
+    notes.push('no video recorder (Playwright\'s ffmpeg is not installed: npx playwright install ffmpeg, with the person\'s yes); saved the flow as numbered step frames in one image');
   }
-  const c = collect(root, config, flags.id, [file], typeof flags.note === 'string' ? flags.note : '');
+  const note = typeof flags.note === 'string' ? flags.note : '';
+  const c = collect(root, config, flags.id, outputs, note);
+  const s = sheet && collect(root, config, flags.id, [sheet], clips.length ? L.sheet : note);
+  // The script next to the video, so it can be recorded again after a fix.
+  const dir = evidenceDir(root, config, flags.id);
+  fs.writeFileSync(path.join(dir, `video--${name}.script.json`), `${JSON.stringify(script, null, 2)}\n`);
   fs.rmSync(tmpDir, { recursive: true, force: true });
-  const out = { link, file: c.copied[0], format, seconds: Math.round((Date.now() - started) / 1000), truncated, kept: c.kept, ...(note ? { note } : {}) };
-  console.log(flags.json ? JSON.stringify(out, null, 2) : `${format === 'png-steps' ? 'flow steps' : 'video'} in ${out.file} (${format}, ${out.seconds}s${truncated ? ', cut at the limit' : ''})${note ? `; ${note}` : ''}`);
+  const out = { files: c.copied, sheet: s ? s.copied[0] : null, format, recorder: mode, scenes: script.scenes.length, seconds: Math.round((Date.now() - started) / 1000), truncated,
+    narration: events.length > 0, kept: c.kept, ...(notes.length ? { notes } : {}) };
+  console.log(flags.json ? JSON.stringify(out, null, 2) : `${out.files.length ? `video: ${out.files.join(', ')}` : 'no video'}${out.sheet ? `; contact sheet: ${out.sheet}` : ''} (${format}, ${out.scenes} scene(s), ${out.seconds}s${truncated ? ', cut at the limit' : ''})${notes.length ? `\n${notes.join('\n')}` : ''}`);
 }
