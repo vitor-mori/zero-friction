@@ -136,3 +136,13 @@ test('a project like particles: fixed scope, change lines, breaking as a type, c
   assert.match(m.stdout, /- \[fix\] select keeps value\n- \[improve\] faster list/);
   assert.equal(run('config/config.mjs', { args: ['validate'], cwd: root }).code, 0);
 });
+
+test('scopes: a fixed scope plus library names for changes specific to one library', () => {
+  const config = { projects: [{ name: 'acme-ui', type: 'library' }, { name: 'acme-icons', type: 'library' }, { name: 'shell', type: 'app' }], commits: { scopes: 'list', scopeList: ['particles'], projectScopes: 'libraries' } };
+  assert.deepEqual(scopesFor(config, { tools: [] }), ['particles', 'acme-ui', 'acme-icons']);
+  assert.deepEqual(scopesFor({ ...config, commits: { ...config.commits, projectScopes: 'all' } }, { tools: [] }), ['particles', 'acme-ui', 'acme-icons', 'shell']);
+  assert.deepEqual(scopesFor({ ...config, commits: { scopes: 'list', scopeList: ['particles'] } }, { tools: [] }), ['particles']);
+  const s = settingsOf(config);
+  assert.deepEqual(checkMessage('fix(acme-icons): arrow points the right way', { settings: s, scopes: scopesFor(config, { tools: [] }) }), []);
+  assert.match(checkMessage('fix(shell): x', { settings: s, scopes: scopesFor(config, { tools: [] }) }).join(), /not a known scope/);
+});

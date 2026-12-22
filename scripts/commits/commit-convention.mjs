@@ -70,6 +70,7 @@ export function detectTools(root) {
     add('nx-release', 'nx.json', ['version', 'changelog'], {
       conventional, versionPlans: !!r.versionPlans, independent: r.projectsRelationship === 'independent',
       projectChangelogs: !!r.changelog?.projectChangelogs, workspaceChangelog: r.changelog?.workspaceChangelog !== false,
+      renderer: r.changelog?.projectChangelogs?.renderer || r.changelog?.workspaceChangelog?.renderer || '',
     });
   }
   if (exists(root, '.changeset/config.json')) add('changesets', '.changeset/config.json', ['notes', 'version', 'changelog']);
@@ -134,6 +135,7 @@ export function settingsOf(config = {}) {
     types: Array.isArray(c.types) && c.types.length ? c.types : PRESET_TYPES,
     scopes: ['auto', 'projects', 'any', 'none', 'list'].includes(c.scopes) ? c.scopes : 'auto',
     scopeList: Array.isArray(c.scopeList) ? c.scopeList : [],
+    projectScopes: ['none', 'libraries', 'all'].includes(c.projectScopes) ? c.projectScopes : 'none',
     requireScope: c.requireScope === true,
     maxHeader: Number.isInteger(c.maxHeader) && c.maxHeader > 20 ? c.maxHeader : 100,
     issueKey: ['footer', 'subject', 'scope', 'none'].includes(c.issueKey) ? c.issueKey : 'footer',
@@ -187,7 +189,8 @@ export function resolve(root, config = {}) {
 // says "auto" and commitlint restricts scopes to Nx projects; a list; or any.
 export function scopesFor(config = {}, resolved) {
   const s = settingsOf(config);
-  if (s.scopes === 'list') return s.scopeList;
+  const projects = (config.projects || []).filter((p) => p.name && (s.projectScopes === 'all' || (s.projectScopes === 'libraries' && p.type === 'library'))).map((p) => p.name);
+  if (s.scopes === 'list') return [...new Set([...s.scopeList, ...projects])];
   const nxScopes = resolved?.tools?.some((t) => t.name === 'commitlint' && t.extends?.includes('config-nx-scopes'));
   if (s.scopes === 'projects' || (s.scopes === 'auto' && nxScopes)) return (config.projects || []).map((p) => p.name).filter(Boolean);
   return [];

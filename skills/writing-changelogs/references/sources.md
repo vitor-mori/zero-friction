@@ -9,6 +9,17 @@
 | `buffer` | an "Unreleased" section in `CHANGELOG.md`, or a buffer file such as `CHANGES.md` | Add the entry to the buffer, as steps 2 and 3 describe; the project's release step freezes it under the version. |
 | `none` | no changelog | Library: create none on your own; say in one line that the package has no changelog and suggest one through `setting-up-projects`. App: the user-visible change goes in the PR description. |
 
+## Change lines and the Nx renderer
+
+When commits list each change in the body (`commits.changeLines`, such as `- [{type}] {text}`), Nx's default renderer shows only the commit's header. The plugin's renderer turns each line into an entry under its type's title, marks the `breakingType` lines as breaking, and renders commits without lines as Nx does:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/changelog-renderer.mjs" status
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/changelog-renderer.mjs" install [--path tools/release/changelog-renderer.cjs] [--wire]
+```
+
+`install` copies the renderer into the project (releases in CI then need no plugin) and prints the nx.json lines; `--wire` writes them, never over another renderer without `--force`. Each type in the lines needs a title in nx.json (`release.conventionalCommits.types.<type>.changelog.title`), or Nx leaves it out. A project with its own renderer keeps it; offer this one only when it has none or asks.
+
 ## Choosing a source (setup)
 
 Keep what the project has. For a project with none, `detect` suggests one, each with its cost:
