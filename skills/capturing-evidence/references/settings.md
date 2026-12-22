@@ -25,6 +25,7 @@ All live under `evidence` in `.zero-friction/config.json`. A missing field takes
 | `audio.musicVolume` | `0.12` | 0 to 1 |
 | `audio.tts` | `auto` | `auto` (macOS `say`, Windows speech, piper with `audio.piperModel`, espeak-ng), `none`, or a command such as `mytts --text {text} --out {out} --lang {lang}` (run without a shell) |
 | `audio.voice`, `audio.lang` | `""` | the voice name for the engine; the language (empty: `languages.specs`) |
+| `ffmpeg` | `""` | the path of the ffmpeg to use on this machine; set it in the user file (`config.mjs set evidence.ffmpeg <path> --user`). Empty: `ZF_FFMPEG`, `FFMPEG_PATH`, the project's `ffmpeg-static` package, then PATH. ffprobe is not needed |
 | `maxUploadMB` | `10` | larger videos are shrunk before attaching (GitHub's limit for videos on free plans); files still too large are named and left out |
 | `attachTo` | `tracker` | `tracker` (the PR when there is no tracker), `pr`, `both`, `none` |
 | `noteTemplate` | `""` | path to a markdown file with `{{title}}`, `{{id}}`, `{{summary}}`, `{{items}}` |

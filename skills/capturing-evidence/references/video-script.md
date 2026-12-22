@@ -51,6 +51,8 @@ A reviewer should understand the change from the video alone, in the order they 
 
 ## Steps from the tests
 
+A story with a play function opens with the play already run, so its scene would start at the end. Point the scene at the same component's story without a play (often the default one, with the same args) and use the play's steps; when there is none, start the steps by undoing what the play did (clear the field, set the value back).
+
 - **Story play function:** each `userEvent.click(canvas.getByRole('button', { name: 'Salvar' }))` becomes `{ "click": "role=button[name=\"Salvar\"]" }`; `userEvent.type(field, 'abc')` becomes `fill`; `userEvent.keyboard('{Tab}')` becomes `press: "Tab"`. `expect` calls are checks, not steps: leave them out, but they are good labels.
 - **E2E test:** copy its `page.click`, `page.fill`, `getByRole(...).click()` and `page.goto` (a new scene with `url`) in order.
 - Selectors follow Playwright's syntax: CSS, `role=button[name="Salvar"]`, `text=Salvar`, `[aria-label="Aumentar"]`.

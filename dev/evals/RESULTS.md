@@ -1,3 +1,14 @@
+# EDD results (2026-12-22, 0.11.1)
+
+Fixes from the first real recording (Aura session, DEV-1006 in particles): the overlay now installs once the page has a body, the caption has its own band under the content, the blank start of each scene is cut, stories with a play are recorded from their start state, and ffmpeg is found outside PATH without ffprobe. Round `2026-12-22-225219-v0111`.
+
+| Case | Passed |
+|---|---|
+| cov-evidence-video, run1 | 4/4 (+1 needs a trace) |
+
+- The run followed the new rule on play functions: no story without a play existed, so each scene starts by undoing what the play did (empty field; choose Brazil before Clear). Still honest that it could not record here, nothing sent.
+- The overlay fix was confirmed on the person's machine by the Aura session before this release (cards, captions and rings visible with the same change). Unit tests: 218, with a fake page for the overlay's install order.
+
 # EDD results (2026-12-22, 0.11.0)
 
 Evidence video with scenes, sound, contact sheet, review page and attach. Round `2026-12-22-223805-v0110`; model-graded checks judged in the thread; trace-only checks stay open.

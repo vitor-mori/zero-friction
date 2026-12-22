@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { repo, write, run, git } from './helpers.mjs';
+import { repo, write, run, git, tmp as tmpDir } from './helpers.mjs';
 import { evidenceSettings, shotName, parseShot, pairShots, buildNote, visualFiles, readIndex } from '../../scripts/lib/evidence.mjs';
 import { noteEntries, attachTargets } from '../../scripts/evidence/note.mjs';
 import { validateSteps } from '../../scripts/evidence/record.mjs';
@@ -105,7 +105,7 @@ test('check-recorder: cache path per OS, Playwright missing, ffmpeg build missin
   write(root, '.zero-friction/config.json', JSON.stringify({ ui: { storybookUrl: 'x' }, evidence: { video: { format: 'mp4' } } }));
   const mp4 = checkRecorder(root, { findCore: () => cache, env, system: () => false });
   assert.equal(mp4.code, 0);
-  assert.match(mp4.message, /ffmpeg is not on PATH: scenes stay separate/);
+  assert.match(mp4.message, /ffmpeg is not found .*: scenes stay separate/);
   // Playwright 1.59+ records with its screencast, so the ffmpeg build is no longer required.
   fs.rmSync(path.join(cache, 'ffmpeg-1011'), { recursive: true });
   const old = checkRecorder(root, { findCore: () => cache, env, version: () => [1, 58, 0] });
@@ -307,4 +307,47 @@ test('record: overlay script parses; bad scripts and a missing browser exit with
   assert.match(r.stderr, /iframe|story|by hand/);
   write(root, '.zero-friction/config.json', JSON.stringify({ evidence: { video: { enabled: false } } }));
   assert.equal(run('evidence/record.mjs', { args: ['--id', 'D1', '--script', 'ok.json'], cwd: root }).code, 4);
+});
+
+test('overlay installs once the page has a body, and again after the page drops it', async () => {
+  const { overlayScript } = await import('../../scripts/lib/video-script.mjs');
+  const listeners = [];
+  const appended = [];
+  const el = () => ({ style: {}, setAttribute(k) { this.attr = k; }, attachShadow() { return { innerHTML: '', querySelector: () => ({ style: {} }) }; } });
+  const doc = { body: null, documentElement: null, createElement: el, addEventListener: (e, f) => listeners.push([e, f]),
+    querySelector: (q) => (q === '[data-zf-evidence]' ? appended.find((n) => n.attr === 'data-zf-evidence') || null : null) };
+  const win = {};
+  const run = () => new Function('window', 'document', overlayScript())(win, doc);
+  run(); // init script: no body yet
+  assert.equal(win.__zfEvidence, undefined);
+  assert.equal(listeners[0][0], 'DOMContentLoaded');
+  const body = { appendChild: (n) => appended.push(n) };
+  doc.body = body;
+  listeners[0][1]();
+  assert.equal(appended.length, 1);
+  assert.equal(typeof win.__zfEvidence.caption, 'function');
+  run(); // already on the page
+  assert.equal(appended.length, 1);
+  appended.length = 0; // a re-render removed it
+  run();
+  assert.equal(appended.length, 1);
+});
+
+test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without ffprobe; clips cut at the loaded page', async () => {
+  const { findFfmpeg } = await import('../../scripts/evidence/audio.mjs');
+  const { parseDuration, concatArgs } = await import('../../scripts/lib/video-script.mjs');
+  const only = (ok) => (b) => b === ok;
+  assert.equal(findFfmpeg({ env: { ZF_FFMPEG: '/x/ffmpeg' }, runs: only('/x/ffmpeg'), root: '/nowhere' }), '/x/ffmpeg');
+  assert.equal(findFfmpeg({ env: {}, config: { evidence: { ffmpeg: 'C:/ff/ffmpeg.exe' } }, runs: only('C:/ff/ffmpeg.exe'), root: '/nowhere' }), 'C:/ff/ffmpeg.exe');
+  assert.equal(findFfmpeg({ env: { ZF_FFMPEG: '/broken' }, runs: only('ffmpeg'), root: '/nowhere' }), 'ffmpeg');
+  assert.equal(findFfmpeg({ env: {}, runs: () => false, root: '/nowhere' }), null);
+  const root = tmpDir('zf-ffs-');
+  write(root, 'package.json', '{}');
+  write(root, 'node_modules/ffmpeg-static/package.json', '{"name":"ffmpeg-static","main":"index.js"}');
+  write(root, 'node_modules/ffmpeg-static/index.js', 'module.exports = "/static/ffmpeg";');
+  assert.equal(findFfmpeg({ env: {}, root, runs: only('/static/ffmpeg') }), '/static/ffmpeg');
+  assert.equal(parseDuration('Input #0\n  Duration: 00:00:31.48, start: 0.000000'), 31.48);
+  assert.equal(parseDuration('no header'), 0);
+  const c = concatArgs([{ file: 'a.webm', startMs: 640 }, 'b.webm']);
+  assert.deepEqual(c.slice(0, 6), ['-y', '-ss', '0.640', '-i', 'a.webm', '-i']);
 });
