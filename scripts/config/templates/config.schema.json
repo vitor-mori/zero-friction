@@ -97,7 +97,8 @@
       "additionalProperties": false,
       "properties": {
         "specs": { "type": "string" }, "decisions": { "type": "string" }, "glossary": { "type": "string" },
-        "deliveries": { "type": "string", "description": "Older field, ignored: plans always live in .zero-friction/deliveries" }, "evidence": { "type": "string" }
+        "deliveries": { "type": "string", "description": "Older field, ignored: plans always live in .zero-friction/deliveries" }, "evidence": { "type": "string" },
+        "backlog": { "type": "string", "description": "Work planned for later, one file per item, committed with the docs (scripts/delivery/backlog.mjs)" }
       }
     },
     "deliveriesInGit": { "type": "boolean" },

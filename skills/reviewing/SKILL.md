@@ -24,7 +24,7 @@ Named in the agent file; pass them by these names:
 
 1. `correctness`: does what the plan and spec say; edge cases, errors, tests that prove it.
 2. `reuse`: duplicates something the project, platform or a dependency already does; can be shorter without losing validation, security or accessibility.
-3. `api-docs`: breaking changes without an OK, missing changelog entry, specs not updated, terms that differ from the subject's `glossary.md` or the project glossary.
+3. `api-docs`: breaking changes without an OK (including a public export of a published library removed, renamed or marked internal because the repository does not use it), missing changelog entry, specs not updated, terms that differ from the subject's `glossary.md` or the project glossary.
 4. `project-rules`: the stack skills that `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists for each touched file, and DS divergences recorded in the specs.
 
 ## Running it

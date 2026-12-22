@@ -19,6 +19,7 @@ The SessionStart hook does not read the tracker; this skill runs when the person
 2. For each key, check whether work already exists:
    - Grep the specs folder (`config.mjs get paths.specs`) for the key; each `<area>/<subject>/spec.md` records issue keys in its History table.
    - Check `.zero-friction/deliveries/` for a folder with that key, and `status.mjs --json` for open deliveries.
+   - Check `backlog.mjs list --json` for an item with that issue: it is planned already; list it as "planned for later" rather than as new.
    - Check for an open PR or branch that mentions the key, through `gitHost.connection`.
 3. Keep the issues with none of these.
 
@@ -29,7 +30,7 @@ For each remaining issue, read its title and description, find the subject and i
 - **Edit an existing spec:** the subject has a spec; the issue changes it.
 - **New spec:** a subject with no spec that the issue builds or changes substantially.
 - **Small delivery, no spec:** a fix or tweak that only needs a History row or nothing.
-- **Later:** blocked, unclear, or lower priority than the rest.
+- **Later:** blocked, unclear, or lower priority than the rest. With a yes, it becomes a backlog item linked to the issue (`backlog.mjs add <KEY> ... --issue <KEY>`), so the plan is not lost.
 
 Ask in one numbered message, in the person's language, with the recommendation and its reason in half a sentence per issue, so "yes" accepts all (`asking-questions` format):
 

@@ -86,6 +86,21 @@ With a tracker in the config (`tracker.kind` not `none`):
 
 The state still lives in the local files, which are faster and cheaper to read than the issue.
 
+## Planning for later
+
+When the person wants the work planned and not done now, or older plans turn up while migrating a project, write a backlog item instead of a delivery: no delivery folder, no branch, no issue unless they ask for one.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/backlog.mjs" add <id> "<title>" --specs area/subject --reason "<why>" [--issue DEV-1339] [--origin "migration of plans/x.md"] [--from <older plan file or open delivery id> [--park]]
+```
+
+- The item is one file in `paths.backlog` (default `docs/backlog/<id>.md`): title, issue key or `-`, specs, reason, origin, what to do (items with their checks), decisions already made and open questions. It is committed with the docs, so it survives machines and sessions; it is not an open delivery and the session start never calls it stale.
+- `--from` copies an older plan as written and leaves the original where it is: removing it is the person's call (in a docs migration, the migration's own yes covers it). `--park` also removes an open delivery folder the person chose to put off.
+- When the issue key in the request does not match `tracker.issuePattern`, record it in the item anyway and say in one line that the pattern does not cover it; changing the config is a question for the person, not part of recording the plan.
+- Specs keep describing what exists. A planned change to a subject waits in the item; the spec's "Open questions" can point to it when a question is part of it.
+- An issue created later is linked with `backlog.mjs link <id> <KEY>` (creating one is visible to others, so only after a yes, through `updating-issues`).
+- To do the work: `backlog.mjs start <id> --blocks a,b` opens the delivery (named by the issue key when there is one) with a `Backlog:` line pointing to the item; plan the blocks from the item, and `close-plan.mjs` deletes the item in the same PR. `backlog.mjs drop <id>` removes an item the person no longer wants.
+
 ## 7. Git
 
 If `deliveriesInGit` is true, commit the plan folder so the delivery can continue on another machine; `delivering` removes it before the PR and `close-plan.mjs --check` blocks the PR while it is still committed. If false, the folder stays ignored.
@@ -101,9 +116,10 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 ## Examples
 
 1. Medium: "add a `clearable` input to the select." → One block, Files limited to the select folder, Interfaces `SelectComponent.clearable`, two items each with a check, the reuse item filled (the text field's clear button found and reused). Acceptance: one plan folder, one block file, no tracker issue without a yes, no empty reuse line.
-4. Request "do PRT-130", an existing Jira issue. → Id `PRT-130`, no new issue; the plan's items go to PRT-130 only if `issueUpdates.on.planned` lists `checklist`. Acceptance: no create call to the tracker.
 2. Large: outline border for text field and select. → Blocks `shared-border` and `select`, with `select` depending on `shared-border` because both touch the field styles. Acceptance: no two blocks with overlapping Files run in parallel.
 3. Batch of three small requests that each edit code and a spec. → One delivery, three blocks with `Depends on: none` and disjoint Files. Acceptance: one plan, one PR at the end.
+4. Request "do PRT-130", an existing Jira issue. → Id `PRT-130`, no new issue; the plan's items go to PRT-130 only if `issueUpdates.on.planned` lists `checklist`. Acceptance: no create call to the tracker.
+5. "Record the date picker plan, we do it next quarter" during a migration. → `backlog.mjs add date-picker` with the specs, the reason and the old plan's items; no delivery folder, no branch, no issue. Acceptance: one file in the backlog folder, `status.mjs` lists no open delivery.
 
 ## Maintenance
 
