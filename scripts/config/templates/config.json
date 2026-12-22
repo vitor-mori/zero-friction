@@ -89,7 +89,7 @@
     "beforeAfter": "side-by-side",
     "video": { "enabled": true, "maxSeconds": 120, "format": "mp4", "width": 1280, "height": 720, "paceMs": 900, "highlight": true, "captions": true, "cards": true, "sheet": true,
       "ring": { "color": "#2563eb", "width": 3, "radius": 6, "offset": 4, "dim": "rgba(15,23,42,.42)" } },
-    "audio": { "music": "none", "musicVolume": 0.12 },
+    "audio": { "music": "none", "musicVolume": 0.5 },
     "maxUploadMB": 10,
     "attachTo": "tracker",
     "noteTemplate": "",

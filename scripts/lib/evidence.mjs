@@ -20,7 +20,7 @@ export const EVIDENCE_DEFAULTS = {
     ring: { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' } },
   // Sound is optional: a background track (none, synth or a file the project may use). Needs ffmpeg. No narration:
   // the texts on screen, each up long enough to read, carry the story.
-  audio: { music: 'none', musicVolume: 0.12 },
+  audio: { music: 'none', musicVolume: 0.5 },
   maxUploadMB: 10,               // larger videos are shrunk before attaching (GitHub's limit for videos on free plans)
   attachTo: 'tracker',           // tracker | pr | both | none (tracker falls back to the PR when there is no tracker)
   noteTemplate: '',              // markdown file with {{placeholders}}; empty: the built-in one
@@ -34,7 +34,7 @@ export function evidenceSettings(config) {
   const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}), ring: { ...EVIDENCE_DEFAULTS.video.ring, ...((own.video || {}).ring || {}) } }, audio: { ...EVIDENCE_DEFAULTS.audio, ...(own.audio || {}) } };
   if (!['webm', 'mp4', 'gif'].includes(s.video.format)) s.video.format = 'mp4';
   if (!(Number(s.maxUploadMB) > 0)) s.maxUploadMB = EVIDENCE_DEFAULTS.maxUploadMB;
-  s.audio = { music: s.audio.music || 'none', musicVolume: Number(s.audio.musicVolume) >= 0 ? Number(s.audio.musicVolume) : 0.12 }; // narration keys from 0.11 are ignored
+  s.audio = { music: s.audio.music || 'none', musicVolume: Number(s.audio.musicVolume) >= 0 ? Number(s.audio.musicVolume) : 0.5 }; // narration keys from 0.11 are ignored
   if (!s.viewports?.length) s.viewports = config.ui?.viewports?.length ? config.ui.viewports : [375, 1280];
   if (!['png', 'jpeg'].includes(s.imageFormat)) s.imageFormat = 'png';
   if (!['content', 'viewport'].includes(s.crop)) s.crop = 'content';

@@ -230,9 +230,14 @@ if (isMain(import.meta.url)) {
         if (V.captions && !laid) await ov(page, 'caption', label);
         if (V.highlight && sel) await page.waitForTimeout(400); // see the target before it changes
         await runStep(page, s);
-        if (V.highlight) await ov(page, 'ring', await box(page, sel));
-        // The step stays until its caption has been read.
-        await page.waitForTimeout(Math.max(300, beatFor(V.paceMs, V.captions ? label : '') - (rel() - from)));
+        // The step stays until its caption has been read. The target is measured again through the hold: a click
+        // often removes or moves it a moment later (a clock that turns to the minutes), and the ring must not stay
+        // round an empty spot.
+        const until = rel() + Math.max(300, beatFor(V.paceMs, V.captions ? label : '') - (rel() - from));
+        do {
+          if (V.highlight) await ov(page, 'ring', await box(page, sel));
+          await page.waitForTimeout(Math.max(0, Math.min(150, until - rel())));
+        } while (rel() < until);
         if ((V.sheet || rec.mode === 'frames') && !s.wait && !s.waitFor) await shot(label);
         if (V.highlight) await ov(page, 'ring', null);
         if (V.captions) texts.push({ kind: 'caption', clip: i, from, to: rel(), text: label });
@@ -278,7 +283,9 @@ if (isMain(import.meta.url)) {
   if (clips.length && ff) {
     const joined = path.join(tmpDir, 'joined.mp4');
     const placed = laid ? placeOnTimeline(texts.filter((t) => t.file), clipMs) : [];
-    const overlays = placed.map((t) => ({ file: t.file, x: 0, y: t.kind === 'card' ? 0 : V.height - VIDEO_BAND, from: t.from, to: t.to }));
+    const total = clipMs.reduce((a, b) => a + b, 0);
+    // A text that ends just before the video does stays to the last frame, so the page does not flash under it.
+    const overlays = placed.map((t) => ({ file: t.file, x: 0, y: t.kind === 'card' ? 0 : V.height - VIDEO_BAND, from: t.from, to: total - t.to < 800 ? total + 100 : t.to }));
     const j = ffmpeg(composeArgs(clips, joined, { width: V.width, height: V.height, band, overlays }));
     if (!j.ok) { notes.push(`ffmpeg could not join the scenes (${j.error}); kept them apart`); outputs = clips.map((c) => c.file); format = path.extname(clips[0].file).slice(1); }
     else {

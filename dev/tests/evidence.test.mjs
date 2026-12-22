@@ -16,8 +16,8 @@ test('evidence settings: defaults, ui.viewports fallback, overrides and invalid 
   assert.deepEqual(d.themes, ['light']);
   assert.equal(d.beforeAfter, 'side-by-side');
   assert.deepEqual(d.video, { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true, ring: { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' } });
-  assert.deepEqual(d.audio, { music: 'none', musicVolume: 0.12 });
-  assert.deepEqual(evidenceSettings({ evidence: { audio: { narration: true, tts: 'auto', music: 'synth' } } }).audio, { music: 'synth', musicVolume: 0.12 });
+  assert.deepEqual(d.audio, { music: 'none', musicVolume: 0.5 });
+  assert.deepEqual(evidenceSettings({ evidence: { audio: { narration: true, tts: 'auto', music: 'synth' } } }).audio, { music: 'synth', musicVolume: 0.5 });
   assert.equal(d.maxUploadMB, 10);
   const o = evidenceSettings({ evidence: { viewports: [800], themes: ['light', 'dark', 'neon'], imageFormat: 'gifx', video: { enabled: false }, attachTo: 'both' } });
   assert.deepEqual(o.viewports, [800]);
@@ -184,7 +184,7 @@ test('video ffmpeg arguments: join, texts laid at fixed places on the timeline, 
   assert.deepEqual(v.placeOnTimeline([{ clip: 0, from: 100, to: 900, text: 'a' }, { clip: 1, from: 50, to: 2050, text: 'b' }, { clip: 5, from: 0, to: 1 }], [3000, 2000]),
     [{ clip: 0, from: 100, to: 900, text: 'a' }, { clip: 1, from: 3050, to: 5050, text: 'b' }]);
   const m = v.mixArgs({ video: 'j.mp4', out: 'o.mp4', seconds: 10, music: 'm.wav', musicVolume: 0.2 });
-  assert.match(m[m.indexOf('-filter_complex') + 1], /volume=0.2/);
+  assert.match(m[m.indexOf('-filter_complex') + 1], /loudnorm=I=-16.*volume=0.2/);
   assert.ok(m.includes('-stream_loop') && m.includes('aac'));
   assert.equal(v.mixArgs({ video: 'j', out: 'o', seconds: 3 }), null);
   assert.ok(v.mixArgs({ video: 'j', out: 'o.webm', seconds: 3, music: 'm', format: 'webm' }).includes('libopus'));
@@ -339,6 +339,7 @@ test('ring: in the project\'s focus style, placed through the page\'s zoom, glid
   assert.equal(ringStyle({ color: "red;}</style><script>'" }).color, 'red/stylescript', 'no way out of the style');
   assert.equal(ringStyle({ width: 'x', offset: 99 }).width, 3);
   assert.equal(ringStyle({ offset: 99 }).offset, 24);
+  assert.equal(ringStyle({ offset: -2 }).offset, -2, 'a focus style drawn inside the target');
   const src = overlayScript({ color: 'var(--pt-focus-ring)', dim: 'none' });
   assert.match(src, /border:3px solid var\(--pt-focus-ring\)/);
   assert.match(src, /box-shadow:none/);
