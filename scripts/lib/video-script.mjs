@@ -130,14 +130,16 @@ export function placeOnTimeline(events, clipMs) {
 
 // ffmpeg: join the clips into one video of a fixed size, each scene scaled to fit the stage (the frame minus the
 // caption band at the bottom) and centred on a neutral background, then lay the caption and card images over it at
-// fixed places, each only between its times. A clip is a path or { file, startMs }: startMs cuts the blank moment
-// before the page had loaded. overlays: [{ file, x, y, from, to }] with times in ms.
+// fixed places, each only between its times. A clip is a path or { file, startMs, durMs }: startMs cuts the blank
+// moment before the page had loaded and durMs the recorder's tail after the last step. overlays: [{ file, x, y, from, to }] with times in ms.
 export function composeArgs(clips, out, { width = 1280, height = 720, band = 0, fps = 25, overlays = [] } = {}) {
   const args = ['-y'];
   for (const c of clips) {
     const file = typeof c === 'string' ? c : c.file;
     const start = typeof c === 'string' ? 0 : Number(c.startMs) || 0;
+    const dur = typeof c === 'string' ? 0 : Number(c.durMs) || 0;
     if (start > 0) args.push('-ss', (start / 1000).toFixed(3));
+    if (dur > 0) args.push('-t', (dur / 1000).toFixed(3));
     args.push('-i', file);
   }
   for (const o of overlays) args.push('-i', o.file);

@@ -96,7 +96,7 @@ async function openRecorder(browser, { size, theme, zoom, tmpDir, index }) {
       const file = path.join(tmpDir, `clip-${index}.${ext}`);
       try {
         await page.screencast.start({ path: file, size });
-        return { page, context, mode: 'screencast', stop: async () => { await page.screencast.stop(); await context.close(); return fs.existsSync(file) ? file : null; } };
+        return { page, context, mode: 'screencast', startedAt: Date.now(), stop: async () => { await page.screencast.stop(); await context.close(); return fs.existsSync(file) ? file : null; } };
       } catch { /* try the next format, then recordVideo */ }
     }
   }
@@ -105,8 +105,9 @@ async function openRecorder(browser, { size, theme, zoom, tmpDir, index }) {
     const dir = path.join(tmpDir, `rv-${index}`);
     context = await browser.newContext({ viewport: size, colorScheme: theme, recordVideo: { dir, size } });
     page = await context.newPage();
+    const startedAt = Date.now(); // recordVideo starts with the page
     await init(page);
-    return { page, context, mode: 'recordVideo', stop: async () => { const v = page.video(); await context.close(); const f = v && await v.path().catch(() => null); return f && fs.existsSync(f) ? f : null; } };
+    return { page, context, mode: 'recordVideo', startedAt, stop: async () => { const v = page.video(); await context.close(); const f = v && await v.path().catch(() => null); return f && fs.existsSync(f) ? f : null; } };
   } catch (e) {
     if (!/ffmpeg/i.test(String(e.message))) throw e;
     if (context) await context.close().catch(() => {});
@@ -222,11 +223,11 @@ if (isMain(import.meta.url)) {
       const ms = at();
       const clip = await rec.stop();
       if (clip) {
-        const total = ff ? Math.round(duration(clip) * 1000) || ms : ms;
-        // The recording started a little before t0 (screencast) or at the page's creation (recordVideo): cut what
-        // is before the loaded page, keeping the end, so the texts stay where they were timed.
-        const startMs = Math.max(0, total - (ms - lead));
-        clips.push({ file: clip, startMs }); clipMs.push(total - startMs);
+        // Measured from the start of the recording, never from its end: the screencast adds a tail of up to about
+        // 2 s after the last step, so counting back from the end shifted the picture ahead of the texts. Cut the
+        // blank moment before the loaded page and the tail after the last step.
+        const startMs = lead + Math.max(0, t0 - (rec.startedAt || t0));
+        clips.push({ file: clip, startMs, durMs: ms - lead }); clipMs.push(ms - lead);
       }
     }
     // The images laid over the video: one per caption and card, rendered once with the same style.
