@@ -262,20 +262,20 @@
           "format": { "enum": ["webm", "mp4", "gif"], "description": "mp4 (H.264, default) plays everywhere; mp4 and gif need ffmpeg on PATH, without it the video stays as recorded. gif has no sound" },
           "width": { "type": "integer", "minimum": 320, "description": "Frame size of the joined video (default 1280 x 720); each scene is scaled to fit" },
           "height": { "type": "integer", "minimum": 240 },
-          "paceMs": { "type": "integer", "minimum": 200, "description": "How long a step stays on screen when it is not narrated (default 900)" },
+          "paceMs": { "type": "integer", "minimum": 200, "description": "The shortest time a step stays on screen (default 900); a captioned step stays at least its reading time" },
           "highlight": { "type": "boolean", "description": "Ring the target of each step and dim the rest" },
-          "captions": { "type": "boolean", "description": "Show each step's label at the bottom" },
+          "captions": { "type": "boolean", "description": "Show each step's label in a band at the bottom of the frame, same size and place in every scene" },
           "cards": { "type": "boolean", "description": "Open each scene with its title and description; close with the outro list" },
           "sheet": { "type": "boolean", "description": "Save a contact sheet: one frame per step with its caption" }
         } },
-        "audio": { "type": "object", "additionalProperties": false, "description": "Optional sound for the video; needs ffmpeg on PATH", "properties": {
-          "narration": { "type": "boolean", "description": "Read each step aloud (its say, else its label) with a local text-to-speech engine" },
+        "audio": { "type": "object", "additionalProperties": false, "description": "Optional background music for the video; needs ffmpeg. There is no narration: narration, tts, voice, lang and piperModel are accepted from 0.11 configs and ignored", "properties": {
+          "narration": { "type": "boolean", "description": "Ignored (narration was removed in 0.12.0)" },
           "music": { "type": "string", "description": "none, synth (a generated soft track) or the path of an audio file the project may use" },
           "musicVolume": { "type": "number", "minimum": 0, "maximum": 1 },
-          "tts": { "type": "string", "description": "auto (say, Windows speech, piper or espeak-ng), none, or a command with {text}, {out}, {lang} and {voice}" },
-          "voice": { "type": "string" },
-          "lang": { "type": "string", "description": "Empty: languages.specs" },
-          "piperModel": { "type": "string", "description": "Path of a piper voice model (.onnx), for piper" }
+          "tts": { "type": "string", "description": "Ignored" },
+          "voice": { "type": "string", "description": "Ignored" },
+          "lang": { "type": "string", "description": "Ignored" },
+          "piperModel": { "type": "string", "description": "Ignored" }
         } },
         "ffmpeg": { "type": "string", "description": "Path of the ffmpeg to use on this machine (set it in the user file); empty: ZF_FFMPEG, FFMPEG_PATH, the ffmpeg-static package, then PATH" },
         "maxUploadMB": { "type": "number", "minimum": 1, "description": "Videos larger than this are shrunk before attaching (default 10, GitHub's limit for videos on free plans)" },

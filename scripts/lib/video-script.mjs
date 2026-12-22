@@ -1,16 +1,20 @@
 // The pure parts of an evidence video: the script (scenes and steps taken from a story's play function or an
-// e2e test), how each step reads to a person, the overlay drawn on the page (scene card, highlighted target,
-// caption), the narration plan, and the ffmpeg arguments that join clips, add sound and convert the result.
+// e2e test), how each step reads to a person, how long a text stays up to be read, the ring drawn on the page,
+// the caption and card images laid over the joined video at fixed places, and the ffmpeg arguments that join
+// clips, lay the texts over them, add music and convert the result. No narration: texts carry the story.
 // Nothing here starts a browser or a process, so it is tested without Playwright or ffmpeg.
 import path from 'node:path';
 
 export const STEP_KINDS = ['click', 'fill', 'press', 'hover', 'check', 'select', 'waitFor', 'wait'];
-const EXTRA_KEYS = ['label', 'say'];
+const EXTRA_KEYS = ['label', 'say']; // say: narration text from 0.11 scripts, accepted and ignored
 
 const actionOf = (s) => Object.keys(s || {}).filter((k) => !EXTRA_KEYS.includes(k));
 
-// Room under the content for the caption, in CSS px, so the caption never covers the component.
+// Room under the content for the in-page caption (used only when ffmpeg is missing and the caption cannot be laid
+// over the video), in CSS px, so it never covers the component.
 export const CAPTION_BAND = 64;
+// The caption band of the joined video, in px of the final frame.
+export const VIDEO_BAND = 96;
 
 // Reads a media file's duration (seconds) from ffmpeg's own output, so ffprobe is not needed.
 export function parseDuration(text) {
@@ -37,7 +41,7 @@ export function validateSteps(steps, where = '') {
   if (!Array.isArray(steps) || !steps.length) return `${where}steps must be a non-empty list`;
   for (const [i, s] of steps.entries()) {
     const k = actionOf(s);
-    if (k.length !== 1 || !STEP_KINDS.includes(k[0])) return `${where}step ${i + 1}: use one of ${STEP_KINDS.join(', ')} (plus optional label and say)`;
+    if (k.length !== 1 || !STEP_KINDS.includes(k[0])) return `${where}step ${i + 1}: use one of ${STEP_KINDS.join(', ')} (plus an optional label)`;
     if (['fill', 'select'].includes(k[0]) && !(Array.isArray(s[k[0]]) && s[k[0]].length === 2)) return `${where}step ${i + 1}: ${k[0]} takes ["<selector>", "<value>"]`;
   }
   return null;
@@ -57,26 +61,26 @@ export function normalizeScript(input, { story, url, name } = {}) {
     const target = sc.story ? { story: String(sc.story) } : sc.url ? { url: String(sc.url) } : story ? { story } : url ? { url } : null;
     if (!target) return { error: `${where}no target: give the scene "story" or "url", or pass --story / --url` };
     if (sc.theme && !['light', 'dark'].includes(sc.theme)) return { error: `${where}theme is light or dark` };
-    scenes.push({ title: sc.title ? String(sc.title) : '', description: sc.description ? String(sc.description) : '', say: sc.say ? String(sc.say) : '',
+    scenes.push({ title: sc.title ? String(sc.title) : '', description: sc.description ? String(sc.description) : '',
       ...target, theme: sc.theme || '', viewport: Number(sc.viewport) || 0, steps: sc.steps });
   }
   const outro = Array.isArray(raw.outro) ? raw.outro.map(String).filter(Boolean) : [];
   return { script: { title: raw.title ? String(raw.title) : (name || ''), scenes, outro } };
 }
 
-// What the narrator says for a step or a scene card, when narration is on: its own "say", else its label.
-export const sayFor = (step, L) => step.say || stepLabel(step, L);
-export const sayForScene = (scene) => scene.say || [scene.title, scene.description].filter(Boolean).join('. ');
-
-// How long a step stays on screen: the pace, or the narration plus a short gap when that is longer.
-export function beatFor(paceMs, narrationSeconds = 0) {
-  return Math.max(paceMs, Math.round(narrationSeconds * 1000) + 250);
+// How long a text stays on screen so a person reads it: about 15 characters a second plus a moment to find it,
+// between 2 and 8 seconds.
+export function readMs(text = '') {
+  const chars = String(text).replace(/\s+/g, ' ').trim().length;
+  return Math.max(2000, Math.min(8000, 1200 + chars * 65));
 }
 
-// Seconds a scene card stays up: enough to read it, between 1.5 and 4 s.
-export function cardMs(title = '', description = '', narrationSeconds = 0) {
-  const words = `${title} ${description}`.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1500, Math.min(4000, 900 + words * 260), Math.round(narrationSeconds * 1000) + 300);
+// How long a step stays on screen: the pace, or the time to read its caption when that is longer.
+export const beatFor = (paceMs, caption = '') => Math.max(paceMs, caption ? readMs(caption) : 0);
+
+// How long a scene card (or the closing list) stays up: the time to read it, up to 9 s.
+export function cardMs(title = '', description = '', items = []) {
+  return Math.min(9000, readMs([title, description, ...items].filter(Boolean).join(' ')) + 600);
 }
 
 // The overlay layer, injected into the page: a scene card, a ring around the target with the rest dimmed, and
@@ -115,18 +119,20 @@ export function overlayScript() {
 })();`;
 }
 
-// Narration clips placed on the joined video's timeline: { file, at } with "at" in ms.
-// events: [{ clip, at, file }] where at is ms from the start of that clip; clipMs: duration of each clip in ms.
-export function placeNarration(events, clipMs) {
+// Texts placed on the joined video's timeline: events [{ clip, from, to, ... }] with times in ms from the start of
+// that clip (after its cut lead); clipMs: duration of each clip in ms. Returns the events with absolute times.
+export function placeOnTimeline(events, clipMs) {
   const offsets = [];
   let acc = 0;
   for (const d of clipMs) { offsets.push(acc); acc += d; }
-  return events.filter((e) => e.file).map((e) => ({ file: e.file, at: Math.max(0, Math.round((offsets[e.clip] || 0) + e.at)) }));
+  return events.filter((e) => offsets[e.clip] !== undefined).map((e) => ({ ...e, from: Math.max(0, Math.round(offsets[e.clip] + e.from)), to: Math.round(offsets[e.clip] + e.to) }));
 }
 
-// ffmpeg: join clips into one video of a fixed size, each scaled to fit and centred on a neutral background.
-// A clip is a path or { file, startMs }: startMs cuts the blank moment before the page had loaded.
-export function concatArgs(clips, out, { width = 1280, height = 720, fps = 25 } = {}) {
+// ffmpeg: join the clips into one video of a fixed size, each scene scaled to fit the stage (the frame minus the
+// caption band at the bottom) and centred on a neutral background, then lay the caption and card images over it at
+// fixed places, each only between its times. A clip is a path or { file, startMs }: startMs cuts the blank moment
+// before the page had loaded. overlays: [{ file, x, y, from, to }] with times in ms.
+export function composeArgs(clips, out, { width = 1280, height = 720, band = 0, fps = 25, overlays = [] } = {}) {
   const args = ['-y'];
   for (const c of clips) {
     const file = typeof c === 'string' ? c : c.file;
@@ -134,10 +140,28 @@ export function concatArgs(clips, out, { width = 1280, height = 720, fps = 25 } 
     if (start > 0) args.push('-ss', (start / 1000).toFixed(3));
     args.push('-i', file);
   }
-  const parts = clips.map((_, i) => `[${i}:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=0xf1f5f9,setsar=1,fps=${fps},format=yuv420p[v${i}]`);
-  const joined = clips.map((_, i) => `[v${i}]`).join('');
-  args.push('-filter_complex', `${parts.join(';')};${joined}concat=n=${clips.length}:v=1:a=0[v]`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', out);
+  for (const o of overlays) args.push('-i', o.file);
+  const stage = height - band;
+  const parts = clips.map((_, i) => `[${i}:v]scale=${width}:${stage}:force_original_aspect_ratio=decrease,pad=${width}:${stage}:(ow-iw)/2:(oh-ih)/2:color=0xf1f5f9,setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+  let graph = `${parts.join(';')};${clips.map((_, i) => `[v${i}]`).join('')}concat=n=${clips.length}:v=1:a=0[c]`;
+  graph += band ? `;[c]pad=${width}:${height}:0:0:color=0x0f172a[s0]` : ';[c]null[s0]';
+  overlays.forEach((o, k) => {
+    const t = (ms) => (ms / 1000).toFixed(3);
+    graph += `;[s${k}][${clips.length + k}:v]overlay=${o.x || 0}:${o.y || 0}:enable='between(t,${t(o.from)},${t(o.to)})'[s${k + 1}]`;
+  });
+  args.push('-filter_complex', graph, '-map', `[s${overlays.length}]`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', out);
   return args;
+}
+
+// The images laid over the video: a caption for the band at the bottom, and a card that fills the frame. Same font,
+// size and place in every scene, so a person always knows where to read.
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export function captionHtml(text, { width = 1280, band = 96 } = {}) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}#t{box-sizing:border-box;width:${width}px;height:${band}px;padding:0 40px;display:flex;align-items:center;justify-content:center;text-align:center;background:#0f172a;color:#fff;font:600 26px/1.3 system-ui,"Segoe UI",Roboto,sans-serif}</style></head><body><div id="t">${esc(text)}</div></body></html>`;
+}
+export function cardHtml({ title = '', text = '', items = [] }, { width = 1280, height = 720 } = {}) {
+  const list = items.length ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}#t{box-sizing:border-box;width:${width}px;height:${height}px;padding:60px 120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;background:#0f172a;color:#fff;font-family:system-ui,"Segoe UI",Roboto,sans-serif}h1{margin:0;font-size:44px;font-weight:700}p{margin:0;font-size:28px;line-height:1.4;opacity:.9}ul{margin:8px 0 0;padding:0;list-style:none;font-size:28px;line-height:1.6}</style></head><body><div id="t">${title ? `<h1>${esc(title)}</h1>` : ''}${text ? `<p>${esc(text)}</p>` : ''}${list}</div></body></html>`;
 }
 
 // ffmpeg: a soft generated background track (a slow chord with a gentle swell), so "music: synth" needs no file
@@ -148,28 +172,13 @@ export function synthMusicArgs(seconds, out) {
   return ['-y', '-f', 'lavfi', '-i', `aevalsrc=${expr}:s=44100:d=${s}`, '-af', `lowpass=f=1800,afade=t=in:d=1.5,afade=t=out:st=${Math.max(0, s - 2)}:d=2`, '-c:a', 'pcm_s16le', out];
 }
 
-// ffmpeg: put sound on the video. Narration clips at their times; music (looped) under them, lowered while
-// someone speaks, faded in and out. The video stream is re-encoded only when the container needs it.
-export function mixArgs({ video, out, seconds, narration = [], music = '', musicVolume = 0.12, format = 'mp4' }) {
-  const args = ['-y', '-i', video];
-  narration.forEach((n) => args.push('-i', n.file));
-  if (music) args.push('-stream_loop', '-1', '-i', music);
-  const f = [];
+// ffmpeg: put the background track (looped) under the video, faded in and out.
+export function mixArgs({ video, out, seconds, music = '', musicVolume = 0.12, format = 'mp4' }) {
+  if (!music) return null;
   const s = Math.max(1, seconds);
-  if (narration.length) {
-    narration.forEach((n, i) => f.push(`[${i + 1}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=${n.at}|${n.at}[n${i}]`));
-    f.push(`${narration.map((_, i) => `[n${i}]`).join('')}amix=inputs=${narration.length}:normalize=0:dropout_transition=0,apad[voice]`);
-  }
-  if (music) {
-    const mi = narration.length + 1;
-    f.push(`[${mi}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${musicVolume},afade=t=in:d=1,afade=t=out:st=${Math.max(0, s - 1.5).toFixed(2)}:d=1.5[bed]`);
-  }
-  if (narration.length && music) {
-    f.push('[voice]asplit=2[v1][v2]', '[bed][v1]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300[duck]', '[duck][v2]amix=inputs=2:normalize=0[a]');
-  } else if (narration.length) f.push('[voice]anull[a]');
-  else if (music) f.push('[bed]anull[a]');
-  else return null;
-  args.push('-filter_complex', f.join(';'), '-map', '0:v', '-map', '[a]', '-t', String(s));
+  const args = ['-y', '-i', video, '-stream_loop', '-1', '-i', music,
+    '-filter_complex', `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${musicVolume},afade=t=in:d=1,afade=t=out:st=${Math.max(0, s - 1.5).toFixed(2)}:d=1.5[a]`,
+    '-map', '0:v', '-map', '[a]', '-t', String(s)];
   if (format === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '34', '-c:a', 'libopus');
   else args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart');
   args.push(out);
@@ -188,50 +197,6 @@ export function shrinkArgs(input, out, level = 1) {
   const crf = level > 1 ? 36 : 31;
   const h = level > 1 ? 540 : 720;
   return ['-y', '-i', input, '-vf', `scale=-2:'min(${h},ih)'`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out];
-}
-
-// Text to speech without a cloud service: the command for this machine, or the project's own command.
-// setting "auto" picks the first engine found: say (macOS), PowerShell's System.Speech (Windows), piper or
-// espeak-ng / espeak (Linux). A custom command is a template with {text}, {out}, {lang} and {voice}; it runs
-// without a shell, so the text is one argument and cannot break out of it.
-export function ttsCommand({ setting = 'auto', platform = process.platform, has = () => false, text, out, lang = 'en', voice = '', piperModel = '' }) {
-  if (setting && setting !== 'auto' && setting !== 'none') {
-    const parts = splitCommand(setting);
-    if (!parts.length) return null;
-    const fill = (p) => p.replaceAll('{text}', text).replaceAll('{out}', out).replaceAll('{lang}', lang).replaceAll('{voice}', voice);
-    return { cmd: fill(parts[0]), args: parts.slice(1).map(fill), out, engine: 'custom' };
-  }
-  if (setting === 'none') return null;
-  if (platform === 'darwin' && has('say')) {
-    const file = out.replace(/\.\w+$/, '.aiff');
-    return { cmd: 'say', args: [...(voice ? ['-v', voice] : []), '-o', file, text], out: file, engine: 'say' };
-  }
-  if (platform === 'win32' && has('powershell')) {
-    const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
-    const pick = voice ? `$s.SelectVoice(${q(voice)});` : `$v=$s.GetInstalledVoices()|?{$_.VoiceInfo.Culture.Name -like ${q(`${lang.slice(0, 2)}*`)}}|select -First 1; if($v){$s.SelectVoice($v.VoiceInfo.Name)};`;
-    const script = `Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;${pick}$s.SetOutputToWaveFile(${q(out)});$s.Speak(${q(text)});$s.Dispose()`;
-    return { cmd: 'powershell', args: ['-NoProfile', '-NonInteractive', '-Command', script], out, engine: 'sapi' };
-  }
-  if (piperModel && has('piper')) return { cmd: 'piper', args: ['--model', piperModel, '--output_file', out], stdin: text, out, engine: 'piper' };
-  for (const e of ['espeak-ng', 'espeak']) {
-    if (has(e)) return { cmd: e, args: ['-v', voice || espeakVoice(lang), '-w', out, text], out, engine: e };
-  }
-  return null;
-}
-
-const espeakVoice = (lang) => {
-  const l = String(lang || 'en').toLowerCase();
-  if (l.startsWith('pt')) return l.includes('pt-pt') ? 'pt' : 'pt-br';
-  return l.slice(0, 2) || 'en';
-};
-
-// Splits a command template on spaces, keeping quoted parts together.
-export function splitCommand(s) {
-  const out = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let m;
-  while ((m = re.exec(String(s)))) out.push(m[1] ?? m[2] ?? m[3]);
-  return out;
 }
 
 // The files a tracker or git host accepts as media (images and video) when uploading.
