@@ -277,6 +277,7 @@
           "lang": { "type": "string", "description": "Empty: languages.specs" },
           "piperModel": { "type": "string", "description": "Path of a piper voice model (.onnx), for piper" }
         } },
+        "ffmpeg": { "type": "string", "description": "Path of the ffmpeg to use on this machine (set it in the user file); empty: ZF_FFMPEG, FFMPEG_PATH, the ffmpeg-static package, then PATH" },
         "maxUploadMB": { "type": "number", "minimum": 1, "description": "Videos larger than this are shrunk before attaching (default 10, GitHub's limit for videos on free plans)" },
         "attachTo": { "enum": ["tracker", "pr", "both", "none"] },
         "noteTemplate": { "type": "string", "description": "Markdown file with {{title}}, {{id}}, {{summary}}, {{items}}. Empty: the built-in note" },

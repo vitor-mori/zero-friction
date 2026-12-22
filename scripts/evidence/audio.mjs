@@ -11,26 +11,50 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
-import { ttsCommand, synthMusicArgs, mixArgs } from '../lib/video-script.mjs';
+import { createRequire } from 'node:module';
+import { ttsCommand, synthMusicArgs, mixArgs, parseDuration } from '../lib/video-script.mjs';
 
 const win = process.platform === 'win32';
+
+// Which ffmpeg to run: ZF_FFMPEG or FFMPEG_PATH, then evidence.ffmpeg in the config (a path; the user file is the
+// place for it, since it is this machine's), then the ffmpeg-static package when the project has it, then PATH.
+// ffprobe is never needed.
+export function findFfmpeg({ env = process.env, config = null, root = process.cwd(), runs = (b) => spawnSync(b, ['-version'], { stdio: 'ignore' }).status === 0 } = {}) {
+  const cands = [env.ZF_FFMPEG, env.FFMPEG_PATH, config?.evidence?.ffmpeg];
+  try { const p = createRequire(path.join(root, 'package.json'))('ffmpeg-static'); if (typeof p === 'string') cands.push(p); } catch { /* not installed */ }
+  cands.push('ffmpeg');
+  for (const c of cands.filter(Boolean)) if (runs(c)) return c;
+  return null;
+}
+
+let bin;
+const ffbin = () => {
+  if (bin === undefined) {
+    let config = null;
+    try { config = loadConfig().config; } catch { /* outside a project */ }
+    bin = findFfmpeg({ config });
+  }
+  return bin;
+};
 
 export function has(cmd) {
   const probe = win ? spawnSync('where', [cmd], { stdio: 'ignore' }) : spawnSync('sh', ['-c', `command -v "${cmd.replace(/"/g, '')}"`], { stdio: 'ignore' });
   return probe.status === 0;
 }
 
-export const hasFfmpeg = () => spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
+export const hasFfmpeg = () => !!ffbin();
 
 export function ffmpeg(args) {
-  const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args], { encoding: 'utf8' });
+  if (!ffbin()) return { ok: false, error: 'ffmpeg not found' };
+  const r = spawnSync(ffbin(), ['-hide_banner', '-loglevel', 'error', ...args], { encoding: 'utf8' });
   return { ok: r.status === 0, error: (r.stderr || '').trim().split('\n').slice(-3).join(' ') };
 }
 
-// Duration in seconds, or 0 when ffprobe cannot read the file.
+// Duration in seconds, from ffmpeg's own header (0 when it cannot read the file).
 export function duration(file) {
-  const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], { encoding: 'utf8' });
-  return r.status === 0 ? Number(r.stdout.trim()) || 0 : 0;
+  if (!ffbin()) return 0;
+  const r = spawnSync(ffbin(), ['-hide_banner', '-i', file], { encoding: 'utf8' });
+  return parseDuration(r.stderr);
 }
 
 // Writes text as speech to out (a wav). Returns { file, seconds } or { error }.
@@ -73,7 +97,7 @@ export function audioCheck(settings, { check = has, ff = hasFfmpeg } = {}) {
   const engine = ttsCommand({ setting: a.tts, has: check, text: 'x', out: 'x.wav', lang: a.lang, voice: a.voice, piperModel: a.piperModel });
   const ffmpegOk = ff();
   const notes = [];
-  if ((wants.narration || wants.music) && !ffmpegOk) notes.push('Sound needs ffmpeg on PATH; videos stay silent without it.');
+  if ((wants.narration || wants.music) && !ffmpegOk) notes.push('Sound needs ffmpeg (on PATH, ZF_FFMPEG, evidence.ffmpeg or the ffmpeg-static package); videos stay silent without it.');
   if (wants.narration && !engine) notes.push('Narration is on but no text-to-speech engine was found: macOS has say, Windows has its own speech, Linux needs piper (with evidence.audio.piperModel) or espeak-ng; or set evidence.audio.tts to a command with {text} and {out}. Captions still show on screen.');
   return { code: notes.length ? 1 : 0, ...wants, engine: engine?.engine || null, ffmpeg: ffmpegOk, message: notes.join('\n') || (wants.narration || wants.music ? 'Ready to add sound.' : 'Sound is off (evidence.audio).') };
 }

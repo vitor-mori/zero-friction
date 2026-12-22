@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, evidenceDir } from '../lib/config.mjs';
 import { evidenceSettings, labelsFor, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
-import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, sayFor, sayForScene, beatFor, cardMs, overlayScript, placeNarration, concatArgs, convertArgs } from '../lib/video-script.mjs';
+import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, sayFor, sayForScene, beatFor, cardMs, overlayScript, placeNarration, concatArgs, convertArgs, CAPTION_BAND } from '../lib/video-script.mjs';
 import { storyUrls, resolveBase } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { collect } from './collect.mjs';
@@ -141,7 +141,7 @@ if (isMain(import.meta.url)) {
   // Narration first, so each step waits as long as its sentence takes.
   const A = settings.audio;
   const narrate = A.narration && ff;
-  if (A.narration && !ff) notes.push('narration needs ffmpeg on PATH; the captions carry the text');
+  if (A.narration && !ff) notes.push('narration needs ffmpeg (PATH, ZF_FFMPEG, evidence.ffmpeg or ffmpeg-static); the captions carry the text');
   let n = 0;
   const voice = (text) => {
     if (!narrate || !text) return null;
@@ -163,7 +163,9 @@ if (isMain(import.meta.url)) {
       let size = { width, height: 800 }; let zoom = 1;
       if (settings.crop === 'content') {
         const b = await sceneBox(browser, target, sc.steps, { width, height: 800 }, theme, settings);
-        if (b) { zoom = Math.max(1, Math.min(3, Math.floor(Math.min(V.width / b.width, V.height / b.height)))); size = { width: b.width * zoom, height: b.height * zoom }; }
+        // Room under the content for the caption, so it never covers the component.
+        const band = V.captions ? CAPTION_BAND : 0;
+        if (b) { zoom = Math.max(1, Math.min(3, Math.floor(Math.min(V.width / b.width, V.height / (b.height + band))))); size = { width: b.width * zoom, height: (b.height + band) * zoom }; }
       }
       // An even size: video encoders refuse odd widths and heights.
       size = { width: size.width + (size.width % 2), height: Math.max(size.height + (size.height % 2), 240) };
@@ -175,6 +177,9 @@ if (isMain(import.meta.url)) {
       await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
       if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
       await page.evaluate(overlayScript());
+      if ((V.highlight || V.captions || V.cards) && !(await page.evaluate(() => !!document.querySelector('[data-zf-evidence]')).catch(() => false))
+        && !notes.some((x) => x.startsWith('overlay'))) notes.push('overlay: the page did not take the layer that draws cards, rings and captions, so the video has none of them; check the contact sheet');
+      const lead = at(); // the blank moment before the page loaded is cut when the scenes are joined
       const shot = async (label) => {
         const p = path.join(tmpDir, `frame-${String(frames.length + 1).padStart(3, '0')}.png`);
         await page.screenshot({ path: p });
@@ -182,7 +187,7 @@ if (isMain(import.meta.url)) {
       };
       if (V.cards && (sc.title || sc.description)) {
         const v = voice(sayForScene(sc));
-        if (v) events.push({ clip: i, at: at(), file: v.file });
+        if (v) events.push({ clip: i, at: at() - lead, file: v.file });
         await ov(page, 'card', sc.title, sc.description, []);
         await page.waitForTimeout(cardMs(sc.title, sc.description, v?.seconds));
         await ov(page, 'card', '', '', []);
@@ -193,7 +198,7 @@ if (isMain(import.meta.url)) {
         if ((Date.now() - started) / 1000 > V.maxSeconds) { truncated = true; break; }
         const label = stepLabel(s, L);
         const v = voice(sayFor(s, L));
-        if (v) events.push({ clip: i, at: at(), file: v.file });
+        if (v) events.push({ clip: i, at: at() - lead, file: v.file });
         await page.evaluate(overlayScript()); // after a navigation the layer is new
         const sel = selectorOf(s);
         if (V.highlight) await ov(page, 'ring', await box(page, sel));
@@ -208,13 +213,19 @@ if (isMain(import.meta.url)) {
       if (V.captions) await ov(page, 'caption', '');
       if (i === script.scenes.length - 1 && script.outro.length && V.cards) {
         const v = voice(`${L.outro}: ${script.outro.join('. ')}`);
-        if (v) events.push({ clip: i, at: at(), file: v.file });
+        if (v) events.push({ clip: i, at: at() - lead, file: v.file });
         await ov(page, 'card', L.outro, '', script.outro);
         await page.waitForTimeout(cardMs(L.outro, script.outro.join(' '), v?.seconds));
       }
       const ms = at();
       const clip = await rec.stop();
-      if (clip) { clips.push(clip); clipMs.push(ff ? Math.round(duration(clip) * 1000) || ms : ms); }
+      if (clip) {
+        const total = ff ? Math.round(duration(clip) * 1000) || ms : ms;
+        // The recording started a little before t0 (screencast) or at the page's creation (recordVideo): cut what
+        // is before the loaded page, keeping the end, so narration stays where it was timed.
+        const startMs = Math.max(0, total - (ms - lead));
+        clips.push({ file: clip, startMs }); clipMs.push(total - startMs);
+      }
     }
     // The contact sheet: every step's frame with its caption, in order.
     if (frames.length && (V.sheet || !clips.length)) {
@@ -234,7 +245,7 @@ if (isMain(import.meta.url)) {
   if (clips.length && ff) {
     const joined = path.join(tmpDir, 'joined.mp4');
     const j = ffmpeg(concatArgs(clips, joined, { width: V.width, height: V.height }));
-    if (!j.ok) { notes.push(`ffmpeg could not join the scenes (${j.error}); kept them apart`); outputs = clips; format = path.extname(clips[0]).slice(1); }
+    if (!j.ok) { notes.push(`ffmpeg could not join the scenes (${j.error}); kept them apart`); outputs = clips.map((c) => c.file); format = path.extname(clips[0].file).slice(1); }
     else {
       const seconds = duration(joined) || clipMs.reduce((a, b) => a + b, 0) / 1000;
       const narration = placeNarration(events, clipMs);
@@ -252,9 +263,9 @@ if (isMain(import.meta.url)) {
       outputs = [fs.existsSync(out) ? out : out.replace(/\.\w+$/, '.mp4')];
     }
   } else if (clips.length) {
-    format = path.extname(clips[0]).slice(1);
-    notes.push(`ffmpeg is not on PATH: ${clips.length > 1 ? 'each scene is its own video' : 'the video stays as recorded'}${format === 'mp4' ? ' (AV1, which some players, Safari among them, do not open)' : ''}${A.narration || A.music !== 'none' ? ', with no sound' : ''}`);
-    outputs = clips.map((c, i) => { const f = path.join(tmpDir, `video--${name}${clips.length > 1 ? `--${i + 1}` : ''}${path.extname(c)}`); fs.renameSync(c, f); return f; });
+    format = path.extname(clips[0].file).slice(1);
+    notes.push(`ffmpeg is not found (PATH, ZF_FFMPEG, evidence.ffmpeg or ffmpeg-static): ${clips.length > 1 ? 'each scene is its own video' : 'the video stays as recorded'}${format === 'mp4' ? ' (AV1, which some players, Safari among them, do not open)' : ''}${A.narration || A.music !== 'none' ? ', with no sound' : ''}`);
+    outputs = clips.map((c, i) => { const f = path.join(tmpDir, `video--${name}${clips.length > 1 ? `--${i + 1}` : ''}${path.extname(c.file)}`); fs.renameSync(c.file, f); return f; });
   } else {
     format = 'png-steps';
     notes.push('no video recorder (Playwright\'s ffmpeg is not installed: npx playwright install ffmpeg, with the person\'s yes); saved the flow as numbered step frames in one image');

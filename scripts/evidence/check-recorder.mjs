@@ -11,11 +11,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
-import { audioCheck } from './audio.mjs';
+import { audioCheck, findFfmpeg } from './audio.mjs';
 
 export const SCREENCAST_FROM = [1, 59];
 export function playwrightVersion(core) {
@@ -49,7 +48,7 @@ function playwrightCore(root) {
   return null;
 }
 
-const systemFfmpeg = () => spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
+const systemFfmpeg = (root, config) => !!findFfmpeg({ root, config });
 
 export function checkRecorder(root, { env = process.env, platform = process.platform, home = os.homedir(), system = systemFfmpeg, findCore = playwrightCore, version = playwrightVersion, sound = audioCheck } = {}) {
   const { config } = loadConfig(root);
@@ -61,12 +60,12 @@ export function checkRecorder(root, { env = process.env, platform = process.plat
   const ffmpeg = hasFfmpegBuild(cache);
   const v = version(core);
   const screencast = hasScreencast(v);
-  const onPath = system();
+  const onPath = system(root, config);
   const notes = [];
   // With the screencast, Chromium writes mp4 itself, so the ffmpeg build is no longer required.
   const canRecord = ffmpeg || screencast;
   if (!canRecord) notes.push(`Playwright's ffmpeg is missing from ${cache}: videos become a strip of numbered frames. Install with \`${INSTALL}\` (once per machine and Playwright version, CI included), or update Playwright to 1.59 or newer.`);
-  if (!onPath) notes.push(`ffmpeg is not on PATH: scenes stay separate videos, there is no sound, and ${settings.video.format === 'webm' ? 'the video' : `instead of ${settings.video.format} the video`} stays as recorded${screencast && !ffmpeg ? ' (AV1 mp4, which Safari and some players do not open)' : ''}. Install ffmpeg with the person's yes.`);
+  if (!onPath) notes.push(`ffmpeg is not found (PATH, ZF_FFMPEG, evidence.ffmpeg or the ffmpeg-static package): scenes stay separate videos, there is no sound, and ${settings.video.format === 'webm' ? 'the video' : `instead of ${settings.video.format} the video`} stays as recorded${screencast && !ffmpeg ? ' (AV1 mp4, which Safari and some players do not open)' : ''}. Install ffmpeg with the person's yes.`);
   const s = sound(settings);
   if (s.code) notes.push(s.message);
   return { code: canRecord ? 0 : 1, video: true, playwright: true, playwrightVersion: v ? v.join('.') : null, recorder: screencast ? 'screencast' : ffmpeg ? 'recordVideo' : 'frames', browsersPath: cache, ffmpeg, format: settings.video.format, systemFfmpeg: onPath,

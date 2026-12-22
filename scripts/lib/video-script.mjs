@@ -9,6 +9,15 @@ const EXTRA_KEYS = ['label', 'say'];
 
 const actionOf = (s) => Object.keys(s || {}).filter((k) => !EXTRA_KEYS.includes(k));
 
+// Room under the content for the caption, in CSS px, so the caption never covers the component.
+export const CAPTION_BAND = 64;
+
+// Reads a media file's duration (seconds) from ffmpeg's own output, so ffprobe is not needed.
+export function parseDuration(text) {
+  const m = String(text || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+}
+
 // A step as a person reads it: 'clique em "Aumentar"' rather than the selector. An explicit label wins.
 export function stepLabel(s, L) {
   if (s?.label) return String(s.label);
@@ -75,7 +84,12 @@ export function cardMs(title = '', description = '', narrationSeconds = 0) {
 // the page's own styles never reach it. Shows in the video and in the contact sheet.
 export function overlayScript() {
   return `(() => {
-  if (window.__zfEvidence) return;
+  // Playwright runs init scripts before the page has a body: install once the document is there, and judge
+  // by the element on the page (a navigation or a re-render can remove it), not by a variable.
+  const install = () => {
+  if (document.querySelector('[data-zf-evidence]')) return;
+  const parent = document.body || document.documentElement;
+  if (!parent) return;
   const host = document.createElement('div');
   host.setAttribute('data-zf-evidence', '');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647';
@@ -94,7 +108,10 @@ export function overlayScript() {
     card(title, text, items) { if (!title && !text && !(items || []).length) { card.style.display = 'none'; return; } card.innerHTML = (title ? '<h1>' + esc(title) + '</h1>' : '') + (text ? '<p>' + esc(text) + '</p>' : '') + ((items || []).length ? '<ul>' + items.map((i) => '<li>' + esc(i) + '</li>').join('') + '</ul>' : ''); card.style.display = 'flex'; },
     clear() { this.ring(null); this.caption(''); this.card(''); },
   };
-  (document.body || document.documentElement).appendChild(host);
+  parent.appendChild(host);
+  };
+  if (document.body) install();
+  else document.addEventListener('DOMContentLoaded', install, { once: true });
 })();`;
 }
 
@@ -108,9 +125,15 @@ export function placeNarration(events, clipMs) {
 }
 
 // ffmpeg: join clips into one video of a fixed size, each scaled to fit and centred on a neutral background.
+// A clip is a path or { file, startMs }: startMs cuts the blank moment before the page had loaded.
 export function concatArgs(clips, out, { width = 1280, height = 720, fps = 25 } = {}) {
   const args = ['-y'];
-  for (const c of clips) args.push('-i', c);
+  for (const c of clips) {
+    const file = typeof c === 'string' ? c : c.file;
+    const start = typeof c === 'string' ? 0 : Number(c.startMs) || 0;
+    if (start > 0) args.push('-ss', (start / 1000).toFixed(3));
+    args.push('-i', file);
+  }
   const parts = clips.map((_, i) => `[${i}:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=0xf1f5f9,setsar=1,fps=${fps},format=yuv420p[v${i}]`);
   const joined = clips.map((_, i) => `[v${i}]`).join('');
   args.push('-filter_complex', `${parts.join(';')};${joined}concat=n=${clips.length}:v=1:a=0[v]`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', out);
