@@ -43,7 +43,7 @@ Then hand each accepted issue to `handling-requests`.
 
 ## 4. Changing an issue
 
-Editing an issue (linking the spec, adding the plan's items as a task list, commenting, changing status or assignee) happens only after the person says yes to that specific change, because other people see it. Show the exact text before writing it.
+Triage itself never edits an issue. Once an issue becomes work, `updating-issues` takes over: it starts the delivery from that issue and writes to it (comment, link, status, assignee, task list) as the project's `issueUpdates` says, asking with the exact text unless the project chose mode auto.
 
 ## Start of day
 

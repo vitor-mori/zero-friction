@@ -16,6 +16,7 @@ export function validate(schema, value, root = schema, at = '') {
   const errors = [];
   if (schema.type && !typeOk(schema.type, value)) return [`${where}: should be ${[].concat(schema.type).join(' or ')}, found ${typeOf(value)}`];
   if (schema.enum && !schema.enum.includes(value)) errors.push(`${where}: ${JSON.stringify(value)} is not one of ${schema.enum.join(', ')}`);
+  if (schema.pattern && typeof value === 'string' && !new RegExp(schema.pattern).test(value)) errors.push(`${where}: ${JSON.stringify(value)} does not match ${schema.pattern}`);
   if (schema.minimum !== undefined && typeof value === 'number' && value < schema.minimum) errors.push(`${where}: below ${schema.minimum}`);
   if (schema.maximum !== undefined && typeof value === 'number' && value > schema.maximum) errors.push(`${where}: above ${schema.maximum}`);
   if (typeOf(value) === 'object') {

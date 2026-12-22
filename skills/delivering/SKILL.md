@@ -45,9 +45,9 @@ Push the delivery branch (`delivery/<id>`, or the branch the small request was m
 
 - **Title:** the issue key, then what changes in a few words ("PRT-123 Outline border on form fields").
 - **Body:** what changes and why (two to four sentences, from the plan's State summary or the session); the specs touched, as links; the checks that ran; evidence (attached in step 7, or the link to the kept files when `paths.evidence` is set); a "Breaking changes" section only when something breaks, with who is affected and a link to the changelog entry; a "Left out" line only when something was left out.
-- **Issue key:** match `tracker.issuePattern` against the plan title, the branch name and the commits. No match → no key; an invented key links the wrong issue.
+- **Issue key:** match `tracker.issuePattern` against the plan title, the branch name and the commits. No match → no key; an invented key links the wrong issue. With GitHub Issues as the tracker, `Closes #<n>` in the body links the issue and closes it on merge.
 
-Verify: the host returns the PR URL. Keep it for the rest of the delivery.
+Verify: the host returns the PR URL. Keep it for the rest of the delivery. With a tracker issue, run the `prOpened` event of `updating-issues` (link the PR, move the status, as the project chose); in mode ask, its proposal goes in the step 6 message.
 
 ## 4. Watch the pipeline
 
@@ -82,6 +82,7 @@ When the pipeline is green on the head commit and no blocker comment is open, se
 - the clear comments you applied, and the draft replies;
 - the specs that will get a History row, with the text of the row (`close-plan.mjs <id> --dry-run --json` prints it);
 - the evidence files and the issue or PR they will be attached to, when there are any (attaching is visible to others, so it goes in this OK);
+- the tracker actions still waiting for a yes (`prOpened`, and `merged` from `issue-updates.mjs policy --event merged`), with their exact text; build the `merged` comment now, because step 7 deletes the plan it reads from;
 - numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
 
 The merge waits for this OK because it changes the shared branch. An OK the person already gave for this PR (for example, while validating the result in `handling-requests`) counts, as long as nothing but the History rows was pushed since; after a pipeline fix or applied comments, ask again in one line.
@@ -109,7 +110,7 @@ Verify: the host shows the PR as merged and `git log origin/<base> -1` is the de
 
 ## 9. Clean up
 
-Remove this delivery's worktrees (`git worktree list`, then `git worktree remove` for those under `.claude/worktrees/` that belong to its blocks) and delete the local branches. If the person said yes to closing the tracker issue and the merge did not close it, close it. Then one line to the person: merged, with the link.
+Remove this delivery's worktrees (`git worktree list`, then `git worktree remove` for those under `.claude/worktrees/` that belong to its blocks) and delete the local branches. Then the `merged` event of `updating-issues`: what the person said yes to in step 6, or what the project's mode auto lists; closing the issue when the merge did not close it counts as one of these. No record call, because the plan is closed. Then one line to the person: merged, with the link, and what was done on the issue.
 
 ## Examples
 

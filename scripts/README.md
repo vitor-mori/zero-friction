@@ -115,6 +115,15 @@ Templates for specs, subject glossaries, the glossary index and decisions are in
 | `machine-memory.mjs promote --plan <json> [--apply] [--remove]` | Moves the approved notes into a stack skill's "This project" section (`.claude/skills/` and `.agents/skills/` when that copy exists) or the notes block of `AGENTS.md`; `--remove` then deletes the promoted and dropped notes from the machine files, with a backup. Dry run without `--apply`. |
 | `machine-memory.mjs reviewed` | Records the review date in the user config folder; SessionStart then points only to newer notes. |
 
+## Tracker (`scripts/tracker/`)
+
+| Command | What it does |
+|---|---|
+| `issue-updates.mjs policy [--event e] [--id <delivery>] [--json]` | Read-only. The mode (`off`, `ask`, `auto`) and the actions per event (`start`, `planned`, `implemented`, `prOpened`, `merged`) from `issueUpdates`, each marked done when recorded for the delivery. `auto` counts only from the project file; from the user file or the template it reads as `ask`, with a note. No tracker: `off`. |
+| `issue-updates.mjs comment --event e --key KEY [--id <delivery>] [--block b] [--summary s] [--pr url]` | Read-only. The comment text: `issueUpdates.commentTemplate` filled with `{{key}} {{event}} {{title}} {{summary}} {{items}} {{specs}} {{pr}} {{branch}} {{block}}`, or a short built-in one in `languages.specs`. Items and specs come from the plan. |
+| `issue-updates.mjs record --id <delivery> --event e --action a [--block b]` | Records an action done on the issue in the delivery folder, so it is not repeated. |
+| `issue-updates.mjs key "<url or text>"` | The issue key in a Jira, GitHub, Linear link or text, by `tracker.issuePattern` first. |
+
 ## Evals (`scripts/evals/`)
 
 | Command | What it does |

@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "$defs": {
     "globMap": { "type": "object", "additionalProperties": { "type": "string" }, "description": "glob -> command with {file}" },
+    "issueActions": { "type": "array", "items": { "type": "string", "pattern": "^(comment|link|assign|checklist|status:.+)$" } },
     "checkList": {
       "description": "Named commands. An older single string is still read.",
       "anyOf": [
@@ -147,6 +148,27 @@
         "connection": { "type": "string" },
         "issuePattern": { "type": "string" },
         "project": { "type": "string" }
+      }
+    },
+    "issueUpdates": {
+      "type": "object",
+      "description": "What the plugin does on the tracker issue a delivery works on. Read through scripts/tracker/issue-updates.mjs",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["off", "ask", "auto"], "description": "off: never write to the issue unless asked; ask: show the exact text and wait for a yes each time; auto: do the listed actions without asking, the project's standing yes (counts only in the project file)" },
+        "on": {
+          "type": "object",
+          "description": "Actions per event: comment, link (PR, spec, branch), assign (to the person), checklist (the plan's items), status:<name> (the workflow transition by name)",
+          "additionalProperties": false,
+          "properties": {
+            "start": { "$ref": "#/$defs/issueActions" },
+            "planned": { "$ref": "#/$defs/issueActions" },
+            "implemented": { "$ref": "#/$defs/issueActions" },
+            "prOpened": { "$ref": "#/$defs/issueActions" },
+            "merged": { "$ref": "#/$defs/issueActions" }
+          }
+        },
+        "commentTemplate": { "type": "string", "description": "Markdown file with {{key}} {{event}} {{title}} {{summary}} {{items}} {{specs}} {{pr}} {{branch}} {{block}}. Empty: the built-in comment" }
       }
     },
     "stackSkills": { "$ref": "#/$defs/stackSkills" },

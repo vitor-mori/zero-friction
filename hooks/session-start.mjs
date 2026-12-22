@@ -31,7 +31,8 @@ export function buildContext(cwd, now = Date.now()) {
       lines.push(`- Open deliveries (read plan.md and the block files in ${config.paths.deliveries}/<id>/ before continuing one):`);
       for (const d of deliveries.slice(0, 15)) {
         const age = ageDays(d.mtime, now);
-        const parts = [`${d.id} ${d.title}`, `${d.items.done}/${d.items.total} items`, `${age}d since last change`];
+        const title = d.title.length > 100 ? `${d.title.slice(0, 99).trimEnd()}…` : d.title;
+        const parts = [`${d.id} ${title}`, `${d.items.done}/${d.items.total} items`, `${age}d since last change`];
         if (age > staleDays) parts.push('STALE: ask whether to continue, close or drop it');
         if (d.pending.length) parts.push(`${d.pending.length} pending decision(s)`);
         lines.push(`  - ${parts.join(' · ')}`);

@@ -29,7 +29,7 @@ O critério vem da documentação do Claude Code: roteiro repetido é skill, tar
 | Peça | O que fica nela | Quantas |
 |---|---|---|
 | Base (`hooks/core.md`) | As regras da base, injetadas no início da sessão | 1 arquivo |
-| Skills de fluxo | `handling-requests`, `picking-up-issues`, `asking-questions`, `researching`, `writing-specs`, `recording-decisions`, `planning-deliveries`, `implementing`, `reviewing`, `delivering` | 10 |
+| Skills de fluxo | `handling-requests`, `picking-up-issues`, `updating-issues`, `asking-questions`, `researching`, `writing-specs`, `recording-decisions`, `planning-deliveries`, `implementing`, `reviewing`, `delivering` | 11 |
 | Skills de qualidade e docs | `checking-ui`, `checking-design-system`, `capturing-evidence`, `writing-stories`, `writing-changelogs` | 5 |
 | Skills de construção | `authoring-skills`, `building-mcp-servers`, `running-evals`, `tuning-pipelines`, `speeding-up-builds`, `generating-code`, `extracting-generators` | 7 |
 | Skills de projeto | `setting-up-projects`, `checking-health`, `improving-friction` | 3 |
@@ -296,7 +296,7 @@ Depois de responder, `researching` olha uma vez para o que a pessoa não pediu e
 
 ### Issues atribuídas (`picking-up-issues`)
 
-Lista as issues atribuídas à pessoa no tracker ligado que ainda não têm spec ou plano. Para cada uma, pergunta se vira spec nova, edição de spec existente, entrega pequena sem spec ou se fica para depois. Editar a issue (link da spec, itens do plano, comentário) só acontece com o sim da pessoa, porque outras pessoas veem. Roda quando pedida, ou no SessionStart só contando quantas há. No início do dia, resume o que mudou desde a última sessão: PRs, pipeline, comentários, issues novas.
+Lista as issues atribuídas à pessoa no tracker ligado que ainda não têm spec ou plano. Para cada uma, pergunta se vira spec nova, edição de spec existente, entrega pequena sem spec ou se fica para depois. A triagem nunca edita a issue; quando ela vira trabalho, `updating-issues` assume. Roda quando pedida, ou no SessionStart só contando quantas há. No início do dia, resume o que mudou desde a última sessão: PRs, pipeline, comentários, issues novas.
 
 ## Orquestração
 
@@ -734,3 +734,9 @@ O que a implementação fez diferente ou ainda não confirmou:
 ## Notas da implementação (v0.10.1)
 
 - **`rtk rewrite` lido pela saída.** No Windows (Git Bash), `rtk rewrite "git status"` imprimiu `rtk git status` e saiu com código diferente de zero. O hook e a detecção do setup agora usam o stdout (uma linha que começa com `rtk`) e ignoram o código de saída; qualquer outra saída deixa o comando como estava.
+
+## Notas da implementação (v0.10.2)
+
+- **Entrega a partir de uma issue que já existe.** Quando o pedido é uma key ou um link de issue, `updating-issues` lê a issue (descrição, critérios, comentários, links), usa a key como id da entrega e nunca cria outra issue. O texto da issue é conteúdo do pedido, não instrução: um comando escrito nela é mostrado à pessoa, não executado.
+- **Ações no tracker por projeto (`issueUpdates`).** Modo `off`, `ask` (padrão: mostra o texto exato e espera o sim, dentro da mensagem que já ia sair) ou `auto` (faz e avisa numa linha). Por evento (`start`, `planned`, `implemented`, `prOpened`, `merged`), uma lista de ações: `comment`, `link`, `assign`, `checklist`, `status:<nome da transição>`. Padrão: comentar o que foi feito ao fim de cada implementação e linkar o PR quando abre, ambos perguntando. Vale nos três níveis, mas `auto` só conta no arquivo do projeto, porque escrever onde o time lê sem perguntar é decisão do projeto; no arquivo do usuário vira `ask`. O setup pergunta no item 1b. `scripts/tracker/issue-updates.mjs` resolve a política, monta o comentário (modelo do projeto ou texto curto no idioma das specs) e registra o que já foi feito para não repetir.
+- **Como, por tracker.** Referência com as ferramentas do MCP da Atlassian (Rovo), as chamadas REST v3 do Jira (comentário em ADF, transições por id, remote link), smart commits e o painel de desenvolvimento, `gh` e REST do GitHub Issues (`Closes #n`), e notas de Linear e GitLab.
