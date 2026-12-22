@@ -164,9 +164,9 @@ test('video script: older step list, scenes, labels, reading time and errors', a
 });
 test('video ffmpeg arguments: join, texts laid at fixed places on the timeline, music, conversion, shrinking', async () => {
   const v = await import('../../scripts/lib/video-script.mjs');
-  const c = v.composeArgs(['a.webm', { file: 'b.webm', startMs: 640 }], 'out.mp4', { width: 1280, height: 720, band: 96, overlays: [{ file: 'cap.png', x: 0, y: 624, from: 1000, to: 3500 }, { file: 'card.png', x: 0, y: 0, from: 0, to: 2000 }] });
+  const c = v.composeArgs(['a.webm', { file: 'b.webm', startMs: 640, durMs: 4200 }], 'out.mp4', { width: 1280, height: 720, band: 96, overlays: [{ file: 'cap.png', x: 0, y: 624, from: 1000, to: 3500 }, { file: 'card.png', x: 0, y: 0, from: 0, to: 2000 }] });
   assert.deepEqual(c.filter((x, i) => c[i - 1] === '-i'), ['a.webm', 'b.webm', 'cap.png', 'card.png']);
-  assert.deepEqual(c.slice(3, 7), ['-ss', '0.640', '-i', 'b.webm']);
+  assert.deepEqual(c.slice(3, 9), ['-ss', '0.640', '-t', '4.200', '-i', 'b.webm']);
   const g = c[c.indexOf('-filter_complex') + 1];
   assert.match(g, /scale=1280:624/);
   assert.match(g, /concat=n=2:v=1:a=0\[c\]/);
@@ -192,14 +192,14 @@ test('ffmpeg for real: captions and a card laid over joined clips at their times
   const { ffmpeg, duration, musicFor, addSound } = await import('../../scripts/evidence/audio.mjs');
   const { composeArgs } = await import('../../scripts/lib/video-script.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-snd-'));
-  const clip = (n, c) => { const f = path.join(dir, n); assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', `color=c=${c}:s=400x300:d=2`, '-pix_fmt', 'yuv420p', f]).ok); return f; };
-  const a = clip('a.mp4', 'white'); const b = clip('b.mp4', 'gray');
+  const clip = (n, c, d = 2) => { const f = path.join(dir, n); assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', `color=c=${c}:s=400x300:d=${d}`, '-pix_fmt', 'yuv420p', f]).ok); return f; };
+  const a = clip('a.mp4', 'white'); const b = clip('b.mp4', 'gray', 4); // b has a 2 s tail after its last step
   const png = (n, c, s) => { const f = path.join(dir, n); assert.ok(ffmpeg(['-y', '-f', 'lavfi', '-i', `color=c=${c}:s=${s}`, '-frames:v', '1', f]).ok); return f; };
   const cap = png('cap.png', 'red', '640x48'); const card = png('card.png', 'blue', '640x360');
   const joined = path.join(dir, 'j.mp4');
-  const r = ffmpeg(composeArgs([a, { file: b, startMs: 500 }], joined, { width: 640, height: 360, band: 48, overlays: [{ file: card, x: 0, y: 0, from: 0, to: 1000 }, { file: cap, x: 0, y: 312, from: 1500, to: 3000 }] }));
+  const r = ffmpeg(composeArgs([a, { file: b, startMs: 500, durMs: 1500 }], joined, { width: 640, height: 360, band: 48, overlays: [{ file: card, x: 0, y: 0, from: 0, to: 1000 }, { file: cap, x: 0, y: 312, from: 1500, to: 3000 }] }));
   assert.equal(r.error, '');
-  assert.ok(Math.abs(duration(joined) - 3.5) < 0.3);
+  assert.ok(Math.abs(duration(joined) - 3.5) < 0.3, 'the tail after durMs is cut (2 s + 1.5 s)');
   const px = (t, y) => { const o = spawnSync(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg', ['-v', 'error', '-ss', String(t), '-i', joined, '-frames:v', '1', '-vf', `crop=2:2:320:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' }).stdout; return [...o].slice(0, 3); };
   assert.ok(px(0.5, 180)[2] > 150 && px(0.5, 180)[0] < 80, 'the card covers the frame at 0.5 s');
   assert.ok(px(1.2, 180)[0] > 200, 'the white scene shows after the card');

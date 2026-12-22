@@ -778,3 +778,7 @@ O que a implementação fez diferente ou ainda não confirmou:
 - **Sem narração.** O Vitor achou a narração ruim e sobreposta; saiu do plugin (motores de voz, `say`, tempo por frase). `audio` fica só com a música (`none`, `synth` ou arquivo); as chaves de narração da 0.11 são aceitas e ignoradas.
 - **Textos no mesmo lugar e com tempo de leitura.** Legenda numa faixa de 96 px na base do quadro de 1280×720 e cartões de quadro inteiro, desenhados como imagens (mesma fonte e tamanho em toda cena) e postos sobre o vídeo pelo ffmpeg (`overlay` com `enable` no intervalo de cada texto); as cenas ficam no palco acima da faixa. Cada texto fica o tempo de ler (~15 caracteres por segundo, 2 a 8 s); cartões até ~9 s. Sem ffmpeg, os textos voltam para a página.
 - **Do segundo teste na Aura:** o anel some quando o alvo sai da tela depois do passo; `wait`/`waitFor` sem `label` é só pausa, sem legenda nem tempo de leitura. Do EDD: a skill roda `check-browser.mjs` junto do `check-recorder.mjs`.
+
+## Notas da implementação (v0.12.1)
+
+- **Textos em sincronia com a imagem.** Na regravação da Aura com a 0.12.0, os textos entravam ~2 s depois da imagem: o corte do começo de cada cena era contado a partir do fim do clipe, e o `screencast` do Playwright deixa uma sobra depois do último passo (5,04 s gravados viraram 6,88 s). O corte agora conta do começo da gravação (`startMs = lead`, mais o que veio antes de `t0`) e a sobra do fim sai com `-t` (`durMs`).
