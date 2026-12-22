@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-// Reads .zero-friction/config.json resolved over the template, so skills never parse the raw JSON.
-//   config.mjs get [<key.path>]     value of a key (objects and lists as JSON, strings as is)
-//   config.mjs for <file>           the file's project, stack skills, commands, sizing, generators and specs
-//   config.mjs projects             the projects list
-//   config.mjs validate [--json]    checks the project's own file against scripts/config/templates/config.schema.json
+// Reads the config resolved over three layers, so skills never parse the raw JSON: the plugin's template, the
+// person's user file (every project on the machine) and the project's .zero-friction/config.json. Project wins.
+//   config.mjs get [<key.path>] [--origin]   value of a key (objects and lists as JSON, strings as is); --origin adds the layer and file
+//   config.mjs list [--origin] [--json]      every leaf key with its value (and layer)
+//   config.mjs where [--json]                the three files and whether each exists
+//   config.mjs set <key> <value> --user|--project   writes one file; the value is JSON when it parses, else a string
+//   config.mjs unset <key> --user|--project
+//   config.mjs for <file>                    the file's project, stack skills, commands, sizing, generators and specs
+//   config.mjs projects                      the projects list
+//   config.mjs validate [--json]             checks the project file and the user file against config.schema.json
 // Exit codes: 0 found or valid, 1 key not found or invalid, 2 usage. Prints "not set up" to stderr when the project has no config.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, configFor, PLUGIN_ROOT } from '../lib/config.mjs';
+import { loadConfig, configFor, originOf, PLUGIN_ROOT, PROJECT_ONLY, userConfigFile, projectConfigFile } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { validate } from '../lib/schema.mjs';
 
@@ -23,10 +28,19 @@ export function getKey(config, key) {
 }
 
 // Errors break a hook or a skill; warnings are older fields or settings that do nothing.
-export function validateConfig(root, raw) {
+export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
   const schema = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.schema.json'), 'utf8'));
   const errors = validate(schema, raw);
   const warnings = [];
+  if (layer === 'user') {
+    for (const k of Object.keys(raw)) if (PROJECT_ONLY.includes(k)) warnings.push(`${k} describes one project and is ignored in the user file; set it in the project's .zero-friction/config.json`);
+    return { errors, warnings };
+  }
+  // An empty string in the project file hides the person's own value: omit the key to inherit it.
+  for (const [k, v] of Object.entries(userRaw || {})) {
+    if (PROJECT_ONLY.includes(k) || !v || typeof v !== 'object') continue;
+    for (const [sub, uv] of Object.entries(v)) if (raw[k]?.[sub] === '' && uv !== '') warnings.push(`${k}.${sub} is empty in the project file, which hides your user value ${JSON.stringify(uv)}; remove the key to inherit it`);
+  }
   if (raw.paths?.deliveries && raw.paths.deliveries.replace(/\/+$/, '') !== '.zero-friction/deliveries') warnings.push(`paths.deliveries is no longer read; plans always live in .zero-friction/deliveries (${raw.paths.deliveries} is ignored)`);
   if (raw.projectType) warnings.push('projectType is an older field; projects[].type replaces it');
   if (raw.orchestration?.workflowMinBlocks !== undefined || raw.orchestration?.workflowMinRequests !== undefined) warnings.push('orchestration.workflowMinBlocks/workflowMinRequests are older fields; they are read as mode "auto" with minIndependentBlocks');
@@ -38,34 +52,115 @@ export function validateConfig(root, raw) {
   return { errors, warnings };
 }
 
+export function setKey(obj, key, value) {
+  const parts = key.split('.');
+  let o = obj;
+  for (const p of parts.slice(0, -1)) {
+    if (o[p] === null || typeof o[p] !== 'object' || Array.isArray(o[p])) o[p] = {};
+    o = o[p];
+  }
+  if (value === undefined) delete o[parts.at(-1)];
+  else o[parts.at(-1)] = value;
+  return obj;
+}
+
+export function parseValue(text) {
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+// Leaf keys of an object as dotted paths; lists and empty objects are leaves.
+export function leaves(obj, prefix = '') {
+  const out = [];
+  for (const [k, v] of Object.entries(obj || {})) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) out.push(...leaves(v, key));
+    else out.push([key, v]);
+  }
+  return out;
+}
+
+// Writes one key into one layer's file, creating the file (and the user folder) when missing.
+export function writeKey(file, key, value) {
+  const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  setKey(data, key, value);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmpFile = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2) + '\n');
+  fs.renameSync(tmpFile, file);
+  return data;
+}
+
 const print = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
 if (isMain(import.meta.url)) {
-  const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
-  const [cmd, arg] = _;
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'origin', 'user', 'project']);
+  const [cmd, arg, value] = _;
+  if (cmd === 'set' || cmd === 'unset') {
+    if (!arg || (cmd === 'set' && value === undefined) || flags.user === flags.project) { console.error(`Usage: config.mjs ${cmd} <key>${cmd === 'set' ? ' <value>' : ''} --user|--project`); process.exit(2); }
+    const top = arg.split('.')[0];
+    if (flags.user && PROJECT_ONLY.includes(top)) { console.error(`${top} describes one project and is read only from the project file; use --project.`); process.exit(1); }
+    let file;
+    if (flags.user) file = userConfigFile();
+    else {
+      let root;
+      try { root = loadConfig(flags.root || process.cwd()).root; } catch (e) { console.error(`error: ${e.message}`); process.exit(1); }
+      file = projectConfigFile(root);
+      if (!fs.existsSync(file)) { console.error('zero-friction is not set up in this project; setup writes the project file first.'); process.exit(1); }
+    }
+    writeKey(file, arg, cmd === 'set' ? parseValue(value) : undefined);
+    console.log(`${cmd === 'set' ? 'set' : 'removed'} ${arg} in ${flags.user ? 'user' : 'project'} file ${file}`);
+    process.exit(0);
+  }
   let loaded;
   try { loaded = loadConfig(flags.root || process.cwd()); } catch (e) { console.error(`error: ${e.message}`); process.exit(1); }
-  const { root, configured, config } = loaded;
-  if (!configured) process.stderr.write('zero-friction is not set up in this project; values are the template defaults.\n');
+  const { root, configured, config, layers } = loaded;
+  if (!configured && cmd !== 'where') process.stderr.write('zero-friction is not set up in this project; values are the template defaults and your user file.\n');
+  const origin = (key) => {
+    if (!configured && /^commands(\.|$)/.test(key)) return { layer: 'none', file: 'not set up: no commands run' };
+    return originOf(layers, key) || { layer: 'default', file: layers[0].file };
+  };
   if (cmd === 'get') {
     const v = getKey(config, arg);
     if (v === undefined) { console.error(`No key ${arg}`); process.exit(1); }
-    print(v);
+    if (!flags.origin) print(v);
+    else if (!arg) { console.error('get --origin needs a key; list --origin shows every key.'); process.exit(2); }
+    else if (flags.json) print({ key: arg, value: v, ...origin(arg) });
+    else { const o = origin(arg); print(v); console.log(`(from ${o.layer}: ${o.file}${o.alsoFrom?.length ? `; also ${o.alsoFrom.join(', ')}` : ''})`); }
+  } else if (cmd === 'list') {
+    const rows = leaves(config).map(([key, v]) => ({ key, value: v, ...(flags.origin ? origin(key) : {}) }));
+    if (flags.json) print(rows);
+    else for (const r of rows) console.log(`${r.key} = ${JSON.stringify(r.value)}${flags.origin ? `  [${r.layer}]` : ''}`);
+  } else if (cmd === 'where') {
+    const rows = layers.map((l) => ({ layer: l.name, file: l.file, exists: l.name === 'default' ? true : !!l.exists }));
+    if (flags.json) print(rows);
+    else for (const r of rows) console.log(`${r.layer.padEnd(8)} ${r.exists ? 'found  ' : 'missing'} ${r.file}`);
   } else if (cmd === 'for') {
     if (!arg) { console.error('Usage: config.mjs for <file>'); process.exit(2); }
     const rel = path.relative(root, path.resolve(process.cwd(), arg)).split(path.sep).join('/');
     print(configFor(config, rel, matches, root));
   } else if (cmd === 'projects') print(config.projects);
   else if (cmd === 'validate') {
-    if (!configured) { console.error('No .zero-friction/config.json to validate.'); process.exit(1); }
-    const file = path.join(root, '.zero-friction', 'config.json');
-    const r = validateConfig(root, JSON.parse(fs.readFileSync(file, 'utf8')));
-    if (flags.json) print(r);
-    else {
-      for (const e of r.errors) console.log(`error: ${e}`);
-      for (const w of r.warnings) console.log(`warning: ${w}`);
-      if (!r.errors.length && !r.warnings.length) console.log('config is valid');
+    const user = layers.find((l) => l.name === 'user');
+    const results = [];
+    if (user.exists) {
+      const raw = JSON.parse(fs.readFileSync(user.file, 'utf8'));
+      results.push({ layer: 'user', file: user.file, ...validateConfig(root, raw, { layer: 'user' }) });
     }
-    process.exit(r.errors.length ? 1 : 0);
-  } else { console.error('Usage: config.mjs get [<key>] | for <file> | projects | validate [--json]'); process.exit(2); }
+    if (configured) {
+      const file = projectConfigFile(root);
+      const userRaw = user.exists ? JSON.parse(fs.readFileSync(user.file, 'utf8')) : {};
+      results.push({ layer: 'project', file, ...validateConfig(root, JSON.parse(fs.readFileSync(file, 'utf8')), { userRaw }) });
+    }
+    if (!results.length) { console.error('No .zero-friction/config.json or user config to validate.'); process.exit(1); }
+    const errors = results.flatMap((r) => r.errors);
+    if (flags.json) print(results.length === 1 && results[0].layer === 'project' ? { errors: results[0].errors, warnings: results[0].warnings } : { errors, warnings: results.flatMap((r) => r.warnings), files: results });
+    else {
+      for (const r of results) {
+        for (const e of r.errors) console.log(`error (${r.layer}): ${e}`);
+        for (const w of r.warnings) console.log(`warning (${r.layer}): ${w}`);
+      }
+      if (!errors.length && !results.some((r) => r.warnings.length)) console.log('config is valid');
+    }
+    process.exit(errors.length ? 1 : 0);
+  } else { console.error('Usage: config.mjs get [<key>] [--origin] | list [--origin] | where | set <key> <value> --user|--project | unset <key> --user|--project | for <file> | projects | validate [--json]'); process.exit(2); }
 }

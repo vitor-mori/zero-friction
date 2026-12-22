@@ -2,16 +2,19 @@
 
 Node 20+ ES modules with no dependencies. Skills call them with `node "${CLAUDE_PLUGIN_ROOT}/scripts/<dir>/<name>.mjs"`. Every script prints a short human summary by default and JSON with `--json`, and exits non-zero only when the caller has to act.
 
-All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come from that config, merged over `scripts/config/templates/config.json` and normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
+All scripts find the project root by walking up from the current directory to the first folder that holds `.zero-friction/config.json`, falling back to the git root. Settings come in three layers, a higher one winning: `scripts/config/templates/config.json`, the person's user file (`ZF_CONFIG_HOME`, else `%APPDATA%\zero-friction` on Windows, else `$XDG_CONFIG_HOME/zero-friction` or `~/.config/zero-friction`, file `config.json`; keys that describe the project are ignored there) and the project's config. Objects merge key by key; lists and strings replace. The result is normalized (older fields still work: `projectType` becomes one root project, a `fullCheck` string becomes one item, `designSystem.source`/`tokensFile` become one source).
 
 ## Config (`scripts/config/`)
 
 | Command | What it does |
 |---|---|
-| `config.mjs get [<key.path>]` | Prints a value resolved over the template (objects and lists as JSON). Skills use this instead of reading the JSON. Exits 1 on an unknown key. |
+| `config.mjs get [<key.path>] [--origin]` | Prints a value resolved over the three layers (objects and lists as JSON). `--origin` adds the layer and file that set it. Skills use this instead of reading the JSON. Exits 1 on an unknown key. |
+| `config.mjs list [--origin] [--json]` | Every leaf key with its value, and its layer with `--origin`. |
+| `config.mjs where [--json]` | The three files and whether each exists. |
+| `config.mjs set <key> <value> --user\|--project`, `unset <key> --user\|--project` | Writes one key into one file; the value is JSON when it parses. `--user` refuses project-only keys. |
 | `config.mjs for <file>` | Prints what applies to one file: its project (`name`, `path`, `type`, longest path wins), stack skills, commands (`formatFile` and `lintFile` already matched, `affectedChecks`, `affectedTests`, `fullCheck`) and sizing, with the project's overrides. Globs inside a project are relative to its path; commands run from the repository root. |
 | `config.mjs projects` | Prints the projects list. |
-| `config.mjs validate [--json]` | Checks the config against `scripts/config/templates/config.schema.json`, warns on older fields (`projectType`, `workflowMin*`, a string `fullCheck`, `designSystem.source`), project paths that do not exist and `tagRules` tags no project has. Exits 1 on errors. |
+| `config.mjs validate [--json]` | Checks the project file and the user file (project-only keys there, an empty project value that hides a user value) against `scripts/config/templates/config.schema.json`, warns on older fields (`projectType`, `workflowMin*`, a string `fullCheck`, `designSystem.source`), project paths that do not exist and `tagRules` tags no project has. Exits 1 on errors. |
 
 `config.mjs for <file>` also returns the project's `tags`, the `generators` that apply, `createdBy` (the generator that makes this kind of file), `specs` (specs whose `targets` match the file, with their glossary) and `decisions` (the ADR folder). A project gets the `tagRules` of each of its tags; its own fields win.
 
@@ -28,7 +31,9 @@ Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 
 | Script | Event | What it does |
 |---|---|---|
-| `session-start.mjs` | SessionStart | Injects `hooks/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, and a hint when other doc formats are found. Stays under 10,000 characters. |
+| `session-start.mjs` | SessionStart | Injects `hooks/core.md`, open deliveries (age, stale ones, pending decisions), a "not set up" line when there is no config, a hint when other doc formats are found, and the count of notes about the project that live only in this machine's memory. Stays under 10,000 characters. |
+| `cloud-addons.mjs` | SessionStart (startup, resume) | Only in Claude Code on the web (`CLAUDE_CODE_REMOTE=true`): installs and wires `addons.cloud.install` for the session and puts `~/.local/bin` on PATH through `CLAUDE_ENV_FILE`. |
+| `rtk-rewrite.mjs` | PreToolUse on Bash | With `addons.rtk.enabled` and mode `plugin-hook` or `auto`, returns `rtk rewrite`'s form of the command as `updatedInput`, with no permission decision, so permission rules still apply. Does nothing elsewhere. |
 | `lint-file.mjs` | PostToolUse on Edit, Write, MultiEdit | Runs `commands.formatFile` and `commands.lintFile` for the edited file (glob → command, `{file}` placeholder). Lint failure exits 2 so Claude sees the error. No config, no match: does nothing. |
 | `exit-gate.mjs` | Stop, SubagentStop | Lists changed files with git and runs `commands.affectedChecks` (`{files}` placeholder). Failure blocks the stop with the error, up to `maxGateAttempts` per session; then it lets the stop through with a warning. When the checks pass, runs the reuse scan and blocks once per finding with where the code repeats; the same finding never blocks twice. Skips read-only agents and turns with no changes. |
 | `write-guard.mjs` | PreToolUse | Denies Edit/Write and writing shell commands for `reviewer` and `researcher`; denies writes outside the worktree when the session runs inside `.claude/worktrees/<name>`; with `protectMainCheckout`, denies `implementer` writes in the main checkout; denies, once per path and session, a Write of a new file that a registered generator creates, naming its command. |
@@ -73,10 +78,11 @@ Public API changed: no | yes: <what>
 | `enable-autoupdate.mjs [--repo owner/name \| --path dir] [--marketplace name]` | Sets `autoUpdate: true` on the zero-friction marketplace in `.claude/settings.json`, declares the context-mode marketplace and enables both plugins. Keeps every other setting, and leaves a plugin the person disabled as disabled. |
 | `detect-stacks.mjs [--json] [--root <dir>] [--not-installed] [--kind stack\|domain]` | Read-only. Matches the project against every `stacks/*/stack.json` (files, package dependencies, file contents) and lists the packs that apply with the signal that matched. Each entry has `kind` (`stack` for a technology, `domain` for a concern such as accessibility or migrations), `suggest` (when to recommend a domain pack) and `installed` (the project already has `.claude/skills/<skill>/SKILL.md`). `--not-installed` keeps only the packs still to offer; `researching` uses it for unasked suggestions. Skips dependencies, build output and worktrees. |
 | `install-stack-skills.mjs [--skills a,b] [--fill f.json] [--drafts dir] [--force] [--dry-run]` | The only way setup writes `.claude/skills/` (Claude Code asks approval for its own Write/Edit there, so headless runs would fail). Copies the chosen packs (without `stack.json`), fills each one's "## This project" section from `--fill` (`{"<skill>": "<markdown>"}`), installs the from-scratch skills in `--drafts` (one folder each, with a `SKILL.md`) and removes that folder once all are in. Each skill is written beside its target and swapped in, so no empty folder is left; an empty folder counts as not installed. Keeps a skill the project already has unless `--force`, and prints the suggested `stackSkills` map from each pack's default globs. Exits 1 on an unknown pack or bad input, 3 while a `<!-- setup:` placeholder is left. |
+| `addons.mjs check\|plan\|apply\|cloud-script [--only rtk,codegraph,mcp] [--json]` | Finds rtk, codegraph and the packs' MCP servers on this machine and in this project, plans only what is missing (install per OS from each tool's own installer, wiring for this project, codegraph's prompt hook removed and telemetry off unless the config keeps them), runs the plan after the briefing's yes, and prints a cloud environment setup script. |
 | `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Exits 1 when something is pending, 2 without a config. |
 | `token-guide.mjs [--json] [--git-host k --git-connection c] [--tracker k --tracker-connection c]` | Read-only. Says, for the config's git host and tracker (or the flags, before setup), whether the plugin's options need a token: only a REST connection does; a logged-in CLI or an MCP server leaves them empty. For a needed token: which kind, where to create it, the minimum permissions, and whether it is set (never its value). GitHub as host and tracker shares one token; Bitbucket and Jira also need `api_user`. Exits 1 when a needed value is not set, 2 without a config or flags. |
 
-`setup/agents-block.mjs [--reference <folder>] [--dry-run]` writes the `AGENTS.md` block from `templates/agents-block.md` with the config's folders, in place between its markers. Templates used by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
+`setup/agents-block.mjs [--reference <folder>] [--dry-run]` writes the `AGENTS.md` block from `templates/agents-block.md` with the config's folders and a "Commands in this project" part built from what the project has (the config's checks and lint commands, Nx, package scripts, generators, codegraph and RTK when on), in place between its markers, and adds an `@AGENTS.md` import to `CLAUDE.md` or `.claude/CLAUDE.md` when one exists. Templates used by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
 
 ## Docs (`scripts/docs/`)
 
@@ -94,12 +100,32 @@ Templates for specs, subject glossaries, the glossary index and decisions are in
 
 | Command | What it does |
 |---|---|
-| `lint-skill.mjs <path...> [--json]` | Checks SKILL.md and agent files: under 500 lines, frontmatter with name and description, gerund name, "Not for" in the description, one-level reference links, a table of contents in references over 100 lines, no all-caps ALWAYS/NEVER/MUST. |
+| `lint-skill.mjs <path...> [--json]` | Checks SKILL.md and agent files: under 500 lines, frontmatter with name and description, a name in lowercase letters, digits and hyphens (a gerund is suggested with a warning, not required), "Not for" in the description, one-level reference links, a table of contents in references over 100 lines, no all-caps ALWAYS/NEVER/MUST. |
 | `find-repeated-work.mjs [--dir <sessions>] [--json]` | Reads Claude Code session logs (`~/.claude/projects/<project>/*.jsonl` by default) and lists repeated shell commands and repeated questions. |
 | `send-feedback.mjs record --pattern --piece --where --scope local\|generalizable` | Appends an item (FF-n) to `.zero-friction/friction-feedback.md`. |
 | `send-feedback.mjs pending [--json]` | Lists generalizable items not sent yet. |
 | `send-feedback.mjs send --items --title --body-file [--repo]` | Opens one issue in the plugin repository with the approved text through `gh` and marks the items (exit 0). Without a signed-in `gh`, prints the GitHub MCP fields and a prefilled link (exit 3) and marks nothing. |
 | `send-feedback.mjs mark --items (--url \| --link)` | Marks items sent through the MCP, or handed over as a link. |
+
+## Memory (`scripts/memory/`)
+
+| Command | What it does |
+|---|---|
+| `machine-memory.mjs list [--entries] [--since-review] [--json]` | Read-only. Notes agents saved about this project outside it: Claude Code auto memory (`~/.claude/projects/<repo>/memory`, or `autoMemoryDirectory`), `CLAUDE.local.md`, subagent memory with local or user scope, and global files of other agents (`~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, Codex memories). Each note has an id. |
+| `machine-memory.mjs promote --plan <json> [--apply] [--remove]` | Moves the approved notes into a stack skill's "This project" section (`.claude/skills/` and `.agents/skills/` when that copy exists) or the notes block of `AGENTS.md`; `--remove` then deletes the promoted and dropped notes from the machine files, with a backup. Dry run without `--apply`. |
+| `machine-memory.mjs reviewed` | Records the review date in the user config folder; SessionStart then points only to newer notes. |
+
+## Evals (`scripts/evals/`)
+
+| Command | What it does |
+|---|---|
+| `skill-evals.mjs init <name>` | Cases for a project skill from its Examples and "Not for" list, plus a held-out case, in `evals/skills/<name>/cases/`. |
+| `skill-evals.mjs run <name> --model <id> [--runs 3] [--baseline none\|<ref>]` | Each case through `claude -p` in a fresh worktree with project settings only, with the skill and against no skill or an older version; free graders, `llm` graders with `--judge-model`. Trigger and near-miss rates per arm. |
+| `mcp-eval.mjs run <suite> --provider anthropic\|gemini\|openai --model <id> [--runs 5]` | MCP tasks through a plain API loop, one server process per run, scripted turns, graded by the project's checker; stops when the checker fails its controls. |
+| `mcp-eval.mjs controls <suite>`, `replay <suite> [--round r]` | The checker against known good and bad results; the recorded tool calls against the current server, with no model. |
+| `skill-evals.mjs compare`, `mcp-eval.mjs compare` | Per case median, range, pass^k and tokens; a paired bootstrap over cases and the verdict (better, not-worse, worse, inconclusive) against the margin, with warnings for moving model names, dirty trees and few runs. |
+
+Rounds go to `<ZF_WORK_DIR or temp>/zero-friction/evals/<project>/`, never into the repository.
 
 ## Evidence (`scripts/evidence/`) and UI (`scripts/ui/`)
 

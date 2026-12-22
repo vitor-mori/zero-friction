@@ -1,5 +1,6 @@
 // Finds the project root and loads .zero-friction/config.json merged over the template defaults.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -38,26 +39,84 @@ export function defaultConfig() {
   return JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.json'), 'utf8'));
 }
 
-// Returns { root, configured, config }. `configured` is false when the project has no config file.
-export function loadConfig(start = process.cwd()) {
-  const root = findProjectRoot(start);
-  const file = path.join(root, '.zero-friction', 'config.json');
-  const defaults = defaultConfig();
-  if (!fs.existsSync(file)) {
-    // Without a config the commands are unknown: never run the template's example commands.
-    defaults.commands = { formatFile: {}, lintFile: {}, affectedChecks: [], affectedTests: '', fullCheck: '' };
-    return { root, configured: false, config: normalizeConfig(defaults) };
+// Three layers, lowest first: the plugin's template, the person's user file, the project's file. A later layer wins;
+// objects merge key by key, lists and strings replace. Keys that describe the project itself are read only from the
+// project file, so one person's file never changes what the team's hooks run.
+export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui'];
+export const LAYERS = ['default', 'user', 'project'];
+
+// The user file: ZF_CONFIG_HOME, else %APPDATA%\zero-friction on Windows, else $XDG_CONFIG_HOME/zero-friction or
+// ~/.config/zero-friction. Not ${CLAUDE_PLUGIN_DATA}: Claude Code deletes that folder when the plugin is uninstalled.
+export function userConfigDir(env = process.env, platform = process.platform) {
+  if (env.ZF_CONFIG_HOME) return path.resolve(env.ZF_CONFIG_HOME);
+  if (platform === 'win32' && env.APPDATA) return path.join(env.APPDATA, 'zero-friction');
+  const xdg = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(os.homedir(), '.config');
+  return path.join(xdg, 'zero-friction');
+}
+export const userConfigFile = (env, platform) => path.join(userConfigDir(env, platform), 'config.json');
+export const projectConfigFile = (root) => path.join(root, '.zero-friction', 'config.json');
+
+function readJson(file, label) {
+  if (!fs.existsSync(file)) return null;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (e) { throw new Error(`Invalid JSON in ${label} ${file}: ${e.message}`); }
+}
+
+// The user file without the project-only keys, plus the names it had to drop (validate reports them).
+export function userLayer(file = userConfigFile()) {
+  const raw = readJson(file, 'user config') || {};
+  const values = {};
+  const dropped = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (PROJECT_ONLY.includes(k)) dropped.push(k);
+    else values[k] = v;
   }
-  let own;
-  try { own = JSON.parse(fs.readFileSync(file, 'utf8')); }
-  catch (e) { throw new Error(`Invalid JSON in ${file}: ${e.message}`); }
-  const config = deepMerge(defaults, own);
+  return { file, exists: fs.existsSync(file), raw, values, dropped };
+}
+
+// Returns { root, configured, config, layers }. `configured` is false when the project has no config file; the
+// user's values still apply then. `layers` holds each layer's file and raw values, for `config.mjs get --origin`.
+export function loadConfig(start = process.cwd(), { userFile } = {}) {
+  const root = findProjectRoot(start);
+  const file = projectConfigFile(root);
+  const defaults = defaultConfig();
+  const user = userLayer(userFile || userConfigFile());
+  const own = readJson(file, 'project config');
+  const layers = [
+    { name: 'default', file: path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.json'), values: defaults },
+    { name: 'user', file: user.file, exists: user.exists, values: user.values, dropped: user.dropped },
+    { name: 'project', file, exists: !!own, values: own || {} },
+  ];
+  const base = deepMerge(defaults, user.values);
+  if (!own) {
+    // Without a config the commands are unknown: never run the template's example commands.
+    base.commands = { formatFile: {}, lintFile: {}, affectedChecks: [], affectedTests: '', fullCheck: '' };
+    return { root, configured: false, config: normalizeConfig(base), layers };
+  }
+  const config = deepMerge(base, own);
   // Command maps are replaced, not merged, so a project can drop a template command.
   if (own.commands) for (const k of Object.keys(own.commands)) config.commands[k] = own.commands[k];
   // The template's example projects and sources never apply to a project that set its own config.
   if (!own.projects) delete config.projects;
   if (!own.designSystem?.sources) delete config.designSystem.sources;
-  return { root, configured: true, config: normalizeConfig(config) };
+  return { root, configured: true, config: normalizeConfig(config), layers };
+}
+
+export function hasKey(obj, key) {
+  let v = obj;
+  for (const part of key.split('.')) {
+    if (v === null || typeof v !== 'object' || !Object.prototype.hasOwnProperty.call(v, part)) return false;
+    v = v[part];
+  }
+  return true;
+}
+
+// The layer that gave a key its value: the highest layer whose file sets it. For an object, `alsoFrom` names the
+// lower layers that fill the keys the top one leaves out.
+export function originOf(layers, key) {
+  const setting = layers.filter((l) => hasKey(l.values, key)).reverse();
+  if (!setting.length) return null;
+  return { layer: setting[0].name, file: setting[0].file, alsoFrom: setting.slice(1).map((l) => l.name) };
 }
 
 // fullCheck is a list of named commands; older configs have one string.

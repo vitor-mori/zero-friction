@@ -25,6 +25,12 @@ Tools are operations with defined input and output that the server actually runs
 
 Why: a tool that runs the real code gives a verifiable answer; a tool that returns advice gives the model one more opinion to weigh.
 
+## A closing call that fixes, holds or asks
+
+When the model finishes, the server checks the whole result and, instead of returning a list of problems for the model to fix in more turns, fixes what has one safe answer, holds back what it cannot fix (with the reason), and returns the questions only the author can answer.
+
+Why: in the DEV-1006 rounds, moving corrections out of the system prompt and into this closing call raised the scenario pass rate (from about two thirds to nearly all) and cut tokens per round by about a fifth, because rules the server enforces no longer have to be read and followed by the model on every request. Those rounds were tuned on the same three documents, so measure on new ones before counting on the same gain.
+
 ## Guides as resources
 
 Long guidance (the form schema, operation catalog, examples) is exposed as MCP resources the model reads when it needs them, not pasted into the instructions.

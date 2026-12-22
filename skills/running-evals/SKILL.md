@@ -1,6 +1,6 @@
 ---
 name: running-evals
-description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the whole plugin. Lists real failures first, writes cases with checks, runs a baseline, then changes one thing per round within a budget set up front, against a "not worse" bar defined before running. Uses `claude plugin eval` (with and without the plugin, free and model-graded checks, --max-cost-usd) and direct API scripts for batch generation. Use when the person asks to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove that a change to a skill, agent, MCP server or prompt helps, and as the measuring step that authoring-skills and building-mcp-servers call after they write one. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), writing or editing the skill or agent itself (authoring-skills), building the MCP server (building-mcp-servers), or the mechanical skill lint (authoring-skills).
+description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the whole plugin. Real failures first, a baseline, one change per round within a budget and a "not worse" bar set before running. Uses `claude plugin eval` for the plugin, `skill-evals.mjs` for a project skill (with and without it, trigger and near-miss rates) and `mcp-eval.mjs` for an MCP server (plain API loop, checker with controls, free replay, paired comparison). Use when the person asks to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove that a change to a skill, agent, MCP server or prompt helps, and as the measuring step of authoring-skills and building-mcp-servers. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), writing or editing the skill or agent itself (authoring-skills), building the MCP server (building-mcp-servers), or the mechanical skill lint (authoring-skills).
 ---
 
 # Running evals
@@ -31,6 +31,13 @@ What to measure, by piece:
 - **Skill:** new version against the previous one, plus trigger cases: requests that should load the skill and near misses that should not.
 - **MCP server:** real questions with verifiable answers; accuracy, number of tool calls and tokens.
 
+## Runners for a project's own pieces
+
+The plugin's cases run with `claude plugin eval`. A project's skills and MCP servers have their own runners; both write rounds to the work folder, never into the repository, and record date, model, commit and uncommitted changes. Details, file formats and commands: [references/project-runners.md](references/project-runners.md).
+
+- **A project skill** (`.claude/skills/<name>`): `node "${CLAUDE_PLUGIN_ROOT}/scripts/evals/skill-evals.mjs" init <name>` writes cases from the skill's Examples (should load it and meet the acceptance) and from its "Not for" list (near misses to word as real requests), plus one held-out case. `run <name> --model <id> --baseline none` (or `--baseline <git ref>` for the previous version) runs each case through `claude -p` in a fresh worktree with project settings only, so the person's own plugins and memory stay out; `compare` gives the trigger rate, how often it stays quiet on near misses, and the paired verdict.
+- **An MCP server:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/evals/mcp-eval.mjs" run <suite> --provider <anthropic|gemini|openai> --model <id>` runs the real tasks through a plain API loop (one fresh server per run, scripted user turns), grades them with the project's own checker, and refuses to run while the checker fails its controls. `replay` calls the tools again with the arguments a round recorded, with no model and no cost, and lists the answers the new code changes; `compare` gives the paired verdict.
+
 ## 4. Baseline
 
 Run the current version (or no plugin) in the same harness and with the same model as the comparison will use; a baseline from another harness measures the harness, not the change. `claude plugin eval` runs a no-plugin arm alongside the plugin arm. When you show the plan before running, name the baseline as its first run ("first, the current description, as the baseline"), so the person sees what each result is compared with.
@@ -44,7 +51,12 @@ Run the current version (or no plugin) in the same harness and with the same mod
 
 ## Measurement rules
 
-From the EDD of the particles form editor MCP (DEV-1006):
+From the EDD of the particles form editor MCP (DEV-1006), which measured with Haiku subagents for weeks, and from current practice:
+
+- **Measure the model that serves the product.** A tool description that helps one model can hurt another; use the cheap model for a first look and the production model, pinned, for the decision. A round on a moving name (`gemini-flash-latest`, `haiku`) cannot be compared with a later one.
+- **A plain API loop, not agent subagents,** for MCP generations: subagents carry the harness's prompt and whatever plugins the person has installed (DEV-1006 found one plugin injecting its rules into every generator until it was removed), cost more, and measure the harness along with the tools.
+- **Scripted user turns, not a simulated user,** for anything that decides: a model playing the user adds its own errors and variance. Keep simulated users for exploring.
+- **The noise floor first:** run the baseline twice; a difference smaller than the gap between those two rounds is noise. With 3 runs per case a pass rate swings by tens of points; decide with 5 to 10, over all cases at once (paired comparison), not case by case.
 
 - **Two layers.** Model-free tests with scenarios described by meaning; and model-based runs with context-free generators, a judge that executes the scenario, and a negative control: a known good reference passes and a known bad one fails, or the judge is not trusted.
 - **Record every round:** date, model, commit, uncommitted local changes, and the comparison with the baseline.
@@ -54,7 +66,9 @@ From the EDD of the particles form editor MCP (DEV-1006):
 - **One cut per round.**
 - **Text or tools the model reads change only with a measurement.** A blocking check is only for a verifiable defect; everything else is a suggestion.
 - **One held-out case** (see step 3).
-- **Batch by script with direct API calls** when you need many generations of one prompt or tool answer; it is cheaper and steadier than subagents. Whole-plugin behavior (skills firing, hooks, files written) runs through `claude plugin eval`.
+- **Batch by script with direct API calls** when you need many generations of one prompt or tool answer; it is cheaper and steadier than subagents. Prompt caching of the tools and system prompt (the runner marks them) cuts repeated input; single-step calls such as a judge can also go through the Batch API at half price. Whole-plugin behavior (skills firing, hooks, files written) runs through `claude plugin eval`, a project skill through `skill-evals.mjs`.
+- **Executable checks before a model judge,** and a judge only after it passes several known good and known bad references, not one of each.
+- **Tune on known cases, decide on new ones:** cases tuned until they pass stop telling whether the next document works; add cases from new real requests each few rounds.
 
 Keep the round records in a run log next to the cases (for example `evals/runs.md`), one table row per round.
 
@@ -77,6 +91,6 @@ To the person: the bar, the baseline, the best round, and what still fails, in a
 
 ## Maintenance
 
-- Sources: plugin spec, section "EDD"; [claude plugin eval docs](https://code.claude.com/docs/en/plugin-evals.md); [LangChain on EDD](https://www.langchain.com/blog/what-is-eval-driven-development); [Anthropic, demystifying evals](https://anthropic.com/engineering/demystifying-evals-for-ai-agents); [Hamel Husain, evals FAQ](https://hamel.dev/blog/posts/evals-faq/).
-- Written 2026-12-12.
+- Sources: plugin spec, section "EDD"; DEV-1006 rounds of 2026-12-02 to 2026-12-21 (summarized, read only); [Anthropic, writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents); [Anthropic, a statistical approach to model evals](https://www.anthropic.com/engineering/statistical-approach-to-model-evals); [tau2-bench, simulated user errors](https://arxiv.org/pdf/2506.07982); [Lost in Simulation](https://arxiv.org/abs/2601.17087); [tool preferences differ by model](https://arxiv.org/html/2505.18135v2); [MCPMark](https://arxiv.org/html/2509.24002v1); [claude plugin eval docs](https://code.claude.com/docs/en/plugin-evals.md); [LangChain on EDD](https://www.langchain.com/blog/what-is-eval-driven-development); [Anthropic, demystifying evals](https://anthropic.com/engineering/demystifying-evals-for-ai-agents); [Hamel Husain, evals FAQ](https://hamel.dev/blog/posts/evals-faq/).
+- Written 2026-12-12; project runners added 2026-12-22.
 - Known limits: `claude plugin eval` field names in the reference were not checked against the installed version; model-graded checks cost money and vary, which is why comparisons need several generations.

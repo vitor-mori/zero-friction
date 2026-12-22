@@ -68,5 +68,11 @@
     "mask": [],
     "disableAnimations": true
   },
+  "addons": {
+    "rtk": { "enabled": false, "mode": "auto" },
+    "codegraph": { "enabled": true, "promptHook": false, "telemetry": false },
+    "mcp": { "enabled": true },
+    "cloud": { "install": [] }
+  },
   "docsKeptAsReference": []
 }

@@ -112,7 +112,7 @@ When many projects share a rule, write it once in `tagRules`, keyed by tag, inst
 
 One skill per part of the stack that has its own rules: a UI framework, a backend language, the workspace tool, tests, stories. When the plugin has a pack for that part (`${CLAUDE_PLUGIN_ROOT}/stacks/<name>/`, found by `scripts/setup/detect-stacks.mjs`), start from the pack: `scripts/setup/install-stack-skills.mjs` copies it and prints the pack's default globs for `stackSkills`. Each one:
 
-- has a gerund name (`writing-angular-components`, `working-in-nx`) and follows `authoring-skills`;
+- has a name that says what it does, a gerund suggested (`writing-angular-components`, `working-in-nx`), or the project's own convention, and follows `authoring-skills`;
 - says what the project actually does, with paths to two or three files that show it, so the implementer copies the project's pattern instead of a generic one;
 - carries the good practice from step 2 only as suggestions with their cost, not as rules the code does not follow yet;
 - for Nx or Angular, includes a short note on the official MCP server when it was installed.

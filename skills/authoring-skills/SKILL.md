@@ -1,6 +1,6 @@
 ---
 name: authoring-skills
-description: Writes and reviews Claude Code skills and agent files, for this plugin and for what a project generates (stack skills, and in a library the usage skills its consumers load). Applies gerund kebab-case names, third-person descriptions with trigger words and "Not for", bodies under 500 lines with detail in one-level references, reasons instead of capitalized commands, verification steps, examples with acceptance criteria and a maintenance section. Checks the mechanical rules with lint-skill.mjs and measures quality with running-evals. Use when the person asks to create, write, edit, review, shorten or fix a skill, a SKILL.md, an agent file or a usage skill, or when a description does not trigger. Not for measuring behavior on its own (running-evals), building an MCP server (building-mcp-servers), or deciding which piece a repeated task needs (improving-friction).
+description: Writes and reviews Claude Code skills and agent files, for this plugin and for what a project generates (stack skills, and in a library the usage skills its consumers load). Applies kebab-case names (a gerund suggested), third-person descriptions with trigger words and "Not for", bodies under 500 lines with detail in one-level references, reasons instead of capitalized commands, verification steps, examples with acceptance criteria and a maintenance section. Checks the mechanical rules with lint-skill.mjs and measures quality with running-evals. Use when the person asks to create, write, edit, review, shorten or fix a skill, a SKILL.md, an agent file or a usage skill, or when a description does not trigger. Not for measuring behavior on its own (running-evals), building an MCP server (building-mcp-servers), or deciding which piece a repeated task needs (improving-friction).
 ---
 
 # Authoring skills
@@ -18,14 +18,15 @@ A skill is instructions another model reads at the moment it needs them. Only it
 ## Process
 
 1. **Start from real failures.** Read the transcripts, review comments or eval results that show what goes wrong today. A skill written from imagination fixes problems nobody has.
-2. **Baseline.** With `running-evals`, run the current version (or no skill) on the cases before changing anything.
-3. **Write** following the rules below.
-4. **Lint:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/lint-skill.mjs" <skill-folder> [--json]`. It checks length, frontmatter, gerund name, "Not for", one-level links, tables of contents in long references and all-caps commands. Fix every finding; it checks only what needs no model.
-5. **Measure** with `running-evals` against the baseline, including whether the description fires on the right requests and stays quiet on near misses.
+2. **Cases come with the skill.** Every new or changed skill ships with its eval cases, so the next change can be measured. For a project skill, `node "${CLAUDE_PLUGIN_ROOT}/scripts/evals/skill-evals.mjs" init <name>` writes them from the skill's Examples (requests that should load it, with their acceptance as a check) and its "Not for" list (near misses, which you word as real requests), plus one held-out case written without reading the skill; add free checks (`regex`, `file_exists`, `shell`) wherever the acceptance allows. For this plugin's own skills, cases go in `dev/evals/cases/`. In a new skill, write the Examples first: they become the cases.
+3. **Baseline.** With `running-evals`, run the current version (or no skill, `--baseline none`) on the cases before changing anything.
+4. **Write** following the rules below.
+5. **Lint:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/lint-skill.mjs" <skill-folder> [--json]`. It checks length, frontmatter, the name's format (and suggests a gerund), "Not for", one-level links, tables of contents in long references and all-caps commands. Fix every finding; it checks only what needs no model.
+6. **Measure** with `running-evals` against the baseline (`skill-evals.mjs run <name> --model <id> --baseline <ref or none>`, then `compare`), including whether the description fires on the right requests and stays quiet on near misses. Commit the cases with the skill; the rounds stay in the work folder.
 
 ## Rules
 
-**Folder and name.** `skills/<name>/SKILL.md`; the name is a gerund in kebab-case (`writing-stories`) and matches the folder.
+**Folder and name.** `skills/<name>/SKILL.md`; the name is lowercase letters, digits and hyphens (up to 64 characters) and matches the folder. A gerund (`writing-stories`) is suggested because it names the activity; a noun phrase (`story-writing`) or an imperative (`write-stories`) is also fine, as in Anthropic's best practices. Follow the convention the project already uses; the lint only warns.
 
 **Frontmatter.** `name` and `description` only, unless the platform needs more. The description is third person and under 1024 characters: what it does, when to use it with the words people actually type, and "Not for ..." naming the near misses and which skill handles them. Vague descriptions ("helps with docs") never fire at the right time.
 
@@ -55,16 +56,17 @@ When the project the skill documents is a library (`project.type` from `config.m
 
 - `lint-skill.mjs` exits 0 for every folder you touched.
 - The description, read alone, tells a stranger when to use it and when not to.
+- The skill has eval cases (`evals/skills/<name>/cases/` in a project, `dev/evals/cases/` here) with no `<!-- write:` placeholder left.
 - `running-evals` shows the new version is not worse than the baseline on the agreed measure, and the trigger cases fire as expected.
 
 ## Examples
 
-1. **"Write a skill for our Java test conventions."** Acceptance: a project stack skill named like `testing-java`, description with trigger words and "Not for", commands taken from the config, lint passes, two or three examples with acceptance criteria.
+1. **"Write a skill for our Java test conventions."** Acceptance: a project stack skill named like `testing-java`, description with trigger words and "Not for", commands taken from the config, lint passes, two or three examples with acceptance criteria, and `evals/skills/testing-java/cases/` with the trigger, near-miss and held-out cases written.
 2. **"This skill's description never triggers."** Acceptance: trigger and near-miss cases are written first and run against the current description; the rewritten description is kept only if the trigger rate improves without firing on the near misses.
 3. **"Add the new `size` input to the button usage skill."** Acceptance: only the usage text changes (no behavior explanation added to it), the guide page reflects it, and the mirrors are regenerated by the hook, not edited by hand.
 
 ## Maintenance
 
 - Sources: plugin spec, section "Como o plugin escreve skills e agentes"; [Anthropic skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices); [skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator); [auto-skill](https://github.com/stickfigure023/vibe-coding-cn/blob/develop/skills/auto-skill/SKILL.md).
-- Written 2026-12-12.
+- Written 2026-12-12; eval cases with every skill added 2026-12-22.
 - Known limits: `lint-skill.mjs` checks form, not quality; trigger accuracy depends on the other skills installed, so re-measure when the skill set changes.

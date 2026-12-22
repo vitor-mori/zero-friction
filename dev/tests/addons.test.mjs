@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { repo, write, run, tmp } from './helpers.mjs';
+import { check, plan, apply, installCommand, removePromptHook, cloudScript } from '../../scripts/setup/addons.mjs';
+import { rewrite } from '../../hooks/rtk-rewrite.mjs';
+import { cloudAddons } from '../../hooks/cloud-addons.mjs';
+import { renderBlock, ensureImport } from '../../scripts/setup/agents-block.mjs';
+import { normalizeConfig } from '../../scripts/lib/config.mjs';
+
+const NODE_DIR = path.dirname(process.execPath);
+const exe = (dir, name, js) => { const f = write(dir, name, `#!${process.execPath}\n${js}`); fs.chmodSync(f, 0o755); return f; };
+
+// Stand-ins that behave like the real CLIs for what setup asks of them.
+function fakeTools(dir, { rtkRewrite = true } = {}) {
+  exe(dir, 'rtk', `const a = process.argv.slice(2);
+if (a[0] === 'gain') process.exit(0);
+if (a[0] === '--version') { console.log('rtk 0.30.0'); process.exit(0); }
+if (a[0] === '--help') { console.log('Commands: gain rewrite init'); process.exit(0); }
+if (a[0] === 'rewrite') { if (!${rtkRewrite} ) process.exit(2); if (a[1] === '--help') process.exit(0); if (/^git status/.test(a[1])) { console.log('rtk ' + a[1]); process.exit(0); } process.exit(1); }
+process.exit(0);`);
+  exe(dir, 'codegraph', `const fs = require('fs'); const a = process.argv.slice(2);
+if (a[0] === '--version') { console.log('1.6.7'); process.exit(0); }
+if (a[0] === 'telemetry') { if (a[1] === 'off') fs.writeFileSync(process.env.HOME + '/.cg-telemetry', 'off'); else console.log(fs.existsSync(process.env.HOME + '/.cg-telemetry') ? 'telemetry: off' : 'telemetry: on'); process.exit(0); }
+if (a[0] === 'install') { fs.writeFileSync('.mcp.json', JSON.stringify({ mcpServers: { codegraph: { command: 'codegraph', args: ['serve', '--mcp'] } } }));
+  fs.mkdirSync('.claude', { recursive: true });
+  fs.writeFileSync('.claude/settings.json', JSON.stringify({ permissions: { allow: ['mcp__codegraph__*'] }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'codegraph prompt-hook' }] }] } }));
+  fs.writeFileSync('.claude/CLAUDE.md', '<!-- CODEGRAPH_START -->\\n## CodeGraph\\n<!-- CODEGRAPH_END -->\\n'); process.exit(0); }
+if (a[0] === 'init') { fs.mkdirSync('.codegraph'); process.exit(0); }
+process.exit(0);`);
+}
+
+const envWith = (bin, home) => ({ PATH: [bin, NODE_DIR].join(path.delimiter), HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') });
+
+test('install commands follow each tool\'s docs per OS and never use the crates.io rtk', () => {
+  assert.match(installCommand('rtk', { platform: 'win32' }), /^winget install --id rtk-ai\.rtk/);
+  assert.equal(installCommand('rtk', { platform: 'darwin', hasBrew: true, hasCurl: true }), 'brew install rtk');
+  assert.match(installCommand('rtk', { platform: 'linux', hasBrew: false, hasCurl: true }), /rtk-ai\/rtk\/refs\/heads\/master\/install\.sh \| sh$/);
+  assert.match(installCommand('codegraph', { platform: 'win32' }), /install\.ps1 \| iex/);
+  assert.equal(installCommand('codegraph', { platform: 'linux', hasCurl: false, hasNpm: true }), 'npm i -g @colbymchenry/codegraph');
+  for (const p of ['linux', 'darwin', 'win32']) assert.doesNotMatch(installCommand('rtk', { platform: p, hasCurl: true, hasBrew: true }), /cargo install rtk/);
+});
+
+test('plan skips what is installed and wired, and installs what is missing', () => {
+  const root = repo({ addons: { rtk: { enabled: true }, codegraph: { enabled: true } } });
+  const home = tmp('zf-home-');
+  const config = normalizeConfig({ addons: { rtk: { enabled: true }, codegraph: { enabled: true } } });
+  const none = plan(check(root, config, envWith(tmp('zf-empty-'), home), home), config, { platform: 'linux', env: { PATH: '' } });
+  assert.deepEqual(none.filter((s) => s.kind === 'install').map((s) => s.addon), [], 'no installer without curl, brew or npm: notes instead');
+  assert.ok(none.some((s) => s.kind === 'note' && /install rtk by hand/.test(s.why)));
+
+  const bin = tmp('zf-bin-'); fakeTools(bin);
+  const state = check(root, config, envWith(bin, home), home);
+  assert.equal(state.rtk.real, true); assert.equal(state.rtk.rewrite, true); assert.equal(state.codegraph.version, '1.6.7');
+  const steps = plan(state, config, { platform: 'linux', env: envWith(bin, home) });
+  assert.deepEqual(steps.map((s) => `${s.addon}:${s.kind}:${s.run || s.fn || ''}`), [
+    'rtk:note:',
+    'codegraph:wire:codegraph install --yes --target=claude --location=local',
+    'codegraph:wire:codegraph init',
+    'codegraph:tune:removePromptHook',
+    'codegraph:tune:codegraph telemetry off',
+  ]);
+});
+
+test('apply wires codegraph for the project only, drops its prompt hook, turns telemetry off; a second plan has nothing to do', () => {
+  const root = repo({ version: 1 });
+  const home = tmp('zf-home-');
+  const bin = tmp('zf-bin-'); fakeTools(bin);
+  const env = envWith(bin, home);
+  const config = normalizeConfig({ addons: { codegraph: { enabled: true } } });
+  const done = apply(root, plan(check(root, config, env, home), config, { platform: 'linux', env }), { env, home });
+  assert.ok(done.every((s) => s.ok), JSON.stringify(done));
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+  assert.equal(settings.hooks, undefined, 'prompt hook removed');
+  assert.deepEqual(settings.permissions.allow, ['mcp__codegraph__*']);
+  const again = plan(check(root, config, env, home), config, { platform: 'linux', env });
+  assert.deepEqual(again, []);
+  const keep = normalizeConfig({ addons: { codegraph: { enabled: true, promptHook: true } } });
+  assert.equal(removePromptHook(root), false);
+  assert.ok(!plan(check(root, keep, env, home), keep, { env }).some((s) => s.fn === 'removePromptHook'));
+});
+
+test('a different program named rtk is reported and replaced by the real one', () => {
+  const root = repo({});
+  const home = tmp('zf-home-');
+  const bin = tmp('zf-bin-');
+  exe(bin, 'rtk', 'process.exit(1);');
+  const config = normalizeConfig({ addons: { rtk: { enabled: true } } });
+  const state = check(root, config, envWith(bin, home), home);
+  assert.equal(state.rtk.real, false);
+  const s = plan(state, config, { platform: 'linux', env: { PATH: '/usr/bin' } }).find((x) => x.kind === 'install' || x.kind === 'note');
+  assert.ok(s);
+});
+
+test('rtk mode global wires RTK\'s own hook only, without the command list', () => {
+  const root = repo({});
+  const home = tmp('zf-home-');
+  const bin = tmp('zf-bin-'); fakeTools(bin, { rtkRewrite: false });
+  const config = normalizeConfig({ addons: { rtk: { enabled: true }, codegraph: { enabled: false } } });
+  const steps = plan(check(root, config, envWith(bin, home), home), config, { platform: 'linux', env: envWith(bin, home) });
+  assert.deepEqual(steps.map((s) => s.run), ['rtk init -g --hook-only --auto-patch']);
+});
+
+test('the Bash hook rewrites through rtk only where the project turned rtk on', () => {
+  const bin = tmp('zf-bin-'); fakeTools(bin);
+  const on = repo({ addons: { rtk: { enabled: true } } });
+  const off = repo({});
+  const env = { PATH: [bin, NODE_DIR].join(path.delimiter) };
+  const input = (cwd, command) => ({ tool_name: 'Bash', cwd, tool_input: { command, description: 'x' } });
+  assert.deepEqual(rewrite(input(on, 'git status'), env), { command: 'rtk git status', description: 'x' });
+  assert.equal(rewrite(input(on, 'ls -la'), env), null, 'no rewrite: unchanged');
+  assert.equal(rewrite(input(off, 'git status'), env), null);
+  const r = run('../hooks/rtk-rewrite.mjs', { input: input(on, 'git status'), env });
+  assert.equal(r.json.hookSpecificOutput.updatedInput.command, 'rtk git status');
+  assert.equal(r.json.hookSpecificOutput.permissionDecision, undefined, 'the permission rules still decide');
+});
+
+test('cloud hook: nothing locally; in a cloud session it installs the listed add-ons and puts them on PATH', () => {
+  const root = repo({ addons: { cloud: { install: ['codegraph'] } } });
+  const home = tmp('zf-home-');
+  const bin = tmp('zf-bin-'); fakeTools(bin);
+  const envFile = path.join(tmp('zf-env-'), 'env');
+  fs.writeFileSync(envFile, '');
+  assert.equal(cloudAddons(root, { ...envWith(bin, home), CLAUDE_ENV_FILE: envFile }, home), null);
+  const note = cloudAddons(root, { ...envWith(bin, home), CLAUDE_CODE_REMOTE: 'true', CLAUDE_ENV_FILE: envFile }, home);
+  assert.match(note, /ready for this session: codegraph/);
+  assert.ok(fs.existsSync(path.join(root, '.codegraph')));
+  assert.match(fs.readFileSync(envFile, 'utf8'), /export PATH=".*\.local\/bin:\$PATH"/);
+  assert.match(cloudScript(normalizeConfig({ addons: { cloud: { install: ['rtk', 'codegraph'] } } })), /CLAUDE_CODE_REMOTE[\s\S]*rtk gain[\s\S]*codegraph/);
+});
+
+test('the AGENTS.md block lists the project\'s real commands, and CLAUDE.md files import it', () => {
+  const root = repo({});
+  write(root, 'nx.json', '{}');
+  write(root, 'pnpm-lock.yaml', '');
+  write(root, 'package.json', JSON.stringify({ scripts: { build: 'nx run-many -t build', test: 'vitest', prepare: 'x' } }));
+  fs.mkdirSync(path.join(root, '.codegraph'));
+  const config = normalizeConfig({ commands: { fullCheck: [{ name: 'all', run: 'pnpm nx run-many -t lint test build' }], affectedChecks: ['pnpm nx affected -t lint'], lintFile: { '**/*.ts': 'pnpm eslint {file}' } }, generators: [{ name: 'component', command: 'nx g @acme:component <name>', dryRun: '--dry-run' }], addons: { codegraph: { enabled: true }, rtk: { enabled: true } } });
+  const block = renderBlock(config, [], root);
+  for (const rx of [/Checks before a PR: all `pnpm nx run-many -t lint test build`/, /Checks for what changed: `pnpm nx affected -t lint`/, /Workspace: Nx/, /Package scripts \(`pnpm run <name>`\): build, test\./, /New component: `nx g @acme:component <name>` \(preview with --dry-run\)/, /codegraph explore/, /compacted by RTK/]) assert.match(block, rx);
+  assert.doesNotMatch(block, /prepare/);
+  write(root, '.claude/CLAUDE.md', '<!-- CODEGRAPH_START -->\n');
+  assert.deepEqual(ensureImport(root), ['.claude/CLAUDE.md']);
+  assert.match(fs.readFileSync(path.join(root, '.claude/CLAUDE.md'), 'utf8'), /^@\.\.\/AGENTS\.md\n/);
+  assert.deepEqual(ensureImport(root), [], 'once');
+});

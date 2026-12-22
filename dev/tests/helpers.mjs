@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 export const PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-data-'));
+// Tests never read the person's own user config: every test process and the scripts it spawns use an empty folder.
+export const USER_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-user-'));
+process.env.ZF_CONFIG_HOME = USER_CONFIG_HOME;
 
 export function tmp(prefix = 'zf-') { return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); }
 

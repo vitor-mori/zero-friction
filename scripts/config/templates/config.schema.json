@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/vitor-mori/zero-friction/scripts/config/templates/config.schema.json",
-  "title": "zero-friction project config",
-  "description": "Settings of .zero-friction/config.json. Read them with config.mjs get/for; check them with config.mjs validate.",
+  "title": "zero-friction config",
+  "description": "Settings of .zero-friction/config.json (the project) and of the user file (config.mjs where prints its path; project-only keys are ignored there). Read them with config.mjs get/for; check them with config.mjs validate.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -205,6 +205,29 @@
         "mask": { "type": "array", "items": { "type": "string" }, "description": "CSS selectors painted over before capturing (dates, avatars, random data)" },
         "disableAnimations": { "type": "boolean" }
       }
+    },
+    "addons": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Add-ons the setup installs and wires (scripts/setup/addons.mjs). Allowed in the user file as the person's defaults",
+      "properties": {
+        "rtk": { "type": "object", "additionalProperties": false, "properties": {
+          "enabled": { "type": "boolean" },
+          "mode": { "enum": ["auto", "plugin-hook", "global", "off"], "description": "plugin-hook: the plugin rewrites Bash commands through `rtk rewrite` in this project only; global: RTK's own hook in ~/.claude for every project; auto: plugin-hook when rtk has `rewrite`" } } },
+        "codegraph": { "type": "object", "additionalProperties": false, "properties": {
+          "enabled": { "type": "boolean" },
+          "promptHook": { "type": "boolean", "description": "Keep the hook codegraph adds to every prompt; off until an eval shows a gain" },
+          "telemetry": { "type": "boolean" } } },
+        "mcp": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean", "description": "Add the official MCP servers of the installed stack packs" } } },
+        "cloud": { "type": "object", "additionalProperties": false, "properties": {
+          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true)" } } }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Answers kept for the next setup, usually in the user file",
+      "properties": { "rtk": { "type": "boolean", "description": "Answer to installing RTK, which changes every project on the machine" } }
     },
     "docsKeptAsReference": { "type": "array", "items": { "type": "string" }, "description": "Docs formats (as detect-docs names them: openspec, mattpocock, speckit, custom) the person chose to keep as reference or leave alone; SessionStart and checking-health do not offer them again" }
   }
