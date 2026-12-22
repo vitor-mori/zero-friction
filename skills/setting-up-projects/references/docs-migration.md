@@ -15,7 +15,7 @@ Nothing in the project changes before the person's yes to the mapping. `migrate-
 
 | Format | Signals | Becomes |
 |---|---|---|
-| OpenSpec | `openspec/specs/`, `openspec/changes/`, `openspec/changes/archive/` | Each capability spec becomes the spec of its subject; open changes become delivery plans; archived changes become History rows dated from their folder |
+| OpenSpec | `openspec/specs/`, `openspec/changes/`, `openspec/changes/archive/` | Each capability spec becomes the spec of its subject; open changes become backlog items (`backlog.mjs add --from`), or delivery plans for the ones the person wants to do now; archived changes become History rows dated from their folder |
 | mattpocock | `.scratch/<feature>/spec.md`, `issues/`, `GLOSSARY.md` or `CONTEXT.md`, `docs/adr/` | Specs of the same subject merge into one; terms used by one subject move to that subject's `glossary.md`; an ADR about one subject becomes a History row; finished tickets are deleted |
 | Spec Kit | `.specify/`, `specs/NNN-<feature>/` | `constitution.md` becomes project rules (`docs/specs/project/conventions/spec.md`); feature specs merge by subject |
 | Custom or another plugin | folders such as `spec`, `requirements`, `adr`, `decisions`, `glossary`, `docs` | Show a sample of each group and ask what it is (briefing item 11) before proposing a mapping |
@@ -35,7 +35,7 @@ After `--plan`, read `.zero-friction/migration.json` (entries `{source, target, 
 
 > **Become specs (9):** `openspec/specs/button/spec.md` → `docs/specs/components/button/spec.md`, … (and 7 more).
 > **Become History rows (15):** the archived changes, each as one dated row in the spec of its subject; for example "2026-03-04 · ghost variant added" in `components/button/spec.md`.
-> **Become delivery plans (2):** `add-select-search`, `outline-border`.
+> **Become backlog items, to do later (2):** `add-select-search`, `outline-border`. Say which to start now instead.
 > **Become decisions (1):** `0003-signals.md`, because it changes how several subjects are written.
 > **Deleted (4):** finished tickets in `issues/`; their content is already in History.
 > **Kept as is (1):** `openspec/project.md`.
@@ -64,7 +64,7 @@ On `--apply`, each answered question becomes a rule: write it into the spec's Be
 
 1. Apply the person's corrections by editing the entries in `.zero-friction/migration.json`; allowed kinds are `spec`, `history`, `plan`, `decision`, `glossary`, `question`, `delete` and `keep`. A `question` follows its spec or plan when you change that entry's target.
 2. On a new branch: `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/migrate-docs.mjs" --apply`.
-3. Verify: every `target` exists; each answered question is a rule in its spec and no longer in "Open questions"; no `source` remains except `keep` entries; each new spec has the sections of `scripts/docs/templates/spec.md` with headings in `languages.specs`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists the migrated plans.
+3. Verify: every `target` exists; each answered question is a rule in its spec and no longer in "Open questions"; no `source` remains except `keep` entries; each new spec has the sections of `scripts/docs/templates/spec.md` with headings in `languages.specs`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/backlog.mjs" list` lists the migrated plans (and `status.mjs` the ones started now).
 4. Terms imported into `paths.glossary` that belong to one subject move to that subject's `glossary.md` (from `scripts/docs/templates/subject-glossary.md`), and its spec's "Terms" section links to it. Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the glossary index.
 5. Delete `.zero-friction/migration.json`, commit, and hand the branch to `delivering`.
 

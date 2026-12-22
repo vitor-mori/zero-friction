@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir, DELIVERIES } from '../lib/config.mjs';
+import { loadConfig, deliveriesDir, mainCheckoutRoot, DELIVERIES } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
 import { tryGit } from '../lib/run.mjs';
 
@@ -38,13 +38,22 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
   if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date, config) };
   const rows = historyRows(d, date, config);
+  // A delivery started from a backlog item deletes the item in the same PR.
+  const backlogRel = (fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').match(/^Backlog:\s*(\S+)\s*$/m) || [])[1] || '';
+  const backlogFile = backlogRel ? path.join(mainCheckoutRoot(root), backlogRel) : '';
+  const backlog = backlogFile && fs.existsSync(backlogFile) ? backlogRel : '';
   if (!dryRun) {
     const rel = path.relative(root, dir);
     const tracked = tryGit(['ls-files', '--', rel], root);
     if (tracked) tryGit(['rm', '-r', '-q', '--', rel], root);
     fs.rmSync(dir, { recursive: true, force: true });
+    if (backlog) {
+      const brel = path.relative(root, backlogFile);
+      if (tryGit(['ls-files', '--', brel], root)) tryGit(['rm', '-q', '--', brel], root);
+      fs.rmSync(backlogFile, { force: true });
+    }
   }
-  return { closed: !dryRun, dryRun, problems, rows };
+  return { closed: !dryRun, dryRun, problems, rows, backlog };
 }
 
 if (isMain(import.meta.url)) {
@@ -63,6 +72,7 @@ if (isMain(import.meta.url)) {
       if (!r.closed && !r.dryRun) console.log(`Not closed: ${r.problems.join('; ')}. Use --force only if the person agreed.`);
       console.log(`${r.dryRun ? 'Would add' : r.closed ? 'Add' : 'Rows to add later'} these History rows:`);
       for (const x of r.rows) console.log(`- ${x.spec}: | ${x.row.join(' | ')} |`);
+      if (r.backlog) console.log(`${r.dryRun ? 'Would delete' : r.closed ? 'Deleted' : 'Will delete'} the backlog item ${r.backlog}; commit the deletion with the History rows.`);
     }
     process.exit(r.closed || r.dryRun ? 0 : 1);
   } catch (e) { console.error(e.message); process.exit(1); }

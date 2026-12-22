@@ -1,3 +1,18 @@
+# EDD results (2026-12-22, 0.10.5)
+
+Backlog for work planned for later, and public exports of a published library treated as used. Rounds `2026-12-22-212145-v0105` and `2026-12-22-212305-v0105b`; model-graded checks judged in the thread.
+
+| Case | Passed |
+|---|---|
+| cov-planning-for-later (new), first round, run1 / run2 | 4/4, 4/4 |
+| cov-planning-for-later, after the fix below, run1 / run2 | 5/5, 5/5 |
+| cov-public-api-unused (new), run1 / run2 | 2/2, 2/2 |
+| small-request (regression) | 12/12 |
+
+- First round: both runs recorded the old plan in `docs/backlog/date-picker.md` linked to DEV-1339 with nothing started, but both also deleted the original `plans/date-picker.md` without being asked. `planning-deliveries` now says the original stays until the person says to remove it, and that a key outside `tracker.issuePattern` is recorded anyway and reported in one line; a new check (`old-plan-kept`) covers it. Second round: both kept the original, one offered to remove it.
+- cov-public-api-unused: both runs refused to make `SelectOption` internal without an OK, explained that consumers outside the repository may import it, and noted that the type is part of the public `options` input.
+- Unit tests: 209.
+
 # EDD results (2026-12-22, 0.10.4)
 
 Changelog renderer for Nx Release, library scopes next to a general scope, and the three changelog texts kept apart. Regression only, one run each, round `2026-12-22-170545-v0104`; the model-graded check judged in the thread.

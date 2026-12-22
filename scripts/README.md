@@ -69,6 +69,16 @@ Files: <comma-separated paths>
 Public API changed: no | yes: <what>
 ```
 
+### Backlog (`scripts/delivery/backlog.mjs`)
+
+| Command | What it does |
+|---|---|
+| `backlog.mjs add <id> "<title>" [--issue K] [--specs a,b] [--reason r] [--origin o] [--from <file or open delivery>] [--park]` | Writes `paths.backlog/<id>.md` (default `docs/backlog`): issue key or `-`, specs, reason, origin, items, decisions, open questions. `--from` copies an older plan as written and leaves the original; `--park` also removes an open delivery folder. |
+| `backlog.mjs list [--json]` | The items, with issue, specs, open items and questions. `status.mjs` and the session start count them as planned work, never as stale. |
+| `backlog.mjs link <id> <KEY>` | Sets the issue key. |
+| `backlog.mjs start <id> [--blocks a,b]` | Opens the delivery (named by the issue key when there is one) with a `Backlog:` line; `close-plan.mjs` deletes the item in the same PR. |
+| `backlog.mjs drop <id>` | Removes an item (staged when tracked). |
+
 ## Setup (`scripts/setup/`)
 
 | Command | What it does |

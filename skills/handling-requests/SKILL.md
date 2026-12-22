@@ -13,7 +13,8 @@ Every request starts here. The goal is to spend effort in proportion to the requ
 2. Map what the change touches with codegraph when installed, otherwise with Grep/Glob: the files, their callers, tests and exports. This is base rule 2; it also feeds the next three steps.
 3. For the touched files, run `config.mjs for <file>`: it gives each file's project (`name`, `path`, `type` app or library) and the sizing that applies there. A workspace can mix apps and libraries, so a change can touch several projects of different types.
 4. If the request is an issue key or a tracker link, or a pasted issue that has a key, load `updating-issues` and start from that issue (read it, use its key, never create another one); then go on here with the issue as the request.
-5. If the request names an open delivery, or `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists one on the same subject, continue it instead (section 6).
+5. If the person wants the work planned but not done now ("plan it for later", "just record it", older plans found while migrating), write it as a backlog item (`planning-deliveries`, "Planning for later") and stop after it; no code, branch or issue. If the request names a backlog item (`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/backlog.mjs" list`), start the delivery from it with `backlog.mjs start <id>` and plan from its contents.
+6. If the request names an open delivery, or `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"` lists one on the same subject, continue it instead (section 6).
 
 ## 2. Find the affected specs
 
@@ -43,7 +44,7 @@ Size by uncertainty and risk, not by the number of files. Use the `sizing` crite
 
 ## 4. Check for a breaking change
 
-A change is breaking when code outside the change has to change to keep working: a removed or renamed export, input, event, token or route, a changed type or default that callers rely on, or a visible behavior that the spec's Public API section promises. Find the callers in step 2's map; when the touched project is a library (`project.type` from `config.mjs for <file>`), the callers are also the library's users outside the repo, so read the spec's Public API section and the package exports.
+A change is breaking when code outside the change has to change to keep working: a removed or renamed export, input, event, token or route, a changed type or default that callers rely on, or a visible behavior that the spec's Public API section promises. Find the callers in step 2's map; when the touched project is a library (`project.type` from `config.mjs for <file>`), the callers are also the library's users outside the repo, so read the spec's Public API section and the package exports. A public export with no caller in the repository is not unused: consumers outside it may import it, even in a monorepo. Removing it, renaming it, or making it internal (dropping it from the exports, marking it `@internal`) is breaking and needs the OK.
 
 If it breaks, say before doing anything, in plain words: what breaks, who is affected (files in this repo, or "every app that uses `<Button variant>`"), and the alternative that does not break, if one exists. Then wait for the OK (base rule 4). With the OK, no compatibility shim unless the person asks; in a library the OK also means a changelog entry with migration steps through `writing-changelogs`. Record the OK in the plan (medium and large) so the implementer does not stop on it.
 

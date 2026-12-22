@@ -19,7 +19,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 - Touch only the files and interfaces your block declares. If you need to change something another block owns, record it as a pending decision instead.
 - A bug fix starts with a test that reproduces the bug. Pure, complex logic gets TDD. Visual-only changes get no new test.
-- If the best solution breaks a public API and the plan does not already record the person's OK, stop and record it as a pending decision with what breaks and who is affected.
+- If the best solution breaks a public API and the plan does not already record the person's OK, stop and record it as a pending decision with what breaks and who is affected. In a published library, a public export with no user in the repository still has users outside it: removing, renaming or marking it internal is breaking.
 - Anything only the person can decide (a business rule, a visual choice the spec does not settle) becomes a pending decision with your recommendation. Do not guess and do not ask in prose: write it in the block file and return.
 
 ## Finishing

@@ -14,6 +14,8 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
 - An issue handed over is the request: its key names the delivery, and the issue gets a comment, the PR link or a new status at the moments the project chose, asked first unless the project said otherwise (`updating-issues`).
 - Commit messages and PR titles follow the convention the project already uses (commitizen, commitlint, Nx Release, changesets, release-please, git-cliff or its own script), so the changelog built from them reads right; setup suggests one only when there is none.
+- Work can be planned for later without an open delivery, a branch or an issue: one committed file per item in `docs/backlog/`, started with `backlog.mjs start` and removed in the PR that does it.
+- In a published library, a public export with no user in the repository is still public: removing, renaming or hiding it is a breaking change and is asked first.
 - Every skill ships with eval cases; `skill-evals.mjs` and `mcp-eval.mjs` measure a project's skills and MCP servers.
 
 The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese).

@@ -10,6 +10,7 @@ import { detectDocs } from '../scripts/docs/detect-docs.mjs';
 import { sweepWorktrees } from '../scripts/lib/worktrees.mjs';
 import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
+import { listItems } from '../scripts/delivery/backlog.mjs';
 
 const LIMIT = 10000;
 
@@ -39,6 +40,8 @@ export function buildContext(cwd, now = Date.now()) {
       }
       if (deliveries.length > 15) lines.push(`  - …and ${deliveries.length - 15} more (status.mjs lists all)`);
     }
+    const planned = listItems(root, config).length;
+    if (planned) lines.push(`- ${planned} item(s) planned for later in ${config.paths?.backlog || 'docs/backlog'} (not open work; backlog.mjs list).`);
     const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
     if (other.length) lines.push(`- Docs in another format appeared: ${other.map((f) => f.format).join(', ')}. Mention it once; checking-health covers it.`);
   }
