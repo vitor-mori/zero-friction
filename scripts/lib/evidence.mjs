@@ -13,7 +13,12 @@ export const EVIDENCE_DEFAULTS = {
   crop: 'content',               // content (the rendered component plus a margin) | viewport
   deviceScaleFactor: 1,
   beforeAfter: 'side-by-side',   // side-by-side (one image per pair) | separate
-  video: { enabled: true, maxSeconds: 30, format: 'webm' }, // webm | mp4 | gif (mp4 and gif need ffmpeg)
+  // One video per delivery, a scene per story or page. mp4 (H.264) plays everywhere, Jira and Safari included, and
+  // needs ffmpeg on PATH; without it the video stays webm. gif has no sound.
+  video: { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true },
+  // Sound is optional: narration of each step (local text to speech) and/or a background track. Needs ffmpeg.
+  audio: { narration: false, music: 'none', musicVolume: 0.12, tts: 'auto', voice: '', lang: '', piperModel: '' },
+  maxUploadMB: 10,               // larger videos are shrunk before attaching (GitHub's limit for videos on free plans)
   attachTo: 'tracker',           // tracker | pr | both | none (tracker falls back to the PR when there is no tracker)
   noteTemplate: '',              // markdown file with {{placeholders}}; empty: the built-in one
   visualChangeGlobs: ['**/*.{css,scss,sass,less,html,svg}', '**/*.stories.*', '**/*.component.ts', '**/*.{tsx,jsx,vue,svelte}'],
@@ -23,7 +28,11 @@ export const EVIDENCE_DEFAULTS = {
 
 export function evidenceSettings(config) {
   const own = config.evidence || {};
-  const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}) } };
+  const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}) }, audio: { ...EVIDENCE_DEFAULTS.audio, ...(own.audio || {}) } };
+  if (!['webm', 'mp4', 'gif'].includes(s.video.format)) s.video.format = 'mp4';
+  if (!(Number(s.maxUploadMB) > 0)) s.maxUploadMB = EVIDENCE_DEFAULTS.maxUploadMB;
+  if (!s.audio.lang) s.audio.lang = config.languages?.specs || 'en';
+  if (!s.audio.music) s.audio.music = 'none';
   if (!s.viewports?.length) s.viewports = config.ui?.viewports?.length ? config.ui.viewports : [375, 1280];
   if (!['png', 'jpeg'].includes(s.imageFormat)) s.imageFormat = 'png';
   if (!['content', 'viewport'].includes(s.crop)) s.crop = 'content';
@@ -64,9 +73,9 @@ export function visualFiles(files, settings) {
 }
 
 const LABELS = {
-  pt: { before: 'Antes', after: 'Depois', title: 'Evidências', video: 'Vídeo', flow: 'Fluxo passo a passo', theme: { light: 'claro', dark: 'escuro' }, step: { start: 'início', click: 'clique em', fill: 'preenche', press: 'tecla', hover: 'passa o mouse em' } },
-  es: { before: 'Antes', after: 'Después', title: 'Evidencias', video: 'Video', flow: 'Flujo paso a paso', theme: { light: 'claro', dark: 'oscuro' }, step: { start: 'inicio', click: 'clic en', fill: 'completa', press: 'tecla', hover: 'pasa el mouse sobre' } },
-  en: { before: 'Before', after: 'After', title: 'Evidence', video: 'Video', flow: 'Step-by-step flow', theme: { light: 'light', dark: 'dark' }, step: { start: 'start', click: 'click', fill: 'fill', press: 'press', hover: 'hover' } },
+  pt: { before: 'Antes', after: 'Depois', title: 'Evidências', video: 'Vídeo', flow: 'Fluxo passo a passo', sheet: 'Folha de contato', outro: 'Também nesta entrega', theme: { light: 'claro', dark: 'escuro' }, step: { start: 'início', click: 'clique em', fill: 'preenche', press: 'tecla', hover: 'passa o mouse em', check: 'marca', select: 'escolhe' } },
+  es: { before: 'Antes', after: 'Después', title: 'Evidencias', video: 'Video', flow: 'Flujo paso a paso', sheet: 'Hoja de contactos', outro: 'También en esta entrega', theme: { light: 'claro', dark: 'oscuro' }, step: { start: 'inicio', click: 'clic en', fill: 'completa', press: 'tecla', hover: 'pasa el mouse sobre', check: 'marca', select: 'elige' } },
+  en: { before: 'Before', after: 'After', title: 'Evidence', video: 'Video', flow: 'Step-by-step flow', sheet: 'Contact sheet', outro: 'Also in this delivery', theme: { light: 'light', dark: 'dark' }, step: { start: 'start', click: 'click', fill: 'fill', press: 'press', hover: 'hover', check: 'check', select: 'choose' } },
 };
 export const labelsFor = (lang) => LABELS[String(lang || 'en').slice(0, 2).toLowerCase()] || LABELS.en;
 
@@ -83,9 +92,9 @@ export function buildNote({ id, summary = '', entries = [], lang, template }) {
   const items = entries.map((e) => {
     const base = path.basename(e.file);
     const p = parseShot(e.pair ? base.replace(/^pair--/, 'after--') : base);
-    const flow = base.match(/^(?:flow|video)--(.+)\.\w+$/)?.[1];
+    const flow = base.match(/^(?:flow|video|sheet)--(.+)\.\w+$/)?.[1];
     const what = flow && !p ? flow : p ? `${p.target} · ${p.width}px · ${L.theme[p.theme]}` : path.basename(e.file);
-    const kind = /\.(webm|mp4|gif)$/i.test(e.file) ? `${L.video}: ` : /^flow--/.test(path.basename(e.file)) ? `${L.flow}: ` : e.pair ? `${L.before} | ${L.after}: ` : p ? `${p.label === 'before' ? L.before : L.after}: ` : '';
+    const kind = /\.(webm|mp4|gif|mov)$/i.test(e.file) ? `${L.video}: ` : /^sheet--/.test(base) ? `${L.sheet}: ` : /^flow--/.test(base) ? `${L.flow}: ` : e.pair ? `${L.before} | ${L.after}: ` : p ? `${p.label === 'before' ? L.before : L.after}: ` : '';
     const note = e.note && !kind.startsWith(e.note) && e.note !== `${L.before} | ${L.after}` ? ` — ${e.note}` : '';
     return `- ${kind}${what}${note} (\`${path.basename(e.file)}\`)`;
   }).join('\n');

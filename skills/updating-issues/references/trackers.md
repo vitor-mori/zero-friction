@@ -19,6 +19,8 @@ Use the connection in `tracker.connection`. Tool names change between server ver
 
 Basic auth with the account email and an API token; `https://<site>.atlassian.net/rest/api/3`.
 
+Files (evidence): `POST /issue/<key>/attachments`, multipart field `file`, header `X-Atlassian-Token: no-check`. The Atlassian MCP server has no upload tool (2026), so files need REST: `scripts/evidence/attach.mjs` does it with the tracker token, the account email and `tracker.url`.
+
 | Purpose | Call |
 |---|---|
 | Read | `GET /issue/{key}?fields=summary,description,status,assignee,comment,issuelinks,attachment` |
@@ -43,6 +45,7 @@ With the Jira app for Bitbucket or GitHub installed, a branch, commit or PR titl
 | Status | a label (`gh issue edit <n> --add-label "in progress"`), `gh issue close <n>`, or a GitHub Projects field when the project uses one (`gh project item-edit`, needs the project and field ids) | labels and `PATCH .../issues/{n}` with `state` |
 | Link | `Closes #<n>` (or `Fixes`, `Resolves`) in the PR description links the PR and closes the issue when it merges into the default branch; `Refs #<n>` links without closing | same |
 | Checklist | a comment with `- [ ]` items | same |
+| Files | `gh issue comment <n> --body-file <file> --attach <image or video>` (gh 2.99+; also `gh pr comment`; images and videos only, videos up to 10 MB on free plans and 100 MB on paid ones) | no upload endpoint |
 
 Write comment bodies to a file and pass `--body-file`, so quotes and newlines survive the shell.
 

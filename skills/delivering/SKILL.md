@@ -81,7 +81,7 @@ When the pipeline is green on the head commit and no blocker comment is open, se
 - the PR link and what changes in one or two lines;
 - the clear comments you applied, and the draft replies;
 - the specs that will get a History row, with the text of the row (`close-plan.mjs <id> --dry-run --json` prints it);
-- the evidence files and the issue or PR they will be attached to, when there are any (attaching is visible to others, so it goes in this OK);
+- the evidence files and the issue or PR they will be attached to, from `attach.mjs --id <id> --key <issue key> --dry-run --json`, when there are any (attaching is visible to others, so it goes in this OK), and `review.html` to look at them first;
 - the tracker actions still waiting for a yes (`prOpened`, and `merged` from `issue-updates.mjs policy --event merged`), with their exact text; build the `merged` comment now, because step 7 deletes the plan it reads from;
 - numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
 
@@ -91,7 +91,7 @@ The merge waits for this OK because it changes the shared branch. An OK the pers
 
 The OK marks the delivery delivered. First share the evidence, because closing the plan deletes the delivery folder and, by default, the evidence in it. `config.mjs get paths.evidence` says where it is (the same `kept` that `collect.mjs --json` returned):
 
-- **Empty, `kept: false`** (default, `.zero-friction/deliveries/<id>/evidence/`): attach the files and the text that `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/note.mjs" --id <id> --json` returns (`files`, `note`) to the places in its `attachTo` (`tracker`, `pr`, both, or none), through the configured connection, then tell the person in one line that the plan and the local evidence are deleted when the plan closes. With no connection or `attachTo` empty, say that in the same line, before closing.
+- **Empty, `kept: false`** (default, `.zero-friction/deliveries/<id>/evidence/`): send the files and the note with `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <id> --key <issue key> --json` to the places in `attachTo` (`tracker`, `pr`, both, or none), in one comment with the files attached. When `issueUpdates` has a `merged` comment, write it to a file and pass `--prepend <file>`, so the issue gets one closing comment with the evidence. Then tell the person in one line that the plan and the local evidence are deleted when the plan closes. Where it reports a target as `manual` (no Jira token, gh older than 2.99, another tracker), the note went or goes as a comment and the files are listed for the person to attach: say so in the same line, before closing.
 - **A folder outside the deliveries folder, `kept: true`** (`<paths.evidence>/<id>/`): no warning; link the kept files from the issue or the PR instead of attaching them.
 
 Then, for a delivery with a plan folder, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" <id> --json`. It refuses while items are open or decisions are pending; show what is open and use `--force` only on the person's word. On success it prints the History rows per spec and deletes the folder.

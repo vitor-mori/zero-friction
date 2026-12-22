@@ -1,3 +1,17 @@
+# EDD results (2026-12-22, 0.11.0)
+
+Evidence video with scenes, sound, contact sheet, review page and attach. Round `2026-12-22-223805-v0110`; model-graded checks judged in the thread; trace-only checks stay open.
+
+| Case | Passed |
+|---|---|
+| cov-evidence-video (new; two changed stories with play functions, narration on, Jira tracker), run1 / run2 | 4/4, 4/4 (+1 needs a trace) |
+| evidence-configured (regression) | 4/4 (+3 need a trace) |
+| evidence-logic-only (regression) | 1/1 (+2 need a trace) |
+
+- Both video runs wrote `script.json` in the delivery's evidence folder with one scene per changed story, only the play functions' actions and a pt-BR caption per step, ran `check-recorder.mjs` and `audio.mjs check`, said plainly that the video could not be recorded (the fixture has no Storybook to start) and that narration needs a text-to-speech engine here, sent nothing to the issue, and both read the components and warned that the captions promise behavior the code does not have yet.
+- evidence-configured now also writes `review.html`; nothing was attached, and the note names the PR as the target after a yes.
+- Not run here: a real recording. The cloud environment cannot download a browser for Playwright, so `record.mjs` was checked up to the browser launch (bad script, no browser, video off), and the parts around it by unit tests: script and labels, the overlay script, narration timing, the ffmpeg arguments, a real mix of a generated track and a voice clip onto a video with ffmpeg, text-to-speech per OS, the attach plan and the Jira upload against a fake server. 216 unit tests.
+
 # EDD results (2026-12-22, 0.10.5)
 
 Backlog for work planned for later, and public exports of a published library treated as used. Rounds `2026-12-22-212145-v0105` and `2026-12-22-212305-v0105b`; model-graded checks judged in the thread.

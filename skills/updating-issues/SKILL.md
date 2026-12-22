@@ -39,7 +39,7 @@ When the request is an issue key or link (`issue-updates.mjs key "<text>"` extra
 | `planned` | `planning-deliveries` step 6 | `checklist` (the plan's items as a task list) |
 | `implemented` | `implementing` step 6 for a small change, `handling-requests` when run-delivery returns done; once per delivery, or once per block when the blocks run in the main session | `comment` with what was done |
 | `prOpened` | `delivering`, after the PR exists | `link` (PR and spec), `status:In Review` |
-| `merged` | `delivering`, after the merge | `comment`, `status:Done` when the merge does not close the issue by itself |
+| `merged` | `delivering`, after the merge | `comment`, `status:Done` when the merge does not close the issue by itself. When the delivery has evidence, the closing comment goes with it: `delivering` passes this comment to `attach.mjs --prepend`, so the issue gets one comment with the files |
 
 The comment text comes from:
 

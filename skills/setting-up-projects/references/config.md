@@ -18,7 +18,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `languages.specs`, `languages.release` | the language the person writes in (briefing item 4); the template leaves them empty so English is never kept by default | language code, such as `pt-BR` or `en` |
 | `paths.*` | keep the template paths unless docs already live elsewhere and the person kept them | paths relative to the root |
 | `paths.evidence` | briefing item 3 | empty by default: evidence goes to `.zero-friction/deliveries/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
-| `evidence` (viewports, themes, format, crop, before/after, video, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme; `attachTo` follows briefing item 3 |
+| `evidence` (viewports, themes, format, crop, before/after, video, audio, maxUploadMB, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme; `attachTo` follows briefing item 3; `audio` stays off unless the person asks for narration or music (`music` is `synth` or a file the project may use) |
 | `deliveriesInGit` | briefing item 3 | `true` or `false` |
 | `staleDeliveryDays` | template | keep 3 unless the person said otherwise |
 | `sizing` | template | keep the three global criteria (open decisions, a public API that breaks or only gains, blocks deliverable separately, projects affected); EDD tunes them later. A project with different risk overrides keys in its own `sizing` |
@@ -33,6 +33,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `changelog.source`, `changelog.tool`, `changelog.preview` | `commit-convention.mjs detect` | leave `auto` unless detection is wrong; `preview` is the tool's dry run, such as `npx nx release changelog --dry-run` |
 | `issueUpdates.mode`, `issueUpdates.on` | briefing item 1b | `ask` with `implemented: ["comment"]` and `prOpened: ["link"]` by default; `auto` only on the person's word, in the project file; `off` when the team does not want the agent writing to issues. Status actions name the workflow's transitions as the tracker shows them (`status:In Progress`) |
 | `issueUpdates.commentTemplate` | only when the team has a format for these comments | a markdown file with `{{summary}}`, `{{items}}`, `{{pr}}` and the other placeholders `updating-issues` lists |
+| `tracker.url` | briefing item 1, Jira over REST | the site, such as `https://acme.atlassian.net`; needed to attach evidence files to Jira |
 | `tracker.issuePattern` | keys in `git log --oneline -200` and branch names | a regular expression, such as `[A-Z][A-Z0-9]+-\\d+` |
 | `stackSkills` | the stack skills generated | glob → list of skill names; per project, see [Projects](#projects) |
 | `protectMainCheckout` | template | `false`; `true` only when the person wants implementers kept out of the main checkout |

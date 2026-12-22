@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Checks that this machine can record evidence videos: Playwright in the project, Playwright's own ffmpeg
-// build in its browsers cache (what recordVideo needs), and ffmpeg on PATH when video.format is mp4 or gif.
+// Checks that this machine can record evidence videos: Playwright in the project; how it records (its
+// screencast from 1.59, which can write mp4 with Chromium's own encoder, or recordVideo, which needs Playwright's
+// ffmpeg build in its browsers cache); ffmpeg on PATH, which joins the scenes, makes H.264 mp4 and gif, and adds
+// sound; and the text-to-speech engine when narration is on.
 // The ffmpeg build is downloaded once per machine and Playwright version, CI included; it is not the system ffmpeg.
 // Usage: check-recorder.mjs [--root dir] [--json]
 // Exit 0 ready; 1 Playwright's ffmpeg is missing (prints the install command); 3 Playwright is not installed;
@@ -13,6 +15,13 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
+import { audioCheck } from './audio.mjs';
+
+export const SCREENCAST_FROM = [1, 59];
+export function playwrightVersion(core) {
+  try { return JSON.parse(fs.readFileSync(path.join(core, 'package.json'), 'utf8')).version.split('.').map(Number); } catch { return null; }
+}
+const hasScreencast = (v) => !!v && (v[0] > SCREENCAST_FROM[0] || (v[0] === SCREENCAST_FROM[0] && v[1] >= SCREENCAST_FROM[1]));
 
 export const INSTALL = 'npx playwright install ffmpeg';
 
@@ -42,7 +51,7 @@ function playwrightCore(root) {
 
 const systemFfmpeg = () => spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
 
-export function checkRecorder(root, { env = process.env, platform = process.platform, home = os.homedir(), system = systemFfmpeg, findCore = playwrightCore } = {}) {
+export function checkRecorder(root, { env = process.env, platform = process.platform, home = os.homedir(), system = systemFfmpeg, findCore = playwrightCore, version = playwrightVersion, sound = audioCheck } = {}) {
   const { config } = loadConfig(root);
   const settings = evidenceSettings(config);
   if (!settings.video.enabled) return { code: 4, video: false, message: 'Video is turned off (evidence.video.enabled is false); nothing to check.' };
@@ -50,12 +59,18 @@ export function checkRecorder(root, { env = process.env, platform = process.plat
   if (!core) return { code: 3, video: true, playwright: false, message: 'Playwright is not installed in this project, so evidence uses screenshots only. Install it only with the person\'s yes.' };
   const cache = browsersPath({ env, platform, home, coreDir: core });
   const ffmpeg = hasFfmpegBuild(cache);
-  const needsSystem = ['mp4', 'gif'].includes(settings.video.format);
-  const onPath = needsSystem ? system() : null;
+  const v = version(core);
+  const screencast = hasScreencast(v);
+  const onPath = system();
   const notes = [];
-  if (!ffmpeg) notes.push(`Playwright's ffmpeg is missing from ${cache}: videos become a strip of numbered frames. Install with \`${INSTALL}\` (once per machine and Playwright version, CI included).`);
-  if (needsSystem && !onPath) notes.push(`video.format is ${settings.video.format}, which needs ffmpeg on PATH; without it videos stay webm.`);
-  return { code: ffmpeg ? 0 : 1, video: true, playwright: true, browsersPath: cache, ffmpeg, format: settings.video.format, systemFfmpeg: onPath, install: ffmpeg ? null : INSTALL,
+  // With the screencast, Chromium writes mp4 itself, so the ffmpeg build is no longer required.
+  const canRecord = ffmpeg || screencast;
+  if (!canRecord) notes.push(`Playwright's ffmpeg is missing from ${cache}: videos become a strip of numbered frames. Install with \`${INSTALL}\` (once per machine and Playwright version, CI included), or update Playwright to 1.59 or newer.`);
+  if (!onPath) notes.push(`ffmpeg is not on PATH: scenes stay separate videos, there is no sound, and ${settings.video.format === 'webm' ? 'the video' : `instead of ${settings.video.format} the video`} stays as recorded${screencast && !ffmpeg ? ' (AV1 mp4, which Safari and some players do not open)' : ''}. Install ffmpeg with the person's yes.`);
+  const s = sound(settings);
+  if (s.code) notes.push(s.message);
+  return { code: canRecord ? 0 : 1, video: true, playwright: true, playwrightVersion: v ? v.join('.') : null, recorder: screencast ? 'screencast' : ffmpeg ? 'recordVideo' : 'frames', browsersPath: cache, ffmpeg, format: settings.video.format, systemFfmpeg: onPath,
+    narration: s.narration ? s.engine : null, music: s.music || null, install: canRecord ? null : INSTALL,
     message: notes.length ? notes.join('\n') : 'Ready to record evidence videos.' };
 }
 

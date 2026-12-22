@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Sends a delivery's evidence (the files in its index.md and note.md) to the tracker issue and/or the PR, in
+// one comment with the files attached, normally when the delivery is merged and the issue closes.
+//   GitHub issue or PR: gh issue|pr comment --attach (gh 2.99 or newer; images and videos only).
+//   Jira: REST (POST /rest/api/3/issue/<key>/attachments, then a comment), with the tracker token and account
+//         email set in /plugin configure and tracker.url in the config. The Atlassian MCP server cannot upload
+//         files, so without the token the note goes as a comment and the files are listed for the person.
+//   Anything else: the note and the list of files, for the person to attach.
+// Videos larger than evidence.maxUploadMB are shrunk with ffmpeg first. What was sent is recorded in the
+// delivery (issue-updates.json, event merged, action evidence), so a rerun does not post twice.
+// Posting is visible to other people: run it only after the person's yes; --dry-run shows the plan.
+// Usage: attach.mjs --id <delivery> [--key <issue key>] [--pr <number|url>] [--to tracker|pr|both]
+//                   [--prepend <file>] [--dry-run] [--again] [--json]
+// Exit 0 done (or planned); 1 something could not be sent (the rest was); 2 bad usage or nothing to send.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig, evidenceDir, evidenceKept, deliveriesDir } from '../lib/config.mjs';
+import { evidenceSettings, buildNote, readIndex } from '../lib/evidence.mjs';
+import { MEDIA, isVideo, shrinkArgs } from '../lib/video-script.mjs';
+import { noteEntries, attachTargets } from './note.mjs';
+import { readRecord, addRecord } from '../tracker/issue-updates.mjs';
+import { hasFfmpeg, ffmpeg } from './audio.mjs';
+
+export const GH_ATTACH_MIN = [2, 99, 0];
+
+export function ghVersion(run = spawnSync) {
+  const r = run('gh', ['--version'], { encoding: 'utf8' });
+  const m = String(r.stdout || '').match(/gh version (\d+)\.(\d+)\.(\d+)/);
+  return m ? m.slice(1).map(Number) : null;
+}
+export const atLeast = (v, min) => !!v && (v[0] - min[0] || v[1] - min[1] || v[2] - min[2]) >= 0;
+
+// "owner/repo#12", "#12", "12" or an issue/PR URL -> { repo, number }.
+export function githubRef(text) {
+  const s = String(text || '').trim();
+  const url = s.match(/github\.com\/([^/\s]+\/[^/\s]+)\/(?:issues|pull)\/(\d+)/);
+  if (url) return { repo: url[1], number: url[2] };
+  const full = s.match(/^([^/\s#]+\/[^/\s#]+)#(\d+)$/);
+  if (full) return { repo: full[1], number: full[2] };
+  const bare = s.match(/^#?(\d+)$/);
+  return bare ? { repo: '', number: bare[1] } : null;
+}
+
+// The note as Atlassian Document Format: one paragraph per block of lines, line breaks kept.
+export function adfFromText(text) {
+  const blocks = String(text).trim().split(/\n{2,}/).filter(Boolean);
+  return { type: 'doc', version: 1, content: blocks.map((b) => ({ type: 'paragraph', content: b.split('\n').flatMap((l, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...(l ? [{ type: 'text', text: l }] : [])]) })) };
+}
+
+// What to send where, without sending anything.
+export function plan({ config, settings, targets, key, pr, files, env = process.env, gh = null }) {
+  const steps = [];
+  const media = files.filter((f) => MEDIA.test(f));
+  const other = files.filter((f) => !MEDIA.test(f));
+  for (const t of targets) {
+    if (t === 'tracker') {
+      const kind = config.tracker?.kind;
+      if (kind === 'jira') {
+        const site = (config.tracker?.url || '').replace(/\/$/, '');
+        const creds = !!(env.ZF_TRACKER_TOKEN && env.ZF_API_USER);
+        if (!key) steps.push({ target: 'tracker', method: 'manual', reason: 'no issue key' });
+        else if (creds && site) steps.push({ target: 'tracker', method: 'jira-rest', key, site, files });
+        else steps.push({ target: 'tracker', method: 'manual', key, files, reason: !site ? 'tracker.url is not set in the config (the Jira site, like https://<site>.atlassian.net)' : 'no tracker token: the Atlassian MCP server cannot upload files. Set the tracker token and account email in /plugin configure, or attach the files by hand; the note can still go as a comment' });
+      } else if (kind === 'github') {
+        const ref = githubRef(key);
+        if (!ref) steps.push({ target: 'tracker', method: 'manual', reason: 'no issue number' });
+        else if (!atLeast(gh, GH_ATTACH_MIN)) steps.push({ target: 'tracker', method: 'manual', key, files, reason: `gh ${GH_ATTACH_MIN.join('.')} or newer attaches files (${gh ? `this one is ${gh.join('.')}` : 'gh is not installed'}); update it, or attach by hand` });
+        else steps.push({ target: 'tracker', method: 'gh', command: ['issue', 'comment', ref.number, ...(ref.repo ? ['-R', ref.repo] : [])], files: media, skipped: other });
+      } else steps.push({ target: 'tracker', method: 'manual', key, files, reason: `attaching to ${kind || 'this tracker'} is done by hand` });
+    }
+    if (t === 'pr') {
+      if (config.gitHost?.kind !== 'github') steps.push({ target: 'pr', method: 'manual', files, reason: `attaching to a ${config.gitHost?.kind || 'git host'} pull request is done by hand` });
+      else if (!atLeast(gh, GH_ATTACH_MIN)) steps.push({ target: 'pr', method: 'manual', files, reason: `gh ${GH_ATTACH_MIN.join('.')} or newer attaches files (${gh ? `this one is ${gh.join('.')}` : 'gh is not installed'})` });
+      else {
+        const ref = githubRef(pr);
+        steps.push({ target: 'pr', method: 'gh', command: ['pr', 'comment', ...(ref ? [ref.number, ...(ref.repo ? ['-R', ref.repo] : [])] : [])], files: media, skipped: other });
+      }
+    }
+  }
+  return steps;
+}
+
+export async function jiraSend(step, note, env, fetchImpl = fetch) {
+  const auth = `Basic ${Buffer.from(`${env.ZF_API_USER}:${env.ZF_TRACKER_TOKEN}`).toString('base64')}`;
+  const sent = [];
+  for (const f of step.files) {
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(f)]), path.basename(f));
+    const r = await fetchImpl(`${step.site}/rest/api/3/issue/${encodeURIComponent(step.key)}/attachments`, { method: 'POST', headers: { Authorization: auth, 'X-Atlassian-Token': 'no-check', Accept: 'application/json' }, body: form });
+    if (!r.ok) return { ok: false, sent, error: `Jira refused ${path.basename(f)} (HTTP ${r.status})` };
+    sent.push(path.basename(f));
+  }
+  const c = await fetchImpl(`${step.site}/rest/api/3/issue/${encodeURIComponent(step.key)}/comment`, { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ body: adfFromText(note) }) });
+  return c.ok ? { ok: true, sent } : { ok: false, sent, error: `the files went, but Jira refused the comment (HTTP ${c.status})` };
+}
+
+function ghSend(step, noteFile) {
+  const args = [...step.command, '--body-file', noteFile, ...step.files.flatMap((f) => ['--attach', f])];
+  const r = spawnSync('gh', args, { encoding: 'utf8' });
+  return r.status === 0 ? { ok: true, sent: step.files.map((f) => path.basename(f)), url: (r.stdout || '').trim() } : { ok: false, sent: [], error: (r.stderr || '').trim().split('\n').slice(-2).join(' ') };
+}
+
+// Files over the limit: videos are shrunk (up to twice); anything still over is left out and named.
+export function fitFiles(files, maxMB, tmpDir, { ff = hasFfmpeg, run = ffmpeg } = {}) {
+  const limit = maxMB * 1024 * 1024;
+  const out = []; const left = []; const shrunk = [];
+  for (const f of files) {
+    if (fs.statSync(f).size <= limit) { out.push(f); continue; }
+    if (isVideo(f) && !f.endsWith('.gif') && ff()) {
+      let done = null;
+      for (const level of [1, 2]) {
+        const t = path.join(tmpDir, path.basename(f).replace(/\.\w+$/, '.mp4'));
+        if (run(shrinkArgs(f, t, level)).ok && fs.statSync(t).size <= limit) { done = t; break; }
+      }
+      if (done) { out.push(done); shrunk.push(path.basename(f)); continue; }
+    }
+    left.push(path.basename(f));
+  }
+  return { files: out, left, shrunk };
+}
+
+if (isMain(import.meta.url)) {
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'dry-run', 'again']);
+  if (typeof flags.id !== 'string') { console.error('Usage: attach.mjs --id <delivery> [--key <KEY>] [--pr <n|url>] [--to tracker|pr|both] [--prepend <file>] [--dry-run] [--again] [--json]'); process.exit(2); }
+  const { root, config } = loadConfig();
+  const settings = evidenceSettings(config);
+  const dir = evidenceDir(root, config, flags.id);
+  const entries = noteEntries(readIndex(dir), settings);
+  if (!entries.length) { console.error(`No evidence listed in ${path.relative(root, dir)}/index.md.`); process.exit(2); }
+  const noteFile = path.join(dir, 'note.md');
+  let note = fs.existsSync(noteFile) ? fs.readFileSync(noteFile, 'utf8') : buildNote({ id: flags.id, entries, lang: config.languages?.specs });
+  if (typeof flags.prepend === 'string' && fs.existsSync(flags.prepend)) note = `${fs.readFileSync(flags.prepend, 'utf8').trim()}\n\n${note}`;
+  const targets = typeof flags.to === 'string' ? (flags.to === 'both' ? ['tracker', 'pr'] : [flags.to]) : attachTargets(config, settings);
+  if (!targets.length) { console.log(flags.json ? JSON.stringify({ steps: [], reason: 'attachTo is none, or there is no tracker or git host connection' }) : 'Nothing to attach to (attachTo is none, or no connection).'); process.exit(0); }
+  const done = readRecord(root, flags.id).some((r) => r.event === 'merged' && r.action === 'evidence');
+  if (done && !flags.again && !flags['dry-run']) { console.log(flags.json ? JSON.stringify({ steps: [], already: true }) : 'The evidence was already sent for this delivery (--again sends it once more).'); process.exit(0); }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-attach-'));
+  const fit = fitFiles(entries.map((e) => path.join(dir, e.file)), settings.maxUploadMB, tmpDir);
+  const key = typeof flags.key === 'string' ? flags.key : '';
+  const steps = plan({ config, settings, targets, key, pr: typeof flags.pr === 'string' ? flags.pr : '', files: fit.files, gh: ghVersion() });
+  const rel = (f) => (f.startsWith(tmpDir) ? `${path.basename(f)} (shrunk)` : path.relative(root, f).split(path.sep).join('/'));
+  const shown = steps.map((s) => ({ ...s, files: (s.files || []).map(rel), ...(s.skipped ? { skipped: s.skipped.map(rel) } : {}) }));
+  const result = { steps: shown, tooLarge: fit.left, shrunk: fit.shrunk, kept: evidenceKept(root, config), note };
+  if (flags['dry-run']) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.method}${s.method === 'manual' ? ` (${s.reason})` : ''}; ${s.files.length} file(s)`).join('\n'));
+    process.exit(0);
+  }
+  const tmpNote = path.join(tmpDir, 'note.md');
+  fs.writeFileSync(tmpNote, note);
+  let failed = false;
+  for (const [i, s] of steps.entries()) {
+    let r;
+    if (s.method === 'gh') r = ghSend(s, tmpNote);
+    else if (s.method === 'jira-rest') r = await jiraSend(s, note, process.env).catch((e) => ({ ok: false, sent: [], error: e.message }));
+    else r = { ok: false, manual: true };
+    shown[i].result = r.manual ? 'by hand' : r.ok ? 'sent' : `failed: ${r.error}`;
+    if (!r.ok && !r.manual) failed = true;
+  }
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  if (steps.some((s, i) => shown[i].result === 'sent') && fs.existsSync(path.join(deliveriesDir(root), flags.id))) addRecord(root, flags.id, { event: 'merged', action: 'evidence' });
+  console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.result}${s.method === 'manual' ? ` (${s.reason})` : ''}`).join('\n'));
+  process.exit(failed ? 1 : 0);
+}

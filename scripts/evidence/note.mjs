@@ -2,7 +2,8 @@
 // Builds the text that goes with the evidence to the tracker issue or the PR, from the delivery's evidence
 // index.md and the config's evidence.noteTemplate (placeholders {{title}} {{id}} {{summary}} {{items}}).
 // When the before/after pairs were composed side by side, the pair images replace the single ones.
-// Writes note.md next to the evidence and prints it, plus where it goes (evidence.attachTo).
+// Writes note.md next to the evidence and prints it, plus where it goes (evidence.attachTo), and review.html: one
+// page with every image and video, for the person, a reviewer or product to look at before anything is sent.
 // Usage: note.mjs --id <delivery> [--summary "one paragraph"] [--json]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,21 @@ export function noteEntries(entries, settings) {
   if (settings.beforeAfter !== 'side-by-side' || !pairs.length) return entries.filter((e) => !e.pair);
   const paired = new Set(pairs.map((e) => e.file.replace(/^pair--/, '')));
   return entries.filter((e) => e.pair || !parseShot(e.file) || !paired.has(e.file.replace(/^(before|after)--/, '')));
+}
+
+// One local page with every file of the note, in order, with its line: images inline, videos with controls.
+export function reviewHtml(text, entries) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lines = text.split('\n');
+  const item = (e) => {
+    const line = lines.find((l) => l.includes(`\`${e.file}\``)) || e.file;
+    const label = esc(line.replace(/^-\s*/, '').replace(/\s*\(`[^`]+`\)$/, ''));
+    const src = encodeURI(e.file);
+    const media = /\.(mp4|webm|mov)$/i.test(e.file) ? `<video src="${src}" controls preload="metadata"></video>` : /\.(png|jpe?g|gif|webp)$/i.test(e.file) ? `<a href="${src}"><img src="${src}" alt="${label}"></a>` : `<a href="${src}">${esc(e.file)}</a>`;
+    return `<section><h2>${label}</h2>${media}</section>`;
+  };
+  const intro = esc(lines.filter((l) => l.trim() && !l.startsWith('- ')).join('\n')).replace(/^## (.*)$/m, '<h1>$1</h1>').replace(/\n(?!<)/g, '<br>');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(lines[0].replace(/^#+\s*/, ''))}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#1e293b}h1{font-size:24px}h2{font-size:16px;margin:28px 0 8px}img,video{max-width:100%;border:1px solid #cbd5e1;border-radius:6px}</style></head><body>${intro}${entries.map(item).join('')}</body></html>`;
 }
 
 export function attachTargets(config, settings) {
@@ -39,7 +55,8 @@ if (isMain(import.meta.url)) {
   const tpl = settings.noteTemplate && fs.existsSync(path.resolve(root, settings.noteTemplate)) ? fs.readFileSync(path.resolve(root, settings.noteTemplate), 'utf8') : '';
   const text = buildNote({ id: flags.id, summary: typeof flags.summary === 'string' ? flags.summary : '', entries, lang: config.languages?.specs, template: tpl });
   fs.writeFileSync(path.join(dir, 'note.md'), text);
-  const out = { note: text, files: entries.map((e) => path.join(path.relative(root, dir), e.file).split(path.sep).join('/')), attachTo: attachTargets(config, settings), kept: evidenceKept(root, config) };
+  fs.writeFileSync(path.join(dir, 'review.html'), reviewHtml(text, entries));
+  const out = { note: text, review: path.relative(root, path.join(dir, 'review.html')).split(path.sep).join('/'), files: entries.map((e) => path.join(path.relative(root, dir), e.file).split(path.sep).join('/')), attachTo: attachTargets(config, settings), kept: evidenceKept(root, config) };
   if (flags.json) console.log(JSON.stringify(out, null, 2));
-  else console.log(`${text}\n---\nattach to: ${out.attachTo.join(' and ') || 'nowhere (no connection or attachTo none)'}; local copy ${out.kept ? 'kept' : 'deleted when the plan closes'}`);
+  else console.log(`${text}\n---\nattach to: ${out.attachTo.join(' and ') || 'nowhere (no connection or attachTo none)'}; local copy ${out.kept ? 'kept' : 'deleted when the plan closes'}; to look at everything: ${out.review}`);
 }
