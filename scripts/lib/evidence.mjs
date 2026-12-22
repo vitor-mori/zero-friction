@@ -15,7 +15,9 @@ export const EVIDENCE_DEFAULTS = {
   beforeAfter: 'side-by-side',   // side-by-side (one image per pair) | separate
   // One video per delivery, a scene per story or page. mp4 (H.264) plays everywhere, Jira and Safari included, and
   // needs ffmpeg on PATH; without it the video stays webm. gif has no sound.
-  video: { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true },
+  video: { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true,
+    // The ring round each step's target, in the project's own focus style (its design system's tokens or CSS variables).
+    ring: { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' } },
   // Sound is optional: a background track (none, synth or a file the project may use). Needs ffmpeg. No narration:
   // the texts on screen, each up long enough to read, carry the story.
   audio: { music: 'none', musicVolume: 0.12 },
@@ -29,7 +31,7 @@ export const EVIDENCE_DEFAULTS = {
 
 export function evidenceSettings(config) {
   const own = config.evidence || {};
-  const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}) }, audio: { ...EVIDENCE_DEFAULTS.audio, ...(own.audio || {}) } };
+  const s = { ...EVIDENCE_DEFAULTS, ...own, video: { ...EVIDENCE_DEFAULTS.video, ...(own.video || {}), ring: { ...EVIDENCE_DEFAULTS.video.ring, ...((own.video || {}).ring || {}) } }, audio: { ...EVIDENCE_DEFAULTS.audio, ...(own.audio || {}) } };
   if (!['webm', 'mp4', 'gif'].includes(s.video.format)) s.video.format = 'mp4';
   if (!(Number(s.maxUploadMB) > 0)) s.maxUploadMB = EVIDENCE_DEFAULTS.maxUploadMB;
   s.audio = { music: s.audio.music || 'none', musicVolume: Number(s.audio.musicVolume) >= 0 ? Number(s.audio.musicVolume) : 0.12 }; // narration keys from 0.11 are ignored

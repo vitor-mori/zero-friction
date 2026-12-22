@@ -17,6 +17,7 @@ All live under `evidence` in `.zero-friction/config.json`. A missing field takes
 | `video.width`, `video.height` | `1280`, `720` | the joined video's frame; each scene is scaled to fit and centred |
 | `video.paceMs` | `900` | the shortest time a step stays on screen; a step with a caption stays at least as long as it takes to read it |
 | `video.highlight` | `true` | ring the step's target and dim the rest |
+| `video.ring` | blue, 3 px, radius 6, offset 4, dim | the ring in the project's own focus style: `color`, `width`, `radius`, `offset`, `dim` (`none` for no shade). Set it from the design system's focus tokens; a CSS variable of the page works (`var(--focus-ring)`) |
 | `video.captions` | `true` | the step's label in a band at the bottom of the frame, same size and place in every scene |
 | `video.cards` | `true` | a full-frame card with the scene's title and description before it; the outro list at the end |
 | `video.sheet` | `true` | a contact sheet next to the video: one frame per step with its caption |

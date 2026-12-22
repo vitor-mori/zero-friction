@@ -15,7 +15,7 @@ test('evidence settings: defaults, ui.viewports fallback, overrides and invalid 
   assert.deepEqual(d.viewports, [320, 1440]);
   assert.deepEqual(d.themes, ['light']);
   assert.equal(d.beforeAfter, 'side-by-side');
-  assert.deepEqual(d.video, { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true });
+  assert.deepEqual(d.video, { enabled: true, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true, ring: { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' } });
   assert.deepEqual(d.audio, { music: 'none', musicVolume: 0.12 });
   assert.deepEqual(evidenceSettings({ evidence: { audio: { narration: true, tts: 'auto', music: 'synth' } } }).audio, { music: 'synth', musicVolume: 0.12 });
   assert.equal(d.maxUploadMB, 10);
@@ -23,8 +23,9 @@ test('evidence settings: defaults, ui.viewports fallback, overrides and invalid 
   assert.deepEqual(o.viewports, [800]);
   assert.deepEqual(o.themes, ['light', 'dark']);
   assert.equal(o.imageFormat, 'png');
-  assert.deepEqual(o.video, { enabled: false, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true });
+  assert.deepEqual(o.video, { enabled: false, maxSeconds: 120, format: 'mp4', width: 1280, height: 720, paceMs: 900, highlight: true, captions: true, cards: true, sheet: true, ring: { color: '#2563eb', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' } });
   assert.equal(evidenceSettings({ evidence: { video: { format: 'avi' } } }).video.format, 'mp4');
+  assert.deepEqual(evidenceSettings({ evidence: { video: { ring: { color: 'var(--focus)' } } } }).video.ring, { color: 'var(--focus)', width: 3, radius: 6, offset: 4, dim: 'rgba(15,23,42,.42)' });
 
   assert.equal(o.attachTo, 'both');
   assert.deepEqual(evidenceSettings({}).viewports, [375, 1280]);
@@ -161,6 +162,7 @@ test('video script: older step list, scenes, labels, reading time and errors', a
   assert.match(normalizeScript({ scenes: [{ story: 'a', theme: 'neon', steps: [{ click: 'x' }] }] }).error, /theme/);
   assert.match(validateSteps([{ click: 'x', hover: 'y' }]), /use one of/);
   assert.equal(validateSteps([{ click: 'x', label: 'l', say: 's' }]), null);
+  assert.deepEqual(normalizeScript({ ring: { color: 'var(--f)' }, scenes: [{ story: 'a', steps: [{ click: 'x' }] }] }).script.ring, { color: 'var(--f)' });
 });
 test('video ffmpeg arguments: join, texts laid at fixed places on the timeline, music, conversion, shrinking', async () => {
   const v = await import('../../scripts/lib/video-script.mjs');
@@ -171,8 +173,12 @@ test('video ffmpeg arguments: join, texts laid at fixed places on the timeline, 
   assert.match(g, /scale=1280:624/);
   assert.match(g, /concat=n=2:v=1:a=0\[c\]/);
   assert.match(g, /pad=1280:720:0:0/);
-  assert.match(g, /\[2:v\]overlay=0:624:enable='between\(t,1\.000,3\.500\)'/);
-  assert.match(g, /\[3:v\]overlay=0:0:enable='between\(t,0\.000,2\.000\)'\[s2\]/);
+  assert.match(g, /\[2:v\]format=rgba,fade=t=in:st=0:d=0\.200:alpha=1,fade=t=out:st=2\.300:d=0\.200:alpha=1,setpts=PTS-STARTPTS\+1\.000\/TB\[t0\]/);
+  assert.match(g, /\[s0\]\[t0\]overlay=0:624:eof_action=pass:enable='between\(t,1\.000,3\.500\)'\[s1\]/);
+  assert.match(g, /\[s1\]\[t1\]overlay=0:0:eof_action=pass:enable='between\(t,0\.000,2\.000\)'\[s2\]/);
+  assert.match(g, /\[1:v\].*fade=t=in:st=0:d=0\.300:color=0xf1f5f9,fade=t=out:st=3\.900:d=0\.300:color=0xf1f5f9\[v1\]/, 'scenes dip through the background, not cut');
+  assert.ok(c.join(' ').includes('-loop 1 -framerate 25 -t 2.500 -i cap.png'), 'each text is a still looped for as long as it stays up');
+  assert.doesNotMatch(v.composeArgs(['a'], 'o', { fadeMs: 0, textFadeMs: 0 }).join(' '), /fade=/);
   assert.equal(c[c.indexOf('-map') + 1], '[s2]');
   assert.doesNotMatch(v.composeArgs(['a'], 'o')[v.composeArgs(['a'], 'o').indexOf('-filter_complex') + 1], /pad=1280:720:0:0/);
   assert.deepEqual(v.placeOnTimeline([{ clip: 0, from: 100, to: 900, text: 'a' }, { clip: 1, from: 50, to: 2050, text: 'b' }, { clip: 5, from: 0, to: 1 }], [3000, 2000]),
@@ -205,6 +211,7 @@ test('ffmpeg for real: captions and a card laid over joined clips at their times
   assert.ok(px(1.2, 180)[0] > 200, 'the white scene shows after the card');
   assert.ok(px(2.0, 330)[0] > 150 && px(2.0, 330)[2] < 80, 'the caption sits in the band at 2 s');
   assert.ok(px(1.2, 330)[0] < 60, 'the band is dark when no caption is up');
+  assert.ok(px(2.02, 180)[0] > px(2.6, 180)[0] + 40, 'the second scene fades in from the background, not a hard cut');
   const audio = { music: 'synth', musicVolume: 0.12 };
   const m = musicFor(audio, 3.5, dir, dir);
   assert.ok(m.file && fs.existsSync(m.file));
@@ -324,6 +331,25 @@ test('overlay installs once the page has a body, and again after the page drops 
   appended.length = 0; // a re-render removed it
   run();
   assert.equal(appended.length, 1);
+});
+
+test('ring: in the project\'s focus style, placed through the page\'s zoom, gliding between targets', async () => {
+  const { overlayScript, ringStyle } = await import('../../scripts/lib/video-script.mjs');
+  assert.deepEqual(ringStyle({ color: 'var(--pt-focus-ring)', width: 2, radius: 4, offset: 2, dim: 'none' }), { color: 'var(--pt-focus-ring)', width: 2, radius: 4, offset: 2, dim: 'none' });
+  assert.equal(ringStyle({ color: "red;}</style><script>'" }).color, 'red/stylescript', 'no way out of the style');
+  assert.equal(ringStyle({ width: 'x', offset: 99 }).width, 3);
+  assert.equal(ringStyle({ offset: 99 }).offset, 24);
+  const src = overlayScript({ color: 'var(--pt-focus-ring)', dim: 'none' });
+  assert.match(src, /border:3px solid var\(--pt-focus-ring\)/);
+  assert.match(src, /box-shadow:none/);
+  const ringEl = { style: {}, classList: { add() {}, remove() {} }, offsetWidth: 0 };
+  const doc = { body: { appendChild() {} }, documentElement: {}, createElement: () => ({ style: {}, setAttribute() {}, attachShadow: () => ({ innerHTML: '', querySelector: (q) => (q === '.ring' ? ringEl : { style: {} }) }) }), querySelector: () => null, addEventListener() {} };
+  const win = {};
+  new Function('window', 'document', 'getComputedStyle', src)(win, doc, () => ({ zoom: '2' }));
+  win.__zfEvidence.ring({ x: 200, y: 100, width: 60, height: 20 });
+  assert.deepEqual([ringEl.style.left, ringEl.style.top, ringEl.style.width, ringEl.style.height, ringEl.style.opacity], ['96px', '46px', '38px', '18px', '1'], 'page coordinates divided by the zoom of 2, then the offset');
+  win.__zfEvidence.ring(null);
+  assert.equal(ringEl.style.opacity, '0', 'fades out instead of vanishing');
 });
 
 test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without ffprobe; clips cut at the loaded page', async () => {
