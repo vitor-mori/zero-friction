@@ -1,6 +1,6 @@
 ---
 name: writing-changelogs
-description: Writes the changelog entry that tells users of a package what changed for them and how to migrate, only when the public API, visible behavior or default look changes. Adds step-by-step migration for breaking changes, and in a library writes RELEASE-SUMMARY.md for the release in the `languages.release` language. Use when an implementer report or block file sets "Public API changed" to yes, after the person approves a breaking change, or when the person asks for a "changelog", "release notes", "release summary" or "migration guide". Not for internal refactors or fixes with no visible change, for the reason behind a change (that goes in the spec's History through writing-specs), or for the usage skill text itself (authoring-skills).
+description: Writes the changelog entry that tells users of a package what changed for them and how to migrate, only when the public API, visible behavior or default look changes, in the place the project's changelog comes from (a buffer or Unreleased section, a change file for changesets or Nx version plans, or the commit text when a tool generates it from history). Adds step-by-step migration for breaking changes, and in a library writes RELEASE-SUMMARY.md for the release in the `languages.release` language. Use when an implementer report or block file sets "Public API changed" to yes, after the person approves a breaking change, or when the person asks for a "changelog", "release notes", "release summary" or "migration guide". Not for internal refactors or fixes with no visible change, for the reason behind a change (that goes in the spec's History through writing-specs), or for the usage skill text itself (authoring-skills).
 ---
 
 # Writing changelogs
@@ -27,7 +27,15 @@ Decide per project the change touches: `node "${CLAUDE_PLUGIN_ROOT}/scripts/conf
 
 ## 2. Find where it goes
 
-Use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Add to the unreleased part and leave frozen version sections untouched, because users and tools link to them. Follow the file's existing headings and order.
+First, where the project's changelog comes from: `node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit-convention.mjs" detect` prints `changelog: <source>`. The source decides what you write ([references/sources.md](references/sources.md)):
+
+- **commits** (Nx Release, release-please, git-cliff, Commitizen and the like generate it at release): no hand edit of `CHANGELOG.md`. The entry's words go into the commit that reaches the base branch, through `writing-commit-messages`: the subject or change line in user terms, a type the changelog shows, the migration in the breaking-change text.
+- **files** (changesets, Nx version plans): one change file per user-facing change, with its bump and text.
+- **buffer** or **none**: as below.
+
+A project can have both: commits for `CHANGELOG.md` and a buffer for the migration guide and `RELEASE-SUMMARY.md`. Then the migration steps go in the buffer and the commit carries one line that points to them; write each change once and link it, rather than three versions of the same text.
+
+For a buffer, use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Add to the unreleased part and leave frozen version sections untouched, because users and tools link to them. Follow the file's existing headings and order.
 
 Write entries for people, in the `languages.release` language.
 
@@ -73,4 +81,4 @@ It can become a tracker issue comment and a chat notification (for example Teams
 
 - Sources: plugin spec, sections "Changelog da lib", "A base" (rule 4) and the particles migration table (changelog chain: buffer and freeze kept, trigger is the public API flag).
 - Written 2026-12-12.
-- Known limits: the trigger depends on the implementer's flag, which can be wrong, so step 1 checks the diff; release tooling (version bump, freeze) is the project's own and not run by this skill.
+- Known limits: the trigger depends on the implementer's flag, which can be wrong, so step 1 checks the diff; release tooling (version bump, freeze) is the project's own and not run by this skill. Sources and tools: [references/sources.md](references/sources.md) (2026-12-22).

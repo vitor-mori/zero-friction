@@ -13,6 +13,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - After the setup briefing's yes, the add-ons (codegraph, RTK when chosen, the stack packs' MCP servers) are installed and wired by script on Windows, macOS, Linux and in Claude Code on the web, for the project only where the tool allows it.
 - What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
 - An issue handed over is the request: its key names the delivery, and the issue gets a comment, the PR link or a new status at the moments the project chose, asked first unless the project said otherwise (`updating-issues`).
+- Commit messages and PR titles follow the convention the project already uses (commitizen, commitlint, Nx Release, changesets, release-please, git-cliff or its own script), so the changelog built from them reads right; setup suggests one only when there is none.
 - Every skill ships with eval cases; `skill-evals.mjs` and `mcp-eval.mjs` measure a project's skills and MCP servers.
 
 The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese).
@@ -38,7 +39,7 @@ Grouped by context. The first five folders are where Claude Code looks for plugi
 ```text
 .claude-plugin/      plugin.json and marketplace.json
 agents/              implementer, reviewer, researcher
-skills/              27 skills: flow, quality and docs, building, project
+skills/              28 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start)
 stacks/              13 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
@@ -55,6 +56,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   friction/          skill lint, repeated work, feedback to the plugin
   memory/            machine memory found and promoted into the project
   tracker/           what is written to the issue a delivery works on, per event
+  commits/           the commit convention and changelog source in use; message check and builder
   evals/             EDD runners for a project's skills and MCP servers
   lib/               shared modules
 dev/

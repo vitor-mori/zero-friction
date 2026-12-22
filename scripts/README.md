@@ -124,6 +124,15 @@ Templates for specs, subject glossaries, the glossary index and decisions are in
 | `issue-updates.mjs record --id <delivery> --event e --action a [--block b]` | Records an action done on the issue in the delivery folder, so it is not repeated. |
 | `issue-updates.mjs key "<url or text>"` | The issue key in a Jira, GitHub, Linear link or text, by `tracker.issuePattern` first. |
 
+## Commits (`scripts/commits/`)
+
+| Command | What it does |
+|---|---|
+| `commit-convention.mjs detect [--json]` | Read-only. The commit convention in effect (`conventional` or `none`, and why), the tools found by their files and their role (commitizen npm or Python, commitlint and its presets, Nx Release, changesets, release-please, semantic-release, git-cliff, commit-and-tag-version, release-it), commit-msg hooks and PR-title checks, the changelog source (`commits`, `files`, `buffer`, `none`), how many of the last 50 commits follow Conventional Commits, the allowed scopes and, when something is missing, suggestions with their cost. The config's `commits` and `changelog` win over detection. |
+| `commit-convention.mjs check "<message>" \| --file <path> [--json]` | Exits 1 with each problem: type, scope, header length, blank line, breaking-change marking (`commits.breaking`), change lines (`commits.changeLines`), forbidden footers. Custom types in nx.json `release.conventionalCommits.types` count as allowed. With convention `none`, only length and layout. |
+| `commit-convention.mjs message --type t --subject s [--scope] [--body] [--breaking] [--issue] [--changes "type:text;..."]` | Prints the message in the convention, with the issue key where `commits.issueKey` says, and checks it. |
+| `commit-convention.mjs scopes` | The scopes a message may use. |
+
 ## Evals (`scripts/evals/`)
 
 | Command | What it does |
