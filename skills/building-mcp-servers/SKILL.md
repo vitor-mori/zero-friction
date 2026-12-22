@@ -29,7 +29,7 @@ If a script or skill covers it, say so and stop. Library usage and migration bel
 
 - Use the TypeScript SDK v2 (`@modelcontextprotocol/server`), and name that package in the plan. Check the package name and current version on the registry before adding it. Writing the protocol by hand is fine for a throwaway test; a published server uses the SDK so protocol changes arrive with an upgrade.
 - No session state in the protocol layer: each request carries what it needs (for example a document id), and anything that must persist lives in the server's own store keyed by that id. This is what the 2026-07-28 specification expects and what lets HTTP servers scale.
-- Follow the patterns in [references/patterns.md](references/patterns.md): one core with two transports, readable aliases, tools that execute instead of opine, guides as resources.
+- Follow the patterns in [references/patterns.md](references/patterns.md): one core with two transports, readable aliases, tools that execute instead of opine, a closing call that fixes, holds or asks, guides as resources.
 
 **Tool rules** (from Anthropic's guide on writing tools for agents):
 
@@ -51,7 +51,12 @@ The CLI mode makes the checks scriptable; check `--help` for the current flags. 
 
 ## 4. Evaluate
 
-Run the phase 1 tasks through `running-evals`: accuracy of the final answer, number of tool calls, and tokens per task. Compare against the baseline (the model without the server, or the previous version). A change to a tool's name, description or answer shape is a change the model reads, so it ships only with a measurement.
+The phase 1 tasks become a suite in `evals/mcp/<server>/` and run with `mcp-eval.mjs` (format and commands in `running-evals`): a plain API loop, a fresh server per run, scripted user turns, and the project's own checker, which executes the result instead of judging it, tested first against a known good and a known bad result.
+
+1. Write the checker and its controls before any model run; `mcp-eval.mjs controls` must pass.
+2. Pin the model that will serve the product (the client's model, by exact version). A cheaper model is fine for a first look, not for the decision, because tool descriptions affect models differently.
+3. Baseline twice (the noise floor), then one change per round; `compare` gives the paired verdict over all cases.
+4. After a server change, `mcp-eval.mjs replay` shows for free which recorded answers the new code changes; a change the model reads (a tool's name, description or answer shape) still needs a model round before it ships.
 
 ## How to verify
 
@@ -68,5 +73,5 @@ Run the phase 1 tasks through `running-evals`: accuracy of the final answer, num
 ## Maintenance
 
 - Sources: plugin spec, sections "MCP" and "MCP próprio"; [Anthropic mcp-builder](https://github.com/anthropics/skills/tree/main/skills/mcp-builder); [MCP specification changelog](https://modelcontextprotocol.io/specification/latest/changelog); [Writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents).
-- Written 2026-12-12.
+- Written 2026-12-12; evaluation through `mcp-eval.mjs` added 2026-12-22.
 - Known limits: the 2026-07-28 specification and the SDK v2 package name come from the plugin spec and were not checked against the live docs while writing; Inspector flags change between versions.

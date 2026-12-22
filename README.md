@@ -9,6 +9,10 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - The `run-delivery` workflow implements, checks and reviews outside the main session, so the main session only handles decisions and validation.
 - Quality gates live in hooks (lint per file, checks on exit, read-only reviewer, worktree guard, report format).
 - One PR per delivery, or a delivery branch when the git host is not connected.
+- Settings in three layers: the plugin's defaults, the person's user file (their defaults for every project) and the project's file, which wins.
+- After the setup briefing's yes, the add-ons (codegraph, RTK when chosen, the stack packs' MCP servers) are installed and wired by script on Windows, macOS, Linux and in Claude Code on the web, for the project only where the tool allows it.
+- What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
+- Every skill ships with eval cases; `skill-evals.mjs` and `mcp-eval.mjs` measure a project's skills and MCP servers.
 
 The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese).
 
@@ -33,21 +37,23 @@ Grouped by context. The first five folders are where Claude Code looks for plugi
 ```text
 .claude-plugin/      plugin.json and marketplace.json
 agents/              implementer, reviewer, researcher
-skills/              25 skills: flow, quality and docs, building, project
+skills/              26 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start)
 stacks/              13 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
                      Flutter, lint and format, component workshops) and 7 domain packs (accessibility, screen
                      composition, web performance, API design, security, database migrations, observability)
 scripts/             what skills and hooks run, by context (see scripts/README.md)
-  config/            get, for, projects, validate; templates/config.json and config.schema.json
-  setup/             workspace projects, stack packs, auto-update; templates/ for AGENTS.md and .worktreeinclude
+  config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
+  setup/             workspace projects, stack packs, add-ons, auto-update; templates/ for AGENTS.md and .worktreeinclude
   delivery/          plans, blocks, branches, ports; templates/plan.md and block.md
   docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
   reuse/             reuse scan and generators list
   evidence/          screenshots, video, recorder check, note
   ui/                capture, design-token comparison, contrast ratio, axe accessibility scan
   friction/          skill lint, repeated work, feedback to the plugin
+  memory/            machine memory found and promoted into the project
+  evals/             EDD runners for a project's skills and MCP servers
   lib/               shared modules
 dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go

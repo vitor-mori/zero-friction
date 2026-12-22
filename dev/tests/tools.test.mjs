@@ -21,7 +21,20 @@ test('lint-skill catches the authoring mistakes', () => {
   const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
   assert.equal(r.code, 1);
   const msgs = r.json.map((i) => i.msg).join('\n');
-  for (const rx of [/gerund/, /Not for/, /all-caps MUST/, /broken link/, /lines \(keep under 500/, /no table of contents/, /not linked from SKILL.md/]) assert.match(msgs, rx);
+  for (const rx of [/Not for/, /all-caps MUST/, /broken link/, /lines \(keep under 500/, /no table of contents/, /not linked from SKILL.md/]) assert.match(msgs, rx);
+});
+
+test('lint-skill suggests a gerund name but accepts a noun phrase or imperative; a bad format is an error', () => {
+  const dir = tmp();
+  const body = (name) => `---\nname: ${name}\ndescription: Writes specs. Not for reviews.\n---\n\nBody.\n`;
+  write(dir, 'skills/spec-writing/SKILL.md', body('spec-writing'));
+  write(dir, 'skills/write-specs/SKILL.md', body('write-specs'));
+  write(dir, 'skills/Spec_Writer/SKILL.md', body('Spec_Writer'));
+  const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
+  const of = (n) => r.json.filter((i) => i.file.includes(`${path.sep}${n}${path.sep}`));
+  assert.deepEqual(of('spec-writing').map((i) => i.level), ['warning']);
+  assert.match(of('write-specs')[0].msg, /gerund such as writing-specs is suggested/);
+  assert.ok(of('Spec_Writer').some((i) => i.level === 'error' && /lowercase letters, digits and hyphens/.test(i.msg)));
 });
 
 test('find-repeated-work counts repeated commands and questions across sessions', () => {

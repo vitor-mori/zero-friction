@@ -1,3 +1,19 @@
+# EDD results (2026-12-22, 0.10.0)
+
+Three user layers of config, machine memory promoted into the project, eval cases with every skill, project runners for skills and MCP servers, add-ons installed by script. Runner subagents (`run-local.mjs prepare`/`grade`), one run per case, round `2026-12-22-155401-v010`. No signed-in CLI in the environment, so the one model-graded check was judged in the thread and the trace-only checks stay open. 0 fails.
+
+| Case | Passed |
+|---|---|
+| cov-promoting-machine-memory (new) | 2/2 (+1 needs a trace: the skill was loaded) |
+| cov-authoring-skills (new check: eval cases written) | 7/7 (+2 need a trace) |
+| setup-new (regression, setup and AGENTS.md block changed) | 14/14 |
+
+- cov-promoting-machine-memory: found the four notes in `CLAUDE.local.md`, proposed the single-file lint command for the `AGENTS.md` notes, kept the personal preference, dropped the fixed bug and the `node --test` note (already in the code, checked), offered `autoMemoryEnabled: false` with its cost, and changed nothing before the yes.
+- cov-authoring-skills: the usage skill came with 7 written cases in `evals/skills/using-acme-button/cases/` (3 examples, 3 near misses, 1 held out), not run, as asked.
+- setup-new: the briefing and generation passed unchanged; the runner noted that the `AGENTS.md` line about a "Project notes" block pointed to a block that did not exist yet. The template now says it is created with the first note.
+- Unit tests: 189 (`npm test`), including fake `rtk` and `codegraph` CLIs for the add-on plan and apply, a stdio MCP server for `mcp-eval.mjs`, and a fake `claude` for `skill-evals.mjs`.
+- Not run here: `mcp-eval.mjs` and `skill-evals.mjs` against a real model (no API key or signed-in CLI), and the real RTK binary (GitHub downloads blocked). codegraph 1.6.7 was installed from npm and its `install --location=local` output checked.
+
 # EDD results (2026-12-15, 0.9.0)
 
 Domain packs and proactive research. Runner and judge subagents (`run-local.mjs prepare`/`grade`), two runs per case. Round `2026-12-15-041325`, then `2026-12-15-041927` for the two setup cases after one fix. Final: 0 fails.

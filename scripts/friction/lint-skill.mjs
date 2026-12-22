@@ -33,7 +33,11 @@ export function lintFile(file, kind) {
     if (fm.description && !/\bNot for\b/i.test(fm.description)) add('error', 'description does not say "Not for ..."');
     if (kind === 'skill' && fm.name) {
       if (fm.name !== path.basename(path.dirname(file))) add('error', `name "${fm.name}" does not match folder "${path.basename(path.dirname(file))}"`);
-      if (!isGerund(fm.name)) add('error', `name "${fm.name}" is not in gerund form (e.g. writing-specs)`);
+      // Hard rule from the Agent Skills spec: lowercase letters, digits and hyphens, up to 64 characters.
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.name) || fm.name.length > 64) add('error', `name "${fm.name}" must be lowercase letters, digits and hyphens, up to 64 characters`);
+      // Anthropic's best practices suggest a gerund (processing-pdfs) and accept a noun phrase (pdf-processing) or an
+      // imperative (process-pdfs), so this is a suggestion, never a failure.
+      else if (!isGerund(fm.name)) add('warning', `name "${fm.name}" is not a gerund; a gerund such as writing-specs is suggested, a noun phrase or imperative also works`);
     }
     if (fm.description && /\b(I|you|we)\b/.test(fm.description.split('.')[0])) add('warning', 'description should be in third person');
   }

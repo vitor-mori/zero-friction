@@ -25,7 +25,8 @@ Replies to the person (answers, questions, reports, the final message) are in th
 - Cross-subject decisions (ADRs): `paths.decisions`, default `docs/adr/NNNN-<title>.md`, linked from the "Related" section of each affected spec. A decision about one subject goes in that spec's history, not in an ADR.
 - Glossary: `docs/GLOSSARY.md` holds project-wide terms and an index of the subject glossaries. `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" index` rebuilds the index; never edit it by hand.
 - Deliveries in progress: `.zero-friction/deliveries/<id>/plan.md` plus one `<block>.md` per block. Read them before continuing any delivery; they are the handoff between sessions, agents and models.
-- Project settings: `.zero-friction/config.json` (projects, commands, size criteria, tracker, git host, languages). Read them through `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs"`, never as raw JSON: `get <key>` for one value, `for <file>` for the project, stack skills, commands, sizing, generators and the specs that apply to a file.
+- What you learn about this project goes into the project, not only into memory on this machine, which other machines and agents never read: a stack rule in that stack skill's "This project" section, a rule for every agent in the notes block of `AGENTS.md`, a fact in its spec (`promoting-machine-memory`).
+- Project settings: `.zero-friction/config.json` (projects, commands, size criteria, tracker, git host, languages). The person's defaults live in a user file the project overrides. Read them through `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs"`, never as raw JSON: `get <key>` for one value, `for <file>` for the project, stack skills, commands, sizing, generators and the specs that apply to a file.
 
 ## Every request
 

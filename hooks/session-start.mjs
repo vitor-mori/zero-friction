@@ -9,6 +9,7 @@ import { listDeliveries, ageDays } from '../scripts/lib/delivery.mjs';
 import { detectDocs } from '../scripts/docs/detect-docs.mjs';
 import { sweepWorktrees } from '../scripts/lib/worktrees.mjs';
 import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
+import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 
 const LIMIT = 10000;
 
@@ -40,6 +41,11 @@ export function buildContext(cwd, now = Date.now()) {
     const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
     if (other.length) lines.push(`- Docs in another format appeared: ${other.map((f) => f.format).join(', ')}. Mention it once; checking-health covers it.`);
   }
+  // Notes agents saved about this project on this machine only: other machines and other agents never see them.
+  try {
+    const mem = pendingSummary(root);
+    if (mem) lines.push(`- ${mem.notes} note(s) about this project live only on this machine (${mem.sources.join(', ')}). When the work touches them, or the person asks, offer promoting-machine-memory once to move the ones about the project into it.`);
+  } catch {}
   const state = lines.length ? `\n\n## Project state\n\n${lines.join('\n')}` : '';
   let text = `${core}${state}`;
   if (text.length > LIMIT) text = text.slice(0, LIMIT - 40) + '\n…(truncated; see status.mjs)';

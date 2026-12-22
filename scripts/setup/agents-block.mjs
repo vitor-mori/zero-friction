@@ -5,6 +5,7 @@
 //
 // Usage: agents-block.mjs [--root <dir>] [--reference <folder>[,<folder>]] [--file AGENTS.md] [--dry-run]
 //   --reference  folders of docs kept as reference (an older format the person chose to keep); new docs go in the format above
+// Also adds an import of AGENTS.md to CLAUDE.md or .claude/CLAUDE.md when one exists, so Claude reads the block.
 // Prints the block; with --dry-run writes nothing. Exit 1 when the markers are broken (a start without an end).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +16,35 @@ export const START = '<!-- zero-friction:start -->';
 export const END = '<!-- zero-friction:end -->';
 const trim = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
 
-export function renderBlock(config, references = []) {
+const PM = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
+
+// The commands agents should reach for in this project, from what it really has: the checks in the config,
+// the workspace tool, package scripts, generators and the add-ons that are on. Replaces generic command lists
+// such as the one RTK writes, so every agent (Claude, Codex, Cursor, Copilot) is guided by the same real commands.
+export function commandLines(config, root) {
+  const lines = [];
+  const c = config.commands || {};
+  const full = (c.fullCheck || []).map((x) => (typeof x === 'string' ? { name: 'full', run: x } : x)).filter((x) => x.run);
+  if (full.length) lines.push(`- Checks before a PR: ${full.map((x) => `${x.name} \`${x.run}\``).join(', ')}.`);
+  if ((c.affectedChecks || []).length || c.affectedTests) lines.push(`- Checks for what changed: ${[...(c.affectedChecks || []), c.affectedTests].filter(Boolean).map((x) => `\`${x}\``).join(', ')}.`);
+  const lint = Object.entries(c.lintFile || {}).map(([g, cmd]) => `\`${cmd}\` for ${g}`);
+  if (lint.length) lines.push(`- Lint one file: ${lint.join('; ')}.`);
+  if (root && fs.existsSync(path.join(root, 'nx.json'))) lines.push('- Workspace: Nx. Run tasks with `nx run <project>:<target>` or `nx affected -t <target>`; read a project\'s targets with `nx show project <name> --json`.');
+  if (root && fs.existsSync(path.join(root, 'package.json'))) {
+    let scripts = {};
+    try { scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {}; } catch {}
+    const pm = (PM.find(([f]) => fs.existsSync(path.join(root, f))) || [null, 'npm'])[1];
+    const names = Object.keys(scripts).filter((n) => !/^(pre|post)/.test(n)).slice(0, 12);
+    if (names.length) lines.push(`- Package scripts (\`${pm} run <name>\`): ${names.join(', ')}.`);
+  }
+  for (const g of (config.generators || []).slice(0, 8)) lines.push(`- New ${g.name}: \`${g.command}\`${g.dryRun ? ` (preview with ${g.dryRun})` : ''}.`);
+  const a = config.addons || {};
+  if (a.codegraph?.enabled && root && fs.existsSync(path.join(root, '.codegraph'))) lines.push('- Code questions: `codegraph explore "<symbol or question>"` before grep; the index is in `.codegraph/`.');
+  if (a.rtk?.enabled) lines.push('- Shell output is compacted by RTK through a hook; run the commands above as written.');
+  return lines.length ? `\n### Commands in this project\n\n${lines.join('\n')}\n` : '';
+}
+
+export function renderBlock(config, references = [], root = null) {
   const tpl = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'setup', 'templates', 'agents-block.md'), 'utf8');
   const paths = config.paths || {};
   const projectLines = (config.projects || []).filter((p) => p.decisions)
@@ -27,6 +56,7 @@ export function renderBlock(config, references = []) {
     .replace(/\{\{glossary\}\}/g, trim(paths.glossary || 'docs/GLOSSARY.md'))
     .replace('{{projectLines}}', projectLines)
     .replace('{{referenceLines}}', referenceLines)
+    .replace('{{commandLines}}', commandLines(config, root))
     .trimEnd() + '\n';
 }
 
@@ -39,14 +69,32 @@ export function placeBlock(text, block) {
   return text.replace(/\s*$/, '\n\n') + block;
 }
 
+// Claude Code reads AGENTS.md on its own only when the project has no CLAUDE.md. When one exists (codegraph, for one,
+// creates .claude/CLAUDE.md), it gets an import line so Claude reads the same block as every other agent.
+export function ensureImport(root) {
+  const changed = [];
+  for (const [rel, line] of [['CLAUDE.md', '@AGENTS.md'], [path.join('.claude', 'CLAUDE.md'), '@../AGENTS.md']]) {
+    const f = path.join(root, rel);
+    if (!fs.existsSync(f)) continue;
+    const text = fs.readFileSync(f, 'utf8');
+    if (/^@(\.\.\/)?AGENTS\.md\s*$/m.test(text)) continue;
+    fs.writeFileSync(f, `${line}\n\n${text}`);
+    changed.push(rel.split(path.sep).join('/'));
+  }
+  return changed;
+}
+
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['dry-run']);
   const { root, config } = loadConfig(flags.root || process.cwd());
   const file = path.join(root, typeof flags.file === 'string' ? flags.file : 'AGENTS.md');
-  const block = renderBlock(config, list(flags.reference));
+  const block = renderBlock(config, list(flags.reference), root);
   try {
     const next = placeBlock(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', block);
-    if (!flags['dry-run']) fs.writeFileSync(file, next);
+    if (!flags['dry-run']) {
+      fs.writeFileSync(file, next);
+      for (const f of ensureImport(root)) process.stderr.write(`added the AGENTS.md import to ${f}\n`);
+    }
     process.stdout.write(block);
   } catch (e) { console.error(e.message); process.exit(1); }
 }
