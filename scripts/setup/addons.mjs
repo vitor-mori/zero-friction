@@ -57,7 +57,8 @@ export function check(root, config, env = process.env, home = os.homedir()) {
   const rtkBin = which('rtk', env, dirs);
   // A crate on crates.io is also called rtk: the real one answers `rtk gain`.
   const rtkReal = rtkBin ? runOut(rtkBin, ['gain'], { env }).ok || /\bgain\b/.test(runOut(rtkBin, ['--help'], { env }).out) : false;
-  const rtkRewrite = rtkBin && rtkReal ? runOut(rtkBin, ['rewrite', '--help'], { env }).ok : false;
+  // Probed by output, not exit code: rtk rewrite prints the rewritten command and may exit non-zero.
+  const rtkRewrite = rtkBin && rtkReal ? /^rtk\s+git status\b/.test(spawnSync(rtkBin, ['rewrite', 'git status'], { encoding: 'utf8', timeout: 5000, env, shell: IS_WIN }).stdout?.trim() || '') : false;
   const claudeHome = env.CLAUDE_CONFIG_DIR ? path.resolve(env.CLAUDE_CONFIG_DIR) : path.join(home, '.claude');
   const globalSettings = fs.existsSync(path.join(claudeHome, 'settings.json')) ? fs.readFileSync(path.join(claudeHome, 'settings.json'), 'utf8') : '';
   const cgBin = which('codegraph', env, dirs);

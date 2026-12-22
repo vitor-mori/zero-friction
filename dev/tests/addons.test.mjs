@@ -18,7 +18,7 @@ function fakeTools(dir, { rtkRewrite = true } = {}) {
 if (a[0] === 'gain') process.exit(0);
 if (a[0] === '--version') { console.log('rtk 0.30.0'); process.exit(0); }
 if (a[0] === '--help') { console.log('Commands: gain rewrite init'); process.exit(0); }
-if (a[0] === 'rewrite') { if (!${rtkRewrite} ) process.exit(2); if (a[1] === '--help') process.exit(0); if (/^git status/.test(a[1])) { console.log('rtk ' + a[1]); process.exit(0); } process.exit(1); }
+if (a[0] === 'rewrite') { if (!${rtkRewrite} ) process.exit(2); if (a[1] === '--help') process.exit(0); if (/^git status/.test(a[1])) { console.log('rtk ' + a[1]); process.exit(3); } if (a[1] === 'cat x') { console.log('no rewrite for cat'); process.exit(1); } process.exit(1); }
 process.exit(0);`);
   exe(dir, 'codegraph', `const fs = require('fs'); const a = process.argv.slice(2);
 if (a[0] === '--version') { console.log('1.6.7'); process.exit(0); }
@@ -102,7 +102,7 @@ test('rtk mode global wires RTK\'s own hook only, without the command list', () 
   assert.deepEqual(steps.map((s) => s.run), ['rtk init -g --hook-only --auto-patch']);
 });
 
-test('the Bash hook rewrites through rtk only where the project turned rtk on', () => {
+test('the Bash hook rewrites through rtk only where the project turned rtk on, whatever rtk rewrite exits with', () => {
   const bin = tmp('zf-bin-'); fakeTools(bin);
   const on = repo({ addons: { rtk: { enabled: true } } });
   const off = repo({});
@@ -110,6 +110,7 @@ test('the Bash hook rewrites through rtk only where the project turned rtk on', 
   const input = (cwd, command) => ({ tool_name: 'Bash', cwd, tool_input: { command, description: 'x' } });
   assert.deepEqual(rewrite(input(on, 'git status'), env), { command: 'rtk git status', description: 'x' });
   assert.equal(rewrite(input(on, 'ls -la'), env), null, 'no rewrite: unchanged');
+  assert.equal(rewrite(input(on, 'cat x'), env), null, 'stdout that is not an rtk command is ignored');
   assert.equal(rewrite(input(off, 'git status'), env), null);
   const r = run('../hooks/rtk-rewrite.mjs', { input: input(on, 'git status'), env });
   assert.equal(r.json.hookSpecificOutput.updatedInput.command, 'rtk git status');
