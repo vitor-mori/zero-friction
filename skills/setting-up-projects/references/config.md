@@ -27,6 +27,8 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `gitHost.baseBranch` | `git symbolic-ref refs/remotes/origin/HEAD` | branch name |
 | `gitHost.connection` | briefing item 2 | the option chosen, such as `gh`, `glab`, `mcp:atlassian`, `rest` |
 | `tracker.kind`, `tracker.connection` | briefing item 1 | such as `jira` and `mcp:atlassian`, or `none` and empty |
+| `commits.*` | `commit-convention.mjs detect` and briefing item 2b | `convention` `conventional` or `none` (leave `auto` when the repository's own files decide); `scopes` `projects` in an Nx workspace that scopes by project, a `scopeList` for a fixed scope; `landing`, `breaking`, `changeLines`, `forbidFooters`, `command` and `check` only when the project differs from the defaults (squash, `!` plus footer, no list, no forbidden footer, `git commit`) |
+| `changelog.source`, `changelog.tool`, `changelog.preview` | `commit-convention.mjs detect` | leave `auto` unless detection is wrong; `preview` is the tool's dry run, such as `npx nx release changelog --dry-run` |
 | `issueUpdates.mode`, `issueUpdates.on` | briefing item 1b | `ask` with `implemented: ["comment"]` and `prOpened: ["link"]` by default; `auto` only on the person's word, in the project file; `off` when the team does not want the agent writing to issues. Status actions name the workflow's transitions as the tracker shows them (`status:In Progress`) |
 | `issueUpdates.commentTemplate` | only when the team has a format for these comments | a markdown file with `{{summary}}`, `{{items}}`, `{{pr}}` and the other placeholders `updating-issues` lists |
 | `tracker.issuePattern` | keys in `git log --oneline -200` and branch names | a regular expression, such as `[A-Z][A-Z0-9]+-\\d+` |

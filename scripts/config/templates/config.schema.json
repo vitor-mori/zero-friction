@@ -150,6 +150,38 @@
         "project": { "type": "string" }
       }
     },
+    "commits": {
+      "type": "object",
+      "description": "Commit messages and PR titles (the squash commit). Read through scripts/commits/commit-convention.mjs",
+      "additionalProperties": false,
+      "properties": {
+        "convention": { "enum": ["auto", "conventional", "none"], "description": "auto: Conventional Commits when the repository uses a commit tool or most recent commits follow it" },
+        "types": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }, "description": "Allowed types. Empty: feat fix perf refactor docs style test build ci chore revert" },
+        "scopes": { "enum": ["auto", "projects", "any", "none", "list"], "description": "projects: workspace project names; auto: projects when commitlint uses config-nx-scopes, otherwise any" },
+        "scopeList": { "type": "array", "items": { "type": "string" } },
+        "requireScope": { "type": "boolean" },
+        "maxHeader": { "type": "integer", "minimum": 20 },
+        "issueKey": { "enum": ["footer", "subject", "scope", "none"], "description": "Where the issue key goes in the message" },
+        "issueFooter": { "type": "string", "description": "Footer token for the issue key, such as Refs or Closes" },
+        "language": { "type": "string", "description": "Language of the subject and body. Empty: languages.release" },
+        "breaking": { "enum": ["both", "bang", "footer", "type"], "description": "How a breaking change is marked: ! and a BREAKING CHANGE footer (both), one of them, or a type of its own (type)" },
+        "breakingType": { "type": "string", "description": "The type that marks a breaking change when breaking is type" },
+        "changeLines": { "type": "string", "description": "One body line per user-facing change, such as - [{type}] {text}. Empty: no list" },
+        "forbidFooters": { "type": "array", "items": { "type": "string" }, "description": "Footer tokens the project rejects, such as Co-Authored-By" },
+        "landing": { "enum": ["squash", "single", "merge"], "description": "How a branch reaches the base: squash (the PR title is the commit), single (the branch is one commit, amended, then merged), merge (every commit lands)" },
+        "command": { "type": "string", "description": "The project's own command that makes the commit, with {file} for the message file. Empty: git commit -F {file}" },
+        "check": { "type": "string", "description": "The project's own message check, with {file}. Run after the plugin's check" }
+      }
+    },
+    "changelog": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["auto", "commits", "files", "buffer", "none"], "description": "commits: a tool writes it from history; files: one change file per change (changesets, Nx version plans); buffer: an Unreleased section or buffer file edited per change; auto: detected" },
+        "tool": { "type": "string", "description": "The tool that writes it, as detected (nx-release, release-please, changesets, git-cliff, commitizen-py...)" },
+        "preview": { "type": "string", "description": "Command that shows the next changelog without writing it, such as npx nx release changelog --dry-run" }
+      }
+    },
     "issueUpdates": {
       "type": "object",
       "description": "What the plugin does on the tracker issue a delivery works on. Read through scripts/tracker/issue-updates.mjs",

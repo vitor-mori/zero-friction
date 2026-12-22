@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { loadConfig, PLUGIN_ROOT } from '../lib/config.mjs';
+import { resolve as resolveCommits, scopesFor } from '../commits/commit-convention.mjs';
 
 export const START = '<!-- zero-friction:start -->';
 export const END = '<!-- zero-friction:end -->';
@@ -38,6 +39,16 @@ export function commandLines(config, root) {
     if (names.length) lines.push(`- Package scripts (\`${pm} run <name>\`): ${names.join(', ')}.`);
   }
   for (const g of (config.generators || []).slice(0, 8)) lines.push(`- New ${g.name}: \`${g.command}\`${g.dryRun ? ` (preview with ${g.dryRun})` : ''}.`);
+  if (root) {
+    const cc = resolveCommits(root, config);
+    if (cc.convention === 'conventional') {
+      const scopes = scopesFor(config, cc);
+      const enforced = [...cc.tools.filter((t) => t.roles.includes('lint')).map((t) => t.name), ...cc.hooks.map((h) => `${h.hook} hook`)];
+      lines.push(`- Commits and PR titles: Conventional Commits (\`type(scope): subject\`${scopes.length ? `, scope one of ${scopes.slice(0, 10).join(', ')}${scopes.length > 10 ? ', …' : ''}` : ''})${enforced.length ? `, checked by ${enforced.join(' and ')}` : ''}. With squash merges the PR title is the commit the changelog reads.`);
+    }
+    if (cc.source === 'commits' && cc.tool) lines.push(`- Changelog: written by ${cc.tool} from the commits; do not edit CHANGELOG.md by hand${cc.settings.preview ? ` (preview: \`${cc.settings.preview}\`)` : ''}.`);
+    else if (cc.source === 'files') lines.push(`- Changelog: one change file per user-facing change (${cc.tool === 'nx-version-plans' ? '`nx release plan`' : '`npx changeset`'}); do not edit CHANGELOG.md by hand.`);
+  }
   const a = config.addons || {};
   if (a.codegraph?.enabled && root && fs.existsSync(path.join(root, '.codegraph'))) lines.push('- Code questions: `codegraph explore "<symbol or question>"` before grep; the index is in `.codegraph/`.');
   if (a.rtk?.enabled) lines.push('- Shell output is compacted by RTK through a hook; run the commands above as written.');

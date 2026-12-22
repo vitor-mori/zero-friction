@@ -1,3 +1,16 @@
+# EDD results (2026-12-22, 0.10.3)
+
+Commit convention and changelog source. Runner subagents (`run-local.mjs prepare`/`grade`), round `2026-12-22-165057-v0103`; the model-graded check judged by a separate agent; the trace-only check stays open.
+
+| Case | Passed |
+|---|---|
+| cov-writing-commit-messages (new; a project shaped like particles: fixed scope, `- [type] text` lines, breaking as a type, no Co-Authored-By, one commit per branch, changelog from commits), run1 | 6/6 (+1 needs a trace) |
+| cov-writing-commit-messages, run2 | 6/6 (+1 needs a trace) |
+| small-request (regression, delivering and implementing changed) | 12/12 |
+
+- Both runs wrote `improve(acme-ui): …` with a `- [improve] …` line (the custom type from nx.json, shown under "Improvements"), one commit on a branch, no footer the project rejects, and left `CHANGELOG.md` alone because the release generates it from the commit.
+- Unit tests: 203 (`npm test`), with detection of each tool by its files, the changelog source, history conformity, the message check and builder, and the particles-shaped config.
+
 # EDD results (2026-12-22, 0.10.2)
 
 Work starts from an issue that already exists, and the issue gets what the project chose (`issueUpdates`). Runner subagents (`run-local.mjs prepare`/`grade`), rounds `2026-12-22-163014-v0102` and `2026-12-22-163151-v0102b`. The model-graded check was judged by a separate agent (no signed-in CLI here); the trace-only check stays open.

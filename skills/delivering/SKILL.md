@@ -43,7 +43,7 @@ Verify: `--check` exits 0. Then avoid `git add -A` for the rest of the delivery,
 
 Push the delivery branch (`delivery/<id>`, or the branch the small request was made on) and open the PR against `gitHost.baseBranch`. Title and body are written for people, in `languages.release`:
 
-- **Title:** the issue key, then what changes in a few words ("PRT-123 Outline border on form fields").
+- **Title:** what changes in a few words, in the project's commit convention (`writing-commit-messages`), because with squash merges the title becomes the commit the changelog tools read: `feat(text-field): outline border on form fields` with the key where `commits.issueKey` says, or "PRT-123 Outline border on form fields" when the convention is `none`. Check it with `commit-convention.mjs check`. With `commits.landing: "single"`, the branch's one commit carries that message and the title repeats its first line.
 - **Body:** what changes and why (two to four sentences, from the plan's State summary or the session); the specs touched, as links; the checks that ran; evidence (attached in step 7, or the link to the kept files when `paths.evidence` is set); a "Breaking changes" section only when something breaks, with who is affected and a link to the changelog entry; a "Left out" line only when something was left out.
 - **Issue key:** match `tracker.issuePattern` against the plan title, the branch name and the commits. No match → no key; an invented key links the wrong issue. With GitHub Issues as the tracker, `Closes #<n>` in the body links the issue and closes it on merge.
 
@@ -104,7 +104,7 @@ Verify: `git diff origin/<base>...HEAD -- <specs path>` shows exactly one new ro
 
 If the base moved and the host reports a conflict or requires an up-to-date branch: `git fetch`, `git rebase origin/<base>`, resolve the conflicts, run step 1 again, `git push --force-with-lease`, and wait for green again (step 4). A conflict in files another open delivery owns is a question for the person, not a guess.
 
-Merge with squash when the repository allows it, so each delivery is one commit on the base; otherwise use the method the repository is set to. Delete the remote branch.
+Merge as `commits.landing` says: squash by default, using the checked title and body as the squash message (not the host's default list of commits); `single`, a merge of the branch's one commit; `merge`, the repository's own method. Delete the remote branch.
 
 Verify: the host shows the PR as merged and `git log origin/<base> -1` is the delivery's commit.
 

@@ -80,7 +80,7 @@ function implementPrompt(b) {
     `Implement block "${b.name}" of delivery ${delivery}. You already run in your own worktree. ${deps}`,
     `The delivery folder ${dir}/ lives in the main checkout (the parent of .claude/worktrees): read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`,
     'Before writing a new file, list the generators (reuse/list-generators.mjs) and run the one that creates that kind of file; answer the plan\'s "Reuse and generation" item for your block in the block file.',
-    'Commit your changes on the worktree branch with a short message when the checks pass.',
+    'Commit your changes on the worktree branch when the checks pass, with a message in the project\'s convention (skill writing-commit-messages; scripts/commits/commit-convention.mjs message and check).',
     'Return the JSON report: status, summary (2-3 sentences), pendingDecisions (each with your recommendation; empty when none), blockFile, branch (git branch --show-current), files, publicApiChanged.',
   ].join('\n');
 }

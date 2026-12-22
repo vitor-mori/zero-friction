@@ -18,7 +18,7 @@ Run `commands.affectedChecks` and `commands.affectedTests` of each file's projec
 
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>"`
 
-Without `--confirm` it only prints what it would do. The commit message is the PR title and body you would have written (SKILL.md step 3), in `languages.release`.
+Without `--confirm` it only prints what it would do. The commit message is the PR title and body you would have written (SKILL.md step 3), in the project's commit convention (`writing-commit-messages`) and in `languages.release`; check it with `commit-convention.mjs check` before `--confirm`.
 
 ## 4. Ask for the OK
 
