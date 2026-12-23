@@ -27,7 +27,7 @@ All scripts find the project root by walking up from the current directory to th
 
 ## Hooks (`hooks/`)
 
-Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
+Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin. Codex runs the same file (same event names, `${CLAUDE_PLUGIN_ROOT}` set; `WorktreeCreate` and `WorktreeRemove` are Claude Code's alone). Gemini CLI runs session-start, write-guard, lint-file and exit-gate through the extension `setup/gemini-extension.mjs` builds, as `SessionStart`, `BeforeTool`, `AfterTool` and `AfterAgent`. `lib/hookio.mjs` reads both into Claude Code's shape: a Codex `apply_patch` becomes an Edit (or a Write when it only adds files) with every file of the patch checked, Gemini's `write_file`, `replace` and `run_shell_command` become Write, Edit and Bash, and a denial goes back in Gemini's `decision` form. In those two, session-start also tells the model the plugin's folder, since skills write `${CLAUDE_PLUGIN_ROOT}` and their shell has no such variable.
 
 | Script | Event | What it does |
 |---|---|---|
@@ -43,7 +43,7 @@ Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin.
 
 ## Worktrees (`scripts/worktree/`)
 
-`wt.mjs` is the one entry point for worktrees from any agent or a person; the Claude Code hooks run the same code. Other agents reach it through `.zero-friction/bin/zf.mjs` (written with the `AGENTS.md` block), which finds the installed plugin (`ZF_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, then Claude Code's install record, preferring this repository's install and one that has the script).
+`wt.mjs` is the one entry point for worktrees from any agent or a person; the Claude Code hooks run the same code. Other agents reach it through `.zero-friction/bin/zf.mjs` (written with the `AGENTS.md` block), which finds the installed plugin (`ZF_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, then Claude Code's install record, preferring this repository's install and one that has the script, then Codex's copy). Aliases: `wt`, `ports`, `status`, `config`, `base`, `agents` (`setup/other-agents.mjs`), `gemini` (`setup/gemini-extension.mjs`).
 
 | Command | What it does |
 |---|---|
@@ -110,6 +110,12 @@ Public API changed: no | yes: <what>
 | `addons.mjs check\|plan\|apply\|cloud-script [--only rtk,codegraph,ffmpeg,mcp,plugins] [--json]` | Finds the companion plugins (context-mode, installed with project scope when missing; `addons.plugins.skip` leaves one out), rtk, codegraph, ffmpeg (when the project records evidence videos; installed with winget, Scoop, Chocolatey, Homebrew or the Linux package manager, never waiting for a sudo password; stale `evidence.ffmpeg`/`ZF_FFMPEG` paths reported), Atlassian MCP servers still on the v1 endpoint (moved to v2 in the same scope) and the packs' MCP servers on this machine and in this project, plans only what is missing (install per OS from each tool's own installer, wiring for this project, codegraph's prompt hook removed and telemetry off unless the config keeps them), runs the plan after the briefing's yes, and prints a cloud environment setup script. |
 | `check-stack-skills.mjs [--json]` | Read-only. Checks that every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no placeholder left, and lists empty skill folders. Prints the exact command that fixes each pending skill. Also lists pack skills older than the plugin's pack (`outdated`, not a failure) with the `--update` command. Exits 1 when something is pending, 2 without a config. |
 | `token-guide.mjs [--json] [--git-host k --git-connection c] [--tracker k --tracker-connection c]` | Read-only. Says, for the config's git host and tracker (or the flags, before setup), whether the plugin's options need a token: only a REST connection does; a logged-in CLI or an MCP server leaves them empty. For a needed token: which kind, where to create it, the minimum permissions, and whether it is set (never its value). GitHub as host and tracker shares one token; Bitbucket and Jira also need `api_user`. Exits 1 when a needed value is not set, 2 without a config or flags. |
+
+| Command | What it does |
+|---|---|
+| `other-agents.mjs check [--json]` | Read-only. Whether Codex and Gemini CLI are on PATH, Codex has the plugin, the Gemini extension is built, Gemini reads `AGENTS.md` here (`.gemini/settings.json` `context.fileName`), and how the skills reach `.agents/skills`. |
+| `other-agents.mjs setup --agents codex,gemini [--link] [--dry-run] [--json]` | Mirrors `.claude/skills` into `.agents/skills` (a `mirror` entry, synced now and by `install-stack-skills.mjs`; a project whose own skills live in `.agents/skills` keeps that folder as the source), adds `AGENTS.md` to Gemini's `context.fileName` next to `GEMINI.md`, and prints each machine's one-time step. `--link` builds and links the Gemini extension here. |
+| `gemini-extension.mjs build [--dir <folder>] [--link] [--json]` | Builds the Gemini CLI extension in `~/.zero-friction/gemini/zero-friction` (Gemini reads extension hooks from `hooks/hooks.json`, Claude Code's path, so the extension cannot be the plugin folder): manifest, hooks in Gemini's events, `run-hook.mjs` (finds the plugin each run: its last folder, `ZF_PLUGIN_ROOT`, Claude Code's or Codex's install; does nothing when none) and a copy of the skills, refreshed at session start when the plugin's version changes. `--link` runs `gemini extensions link --consent`. |
 
 `setup/agents-block.mjs [--reference <folder>] [--dry-run]` writes the `AGENTS.md` block from `templates/agents-block.md` with the config's folders and a "Commands in this project" part built from what the project has (the config's checks and lint commands, Nx, package scripts, generators, codegraph and RTK when on), in place between its markers, and adds an `@AGENTS.md` import to `CLAUDE.md` or `.claude/CLAUDE.md` when one exists. Templates used by setup live in `scripts/setup/templates/` (`agents-block.md`, `worktreeinclude`) and `scripts/config/templates/` (`config.json`, `config.schema.json`).
 

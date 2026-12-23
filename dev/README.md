@@ -5,6 +5,7 @@ Everything here is for changing zero-friction itself; installed projects never r
 - `SPEC.md`: the design, in Portuguese.
 - `tests/`: `npm test` runs the node test suite for scripts, hooks and the workflow.
 - `evals/`: EDD cases, fixtures, the local runner (`run-local.mjs`) and `RESULTS.md`.
+- `agents/`: `real-run.mjs` installs the plugin in the real Codex and Gemini CLI (isolated homes in the work folder) and runs each against a local model server (`mocks.mjs`) that scripts a frozen-file edit, a lint failure and a failing exit check; it checks that each hook's answer reached the model. No account or network needed; a CLI not on PATH is skipped.
 
 ## The repo and the work folder
 
