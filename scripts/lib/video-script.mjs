@@ -155,7 +155,7 @@ export function placeOnTimeline(events, clipMs) {
 // ffmpeg: join the clips into one video of a fixed size, each scene scaled to fit the stage (the frame minus the
 // caption band at the bottom) and centred on a neutral background, then lay the caption and card images over it at
 // fixed places, each only between its times. A clip is a path or { file, startMs, durMs }: startMs cuts the blank
-// moment before the page had loaded and durMs the recorder's tail after the last step. overlays: [{ file, x, y, from, to }] with times in ms.
+// moment before the page had loaded and durMs the recorder's tail after the last step. overlays: [{ file, x, y, from, to, hold }] with times in ms; hold keeps a text to the last frame.
 export function composeArgs(clips, out, { width = 1280, height = 720, band = 0, fps = 25, overlays = [], fadeMs = 300, textFadeMs = 200 } = {}) {
   const args = ['-y'];
   const sec = (ms) => (ms / 1000).toFixed(3);
@@ -183,9 +183,10 @@ export function composeArgs(clips, out, { width = 1280, height = 720, band = 0, 
   overlays.forEach((o, k) => {
     const len = Math.max(1, o.to - o.from);
     const d = Math.min(textFadeMs, len / 4);
-    const fade = textFadeMs > 0 ? `,fade=t=in:st=0:d=${sec(d)}:alpha=1,fade=t=out:st=${sec(len - d)}:d=${sec(d)}:alpha=1` : '';
+    // A text held to the end (hold) fades in only: fading it out would show the page under it in the last frames.
+    const fade = textFadeMs > 0 ? `,fade=t=in:st=0:d=${sec(d)}:alpha=1${o.hold ? '' : `,fade=t=out:st=${sec(len - d)}:d=${sec(d)}:alpha=1`}` : '';
     graph += `;[${clips.length + k}:v]format=rgba${fade},setpts=PTS-STARTPTS+${sec(o.from)}/TB[t${k}]`;
-    graph += `;[s${k}][t${k}]overlay=${o.x || 0}:${o.y || 0}:eof_action=pass:enable='between(t,${sec(o.from)},${sec(o.to)})'[s${k + 1}]`;
+    graph += `;[s${k}][t${k}]overlay=${o.x || 0}:${o.y || 0}:eof_action=${o.hold ? 'repeat' : 'pass'}:enable='between(t,${sec(o.from)},${sec(o.to)})'[s${k + 1}]`;
   });
   args.push('-filter_complex', graph, '-map', `[s${overlays.length}]`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', out);
   return args;

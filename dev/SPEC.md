@@ -794,3 +794,7 @@ O que a implementação fez diferente ou ainda não confirmou:
 
 - **Da regravação na Aura com a 0.13.0:** o anel é medido de novo a cada ~150 ms enquanto o passo fica na tela, então sai quando o alvo some logo depois do clique (o relógio que passa para os minutos); um texto que termina a menos de 0,8 s do fim fica até o último quadro, sem a página piscar; `ring.offset` aceita negativo (-12 a 24), como o foco do particles (-2 px).
 - **Volume da música:** a trilha passa por `loudnorm` (-16 LUFS) antes do `volume`, então `musicVolume` vale igual para qualquer arquivo; o padrão foi de 0,12 para 0,5 (a trilha do particles saiu com média de -35 dB).
+
+## Notas da implementação (v0.13.2)
+
+- **Da regravação com a 0.13.1:** o anel ficava ~1,5 s no vazio porque `box()` esperava até 1 s por um alvo que já tinha saído da página; agora confere `count()` antes e responde na hora. O fim ainda piscava porque o último texto, levado até o último quadro, fazia fade de saída; um texto `hold` só entra com fade e repete o último quadro (`eof_action=repeat`).
