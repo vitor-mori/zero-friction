@@ -329,8 +329,20 @@
         "ffmpeg": { "type": "object", "additionalProperties": false, "properties": {
           "enabled": { "enum": [true, false, "auto"], "description": "Install ffmpeg with the system package manager (winget, Scoop or Chocolatey; Homebrew; apt, dnf, pacman, zypper or apk). auto (default): only when the project records evidence videos" } } },
         "mcp": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean", "description": "Add the official MCP servers of the installed stack packs" } } },
+        "plugins": { "type": "object", "additionalProperties": false, "properties": {
+          "enabled": { "type": "boolean", "description": "Install the companion plugins (context-mode) with project scope when missing. They are not plugin dependencies, so evals can turn them off" },
+          "skip": { "type": "array", "items": { "type": "string" }, "description": "Companion plugins this project does not want, such as context-mode@context-mode" } } },
         "cloud": { "type": "object", "additionalProperties": false, "properties": {
-          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph", "ffmpeg"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true)" } } }
+          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph", "ffmpeg", "plugins"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true)" } } }
+      }
+    },
+    "evals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How eval runs (skill-evals.mjs, the plugin's own run-local.mjs) set up Claude Code. Allowed in the user file",
+      "properties": {
+        "pluginsOff": { "type": "array", "items": { "type": "string" }, "description": "Plugins turned off in every arm of a run (passed with --settings, nothing is written). Default: context-mode, caveman, ponytail and mattpocock's skills, which change answers and tool output and would blur what the eval measures" },
+        "coreRules": { "type": "boolean", "description": "Inject zero-friction's base rules at session start during runs (default true: they are part of the product and the same in every arm). false measures a skill alone" }
       }
     },
     "setup": {

@@ -14,8 +14,9 @@ import { listItems } from '../scripts/delivery/backlog.mjs';
 
 const LIMIT = 10000;
 
-export function buildContext(cwd, now = Date.now()) {
-  const core = fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'core.md'), 'utf8').trim();
+export function buildContext(cwd, now = Date.now(), env = process.env) {
+  // An eval run that measures a skill alone (evals.coreRules false) sets ZF_CORE_RULES=off.
+  const core = env.ZF_CORE_RULES === 'off' ? '' : fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'core.md'), 'utf8').trim();
   let loaded;
   try { loaded = loadConfig(cwd); }
   catch (e) { return `${core}\n\n## Project state\n\n- The project config is invalid: ${e.message}. Run checking-health.`; }
@@ -56,7 +57,7 @@ export function buildContext(cwd, now = Date.now()) {
     if (mem) lines.push(`- ${mem.notes} note(s) about this project live only on this machine (${mem.sources.join(', ')}). When the work touches them, or the person asks, offer promoting-machine-memory once to move the ones about the project into it.`);
   } catch {}
   const state = lines.length ? `\n\n## Project state\n\n${lines.join('\n')}` : '';
-  let text = `${core}${state}`;
+  let text = `${core}${state}`.trim();
   if (text.length > LIMIT) text = text.slice(0, LIMIT - 40) + '\n…(truncated; see status.mjs)';
   return text;
 }

@@ -15,19 +15,22 @@
 //                                               acceptance) and its "Not for" list (near misses to write), plus one held-out case
 //   skill-evals.mjs run <name> --model <exact id> [--runs 3] [--baseline none|<git ref>] [--cases a,b] [--label x]
 //                                               [--max-budget-usd 0.5] [--judge-model <id>] [--keep]
+//                                               [--plugins-on a@b,c@d] [--core-rules on|off]
 //   skill-evals.mjs compare <baseline round> <candidate round> --skill <name> [--margin 0.05] [--json]
 //   skill-evals.mjs rounds <name>
 // Each run uses a fresh git worktree, project settings only (--setting-sources project), so the person's own plugins
-// and memory stay out of the measurement. Rounds go to <ZF_WORK_DIR or temp>/zero-friction/evals/<project>/skill-<name>/.
+// and memory stay out of the measurement, and the plugins in evals.pluginsOff (context-mode, caveman, ponytail,
+// mattpocock's skills by default) are turned off in every arm with --settings; evals.coreRules false (or
+// --core-rules off) leaves out zero-friction's base rules. Rounds go to <ZF_WORK_DIR or temp>/zero-friction/evals/<project>/skill-<name>/.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
-import { findProjectRoot } from '../lib/config.mjs';
+import { findProjectRoot, loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { frontmatter } from '../friction/lint-skill.mjs';
-import { evalsRoot, newRound, findRound, gitInfo, movingAlias, readResults, compareRounds, formatComparison, mean } from './lib.mjs';
+import { evalsRoot, newRound, findRound, gitInfo, movingAlias, readResults, compareRounds, formatComparison, mean, runSetup } from './lib.mjs';
 import { anthropic } from './providers.mjs';
 
 export const PLACEHOLDER = '<!-- write:';
@@ -207,19 +210,21 @@ async function cmdRun(root, name, flags) {
   const dir = evalsRoot(root, `skill-${name}`);
   const info = gitInfo(root, [`.claude/skills/${name}`]);
   if (movingAlias(flags.model)) console.error(`warning: ${flags.model} moves to newer models; pin the exact version.`);
+  const setup = runSetup(loadConfig(root).config, { on: list(flags['plugins-on']), coreRules: flags['core-rules'] === 'off' ? false : flags['core-rules'] === 'on' ? true : undefined });
+  console.error(`plugins off in every arm: ${setup.off.join(', ') || 'none'}; base rules ${setup.coreRules ? 'on' : 'off'}`);
   const outs = {};
   for (const arm of arms) {
     const out = newRound(dir, `${flags.label ? `${flags.label}-` : ''}${arm.label}`);
     outs[arm.label] = out;
-    const results = { skill: name, arm: arm.label, source: arm.kind === 'ref' ? arm.ref : arm.kind, model: flags.model, date: new Date().toISOString(), ...info, runs: [] };
+    const results = { pluginsOff: setup.off, coreRules: setup.coreRules, skill: name, arm: arm.label, source: arm.kind === 'ref' ? arm.ref : arm.kind, model: flags.model, date: new Date().toISOString(), ...info, runs: [] };
     for (const kase of cases) {
       const n = Number(flags.runs || kase.runs || 3);
       for (let i = 1; i <= n; i++) {
         const ws = workspace(root, name, arm, out);
-        const args = ['-p', kase.prompt, '--model', flags.model, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project', '--max-turns', String(kase.maxTurns), '--permission-mode', 'acceptEdits'];
+        const args = ['-p', kase.prompt, '--model', flags.model, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project', '--settings', setup.settings, '--max-turns', String(kase.maxTurns), '--permission-mode', 'acceptEdits'];
         if (kase.allowedTools.length) args.push('--allowed-tools', kase.allowedTools.join(','));
         if (flags['max-budget-usd']) args.push('--max-budget-usd', String(flags['max-budget-usd']));
-        const r = spawnSync(claude, args, { cwd: ws, encoding: 'utf8', timeout: 900000, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' });
+        const r = spawnSync(claude, args, { cwd: ws, encoding: 'utf8', timeout: 900000, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...process.env, ...setup.env } });
         const traceFile = path.join(out, 'runs', `${kase.id}-${i}.jsonl`);
         fs.mkdirSync(path.dirname(traceFile), { recursive: true });
         fs.writeFileSync(traceFile, r.stdout || '');

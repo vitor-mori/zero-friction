@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Turns on auto-update for the zero-friction marketplace in the project's .claude/settings.json,
-// and declares the context-mode marketplace so a teammate who clones the project can resolve the dependency.
+// and declares the context-mode marketplace and turns it on, so a teammate who clones the project is offered the
+// companion plugin (installed by setup, not a dependency: addons.mjs).
 // Third-party marketplaces do not auto-update by default, and a plugin cannot turn it on from its own manifest.
 import fs from 'node:fs';
 import path from 'node:path';

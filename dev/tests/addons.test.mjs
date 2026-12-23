@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, write, run, tmp } from './helpers.mjs';
+import { repo, write, run, tmp, PLUGIN } from './helpers.mjs';
 import { check, plan, apply, installCommand, removePromptHook, cloudScript } from '../../scripts/setup/addons.mjs';
 import { rewrite } from '../../hooks/rtk-rewrite.mjs';
 import { cloudAddons } from '../../hooks/cloud-addons.mjs';
@@ -83,7 +83,7 @@ test('ffmpeg is planned for projects that record evidence videos, or when asked;
 test('plan skips what is installed and wired, and installs what is missing', () => {
   const root = repo({ addons: { rtk: { enabled: true }, codegraph: { enabled: true } } });
   const home = tmp('zf-home-');
-  const config = normalizeConfig({ addons: { rtk: { enabled: true }, codegraph: { enabled: true } } });
+  const config = normalizeConfig({ addons: { rtk: { enabled: true }, codegraph: { enabled: true }, plugins: { enabled: false } } });
   const none = plan(check(root, config, envWith(tmp('zf-empty-'), home), home), config, { platform: 'linux', env: { PATH: '' } });
   assert.deepEqual(none.filter((s) => s.kind === 'install').map((s) => s.addon), [], 'no installer without curl, brew or npm: notes instead');
   assert.ok(none.some((s) => s.kind === 'note' && /install rtk by hand/.test(s.why)));
@@ -106,7 +106,7 @@ test('apply wires codegraph for the project only, drops its prompt hook, turns t
   const home = tmp('zf-home-');
   const bin = tmp('zf-bin-'); fakeTools(bin);
   const env = envWith(bin, home);
-  const config = normalizeConfig({ addons: { codegraph: { enabled: true } } });
+  const config = normalizeConfig({ addons: { codegraph: { enabled: true }, plugins: { enabled: false } } });
   const done = apply(root, plan(check(root, config, env, home), config, { platform: 'linux', env }), { env, home });
   assert.ok(done.every((s) => s.ok), JSON.stringify(done));
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
@@ -135,7 +135,7 @@ test('rtk mode global wires RTK\'s own hook only, without the command list', () 
   const root = repo({});
   const home = tmp('zf-home-');
   const bin = tmp('zf-bin-'); fakeTools(bin, { rtkRewrite: false });
-  const config = normalizeConfig({ addons: { rtk: { enabled: true }, codegraph: { enabled: false } } });
+  const config = normalizeConfig({ addons: { rtk: { enabled: true }, codegraph: { enabled: false }, plugins: { enabled: false } } });
   const steps = plan(check(root, config, envWith(bin, home), home), config, { platform: 'linux', env: envWith(bin, home) });
   assert.deepEqual(steps.map((s) => s.run), ['rtk init -g --hook-only --auto-patch']);
 });
@@ -207,4 +207,28 @@ test('Atlassian MCP: v1 servers in any scope are moved to v2; a Jira or Bitbucke
   const add = plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: [] }, jira, { platform: 'linux', env: { PATH: '' } });
   assert.deepEqual(add.map((s) => s.run), [`claude mcp add --transport http --scope user atlassian ${ATLASSIAN_V2}`]);
   assert.deepEqual(plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: [found[4]] }, jira, { platform: 'linux', env: { PATH: '' } }), [], 'already on v2');
+});
+
+test('companion plugins are installed by setup, not declared as dependencies, and a project can skip one', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(manifest.dependencies, undefined, 'a missing or turned-off dependency makes Claude Code refuse the whole plugin');
+  const root = repo({});
+  const home = tmp('zf-home-');
+  const plugins = path.join(home, '.claude', 'plugins'); fs.mkdirSync(plugins, { recursive: true });
+  const config = normalizeConfig({ addons: { codegraph: { enabled: false } } });
+  const bin = tmp('zf-bin-'); fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n'); fs.chmodSync(path.join(bin, 'claude'), 0o755);
+  const env = { PATH: bin, HOME: home };
+  assert.match(plan(check(root, config, { PATH: '', HOME: home }, home), config, { only: ['plugins'], env: { PATH: '', HOME: home } })[0].why, /\/plugin install context-mode@context-mode/, 'no claude command: the steps for Claude Code itself');
+  const only = (st) => plan(st, config, { only: ['plugins'], env }).map((s) => `${s.kind}:${s.run || s.why}`);
+  // Marketplace known: only the install.
+  fs.writeFileSync(path.join(plugins, 'known_marketplaces.json'), JSON.stringify({ 'context-mode': {} }));
+  assert.deepEqual(only(check(root, config, env, home)), ['install:claude plugin install context-mode@context-mode --scope project']);
+  // Installed for this project (any spelling of the folder on Windows), or for the person: nothing to do.
+  fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'context-mode@context-mode': [{ scope: 'project', projectPath: root }] } }));
+  assert.deepEqual(only(check(root, config, env, home)), []);
+  fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'context-mode@context-mode': [{ scope: 'project', projectPath: '/elsewhere' }] } }));
+  assert.equal(only(check(root, config, env, home)).length, 1, 'an install for another folder does not count');
+  const skip = normalizeConfig({ addons: { plugins: { skip: ['context-mode@context-mode'] } } });
+  assert.deepEqual(plan(check(root, skip, env, home), skip, { only: ['plugins'], env }), []);
+  assert.match(cloudScript(normalizeConfig({ addons: { cloud: { install: ['plugins'] } } })), /claude plugin install context-mode@context-mode --scope project/);
 });

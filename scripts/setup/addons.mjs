@@ -19,6 +19,10 @@
 //              ui.playgrounds set and evidence.video.enabled not false). A stale evidence.ffmpeg or ZF_FFMPEG path is
 //              reported and the ffmpeg on PATH is used instead.
 //   pack MCPs  the official MCP servers the installed stack packs name, added only when missing.
+//   plugins    companion Claude Code plugins (COMPANIONS: context-mode). Not declared as plugin dependencies on purpose:
+//              Claude Code refuses a plugin whose dependency is missing or turned off, so an eval could not run with
+//              context-mode off, and a machine without it would lose every hook and skill. Installed with project
+//              scope when missing (marketplace first); addons.plugins.skip names the ones a project does not want.
 //   atlassian  the Atlassian Rovo MCP server: a server on the v1 endpoints (mcp.atlassian.com/v1/sse, /v1/mcp, /v1/mcp/authv2),
 //              which Atlassian retires in March 2027, is moved to https://mcp.atlassian.com/v2/mcp in the same scope; a
 //              tracker or git host connected through the Atlassian MCP with no server gets one (user scope). v2 is a new
@@ -34,6 +38,12 @@ import { loadConfig } from '../lib/config.mjs';
 import { loadPacks } from './detect-stacks.mjs';
 import { ffmpegSource, unsetHint } from '../evidence/audio.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
+import { readInstalled, samePath } from '../lib/plugin-scope.mjs';
+
+// Plugins that go well with zero-friction, installed by setup instead of declared as dependencies.
+export const COMPANIONS = [
+  { id: 'context-mode@context-mode', marketplace: 'context-mode', repo: 'mksglu/context-mode', why: 'keeps large tool output out of the context window' },
+];
 
 const IS_WIN = process.platform === 'win32';
 export const ATLASSIAN_V2 = 'https://mcp.atlassian.com/v2/mcp';
@@ -83,7 +93,7 @@ const runOut = (bin, args, opts = {}) => {
   return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 };
 
-export const DEFAULTS = { rtk: { enabled: false, mode: 'auto' }, codegraph: { enabled: true, promptHook: false, telemetry: false }, ffmpeg: { enabled: 'auto' }, mcp: { enabled: true }, cloud: { install: [] } };
+export const DEFAULTS = { rtk: { enabled: false, mode: 'auto' }, codegraph: { enabled: true, promptHook: false, telemetry: false }, ffmpeg: { enabled: 'auto' }, mcp: { enabled: true }, plugins: { enabled: true, skip: [] }, cloud: { install: [] } };
 export const addonsConfig = (config) => {
   const a = config.addons || {};
   return Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, { ...v, ...(a[k] || {}) }]));
@@ -128,6 +138,15 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
     return !!(plug && Object.keys(enabled).some((k) => k === plug[1] && enabled[k]));
   };
   const promptHook = JSON.stringify(projectSettings.hooks?.UserPromptSubmit || []).includes('codegraph prompt-hook');
+  // Companion plugins: installed for this project (project or local scope here) or for the person (user scope).
+  const pluginsDir = env.CLAUDE_CODE_PLUGIN_CACHE_DIR || path.join(claudeHome, 'plugins');
+  const installed = readInstalled(pluginsDir)?.plugins || {};
+  const known = readJson(path.join(pluginsDir, 'known_marketplaces.json')) || {};
+  const companions = COMPANIONS.map((c) => {
+    const recs = [].concat(installed[c.id] || []);
+    const here = recs.some((r) => r.scope === 'user' || ((r.scope === 'project' || r.scope === 'local') && samePath(r.projectPath, root)));
+    return { id: c.id, installed: here, enabled: enabled[c.id] !== false, marketplace: !!known[c.marketplace] };
+  });
   const ff = ffmpegSource({ env, config, layers, root, dirs });
   const packs = loadPacks().filter((p) => p.mcp?.name && Object.values(config.stackSkills || {}).flat().concat((config.projects || []).flatMap((x) => [].concat(x.stackSkills ? (Array.isArray(x.stackSkills) ? x.stackSkills : Object.values(x.stackSkills).flat()) : []))).includes(p.skill));
   return {
@@ -135,6 +154,7 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
     codegraph: { bin: cgBin, version: cgBin ? runOut(cgBin, ['--version'], { env }).out.split('\n')[0] : null, mcp: !!mcp.codegraph, index: fs.existsSync(path.join(root, '.codegraph')), promptHook, telemetry: cgBin ? !/\b(off|disabled)\b/i.test(runOut(cgBin, ['telemetry', 'status'], { env }).out) : null },
     ffmpeg: { bin: ff.bin, source: ff.source, stale: ff.stale },
     atlassian: atlassianServers(root, { home, env }),
+    plugins: companions,
     mcp: packs.map((p) => ({ name: p.mcp.name, pack: p.skill, install: p.mcp.install, present: present({ name: p.mcp.name, install: p.mcp.install }) })),
     remote: env.CLAUDE_CODE_REMOTE === 'true',
   };
@@ -208,6 +228,16 @@ export function plan(state, config, { only = [], platform = process.platform, en
     for (const st of state.ffmpeg?.stale || []) steps.push({ addon: 'ffmpeg', kind: 'note', why: `${st.from} points to ${st.path}, which no longer exists; ${state.ffmpeg.bin ? `using ${state.ffmpeg.bin} instead` : 'ignored'}; fix, after the person's yes: ${unsetHint(st)}` });
     if (!state.ffmpeg?.bin) { const run = cmdOf('ffmpeg'); steps.push(run ? { addon: 'ffmpeg', kind: 'install', run, why: 'not found: evidence videos need it to join scenes, lay texts, make mp4 and add music' } : { addon: 'ffmpeg', kind: 'note', why: `no package manager found: ${FFMPEG_BY_HAND}` }); }
   }
+  // A state without `plugins` (an older check) says nothing about them: no step rather than a needless install.
+  if (want('plugins') && a.plugins.enabled && state.plugins) for (const c of COMPANIONS) {
+    if (a.plugins.skip.includes(c.id)) continue;
+    const st = state.plugins.find((x) => x.id === c.id) || {};
+    if (!st.installed && !which('claude', env, extraBinDirs(env.HOME || os.homedir(), env))) steps.push({ addon: 'plugins', kind: 'note', why: `${c.id} is not installed and the claude command is not on PATH: in Claude Code run /plugin marketplace add ${c.repo}, then /plugin install ${c.id}` });
+    else if (!st.installed) {
+      if (!st.marketplace) steps.push({ addon: 'plugins', kind: 'wire', run: `claude plugin marketplace add ${c.repo} --scope project`, why: `marketplace of ${c.id}` });
+      steps.push({ addon: 'plugins', kind: 'install', run: `claude plugin install ${c.id} --scope project`, why: `${c.id} ${c.why}; a companion, not a dependency, so evals can turn it off` });
+    } else if (!st.enabled) steps.push({ addon: 'plugins', kind: 'note', why: `${c.id} is installed but turned off in the settings; turn it on in /plugin, or add it to addons.plugins.skip` });
+  }
   if (want('mcp') && a.mcp.enabled) {
     const servers = state.atlassian || [];
     for (const sv of servers.filter((x) => x.legacy)) {
@@ -252,6 +282,7 @@ export function cloudScript(config) {
   const lines = ['#!/bin/bash', '# Claude Code cloud environment setup script (zero-friction add-ons). Cached with the environment for about two days.', 'set -e', '[ "$CLAUDE_CODE_REMOTE" = "true" ] || exit 0'];
   if (tools.includes('rtk')) lines.push('command -v rtk >/dev/null && rtk gain >/dev/null 2>&1 || curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh');
   if (tools.includes('codegraph')) lines.push('command -v codegraph >/dev/null || curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh');
+  if (tools.includes('plugins')) for (const c of COMPANIONS) if (!addonsConfig(config).plugins.skip.includes(c.id)) lines.push(`claude plugin marketplace add ${c.repo} --scope project >/dev/null 2>&1 || true; claude plugin install ${c.id} --scope project || true`);
   if (tools.includes('ffmpeg')) lines.push('command -v ffmpeg >/dev/null || { S=$([ "$(id -u)" = 0 ] || echo sudo -n); $S apt-get update && $S env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg; }');
   return lines.join('\n') + '\n';
 }
@@ -268,6 +299,7 @@ if (isMain(import.meta.url)) {
       `codegraph: ${state.codegraph.bin ? state.codegraph.version || 'installed' : 'not installed'}; MCP for this project ${state.codegraph.mcp ? 'on' : 'off'}; index ${state.codegraph.index ? 'built' : 'missing'}${state.codegraph.promptHook ? '; prompt hook on' : ''}`,
       `ffmpeg: ${state.ffmpeg.bin ? `${state.ffmpeg.bin} (${state.ffmpeg.source})` : 'not found'}${wantsFfmpeg(config) ? '' : ', not needed here (no evidence videos)'}${state.ffmpeg.stale.map((x) => `; ${x.from} points to ${x.path}, which no longer exists`).join('')}`,
       ...state.atlassian.map((x) => `${x.name} (Atlassian MCP, ${x.scope} scope): ${x.legacy ? `v1 endpoint ${x.url}, retired in March 2027; move to ${ATLASSIAN_V2}` : x.url}`),
+      ...state.plugins.map((c) => `${c.id}: ${c.installed ? (c.enabled ? 'installed' : 'installed, turned off') : 'not installed'}${addonsConfig(config).plugins.skip.includes(c.id) ? ' (skipped by addons.plugins.skip)' : ''}`),
       ...state.mcp.map((m) => `${m.name} (${m.pack}): ${m.present ? 'on' : 'missing'}`),
     ].join('\n'));
   } else if (cmd === 'plan' || cmd === 'apply') {

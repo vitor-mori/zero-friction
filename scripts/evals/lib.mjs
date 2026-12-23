@@ -151,3 +151,18 @@ export function formatComparison(cmp) {
   for (const w of cmp.warnings) lines.push(`- ${w}`);
   return lines.join('\n');
 }
+
+// What every arm of a `claude -p` eval run gets, from the config's `evals` block: the plugins to turn off (passed with
+// --settings, so nothing is written to the project) and whether the base rules are injected (ZF_CORE_RULES=off when
+// not). context-mode, caveman, ponytail and mattpocock's skills change answers and tool output; left on, a round
+// measures them as much as the skill. `on` names plugins to keep for one run (--plugins-on).
+export const PLUGINS_OFF = ['context-mode@context-mode', 'caveman@caveman', 'ponytail@ponytail', 'mattpocock-skills@claude-plugins-official'];
+export function runSetup(config = {}, { on = [], coreRules } = {}) {
+  const off = (Array.isArray(config.evals?.pluginsOff) ? config.evals.pluginsOff : PLUGINS_OFF).filter((id) => !on.includes(id));
+  const core = coreRules ?? config.evals?.coreRules ?? true;
+  return {
+    settings: JSON.stringify({ enabledPlugins: Object.fromEntries(off.map((id) => [id, false])) }),
+    env: core === false ? { ZF_CORE_RULES: 'off' } : {},
+    off, coreRules: core !== false,
+  };
+}

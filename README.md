@@ -11,7 +11,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - One PR per delivery, or a delivery branch when the git host is not connected.
 - Settings in three layers: the plugin's defaults, the person's user file (their defaults for every project) and the project's file, which wins.
 - After the setup briefing's yes, the add-ons (codegraph, RTK when chosen, ffmpeg for evidence videos, the stack packs' MCP servers) are installed and wired by script on Windows, macOS, Linux and in Claude Code on the web, for the project only where the tool allows it.
-- The plugin depends on `context-mode@context-mode`: without it installed, Claude Code refuses the whole plugin (no hooks, skills or agents), and only `claude --debug` says why.
+- The plugin declares no plugin dependencies: Claude Code refuses a plugin whose dependency is missing or turned off, losing every hook and skill. Setup installs the companion plugins (context-mode) instead, and evals turn off whatever `evals.pluginsOff` lists, so a round measures the change and not the person's other plugins.
 - Worktrees go in `worktree.dir`, inside or outside the repository, and one script (`wt.mjs`, reached from any agent through `.zero-friction/bin/zf.mjs`) creates, lists, moves, removes and prepares them with their own ports, so Claude Code, Codex and Gemini CLI share the same worktrees.
 - What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
 - An issue handed over is the request: its key names the delivery, and the issue gets a comment, the PR link or a new status at the moments the project chose, asked first unless the project said otherwise (`updating-issues`).
@@ -28,12 +28,11 @@ The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese).
 Inside the project, in a terminal:
 
 ```bash
-claude plugin marketplace add mksglu/context-mode --scope project      # dependency's marketplace
 claude plugin marketplace add vitor-mori/zero-friction --scope project
 claude plugin install zero-friction@zero-friction --scope project
 ```
 
-Then ask Claude to set the project up (the `setting-up-projects` skill). Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in `.claude/settings.json`. Installed copies update only when `version` in `.claude-plugin/plugin.json` goes up, so bump it on every release. For a private repo, background updates need `GITHUB_TOKEN` set.
+Then ask Claude to set the project up (the `setting-up-projects` skill); it also installs context-mode, a companion plugin. Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in `.claude/settings.json`. Installed copies update only when `version` in `.claude-plugin/plugin.json` goes up, so bump it on every release. For a private repo, background updates need `GITHUB_TOKEN` set.
 
 `/plugin configure zero-friction@<marketplace>` holds three optional values: a git host token, a tracker token and the Atlassian account email. Only a connection through the REST API needs them; a logged-in CLI (`gh`, `glab`) or an MCP server leaves them empty. Ask Claude "which token do I need?" and it says whether one is needed, which, where to create it and with which permissions (`scripts/setup/token-guide.mjs`). Paste the value only in that dialog, never in the chat.
 
