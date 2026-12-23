@@ -78,9 +78,12 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   git(root, 'worktree', 'add', '-q', '-b', 'DEV-1006', old);
   write(old, 'done.txt', 'work'); git(old, 'add', '-A'); git(old, 'commit', '-q', '-m', 'work');
   write(old, 'wip.txt', 'not committed');
-  // A fake claude records the plugin install the move repeats; the install record says the main checkout has it.
+  // The main checkout's install record points at a copy on disk: the move copies the record for the new folder, at
+  // the same version, with no download. A record whose copy is gone falls back to `claude plugin install`.
   const cache = tmp('zf-cache-'); const bin = tmp('zf-bin-'); const log = path.join(bin, 'calls.txt');
-  fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'zero-friction@zero-friction': [{ scope: 'project', projectPath: root, installPath: PLUGIN }] } }));
+  fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
+    'zero-friction@zero-friction': [{ scope: 'project', projectPath: root, installPath: PLUGIN, version: '0.18.1', gitCommitSha: 'abc' }],
+    'gone@x': [{ scope: 'project', projectPath: root, installPath: path.join(cache, 'missing'), version: '1.0.0' }] } }));
   fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "$PWD $@" >> "${log}"\n`); fs.chmodSync(path.join(bin, 'claude'), 0o755);
   const r = run('worktree/wt.mjs', { args: ['move', 'DEV-1006', '--json'], cwd: root, env: { CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   assert.equal(r.code, 0, r.stderr);
@@ -90,8 +93,11 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   assert.equal(git(now, 'rev-parse', '--abbrev-ref', 'HEAD'), 'DEV-1006');
   assert.equal(fs.readFileSync(path.join(now, 'wip.txt'), 'utf8'), 'not committed', 'uncommitted work moves with it');
   assert.match(git(root, 'worktree', 'list'), new RegExp(now.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')));
-  assert.deepEqual(r.json.plugins, [{ id: 'zero-friction@zero-friction', ok: true }]);
-  assert.equal(fs.readFileSync(log, 'utf8').trim(), `${now} plugin install zero-friction@zero-friction --scope project`);
+  assert.deepEqual(r.json.plugins, [{ id: 'zero-friction@zero-friction', ok: true }, { id: 'gone@x', ok: true }]);
+  const rec = JSON.parse(fs.readFileSync(path.join(cache, 'installed_plugins.json'), 'utf8')).plugins['zero-friction@zero-friction'].find((x) => x.projectPath === now);
+  assert.equal(rec.version, '0.18.1', 'the main checkout\'s version, not the newest');
+  assert.equal(rec.installPath, PLUGIN);
+  assert.equal(fs.readFileSync(log, 'utf8').trim(), `${now} plugin install gone@x --scope project`, 'only the plugin whose copy is gone is downloaded');
   assert.equal(JSON.parse(fs.readFileSync(path.join(now, '.zf-slot'), 'utf8')).adopted, true, 'a hand-made worktree gets ports, never a sweep');
   assert.match(wt(root, 'move', 'DEV-1006').stdout, /already there/);
   // Claude Code locks the worktree of a running agent; git would refuse, so the script says what to do.
@@ -233,4 +239,64 @@ test('config.mjs set worktree.dir --user writes the machine\'s worktree folder; 
   assert.equal(run('config/config.mjs', { args: ['get', 'worktree.dir'], cwd: root, env }).stdout.trim(), 'C:/Dev/worktrees/{repo}');
   const refused = run('config/config.mjs', { args: ['set', 'worktree.install', 'x', '--user'], cwd: root, env });
   assert.equal(refused.code, 1);
+});
+
+test('a base that expired is said, --hours keeps it longer, and create --base names the start', () => {
+  const { root, dir } = outside();
+  git(root, 'checkout', '-q', '-b', 'DEV-1006'); write(root, 'dev.txt', 'issue\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'issue'); git(root, 'checkout', '-q', 'main');
+  assert.equal(run('delivery/worktree-base.mjs', { args: ['set', 'DEV-1006', '--hours', '72', '--json'], cwd: root }).json.hours, 72);
+  const common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  const f = path.join(common, 'zero-friction-worktree-base.json');
+  const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...d, at: new Date(Date.now() - 80 * 3600e3).toISOString() }));
+  const a = wt(root, 'create', 'A');
+  assert.equal(a.code, 0, a.stderr);
+  assert.match(a.stderr, /the base DEV-1006 set at .* expired after 72 h/);
+  assert.ok(!fs.existsSync(path.join(a.stdout.trim(), 'dev.txt')), 'started without the base');
+  assert.match(JSON.parse(fs.readFileSync(path.join(a.stdout.trim(), '.zf-slot'), 'utf8')).note, /expired/, 'the session is told too');
+  assert.match(run('delivery/worktree-base.mjs', { args: ['show'], cwd: root }).stdout, /No base in effect \(the base DEV-1006/);
+  const b = wt(root, 'create', 'B', '--base', 'DEV-1006');
+  assert.equal(b.code, 0, b.stderr);
+  assert.ok(fs.existsSync(path.join(dir, 'B', 'dev.txt')), 'built on the branch named with --base');
+  assert.doesNotMatch(b.stderr, /expired/);
+  assert.match(wt(root, 'create', 'C', '--base', 'nope').stderr, /--base nope: no such branch or commit/);
+});
+
+test('removing a worktree stops its codegraph daemon and drops its plugin install records', { skip: process.platform === 'win32' && 'uses sh to start a stand-in daemon' }, async () => {
+  const { root } = outside();
+  const made = wt(root, 'create', 'cg').stdout.trim();
+  // A stand-in daemon: a process whose command line names codegraph, with its pid where codegraph writes it.
+  const daemonDir = tmp('zf-cgd-'); const script = path.join(daemonDir, 'codegraph-daemon.js');
+  fs.writeFileSync(script, 'setInterval(() => {}, 1000);');
+  // Started through a shell that exits at once, so the daemon is not this test's child (a child would stay a zombie).
+  const pid = Number(spawnSync('sh', ['-c', `"${process.execPath}" "${script}" >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }).stdout.trim());
+  const child = { pid };
+  write(made, '.codegraph/daemon.pid', JSON.stringify({ pid, version: '1.6.7' }));
+  // Not this repository's ignore rules: keep .codegraph out of git status as a real project does.
+  fs.appendFileSync(path.join(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'info', 'exclude'), '.codegraph/\n');
+  const cache = tmp('zf-cache-');
+  fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
+    'zero-friction@zero-friction': [{ scope: 'project', projectPath: root, installPath: PLUGIN }, { scope: 'project', projectPath: made, installPath: PLUGIN }],
+    'context-mode@context-mode': [{ scope: 'project', projectPath: made, installPath: PLUGIN }] } }));
+  const r = run('worktree/wt.mjs', { args: ['remove', 'cg', '--json'], cwd: root, env: { CLAUDE_CODE_PLUGIN_CACHE_DIR: cache } });
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.equal(r.json.codegraph, 'stopped');
+  assert.ok(!fs.existsSync(made));
+  let dead = false; try { process.kill(child.pid, 0); } catch { dead = true; }
+  assert.ok(dead, 'the daemon is gone');
+  assert.deepEqual(r.json.plugins.sort(), ['context-mode@context-mode', 'zero-friction@zero-friction']);
+  const left = JSON.parse(fs.readFileSync(path.join(cache, 'installed_plugins.json'), 'utf8')).plugins;
+  assert.deepEqual(left, { 'zero-friction@zero-friction': [{ scope: 'project', projectPath: root, installPath: PLUGIN }] }, 'the main checkout keeps its record');
+});
+
+test('worktree.install auto runs the lockfile\'s frozen install', async () => {
+  const { installCommandFor } = await import('../../scripts/lib/worktree-create.mjs');
+  const d = tmp('zf-lock-');
+  assert.equal(installCommandFor(d, 'auto'), '');
+  write(d, 'package-lock.json', '{}'); assert.equal(installCommandFor(d, 'auto'), 'npm ci');
+  write(d, 'yarn.lock', ''); assert.equal(installCommandFor(d, 'auto'), 'yarn install --frozen-lockfile');
+  write(d, '.yarnrc.yml', ''); assert.equal(installCommandFor(d, 'auto'), 'yarn install --immutable');
+  write(d, 'pnpm-lock.yaml', ''); assert.equal(installCommandFor(d, 'auto'), 'pnpm install --frozen-lockfile');
+  assert.equal(installCommandFor(d, 'make deps'), 'make deps');
+  assert.equal(installCommandFor(d, ''), '');
 });

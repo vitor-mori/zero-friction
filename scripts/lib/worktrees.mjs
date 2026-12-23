@@ -2,7 +2,10 @@
 // does not always call that hook (for example in non-interactive runs), by session start for leftovers.
 import fs from 'node:fs';
 import path from 'node:path';
-import { tryGit } from './run.mjs';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { tryGit, git as execGit } from './run.mjs';
+import { dropInstalls } from './plugin-scope.mjs';
 import { pullBlocksFromWorktrees } from './delivery.mjs';
 import { linkedWorktrees, worktreesDir, worktreeDirs, isInside, mainCheckoutRoot } from './worktree-paths.mjs';
 
@@ -88,7 +91,43 @@ export function adoptWorktrees(root, config) {
   return done;
 }
 
-// Removes a worktree with no uncommitted changes; deletes its branch only when that has no unmerged commits.
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Whether `pid` is codegraph's daemon for `wt`: its own registry (~/.codegraph/daemons) says so, or the process is a
+// codegraph one. A pid file left from a crash can name a pid the system gave to another program since.
+export function isCodegraphDaemon(pid, wt, { home = os.homedir(), platform = process.platform } = {}) {
+  const reg = path.join(home, '.codegraph', 'daemons');
+  try {
+    for (const f of fs.readdirSync(reg)) {
+      try { const r = JSON.parse(fs.readFileSync(path.join(reg, f), 'utf8')); if (Number(r.pid) === pid && r.root && path.resolve(r.root).toLowerCase() === path.resolve(wt).toLowerCase()) return true; } catch {}
+    }
+  } catch {}
+  if (platform === 'linux') { try { return /codegraph/.test(fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8')); } catch { return false; } }
+  if (platform === 'win32') return /codegraph/i.test(spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout || '');
+  return /codegraph/.test(spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).stdout || '');
+}
+
+// Stops the codegraph daemon a session started in the worktree (codegraph serve --mcp keeps its index open, and on
+// Windows git cannot delete the folder while it runs). The daemon's pid is in .codegraph/daemon.pid; it shuts down on
+// SIGTERM. Returns 'stopped', 'none', or a reason it was left alone.
+export function stopCodegraph(wt, { wait = 5000, home = os.homedir(), platform = process.platform } = {}) {
+  const f = path.join(wt, '.codegraph', 'daemon.pid');
+  if (!fs.existsSync(f)) return 'none';
+  const raw = fs.readFileSync(f, 'utf8');
+  let pid = null;
+  try { pid = Number(JSON.parse(raw).pid); } catch { pid = Number((raw.match(/\d+/) || [])[0]); }
+  if (!pid || pid === process.pid || !alive(pid)) return 'none';
+  if (!isCodegraphDaemon(pid, wt, { home, platform })) return `pid ${pid} in .codegraph/daemon.pid is not codegraph's; left alone`;
+  try { process.kill(pid, 'SIGTERM'); } catch { return 'none'; }
+  const end = Date.now() + wait;
+  while (alive(pid) && Date.now() < end) sleep(100);
+  if (alive(pid)) { try { process.kill(pid, 'SIGKILL'); } catch {} sleep(300); }
+  return alive(pid) ? `codegraph daemon ${pid} did not stop` : 'stopped';
+}
+
+// Removes a worktree with no uncommitted changes; deletes its branch only when it has no unmerged commits. Stops the
+// worktree's codegraph daemon first and drops the plugin install records of the folder after.
 export function removeWorktree(wt) {
   const status = tryGit(['status', '--porcelain'], wt);
   if (status === null) return { removed: false, reason: `${wt} is not a git worktree; left as is.` };
@@ -102,9 +141,18 @@ export function removeWorktree(wt) {
   if (fs.existsSync(deliveries)) for (const id of fs.readdirSync(deliveries)) {
     try { pullBlocksFromWorktrees(main, path.join(main, '.zero-friction', 'deliveries', id)); } catch {}
   }
-  if (tryGit(['worktree', 'remove', '--force', wt], main) === null) return { removed: false, reason: `git worktree remove failed for ${wt}.` };
+  const daemon = stopCodegraph(wt);
+  let gone = tryGit(['worktree', 'remove', '--force', wt], main) !== null;
+  // A file another process just let go of (Windows) can need a moment.
+  if (!gone) { sleep(1000); gone = tryGit(['worktree', 'remove', '--force', wt], main) !== null; }
+  if (!gone) {
+    let msg = '';
+    try { execGit(['worktree', 'remove', '--force', wt], main); } catch (e) { msg = String(e.stderr || e.message || '').trim().split('\n').pop(); }
+    return { removed: false, reason: `git worktree remove failed for ${wt}${msg ? `: ${msg}` : ''}${daemon !== 'none' && daemon !== 'stopped' ? ` (${daemon})` : ''}. A program with a file open in it (an editor, a dev server, a terminal) keeps it; close it and run wt.mjs remove again.` };
+  }
+  const plugins = dropInstalls(wt);
   const branchKept = branch && branch !== 'HEAD' && tryGit(['branch', '-d', branch], main) === null;
-  return { removed: true, branch, ...(branchKept ? { reason: `kept branch ${branch}: it has commits that are not merged yet.` } : {}) };
+  return { removed: true, branch, plugins, ...(daemon === 'stopped' ? { codegraph: 'stopped' } : {}), ...(branchKept ? { reason: `kept branch ${branch}: it has commits that are not merged yet.` } : {}) };
 }
 
 // The worktree that has `branch` checked out, wherever it is, or null.

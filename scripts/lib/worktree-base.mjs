@@ -13,11 +13,12 @@ function file(root) {
   return common ? path.join(common, 'zero-friction-worktree-base.json') : null;
 }
 
-export function setBase(root, ref, { by = '', now = Date.now() } = {}) {
+export function setBase(root, ref, { by = '', now = Date.now(), hours = MAX_AGE_HOURS } = {}) {
   const f = file(root);
   if (!f) throw new Error('not a git repository');
   if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], root)) throw new Error(`no local branch ${ref}`);
-  const data = { ref, by, at: new Date(now).toISOString() };
+  if (!(Number(hours) > 0)) throw new Error(`hours must be a positive number, not ${hours}`);
+  const data = { ref, by, at: new Date(now).toISOString(), ...(Number(hours) !== MAX_AGE_HOURS ? { hours: Number(hours) } : {}) };
   fs.writeFileSync(f, JSON.stringify(data, null, 2) + '\n');
   return data;
 }
@@ -28,9 +29,23 @@ export function readBase(root, now = Date.now()) {
   if (!f || !fs.existsSync(f)) return null;
   try {
     const d = JSON.parse(fs.readFileSync(f, 'utf8'));
-    if (!d.ref || now - Date.parse(d.at) > MAX_AGE_HOURS * 3600e3) return null;
+    if (!d.ref || now - Date.parse(d.at) > (d.hours || MAX_AGE_HOURS) * 3600e3) return null;
     if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${d.ref}`], root)) return null;
     return d;
+  } catch { return null; }
+}
+
+// Why a base that was set is not used any more, or null: expired, or its branch is gone. New worktrees say it, so a
+// base that vanished (the first DEV-1006 worktree started from the remote) is never silent.
+export function staleBase(root, now = Date.now()) {
+  const f = file(root);
+  if (!f || !fs.existsSync(f) || readBase(root, now)) return null;
+  try {
+    const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (!d.ref) return null;
+    const hours = d.hours || MAX_AGE_HOURS;
+    if (now - Date.parse(d.at) > hours * 3600e3) return `the base ${d.ref} set at ${d.at} expired after ${hours} h (worktree-base.mjs set ${d.ref} --hours <n> keeps it longer)`;
+    return `the base ${d.ref} is not a local branch any more`;
   } catch { return null; }
 }
 

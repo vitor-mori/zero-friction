@@ -4,7 +4,9 @@
 // default; a folder outside the repository, such as ../worktrees/{repo}, works with every tool and with pickers
 // that hide dot folders).
 //
-//   wt.mjs create <name>          creates <dir>/<name> on branch <branchPrefix><name>; prints only the path
+//   wt.mjs create <name> [--base <ref>]
+//                                 creates <dir>/<name> on branch <branchPrefix><name>; prints only the path. --base
+//                                 starts it from a branch or commit named on purpose instead of the usual order
 //   wt.mjs path <name>            prints the path of an existing worktree (by folder name or branch)
 //   wt.mjs list [--json]          the repository's worktrees: name, branch, slot and ports, changes, who made it
 //   wt.mjs remove <name|path>     removes a worktree with no uncommitted changes; keeps a branch with own commits
@@ -116,7 +118,7 @@ if (isMain(import.meta.url)) {
   const cwd = process.cwd();
   try {
     if (cmd === 'create' && ref) {
-      const wt = createWorktree(ref, cwd);
+      const wt = createWorktree(ref, cwd, { base: typeof flags.base === 'string' ? flags.base : undefined });
       print(flags, { path: wt, ...readSlot(wt) }, wt);
     } else if (cmd === 'path' && ref) {
       print(flags, findWorktree(cwd, ref), findWorktree(cwd, ref).path);
@@ -136,7 +138,7 @@ if (isMain(import.meta.url)) {
       const r = setupWorktree(cwd, ref, { tool: typeof flags.tool === 'string' ? flags.tool : 'other' });
       print(flags, r, `Prepared ${r.path}: slot ${r.slot} (${Object.entries(r.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}).`);
     } else {
-      console.error('Usage: wt.mjs create <name> | path <name> | list [--json] | remove <name|path> [--force] | move <name|path> [--to <folder>] | setup [path] [--tool <name>]');
+      console.error('Usage: wt.mjs create <name> [--base <ref>] | path <name> | list [--json] | remove <name|path> [--force] | move <name|path> [--to <folder>] | setup [path] [--tool <name>]');
       process.exit(2);
     }
   } catch (e) { console.error(`zero-friction: ${e.message}`); process.exit(1); }

@@ -855,3 +855,13 @@ Worktrees iguais para qualquer agente (pesquisa de 23/12: Claude Code, Codex, Ge
 ## Notas da implementação (v0.18.1)
 
 - `config.mjs set worktree.dir <pasta> --user` grava a pasta dos worktrees no arquivo do usuário; as outras chaves de `worktree` continuam só do projeto.
+
+## Notas da implementação (v0.19.0)
+
+Do teste no Aura com a 0.18.1 (23/12): `wt.mjs create` em `C:\Dev\worktrees\mk-particles-lib`, o card abrindo direto na pasta, plugin e CodeGraph ok. O que saiu errado, corrigido de forma genérica:
+
+- **Base que sumia em silêncio.** A base do `worktree-base.mjs set` vale 24 h; vencida, o worktree saía do remoto sem dizer. Agora o `create` diz que a base venceu (no stderr e no `.zf-slot`, que a sessão repassa), `worktree-base.mjs show` também, `set --hours <n>` faz durar mais e `wt.mjs create <nome> --base <ref>` dá a partida direto (branch local, `origin/<ref>` ou commit).
+- **Daemon do CodeGraph segurando a pasta.** `codegraph serve --mcp` aberto por uma sessão deixa o índice aberto, e no Windows o git não apaga a pasta. A remoção lê `.codegraph/daemon.pid`, confere pelo registro do codegraph (`~/.codegraph/daemons`) ou pelo processo que é dele, manda SIGTERM, espera até 5 s e só então remove; tenta de novo depois de 1 s e, se falhar, diz a mensagem do git e que um programa com arquivo aberto segura a pasta.
+- **Registros de plugin órfãos.** A remoção tira do `installed_plugins.json` os registros de escopo projeto ou local daquela pasta (gravação atômica sobre uma leitura nova); as cópias dos plugins ficam.
+- **Versão diferente no worktree.** `claude plugin install` buscava a versão mais nova (context-mode 2.2.24 contra 1.0.169 na pasta principal). Agora o registro da pasta principal é copiado com a pasta do worktree, apontando para a mesma cópia em disco: mesma versão, sem download. Só quando essa cópia não existe mais roda o `claude plugin install`. Não verificado aqui que o Claude Code aceita o registro copiado (a nuvem não carrega plugins de escopo projeto): conferir no Aura com `claude plugin list` no worktree.
+- **Sem node_modules.** `worktree.install` já existia; agora aceita `auto`, o install congelado do lockfile (`pnpm install --frozen-lockfile`, `npm ci`, `yarn --immutable` ou `--frozen-lockfile`, `bun --frozen-lockfile`). O setup pergunta.
