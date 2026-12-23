@@ -26,9 +26,12 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `gitHost.mode` | briefing item 2 | `pr` or `branch-only` |
 | `gitHost.baseBranch` | `git symbolic-ref refs/remotes/origin/HEAD` | branch name |
 | `gitHost.connection` | briefing item 2 | the option chosen, such as `gh`, `glab`, `mcp:atlassian`, `rest` |
+| `gitHost.push` | a push script in the project (a `push` package script, `scripts/**/push*`) | empty: `push.mjs` runs `git push` after its checks; the project's own command, with `{branch}`, `{remoteBranch}` and `{force}`, only when the team pushes through it |
 | `tracker.kind`, `tracker.connection` | briefing item 1 | such as `jira` and `mcp:atlassian`, or `none` and empty |
 | `commits.*` | `commit-convention.mjs detect` and briefing item 2b | `convention` `conventional` or `none` (leave `auto` when the repository's own files decide); `scopes` `projects` in an Nx workspace that scopes by project, a `scopeList` for a fixed scope; `landing`, `breaking`, `changeLines`, `forbidFooters`, `command` and `check` only when the project differs from the defaults (squash, `!` plus footer, no list, no forbidden footer, `git commit`) |
 | `commits.projectScopes` | briefing item 2b | `libraries` when a general scope sits in `scopeList` and a change specific to one published library should name it; `none` otherwise |
+| `commits.changeLinesOrder`, `commits.changeLinesFirst` | the project's commit check or renderer, the last commits' bodies | `types` and `true` when the change lines always open the body in the order of the types; defaults otherwise |
+| `changelog.tagPattern` | `git tag --sort=-creatordate | head` | the release tags as `git describe --match` takes them, `{project}` for a project's name: `{project}@*` with Nx Release independent versions, `v*` for one version; empty: the newest tag |
 | `changelog.renderer` | briefing item 2b, when commits use change lines and Nx Release has no renderer of its own | the path `changelog-renderer.mjs install` copied the renderer to; wired with `--wire` after the yes |
 | `changelog.source`, `changelog.tool`, `changelog.preview` | `commit-convention.mjs detect` | leave `auto` unless detection is wrong; `preview` is the tool's dry run, such as `npx nx release changelog --dry-run` |
 | `issueUpdates.mode`, `issueUpdates.on` | briefing item 1b | `ask` with `implemented: ["comment"]` and `prOpened: ["link"]` by default; `auto` only on the person's word, in the project file; `off` when the team does not want the agent writing to issues. Status actions name the workflow's transitions as the tracker shows them (`status:In Progress`) |
@@ -42,9 +45,12 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `worktree.remotePrefix` | `git ls-remote --heads origin` (most branches named `feature/<key>`, for example) or the project's push script | the prefix the team's published branches carry, such as `feature/`; a worktree named after an issue then starts from its published branch |
 | `worktree.base` | — | leave unset (`remote`: new branches start from the published branch or from the remote's default branch after a fetch); `head` only when the team branches from local work |
 | `worktree.codegraph` | — | leave unset: each new worktree gets its codegraph index when the main checkout has one |
-| `worktree.portBase`, `portsPerSlot` | ports the dev servers use | keep the template unless they collide |
+| `worktree.portBase`, `portsPerSlot` | ports the dev servers use | keep the template unless they collide; with the project's own port scheme (a base and a step per slot), the same base and step so both agree |
+| `worktree.ports` | the servers the project runs side by side (Storybook, the app, an API, a mock server, an e2e target) | service → offset inside the slot's block, such as `{ "storybook": 0, "app": 1, "api": 2 }`; leave unset for Storybook, app and e2e. URLs and commands then use `{port:<service>}` |
+| `paths.frozen` | files a release freezes (a version's migration guide, a published snapshot) | globs of files that must not change once they exist, such as `skills/*/references/v*/**`; the write guard and `push.mjs` refuse changes, new files are fine |
+| `mirror` | folders copied for other tools (`.agents/skills` read by Codex, `.claude/skills` by Claude Code) and the script that copies them | `[{ "from": ".agents/skills", "to": ".claude/skills" }]`; `mirror.mjs sync` makes the copy and `push.mjs` refuses a branch whose copy differs. Replace the project's own copy script with it when it does nothing else |
 | `ui.storybookUrl` | Storybook config and its dev script | local URL, such as `http://localhost:6006` |
-| `ui.playgrounds` | briefing item 6 | `[{ "name": "...", "url": "...", "start": "<command>", "covers": ["shell", "routes"] }]` |
+| `ui.playgrounds` | briefing item 6 | `[{ "name": "...", "url": "http://localhost:{port}/", "start": "<command>", "covers": ["shell", "routes"] }]`; `{port}` is the slot's port of the service named like the playground (or `port`), else `app`, so each worktree opens its own server. A fixed port only works in the main checkout |
 | `ui.budgets` | briefing item 6, only when the team has performance targets | `{ "lighthouse": { "performance": 90 }, "network": { "maxTransferKb": 500 } }`; empty: no limit is checked |
 | `ui.viewports` | template, or breakpoints in the styles | list of widths |
 | `designSystem.sources` | briefing item 7; tokens file, Figma links, MCP config | list of `{ kind, url?, file?, role }`: `kind` `figma`, `claude-artifact`, `storybook` or `tokens`; `role` `design-reference` (where the design comes from) or `component-check` (where built components are checked, such as a public Storybook). Empty when there is none. The tokens comparison uses the first `tokens` entry's `file`. An older `source` with `tokensFile` still works |
@@ -64,6 +70,7 @@ Take each command from what the project already runs (its scripts, its CI file),
 | `affectedChecks` | list of commands | `{files}` (space separated) | `["pnpm nx affected -t lint typecheck"]` (Nx reads the changed files from git itself; its `--files` wants commas, so do not pass `{files}` to it) |
 | `affectedTests` | one command | `{files}` | `pnpm vitest related --run {files}` |
 | `fullCheck` | list of `{ name, run }` | none | `[{ "name": "lint", "run": "pnpm lint" }, { "name": "test", "run": "pnpm test" }]`, or in Nx one item: `[{ "name": "all", "run": "pnpm nx run-many -t lint test build" }]`. Skills run every item and report each by `name`; an older string is one item named `full` |
+| `changedLines` | list of `{ name, run, files? }` | `{files}` | `[{ "name": "restricted", "run": "pnpm eslint -c eslint.restricted.mjs -f unix {files}", "files": "libs/**/*.ts" }]`: rules the old code does not follow yet, held on the lines the work adds or changes (whitespace-only changes left out). Findings must print as `path:line` (eslint `-f unix`, tsc) or in the stylish layout. The Stop hook runs them after `affectedChecks` pass; `scripts/checks/changed-lines.mjs` runs them by hand or in a pipeline |
 
 These are the defaults for every project. A project's own `commands` overrides them key by key, with `formatFile` and `lintFile` globs relative to that project's `path`; the hooks run the commands of the edited file's project. Leave a key empty (`{}`, `[]` or `""`) when the project has no such tool yet. An empty command is skipped by the hooks; a wrong one blocks every turn until `maxGateAttempts`.
 
@@ -132,9 +139,14 @@ Domain packs (`kind: domain` in `stack.json`: `making-uis-accessible`, `composin
 
 Map each skill to the globs where it applies, for example `{ "libs/**/*.ts": ["writing-angular-components"], "**/*.spec.ts": ["writing-tests"] }`, or, when a skill holds for one project only, put it in that project's `stackSkills`.
 
+**Packs stay current.** A pack skill carries `.zero-friction-pack.json` (its pack and the hash of the pack's text). When the plugin's pack changes, `check-stack-skills.mjs` lists the skill as older than the pack, and `install-stack-skills.mjs --update` replaces the pack's text while keeping the project's "This project" section and any file the project added. A skill the project wrote on its own about the same subject as a pack (a `repo-angular` next to `working-in-angular`) never gets those updates: on a rerun, offer to install the pack in its place, move what is specific to the project into "This project" with `--fill`, remove the old skill and point `stackSkills` to the pack's name.
+
+**Project rules in review.** The `reviewer` reads every skill `stackSkills` maps to a touched file (`config.mjs for <file>` gives `skillFiles`), and only those. So map every skill whose rules a change must follow, not only the stack packs: a library's own architecture or usage skills (in `skills/`, `.agents/skills/` or their mirror) go in `stackSkills` for the library's folders, so a review of a change there checks them. `config.mjs for` on one file of each library lists them under `skillFiles`; a name under `missingSkills` points to a skill the project does not have.
+
 ## Checking the result
 
 - The file is valid: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate` exits 0 (errors) and lists warnings for older fields and missing paths.
 - Every command runs: `checking-health` runs each one on a sample file.
 - `config.mjs for <file>` on one file of each project prints the expected project, stack skills and commands.
-- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill.
+- Every name in `stackSkills` has a `.claude/skills/<name>/SKILL.md` with no `<!-- setup:` placeholder left, and no empty skill folder remains: `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"` exits 0, and otherwise prints the exact command that fixes each pending skill. It also lists pack skills older than the plugin's pack, with the `--update` command.
+- `config.mjs for <file>` on one file of each library shows no `missingSkills`, and `skillFiles` names the skills a review of that library should apply.

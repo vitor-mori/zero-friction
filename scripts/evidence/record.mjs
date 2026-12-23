@@ -7,7 +7,7 @@
 // Also saves a contact sheet: one frame per step with its caption, so a reviewer (or the agent) checks the
 // whole flow at a glance. Everything goes into the delivery's evidence folder.
 //
-// Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url>))
+// Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url> | --playground <name>))
 //                   [--base <story server url>] [--name <short name>] [--note "..."] [--json]
 // script.json: { "title": "...", "scenes": [{ "title", "description", "story" | "url", "theme", "viewport",
 //                "steps": [{ "click": "<selector>", "label": "...", "say": "..." }, ...] }], "outro": ["..."] }
@@ -23,8 +23,9 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, evidenceDir } from '../lib/config.mjs';
 import { evidenceSettings, labelsFor, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
 import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, beatFor, cardMs, overlayScript, placeOnTimeline, composeArgs, convertArgs, captionHtml, cardHtml, CAPTION_BAND, VIDEO_BAND } from '../lib/video-script.mjs';
-import { storyUrls, resolveBase } from '../ui/capture.mjs';
+import { storyUrls, resolveBase, resolvePage } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
+import { fillPorts } from '../lib/worktrees.mjs';
 import { collect } from './collect.mjs';
 import { hasFfmpeg, ffmpeg, ffmpegNotes, duration, musicFor, addSound } from './audio.mjs';
 
@@ -140,7 +141,7 @@ async function openRecorder(browser, { size, theme, zoom, tmpDir, index, ring })
 
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
-  const usage = 'Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url>)) [--base <url>] [--name <name>] [--note "..."] [--json]';
+  const usage = 'Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url> | --playground <name>)) [--base <url>] [--name <name>] [--note "..."] [--json]';
   if (typeof flags.id !== 'string' || (typeof flags.script !== 'string' && typeof flags.steps !== 'string')) { console.error(usage); process.exit(2); }
   const { root, config } = loadConfig();
   const settings = evidenceSettings(config);
@@ -150,13 +151,15 @@ if (isMain(import.meta.url)) {
   let input;
   try { input = JSON.parse(fs.readFileSync(path.resolve(flags.script || flags.steps), 'utf8')); } catch (e) { console.error(`Cannot read the script: ${e.message}`); process.exit(2); }
   const story = typeof flags.story === 'string' ? flags.story : undefined;
-  const url = typeof flags.url === 'string' ? flags.url : undefined;
+  const ports = currentPorts().ports;
+  const url = typeof flags.url === 'string' || typeof flags.playground === 'string' ? resolvePage(flags, config, ports) : undefined;
   const { script, error } = normalizeScript(input, { story, url, name: typeof flags.name === 'string' ? flags.name : undefined });
   if (error) { console.error(error); process.exit(2); }
   if (script.ring) V.ring = { ...V.ring, ...script.ring }; // the script's ring wins over the config's
   const name = slug(typeof flags.name === 'string' ? flags.name : script.title || story || (url && new URL(url).pathname.split('/').filter(Boolean).pop()) || 'flow');
-  const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, currentPorts().ports.storybook);
-  const targetOf = (sc) => (sc.story ? storyUrls(base, sc.story) : { iframe: sc.url, link: sc.url });
+  const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, ports);
+  const page = (u) => (u ? fillPorts(u, ports, 'app') : u);
+  const targetOf = (sc) => (sc.story ? storyUrls(base, sc.story) : { iframe: page(sc.url), link: page(sc.url) });
 
   const pw = await loadPlaywright(root);
   if (!pw) { console.error(`Playwright is not installed. Record ${targetOf(script.scenes[0]).link} by hand, or install it with the person's yes.`); process.exit(3); }

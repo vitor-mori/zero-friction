@@ -30,7 +30,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/shoot.mjs" --id <delivery-id> --lab
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/shoot.mjs" --id <delivery-id> --label after --story <story-id> --note "<what changed, for people>"
 ```
 
-One file per viewport × theme in the settings, named so before and after pair one to one, cropped to the component (`crop: content`), animations frozen and `mask` selectors painted over, saved straight into the delivery's evidence folder and listed in its `index.md`. Use `--url <page> --name <short name>` for a playground page.
+One file per viewport × theme in the settings, named so before and after pair one to one, cropped to the component (`crop: content`), animations frozen and `mask` selectors painted over, saved straight into the delivery's evidence folder and listed in its `index.md`. Use `--playground <name>` for a playground page (its URL with this worktree's port), or `--url <page> --name <short name>` for any other page; `{port:<service>}` in a URL is filled with this worktree's port.
 
 - **After:** from the worktree that holds the change, on its own port (`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json`).
 - **Before:** from the base branch. The main checkout (slot 0) usually runs it; otherwise start the story server on the base branch in a temporary worktree and pass its address in `--base`.

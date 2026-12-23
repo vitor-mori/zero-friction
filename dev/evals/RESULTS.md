@@ -323,6 +323,17 @@ Fixed from these runs: `setting-up-projects/references/config.md` suggested `nx 
 
 - Real hooks firing inside Claude Code, the real Workflow tool, worktrees created by WorktreeCreate, and PR mode against a real host: the runners called the hooks by script and the workflow was mocked. Its logic has unit tests in `tests/workflow.test.mjs`.
 
+## 0.16.0 (push, commit and review rules)
+
+Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by hand.
+
+| Case | Run | Passed | Notes |
+|---|---|---|---|
+| delivering | run1 | 11/11 | branch-only: integrate, History row, plan closed |
+| cov-writing-commit-messages | run1 | 6/7 | report passed the judge (branch and commit named, no hand-written changelog, `improve(acme-ui)` with a `- [improve]` line); `skill-used` needs a trace |
+
+The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
+
 ## Runs
 
 | Case | Run | Passed | Failed checks |

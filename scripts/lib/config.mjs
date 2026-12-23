@@ -42,7 +42,7 @@ export function defaultConfig() {
 // Three layers, lowest first: the plugin's template, the person's user file, the project's file. A later layer wins;
 // objects merge key by key, lists and strings replace. Keys that describe the project itself are read only from the
 // project file, so one person's file never changes what the team's hooks run.
-export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui'];
+export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror'];
 export const LAYERS = ['default', 'user', 'project'];
 
 // The user file: ZF_CONFIG_HOME, else %APPDATA%\zero-friction on Windows, else $XDG_CONFIG_HOME/zero-friction or
@@ -267,6 +267,18 @@ const relTo = (project, rel) => (project && project.path !== '.' && rel.startsWi
 // Everything that applies to one file: its project, stack skills, commands and sizing, with the project's overrides.
 // Globs in the top-level stackSkills and command maps are relative to the repository root; globs inside a project are
 // relative to that project's path. Commands always run from the repository root with {file} as a root-relative path.
+// Where each named skill lives in the project: .claude/skills, .agents/skills, a mirror's target, or a library's
+// own skills/ folder (usage skills). Agents without the Skill tool, such as the reviewer, read these files.
+export function skillFiles(root, config, names) {
+  const dirs = ['.claude/skills', '.agents/skills', ...((Array.isArray(config.mirror) ? config.mirror : []).flatMap((m) => [m?.to, m?.from]).filter((d) => typeof d === 'string' && /skills/.test(d))), 'skills'];
+  const found = {}; const missing = [];
+  for (const n of names) {
+    const hit = [...new Set(dirs)].map((d) => `${d.replace(/\/+$/, '')}/${n}/SKILL.md`).find((rel) => fs.existsSync(path.join(root, rel)));
+    if (hit) found[n] = hit; else missing.push(n);
+  }
+  return { found, missing };
+}
+
 export function configFor(config, relFile, matches, root) {
   const rel = String(relFile).replace(/\\/g, '/').replace(/^\.\/+/, '');
   const project = effectiveProject(config, projectFor(config, rel));
@@ -287,6 +299,7 @@ export function configFor(config, relFile, matches, root) {
     file: rel,
     project: project ? { name: project.name, path: project.path, type: project.type, ...(project.tags?.length ? { tags: project.tags } : {}) } : null,
     stackSkills: [...skills],
+    ...(root ? (() => { const f = skillFiles(root, config, [...skills]); return { skillFiles: f.found, ...(f.missing.length ? { missingSkills: f.missing } : {}) }; })() : {}),
     commands: {
       formatFile: fileCommands('formatFile'),
       lintFile: fileCommands('lintFile'),

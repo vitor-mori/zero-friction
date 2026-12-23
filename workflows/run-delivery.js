@@ -63,8 +63,9 @@ const REVIEW_REPORT = {
   properties: {
     findings: { type: 'array', items: { type: 'object', properties: { severity: { type: 'string', enum: ['blocker', 'suggestion'] }, file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' } }, required: ['severity', 'problem'] } },
     pendingDecisions: { type: 'array', items: { type: 'string' } },
+    rulesApplied: { type: 'array', items: { type: 'string' } },
   },
-  required: ['findings', 'pendingDecisions'],
+  required: ['findings', 'pendingDecisions', 'rulesApplied'],
 };
 const FINAL_REPORT = {
   type: 'object',
@@ -85,7 +86,7 @@ function implementPrompt(b) {
   ].join('\n');
 }
 
-const result = { status: 'done', delivery, blocks: [], decisions: [], findings: [], branch: '', pr: '' };
+const result = { status: 'done', delivery, blocks: [], decisions: [], findings: [], rulesApplied: [], branch: '', pr: '' };
 
 // ---- Implement ----
 phase('Implement');
@@ -143,7 +144,8 @@ const reviewPrompt = (lenses) => [
   'You are the zero-friction reviewer; you are read-only.',
   `Review branch delivery/${delivery} against ${base} (git diff ${base}...delivery/${delivery}) with these lenses: ${lenses.join(', ')}.`,
   `The plan is ${dir}/plan.md; the specs it lists say what is right.`,
-  'Return the JSON: findings (severity blocker or suggestion, file, problem, fix) and pendingDecisions (only what the person must decide).',
+  'For the project-rules lens, read the SKILL.md files that config.mjs for <file> lists in skillFiles for each touched file.',
+  'Return the JSON: findings (severity blocker or suggestion, file, problem, fix), pendingDecisions (only what the person must decide) and rulesApplied (the skills you read).',
 ].join('\n');
 const reviews = input.parallelReview
   ? await Promise.all(LENSES.map((l) => agent(reviewPrompt([l]), { schema: REVIEW_REPORT, label: `review ${l}`, agentType: 'zero-friction:reviewer' })))
@@ -151,6 +153,7 @@ const reviews = input.parallelReview
 for (const r of reviews) {
   if (!r) continue;
   result.findings.push(...(r.findings || []));
+  for (const x of r.rulesApplied || []) if (!result.rulesApplied.includes(x)) result.rulesApplied.push(x);
   for (const d of r.pendingDecisions || []) result.decisions.push({ block: 'review', decision: d });
 }
 if (result.decisions.length) {
@@ -187,7 +190,7 @@ result.branch = `delivery/${delivery}`;
 if (mode === 'pr') {
   const fin = await agent([
     `Open the pull request for delivery ${delivery}. Follow step 3 of ${pluginRoot}/skills/delivering/SKILL.md and the reference for the git host in .zero-friction/config.json (gitHost).`,
-    `Push branch delivery/${delivery} and open one PR into ${base} with a short summary from ${dir}/plan.md and the issue key when there is one.`,
+    `Check out delivery/${delivery}, push it with node ${pluginRoot}/scripts/delivery/push.mjs (never git push directly; it runs the checks a branch must pass and the project's own push command), and open one PR into ${base} with a short summary from ${dir}/plan.md and the issue key when there is one.`,
     'Do not merge and do not watch the pipeline; the main session does that with the person.',
     'Return the JSON: ok, pr (the URL), note (one line when something failed).',
   ].join('\n'), { schema: FINAL_REPORT, label: 'open PR' });

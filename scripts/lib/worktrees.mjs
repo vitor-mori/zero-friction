@@ -5,10 +5,41 @@ import path from 'node:path';
 import { tryGit } from './run.mjs';
 import { pullBlocksFromWorktrees } from './delivery.mjs';
 
-// Ports for a worktree slot: Storybook, app and e2e, in a block of `per` ports from `base`.
-export function portsFor(slot, base = 6100, per = 10) {
+// The services that get a port in each slot: worktree.ports names them with their offset inside the slot's block
+// ({ "storybook": 0, "app": 1, "api": 2, ... }). Without it: Storybook, app and e2e.
+export const DEFAULT_SERVICES = { storybook: 0, app: 1, e2e: 2 };
+export function servicesOf(config = {}) {
+  const own = config.worktree?.ports;
+  if (!own || typeof own !== 'object' || Array.isArray(own)) return DEFAULT_SERVICES;
+  const ok = Object.entries(own).filter(([k, v]) => k && Number.isInteger(v) && v >= 0);
+  return ok.length ? Object.fromEntries(ok) : DEFAULT_SERVICES;
+}
+
+// Ports for a worktree slot: one per service, in a block of `per` ports from `base`.
+export function portsFor(slot, base = 6100, per = 10, services = DEFAULT_SERVICES) {
   const start = base + slot * per;
-  return { storybook: start, app: start + 1, e2e: start + 2, range: [start, start + per - 1] };
+  const named = Object.fromEntries(Object.entries(services).map(([k, off]) => [k, start + off]));
+  return { ...named, range: [start, start + per - 1] };
+}
+export const portsOf = (slot, config = {}) => portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot, servicesOf(config));
+
+// Fills {port:<service>} and {port} (the given default service) in a URL or command with this slot's ports.
+// Throws on a service the slot does not have, so a typo never opens another worktree's server.
+export function fillPorts(text, ports, defaultService = 'app') {
+  return String(text || '').replace(/\{port(?::([\w-]+))?\}/g, (_, name) => {
+    const key = name || defaultService;
+    if (!Number.isInteger(ports[key])) throw new Error(`no port named "${key}" in worktree.ports (${Object.keys(ports).filter((k) => k !== 'range').join(', ')})`);
+    return String(ports[key]);
+  });
+}
+
+// A playground's URL by name, with this slot's ports: {port} there means the service named like the playground
+// (or its own "port" field), else "app".
+export function playgroundUrl(config, name, ports) {
+  const p = (config.ui?.playgrounds || []).find((x) => x.name === name);
+  if (!p) throw new Error(`no playground named "${name}" in ui.playgrounds`);
+  const service = p.port || (Number.isInteger(ports[p.name]) ? p.name : 'app');
+  return fillPorts(p.url, ports, service);
 }
 
 // The lowest free slot among the worktrees in .claude/worktrees and any other ones git lists.
@@ -32,10 +63,10 @@ export function linkedWorktrees(root) {
 
 // Gives a worktree a slot and its ports in .zf-slot, kept out of git status. `adopted` marks a worktree the plugin
 // did not create (made before it, or by hand): it gets ports but session start never removes it.
-export function writeSlot(root, wt, config, { adopted = false } = {}) {
+export function writeSlot(root, wt, config, { adopted = false, note = '' } = {}) {
   const slot = nextSlot(path.join(root, '.claude', 'worktrees'), linkedWorktrees(root).filter((p) => p !== path.resolve(wt)));
-  const ports = portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot);
-  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}) }, null, 2) + '\n');
+  const ports = portsOf(slot, config);
+  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}), ...(note ? { note } : {}) }, null, 2) + '\n');
   const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
   if (common) {
     const exclude = path.join(common, 'info', 'exclude');

@@ -25,7 +25,7 @@ The project has UI when `ui.storybookUrl` or `ui.playgrounds` is filled (`node "
 - **Playground:** what only shows up in a running app (shell, navigation between routes, micro-frontends, custom elements). `ui.playgrounds` lists each playground and what it covers; pick the one whose coverage names the changed area. The proof there is an e2e test plus the link to the screen.
 - **Both:** when a component change also changes how the app hosts it.
 
-In a worktree, several story servers may run at once. Get this worktree's ports with `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json` and use them in the URL, so the screenshot shows this branch and not another one. The main checkout is slot 0.
+In a worktree, several story servers and apps may run at once. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json` prints this worktree's ports, one per service in `worktree.ports`, and `urls`: Storybook and every playground with this slot's port filled in, so the screenshot shows this branch and not another one. The main checkout is slot 0. The scripts take `--playground <name>` in place of `--url`, and fill `{port:<service>}` in any URL they are given.
 
 If the server is not running, start it with the project's own command (from `package.json` scripts or the stack skill) on the slot's port.
 
@@ -35,7 +35,7 @@ For each width in `ui.viewports`:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --story <story-id> --width <width> --out <tmp>/<story-id>-<width>.png
-node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --url <playground-url> --width <width> --out <tmp>/<name>-<width>.png
+node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --playground <name> --width <width> --out <tmp>/<name>-<width>.png
 ```
 
 - `<story-id>` is the workshop's id (in Storybook, e.g. `components-button--complete`). Find it in `<storybookUrl>/index.json` or from the story file's title and export name.

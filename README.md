@@ -16,6 +16,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - Commit messages and PR titles follow the convention the project already uses (commitizen, commitlint, Nx Release, changesets, release-please, git-cliff or its own script), so the changelog built from them reads right; setup suggests one only when there is none.
 - Work can be planned for later without an open delivery, a branch or an issue: one committed file per item in `docs/backlog/`, started with `backlog.mjs start` and removed in the PR that does it.
 - In a published library, a public export with no user in the repository is still public: removing, renaming or hiding it is a breaking change and is asked first.
+- The project's own flow scripts become config: commit and push (`commits.landing`, `gitHost.push`, `push.mjs` with its checks), ports per service (`worktree.ports`, `{port:<service>}`), files frozen after a release (`paths.frozen`), copied folders (`mirror`), rules held only on new lines (`commands.changedLines`), whether something was released (`changelog.tagPattern`). Stack skills from the plugin's packs are refreshed by setup when the pack changes, keeping the project's own section, and the reviewer reads every skill `stackSkills` maps and lists the ones it applied.
 - Every skill ships with eval cases; `skill-evals.mjs` and `mcp-eval.mjs` measure a project's skills and MCP servers.
 
 The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese).
@@ -50,15 +51,17 @@ stacks/              13 packs setup copies into a project's .claude/skills/: 6 s
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
   setup/             workspace projects, stack packs, add-ons, auto-update; templates/ for AGENTS.md and .worktreeinclude
-  delivery/          plans, blocks, branches, ports; templates/plan.md and block.md
+  delivery/          plans, blocks, branches, push with its checks, ports per service, released-or-not; templates/plan.md and block.md
   docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
   reuse/             reuse scan and generators list
   evidence/          screenshots, video with scenes and sound, recorder check, note, review page, attach
   ui/                capture, design-token comparison, contrast ratio, axe accessibility scan
-  friction/          skill lint, repeated work, feedback to the plugin
+  friction/          skill lint, repeated work, feedback to the plugin, mirrored folders
   memory/            machine memory found and promoted into the project
   tracker/           what is written to the issue a delivery works on, per event
-  commits/           the commit convention and changelog source in use; message check and builder
+  commits/           the commit convention and changelog source in use; message check and builder; commit (one commit per
+                     branch when the project lands that way) and a local commit-msg hook
+  checks/            rules held only on the lines a change adds or changes
   evals/             EDD runners for a project's skills and MCP servers
   lib/               shared modules
 dev/

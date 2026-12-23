@@ -5,7 +5,7 @@ import { readInput, block, agentName, bumpCounter, resetCounter } from '../scrip
 
 export const REQUIRED = {
   implementer: ['Done', 'Pending decisions', 'Files', 'Public API changed'],
-  reviewer: ['Findings', 'Pending decisions'],
+  reviewer: ['Findings', 'Pending decisions', 'Rules applied'],
   researcher: ['Findings', 'Sources'],
 };
 

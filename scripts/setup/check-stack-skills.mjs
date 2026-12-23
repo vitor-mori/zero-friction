@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
 import { loadPacks, STACKS_DIR } from './detect-stacks.mjs';
-import { hasSkill, PLACEHOLDER } from './install-stack-skills.mjs';
+import { hasSkill, PLACEHOLDER, outdatedPacks } from './install-stack-skills.mjs';
 
 const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), 'install-stack-skills.mjs');
 export const DRAFTS = '.zero-friction/stack-skills';
@@ -47,7 +47,9 @@ export function checkStackSkills(root, { stacksDir = STACKS_DIR } = {}) {
   const empty = fs.existsSync(skillsDir)
     ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !names.includes(e.name) && fs.readdirSync(path.join(skillsDir, e.name)).length === 0).map((e) => `.claude/skills/${e.name}`)
     : [];
-  return { root, ok, pending, empty };
+  // Pack skills older than the plugin's pack: not a failure, the skill still works; --update refreshes the generic part.
+  const outdated = outdatedPacks(root, { stacksDir }).map((o) => ({ ...o, fix: node(`--update --skills ${o.skill}`) }));
+  return { root, ok, pending, empty, outdated };
 }
 
 if (isMain(import.meta.url)) {
@@ -59,6 +61,7 @@ if (isMain(import.meta.url)) {
     for (const n of r.ok) console.log(`ok ${n}`);
     for (const p of r.pending) console.log(`PENDING ${p.skill}: ${p.problem}\n  fix: ${p.fix}`);
     for (const e of r.empty) console.log(`empty folder not in stackSkills: ${e} (remove it)`);
+    for (const o of r.outdated) console.log(`older than the plugin's pack: ${o.skill} (${o.pack})\n  update: ${o.fix}`);
     if (!r.pending.length && !r.empty.length) console.log('All stack skills in stackSkills are installed.');
   }
   process.exit(r.error ? 2 : r.pending.length || r.empty.length ? 1 : 0);

@@ -97,6 +97,7 @@ export function includedFiles(root) {
 }
 
 export function createWorktree(name, cwd) {
+  let startNoteFor = '';
   if (!/^[\w.-]+$/.test(name)) throw new Error(`Invalid worktree name: ${name}`);
   const root = gitRoot(cwd);
   if (!root) throw new Error(`Not a git repository: ${cwd}`);
@@ -114,6 +115,7 @@ export function createWorktree(name, cwd) {
   } else {
     const start = startPoint(root, name, config);
     if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
+    startNoteFor = start.note || '';
     git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
     if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
   }
@@ -124,7 +126,7 @@ export function createWorktree(name, cwd) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(root, rel), dest);
   }
-  writeSlot(root, wt, config);
+  writeSlot(root, wt, config, { note: startNoteFor });
   if (config.worktree?.install) {
     const r = sh(config.worktree.install, wt, 600000);
     process.stderr.write(r.output);

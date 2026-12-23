@@ -3,7 +3,7 @@
 // Uses the project's own Playwright and axe-core (or @axe-core/playwright, which ships axe-core); installs nothing.
 // Automated rules catch only part of the problems (keyboard flow, focus order, meaning of names and announcements
 // still need a person or a keyboard walk), so a clean scan is a floor, not a pass.
-// Usage: a11y-scan.mjs (--story <id> | --url <url>) [--tags wcag2a,wcag2aa,wcag21aa,wcag22aa] [--include <css>] [--width 1280] [--json]
+// Usage: a11y-scan.mjs (--story <id> | --url <url> | --playground <name>) [--tags wcag2a,wcag2aa,wcag21aa,wcag22aa] [--include <css>] [--width 1280] [--json]
 // Exit codes: 0 no violations, 1 violations found, 2 usage, 3 Playwright or axe-core is not installed, or no browser starts.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { launchBrowser, loadPlaywright } from '../lib/evidence.mjs';
-import { storyUrls, resolveBase } from './capture.mjs';
+import { storyUrls, resolveBase, resolvePage } from './capture.mjs';
 
 export const DEFAULT_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -37,9 +37,9 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const { root, config } = loadConfig();
   let target;
-  if (flags.story) target = storyUrls(resolveBase(config.ui?.storybookUrl, currentPorts().ports.storybook), flags.story).iframe;
-  else if (flags.url) target = flags.url;
-  else { console.error('Usage: a11y-scan.mjs (--story <id> | --url <url>) [--tags a,b] [--include <css>] [--width 1280] [--json]'); process.exit(2); }
+  if (flags.story) target = storyUrls(resolveBase(config.ui?.storybookUrl, currentPorts().ports), flags.story).iframe;
+  else if (flags.url || flags.playground) target = resolvePage(flags, config, currentPorts().ports);
+  else { console.error('Usage: a11y-scan.mjs (--story <id> | --url <url> | --playground <name>) [--tags a,b] [--include <css>] [--width 1280] [--json]'); process.exit(2); }
   const pw = await loadPlaywright(root);
   const axe = findAxeSource(root);
   if (!pw || !axe) {
