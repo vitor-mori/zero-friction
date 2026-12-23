@@ -72,6 +72,24 @@ test('wt.mjs lists, finds and removes worktrees, and keeps work that is not comm
   assert.match(wt(root, 'path', 'DEV-3').stderr, /No worktree named "DEV-3"/);
 });
 
+test('wt.mjs remove deletes a branch with no commits of its own even when it started from a branch master lacks', () => {
+  const { root } = outside();
+  git(root, 'checkout', '-q', '-b', 'DEV-1006'); write(root, 'feature.txt', 'f'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'feature');
+  git(root, 'checkout', '-q', '-');
+  const a = wt(root, 'create', 'ZF-TEST', '--base', 'DEV-1006').stdout.trim();
+  assert.equal(git(a, 'rev-parse', 'HEAD'), git(root, 'rev-parse', 'DEV-1006'));
+  const gone = wt(root, 'remove', 'ZF-TEST', '--json');
+  assert.equal(gone.code, 0, gone.stderr);
+  assert.equal(gone.json.reason, undefined, 'nothing kept');
+  assert.equal(git(root, 'branch', '--list', 'ZF-TEST'), '', 'every commit is on DEV-1006, so the branch goes');
+  const b = wt(root, 'create', 'ZF-OWN', '--base', 'DEV-1006').stdout.trim();
+  write(b, 'own.txt', 'mine'); git(b, 'add', '-A'); git(b, 'commit', '-q', '-m', 'own');
+  const kept = wt(root, 'remove', 'ZF-OWN', '--json');
+  assert.equal(kept.code, 0, kept.stderr);
+  assert.match(kept.json.reason, /kept branch ZF-OWN: it has commits that no other branch or remote has/);
+  assert.notEqual(git(root, 'branch', '--list', 'ZF-OWN'), '');
+});
+
 test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch and work, and installs the per-folder plugins again', () => {
   const { root, dir } = outside();
   const old = path.join(root, '.claude', 'worktrees', 'DEV-1006');
@@ -83,7 +101,9 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   const cache = tmp('zf-cache-'); const bin = tmp('zf-bin-'); const log = path.join(bin, 'calls.txt');
   fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
     'zero-friction@zero-friction': [{ scope: 'project', projectPath: root, installPath: PLUGIN, version: '0.18.1', gitCommitSha: 'abc' }],
-    'gone@x': [{ scope: 'project', projectPath: root, installPath: path.join(cache, 'missing'), version: '1.0.0' }] } }));
+    'gone@x': [{ scope: 'project', projectPath: root, installPath: path.join(cache, 'missing'), version: '1.0.0' }],
+    // What the old folder had: gone with it, so the move drops it.
+    'old@x': [{ scope: 'project', projectPath: old, installPath: PLUGIN, version: '0.1.0' }] } }));
   fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "$PWD $@" >> "${log}"\n`); fs.chmodSync(path.join(bin, 'claude'), 0o755);
   const r = run('worktree/wt.mjs', { args: ['move', 'DEV-1006', '--json'], cwd: root, env: { CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   assert.equal(r.code, 0, r.stderr);
@@ -97,6 +117,9 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   const rec = JSON.parse(fs.readFileSync(path.join(cache, 'installed_plugins.json'), 'utf8')).plugins['zero-friction@zero-friction'].find((x) => x.projectPath === now);
   assert.equal(rec.version, '0.18.1', 'the main checkout\'s version, not the newest');
   assert.equal(rec.installPath, PLUGIN);
+  assert.deepEqual(r.json.cleared, ['old@x']);
+  const after = JSON.parse(fs.readFileSync(path.join(cache, 'installed_plugins.json'), 'utf8')).plugins;
+  assert.ok(!Object.values(after).flat().some((x) => x.projectPath === old), 'no record left for the old folder');
   assert.equal(fs.readFileSync(log, 'utf8').trim(), `${now} plugin install gone@x --scope project`, 'only the plugin whose copy is gone is downloaded');
   assert.equal(JSON.parse(fs.readFileSync(path.join(now, '.zf-slot'), 'utf8')).adopted, true, 'a hand-made worktree gets ports, never a sweep');
   assert.match(wt(root, 'move', 'DEV-1006').stdout, /already there/);

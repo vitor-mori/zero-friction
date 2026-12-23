@@ -151,8 +151,18 @@ export function removeWorktree(wt) {
     return { removed: false, reason: `git worktree remove failed for ${wt}${msg ? `: ${msg}` : ''}${daemon !== 'none' && daemon !== 'stopped' ? ` (${daemon})` : ''}. A program with a file open in it (an editor, a dev server, a terminal) keeps it; close it and run wt.mjs remove again.` };
   }
   const plugins = dropInstalls(wt);
-  const branchKept = branch && branch !== 'HEAD' && tryGit(['branch', '-d', branch], main) === null;
-  return { removed: true, branch, plugins, ...(daemon === 'stopped' ? { codegraph: 'stopped' } : {}), ...(branchKept ? { reason: `kept branch ${branch}: it has commits that are not merged yet.` } : {}) };
+  const branchKept = branch && branch !== 'HEAD' && !dropBranch(main, branch);
+  return { removed: true, branch, plugins, ...(daemon === 'stopped' ? { codegraph: 'stopped' } : {}), ...(branchKept ? { reason: `kept branch ${branch}: it has commits that no other branch or remote has. Push or merge them, or delete it with git branch -D ${branch}.` } : {}) };
+}
+
+// Deletes a removed worktree's branch when every commit on it is also on another branch or a remote: a branch that
+// started from DEV-1006 or origin/release and got no commits of its own goes, whatever master holds. git branch -d
+// alone only looks at the main checkout's HEAD, so it kept those. --exclude is read under refs/heads/ by --branches.
+// Returns true when the branch is gone.
+export function dropBranch(root, branch) {
+  const own = tryGit(['rev-list', '-n', '1', `refs/heads/${branch}`, '--not', `--exclude=${branch}`, '--branches', '--remotes'], root);
+  if (own === null || own !== '') return false;
+  return tryGit(['branch', '-D', branch], root) !== null;
 }
 
 // The worktree that has `branch` checked out, wherever it is, or null.

@@ -9,7 +9,7 @@
 //                                 starts it from a branch or commit named on purpose instead of the usual order
 //   wt.mjs path <name>            prints the path of an existing worktree (by folder name or branch)
 //   wt.mjs list [--json]          the repository's worktrees: name, branch, slot and ports, changes, who made it
-//   wt.mjs remove <name|path>     removes a worktree with no uncommitted changes; keeps a branch with own commits
+//   wt.mjs remove <name|path>     removes a worktree with no uncommitted changes; keeps a branch with commits no other branch or remote has
 //   wt.mjs move <name|path> [--to <folder>]
 //                                 moves a worktree into worktree.dir (or --to), then installs the per-folder plugins
 //                                 again and rebuilds the code graph there
@@ -24,7 +24,7 @@ import { git, tryGit } from '../lib/run.mjs';
 import { createWorktree, prepareWorktree, wantsIndex, buildIndex } from '../lib/worktree-create.mjs';
 import { removeWorktree, readSlot, portsOf, writeSlot } from '../lib/worktrees.mjs';
 import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
-import { canonicalPath, repeatInstalls } from '../lib/plugin-scope.mjs';
+import { canonicalPath, repeatInstalls, dropInstalls } from '../lib/plugin-scope.mjs';
 
 function context(cwd) {
   const root = gitRoot(cwd);
@@ -94,8 +94,10 @@ export function moveWorktree(cwd, ref, { to } = {}) {
   // A worktree made by hand gets its own ports now, like session start would give it.
   if (!readSlot(now)) writeSlot(main, now, config, { adopted: true });
   const plugins = config.worktree?.plugins !== false ? repeatInstalls(main, now) : [];
+  // The old folder is gone, so its install records would list plugins for a path that no longer exists.
+  const cleared = dropInstalls(w.path);
   const indexed = wantsIndex(main, config) ? buildIndex(now) : null;
-  return { from: w.path, to: now, moved: true, plugins: plugins.map((p) => ({ id: p.id, ok: p.ok })), indexed };
+  return { from: w.path, to: now, moved: true, plugins: plugins.map((p) => ({ id: p.id, ok: p.ok })), cleared, indexed };
 }
 
 // Prepares a worktree another tool made, from the worktree's own folder or a path to it.
@@ -133,7 +135,7 @@ if (isMain(import.meta.url)) {
       if (!r.removed) process.exit(1);
     } else if (cmd === 'move' && ref) {
       const r = moveWorktree(cwd, ref, { to: typeof flags.to === 'string' ? flags.to : undefined });
-      print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
+      print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''}${r.cleared?.length ? ` Records of the old folder dropped: ${r.cleared.join(', ')}.` : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
     } else if (cmd === 'setup') {
       const r = setupWorktree(cwd, ref, { tool: typeof flags.tool === 'string' ? flags.tool : 'other' });
       print(flags, r, `Prepared ${r.path}: slot ${r.slot} (${Object.entries(r.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}).`);
