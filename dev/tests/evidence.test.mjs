@@ -179,6 +179,10 @@ test('video ffmpeg arguments: join, texts laid at fixed places on the timeline, 
   assert.match(g, /\[1:v\].*fade=t=in:st=0:d=0\.300:color=0xf1f5f9,fade=t=out:st=3\.900:d=0\.300:color=0xf1f5f9\[v1\]/, 'scenes dip through the background, not cut');
   assert.ok(c.join(' ').includes('-loop 1 -framerate 25 -t 2.500 -i cap.png'), 'each text is a still looped for as long as it stays up');
   assert.doesNotMatch(v.composeArgs(['a'], 'o', { fadeMs: 0, textFadeMs: 0 }).join(' '), /fade=/);
+  const held = v.composeArgs(['a'], 'o', { overlays: [{ file: 'end.png', from: 1000, to: 4100, hold: true }] });
+  const hg = held[held.indexOf('-filter_complex') + 1];
+  assert.doesNotMatch(hg, /fade=t=out:st=\d+\.\d+:d=0\.200:alpha=1/, 'the last text does not fade out over the page');
+  assert.match(hg, /eof_action=repeat/);
   assert.equal(c[c.indexOf('-map') + 1], '[s2]');
   assert.doesNotMatch(v.composeArgs(['a'], 'o')[v.composeArgs(['a'], 'o').indexOf('-filter_complex') + 1], /pad=1280:720:0:0/);
   assert.deepEqual(v.placeOnTimeline([{ clip: 0, from: 100, to: 900, text: 'a' }, { clip: 1, from: 50, to: 2050, text: 'b' }, { clip: 5, from: 0, to: 1 }], [3000, 2000]),

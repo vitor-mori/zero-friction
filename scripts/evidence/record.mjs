@@ -62,17 +62,19 @@ const box = async (page, sel) => {
   if (!sel) return null;
   try {
     const loc = page.locator(sel).first();
-    if (await loc.isVisible()) return await loc.boundingBox({ timeout: 1000 });
+    // A target that has left the page is answered at once: waiting for it kept the ring round an empty spot.
+    if (!(await loc.count())) return null;
+    if (await loc.isVisible()) return await loc.boundingBox({ timeout: 200 });
     const found = await loc.evaluate((el) => {
       const seen = (n) => { const r = n.getBoundingClientRect(); const st = getComputedStyle(n); return r.width >= 4 && r.height >= 4 && st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0; };
       const label = el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
       let n = el.closest('label') || (label && seen(label) ? label : null) || el.parentElement;
       for (let k = 0; n && k < 4; k += 1, n = n.parentElement) if (n !== document.body && seen(n)) { document.querySelectorAll('[data-zf-target]').forEach((x) => x.removeAttribute('data-zf-target')); n.setAttribute('data-zf-target', ''); return true; }
       return false;
-    }, null, { timeout: 1000 }).catch(() => false);
+    }, null, { timeout: 200 }).catch(() => false);
     if (!found) return null;
     const near = page.locator('[data-zf-target]').first();
-    const b = await near.boundingBox({ timeout: 1000 });
+    const b = await near.boundingBox({ timeout: 200 });
     await near.evaluate((n) => n.removeAttribute('data-zf-target')).catch(() => {});
     return b;
   } catch { return null; }
@@ -285,7 +287,7 @@ if (isMain(import.meta.url)) {
     const placed = laid ? placeOnTimeline(texts.filter((t) => t.file), clipMs) : [];
     const total = clipMs.reduce((a, b) => a + b, 0);
     // A text that ends just before the video does stays to the last frame, so the page does not flash under it.
-    const overlays = placed.map((t) => ({ file: t.file, x: 0, y: t.kind === 'card' ? 0 : V.height - VIDEO_BAND, from: t.from, to: total - t.to < 800 ? total + 100 : t.to }));
+    const overlays = placed.map((t) => ({ file: t.file, x: 0, y: t.kind === 'card' ? 0 : V.height - VIDEO_BAND, from: t.from, ...(total - t.to < 800 ? { to: total + 100, hold: true } : { to: t.to }) }));
     const j = ffmpeg(composeArgs(clips, joined, { width: V.width, height: V.height, band, overlays }));
     if (!j.ok) { notes.push(`ffmpeg could not join the scenes (${j.error}); kept them apart`); outputs = clips.map((c) => c.file); format = path.extname(clips[0].file).slice(1); }
     else {
