@@ -7,6 +7,7 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, deliveriesDir, mainCheckoutRoot, DELIVERIES } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
 import { tryGit } from '../lib/run.mjs';
+import { clearBase } from '../lib/worktree-base.mjs';
 
 export function trackedDeliveryFiles(root, config) {
   const rel = DELIVERIES;
@@ -43,6 +44,7 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   const backlogFile = backlogRel ? path.join(mainCheckoutRoot(root), backlogRel) : '';
   const backlog = backlogFile && fs.existsSync(backlogFile) ? backlogRel : '';
   if (!dryRun) {
+    clearBase(root, `delivery/${id}`);
     const rel = path.relative(root, dir);
     const tracked = tryGit(['ls-files', '--', rel], root);
     if (tracked) tryGit(['rm', '-r', '-q', '--', rel], root);

@@ -48,6 +48,7 @@ const BLOCK_REPORT = {
   },
   required: ['status', 'summary', 'pendingDecisions', 'blockFile', 'branch'],
 };
+const STEP_REPORT = { type: 'object', properties: { ok: { type: 'boolean' }, note: { type: 'string' } }, required: ['ok'] };
 const FIX_REPORT = { ...BLOCK_REPORT, required: ['status', 'summary', 'pendingDecisions', 'blockFile'] };
 const CHECK_REPORT = {
   type: 'object',
@@ -91,6 +92,14 @@ const result = { status: 'done', delivery, blocks: [], decisions: [], findings: 
 // ---- Implement ----
 phase('Implement');
 const failedBlocks = new Set();
+// The delivery branch exists before the first block and is the base new worktrees start from, so every block
+// builds on it (work already on the delivery branch included), not on the remote's base branch. A block that
+// depends on another merges that block's branch itself (implementPrompt).
+const prepare = await agent([
+  `Run ${script('delivery/assemble-delivery.mjs')} ${delivery} --prepare --base ${base} --json from the main checkout.`,
+  'Do nothing else. Return the JSON: ok (true when it exited 0), note (its error line otherwise).',
+].join('\n'), { schema: STEP_REPORT, label: 'prepare delivery branch' });
+if (!prepare || !prepare.ok) log(`delivery branch not prepared (${(prepare && prepare.note) || 'no report'}); blocks start from the base branch`);
 for (const wave of waves(blocks)) {
   const runnable = wave.filter((b) => !b.dependsOn.some((d) => failedBlocks.has(d)));
   for (const b of wave) if (!runnable.includes(b)) { failedBlocks.add(b.name); result.blocks.push({ name: b.name, status: 'skipped', summary: 'a block it depends on did not finish' }); }

@@ -5,20 +5,23 @@ import path from 'node:path';
 import { tryGit } from './run.mjs';
 import { pullBlocksFromWorktrees } from './delivery.mjs';
 
-// The services that get a port in each slot: worktree.ports names them with their offset inside the slot's block
-// ({ "storybook": 0, "app": 1, "api": 2, ... }). Without it: Storybook, app and e2e.
+// The services that get a port in each slot (worktree.ports). A number is the service's offset inside the slot's
+// block of portsPerSlot ports from portBase ({ "storybook": 0, "app": 1 }); { "base": 4200, "step": 1 } gives the
+// service its own range, base + slot × step, for projects where each kind of server has its own port family
+// (playgrounds from 4200, Storybook from 9000, the back end from 8080). Without it: Storybook, app and e2e.
 export const DEFAULT_SERVICES = { storybook: 0, app: 1, e2e: 2 };
+const validService = (v) => (Number.isInteger(v) && v >= 0) || (v && typeof v === 'object' && Number.isInteger(v.base) && v.base > 0 && (v.step === undefined || (Number.isInteger(v.step) && v.step > 0)));
 export function servicesOf(config = {}) {
   const own = config.worktree?.ports;
   if (!own || typeof own !== 'object' || Array.isArray(own)) return DEFAULT_SERVICES;
-  const ok = Object.entries(own).filter(([k, v]) => k && Number.isInteger(v) && v >= 0);
+  const ok = Object.entries(own).filter(([k, v]) => k && validService(v));
   return ok.length ? Object.fromEntries(ok) : DEFAULT_SERVICES;
 }
 
-// Ports for a worktree slot: one per service, in a block of `per` ports from `base`.
+// Ports for a worktree slot: one per service, in a block of `per` ports from `base`, or in the service's own range.
 export function portsFor(slot, base = 6100, per = 10, services = DEFAULT_SERVICES) {
   const start = base + slot * per;
-  const named = Object.fromEntries(Object.entries(services).map(([k, off]) => [k, start + off]));
+  const named = Object.fromEntries(Object.entries(services).map(([k, v]) => [k, typeof v === 'number' ? start + v : v.base + slot * (v.step || 1)]));
   return { ...named, range: [start, start + per - 1] };
 }
 export const portsOf = (slot, config = {}) => portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot, servicesOf(config));

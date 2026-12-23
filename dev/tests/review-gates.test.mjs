@@ -152,3 +152,68 @@ test('message --changes keeps a ";" inside a change, and check flags a broken ch
   const settings = settingsOf({ commits: { types: ['feat'], changeLines: '- [{type}] {text}' } });
   assert.match(checkMessage('feat(x): a\n\n- [feat] ok\n- [keep the old, x] y', { settings }).join(' '), /starts like a change line/);
 });
+
+test('a service can have its own port family: base + slot × step', () => {
+  const config = { worktree: { portBase: 9000, portsPerSlot: 1, ports: { storybook: 0, playground: { base: 4200 }, api: { base: 8080, step: 10 } } } };
+  const p = portsFor(3, 9000, 1, servicesOf(config));
+  assert.deepEqual([p.storybook, p.playground, p.api], [9003, 4203, 8110]);
+});
+
+test('worktrees start from the base set with worktree-base.mjs, and from the parent worktree branch when nested', () => {
+  const root = repo({ gitHost: { baseBranch: 'main' } });
+  git(root, 'checkout', '-q', '-b', 'DEV-1006'); write(root, 'dev.txt', 'issue work\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'issue work');
+  git(root, 'checkout', '-q', 'main');
+  assert.equal(run('delivery/worktree-base.mjs', { args: ['set', 'DEV-1006'], cwd: root }).code, 0);
+  const a = run('hooks/worktree-create.mjs', { args: ['--name', 'plan-a'], cwd: root });
+  assert.equal(a.code, 0, a.stderr);
+  assert.ok(fs.existsSync(path.join(a.stdout.trim(), 'dev.txt')), 'built on DEV-1006, not on main');
+  assert.match(a.stderr, /starts from the base set with worktree-base/);
+  run('delivery/worktree-base.mjs', { args: ['clear'], cwd: root });
+  // A worktree made from inside another one builds on that worktree's branch.
+  const parent = run('hooks/worktree-create.mjs', { args: ['--name', 'DEV-1006-wt'], cwd: root }).stdout.trim();
+  git(parent, 'checkout', '-q', 'DEV-1006');
+  const child = run('hooks/worktree-create.mjs', { args: ['--name', 'block-1'], cwd: parent });
+  assert.equal(child.code, 0, child.stderr);
+  assert.ok(fs.existsSync(path.join(child.stdout.trim(), 'dev.txt')), 'the sub-worktree sees the parent branch');
+  assert.match(child.stderr, /worktree it was made from \(DEV-1006\)/);
+});
+
+test('assemble --prepare makes the delivery branch the base; close-plan clears it', () => {
+  const root = repo({ gitHost: { baseBranch: 'main' } });
+  const r = run('delivery/assemble-delivery.mjs', { args: ['DLV-3', '--prepare', '--base', 'main', '--json'], cwd: root });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(run('delivery/worktree-base.mjs', { args: ['show', '--json'], cwd: root }).json.ref, 'delivery/DLV-3');
+  assert.ok(fs.existsSync(path.join(root, '.claude/worktrees/delivery-DLV-3/.zf-slot')), 'the delivery worktree has its own ports');
+  run('delivery/init-delivery.mjs', { args: ['DLV-3', 'Title', '--blocks', 'a'], cwd: root });
+  run('delivery/close-plan.mjs', { args: ['DLV-3', '--force'], cwd: root });
+  assert.deepEqual(run('delivery/worktree-base.mjs', { args: ['show', '--json'], cwd: root }).json, {});
+});
+
+test('plugins installed per folder are installed again for a new worktree', async () => {
+  const { installsToRepeat, samePath, repeatInstalls } = await import('../../scripts/lib/plugin-scope.mjs');
+  const installed = { version: 2, plugins: {
+    'zero-friction@zero-friction': [{ scope: 'project', projectPath: 'C:\\Dev\\mk-particles-lib' }, { scope: 'user' }],
+    'context-mode@context-mode': [{ scope: 'project', projectPath: 'C:/Dev/mk-particles-lib' }, { scope: 'project', projectPath: 'C:\\Dev\\mk-particles-lib\\.claude\\worktrees\\DEV-1006' }],
+    'other@x': { scope: 'project', projectPath: 'C:\\Dev\\zero' },
+  } };
+  assert.ok(samePath('C:\\dev\\mk-particles-lib', 'C:/Dev/mk-particles-lib/', 'win32'), 'Windows paths compare without case');
+  assert.ok(!samePath('/home/a/Repo', '/home/a/repo', 'linux'));
+  assert.deepEqual(installsToRepeat(installed, 'C:\\dev\\mk-particles-lib', 'C:\\Dev\\mk-particles-lib\\.claude\\worktrees\\DEV-1006', 'win32'),
+    [{ id: 'zero-friction@zero-friction', scope: 'project' }], 'only what the main checkout has and the worktree, spelled the same, lacks');
+
+  const root = repo();
+  write(root, '.claude/settings.json', '{\n  "enabledPlugins": { "zero-friction@zero-friction": true }\n}\n');
+  const wt = path.join(root, '.claude', 'worktrees', 'w1');
+  write(wt, '.claude/settings.json', '{\n  "enabledPlugins": { "zero-friction@zero-friction": true }\n}\n');
+  const calls = [];
+  const fake = { version: 2, plugins: { 'zero-friction@zero-friction': [{ scope: 'project', projectPath: root }] } };
+  const done = repeatInstalls(root, wt, { installed: fake, log: () => {}, run: (id, scope, cwd) => {
+    calls.push([id, scope, cwd]);
+    fs.writeFileSync(path.join(cwd, '.claude/settings.json'), '{"enabledPlugins":{"zero-friction@zero-friction":true}}');
+    return { ok: true, output: '' };
+  } });
+  assert.deepEqual(calls, [['zero-friction@zero-friction', 'project', wt]]);
+  assert.equal(done[0].ok, true);
+  assert.match(fs.readFileSync(path.join(wt, '.claude/settings.json'), 'utf8'), /^\{\n {2}"enabledPlugins"/, 'the committed settings file is put back as it was');
+  assert.deepEqual(repeatInstalls(root, wt, { installed: { plugins: {} }, run: () => assert.fail('nothing to install') }), []);
+});

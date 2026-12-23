@@ -14,17 +14,21 @@ test('the script starts with export const meta and uses no forbidden APIs', () =
 });
 
 async function runWorkflow(args, responder) {
-  const calls = []; const phases = []; const logs = [];
+  const calls = []; const phases = []; const logs = []; const prepared = [];
   const body = SRC.replace(/^export const meta/m, 'const meta');
   const ctx = vm.createContext({
     args,
-    agent: async (prompt, opts) => { calls.push({ prompt, label: opts?.label, schema: opts?.schema, opts: opts || {} }); return responder(opts?.label || '', prompt, calls); },
+    // The delivery branch is prepared before the first block; tests that do not care get ok.
+    agent: async (prompt, opts) => {
+      if (opts?.label === 'prepare delivery branch') { prepared.push(prompt); return { ok: true }; }
+      calls.push({ prompt, label: opts?.label, schema: opts?.schema, opts: opts || {} }); return responder(opts?.label || '', prompt, calls);
+    },
     phase: (t) => phases.push(t),
     log: (m) => logs.push(m),
     Promise, JSON, Error, Set, Object, Array, String,
   });
   const result = await vm.runInContext(`(async () => {\n${body}\n})()`, ctx);
-  return { result: JSON.parse(JSON.stringify(result)), calls, phases, logs };
+  return { result: JSON.parse(JSON.stringify(result)), calls, phases, logs, prepared };
 }
 
 const ok = (extra = {}) => ({ status: 'done', summary: 'done', pendingDecisions: [], blockFile: 'x.md', files: ['a.ts'], ...extra });
@@ -32,7 +36,7 @@ const base = { pluginRoot: '/plugin', delivery: 'DLV-9', baseBranch: 'main', mod
 
 test('happy path: dependency waves, check, one review, PR; no message per agent', async () => {
   const order = [];
-  const { result, calls, phases } = await runWorkflow({ ...base, blocks: [{ name: 'form-field' }, { name: 'select', dependsOn: ['form-field'] }, { name: 'text-field', dependsOn: ['form-field'] }] }, (label) => {
+  const { result, calls, phases, prepared } = await runWorkflow({ ...base, blocks: [{ name: 'form-field' }, { name: 'select', dependsOn: ['form-field'] }, { name: 'text-field', dependsOn: ['form-field'] }] }, (label) => {
     order.push(label);
     if (label.startsWith('implement')) return ok();
     if (label === 'check') return { passed: true, failures: [] };
@@ -53,6 +57,7 @@ test('happy path: dependency waves, check, one review, PR; no message per agent'
   assert.match(select, /\.zero-friction\/deliveries\/DLV-9\/select.md/);
   assert.match(calls.find((c) => c.label === 'check').prompt, /assemble-delivery.mjs" DLV-9 --branches DLV-9-form-field,DLV-9-select,DLV-9-text-field/);
   assert.deepEqual(result.findings, [{ severity: 'suggestion', problem: 'rename' }]);
+  assert.match(prepared[0], /assemble-delivery.mjs" DLV-9 --prepare --base main/, 'blocks start from the delivery branch');
 });
 
 test('a pending decision ends the run after the current wave and returns only the decisions', async () => {
