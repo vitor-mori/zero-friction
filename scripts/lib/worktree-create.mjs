@@ -15,7 +15,7 @@ import { git, tryGit, sh } from './run.mjs';
 import { matches } from './glob.mjs';
 import { portsFor, nextSlot, writeSlot } from './worktrees.mjs';
 import { addonsConfig } from '../setup/addons.mjs';
-import { readBase } from './worktree-base.mjs';
+import { readBase, staleBase } from './worktree-base.mjs';
 import { canonicalPath, repeatInstalls } from './plugin-scope.mjs';
 import { worktreesDir, worktreeDirs, mainCheckoutRoot, isInside } from './worktree-paths.mjs';
 
@@ -140,7 +140,15 @@ export function worktreePath(cwd, name, config) {
   return path.join(worktreesDir(mainCheckoutRoot(root), config || loadConfig(root).config), name);
 }
 
-export function createWorktree(name, cwd) {
+// A start named on purpose (wt.mjs create --base): a local branch, a remote one (origin/<ref>) or any commit.
+function namedStart(root, ref) {
+  if (tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], root)) return { ref, from: `--base ${ref}` };
+  if (tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${ref}`], root)) return { ref: `origin/${ref}`, upstream: `origin/${ref}`, from: `--base origin/${ref}` };
+  if (tryGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], root)) return { ref, from: `--base ${ref}` };
+  throw new Error(`--base ${ref}: no such branch or commit (git fetch first for a remote branch)`);
+}
+
+export function createWorktree(name, cwd, { base } = {}) {
   let startNoteFor = '';
   if (!/^[\w.-]+$/.test(name)) throw new Error(`Invalid worktree name: ${name}`);
   const root = gitRoot(cwd);
@@ -162,10 +170,12 @@ export function createWorktree(name, cwd) {
     }
     git(['worktree', 'add', wt, branch], root);
   } else {
-    const start = startPoint(root, name, config);
+    const start = base ? namedStart(root, base) : startPoint(root, name, config);
+    const stale = base ? null : staleBase(root);
+    if (stale) process.stderr.write(`zero-friction: ${stale}.\n`);
     if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
     if (start.from) process.stderr.write(`zero-friction: ${branch} starts from ${start.from}.\n`);
-    startNoteFor = start.note || '';
+    startNoteFor = [start.note, stale].filter(Boolean).join('; ');
     git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
     if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
   }
@@ -175,6 +185,18 @@ export function createWorktree(name, cwd) {
   wt = canonicalPath(wt);
   prepareWorktree(root, wt, config, { note: startNoteFor });
   return wt;
+}
+
+// worktree.install: a command, or "auto" for the lockfile's own frozen install (dependencies exactly as the main
+// checkout has them, never a new resolution). Empty: no install.
+export function installCommandFor(wt, setting) {
+  if (setting !== 'auto') return setting || '';
+  const has = (f) => fs.existsSync(path.join(wt, f));
+  if (has('pnpm-lock.yaml')) return 'pnpm install --frozen-lockfile';
+  if (has('bun.lock') || has('bun.lockb')) return 'bun install --frozen-lockfile';
+  if (has('yarn.lock')) return has('.yarnrc.yml') ? 'yarn install --immutable' : 'yarn install --frozen-lockfile';
+  if (has('package-lock.json') || has('npm-shrinkwrap.json')) return 'npm ci';
+  return '';
 }
 
 // Everything a new worktree needs besides the checkout: the ignored files .worktreeinclude names, a slot with its
@@ -197,8 +219,9 @@ export function prepareWorktree(root, wt, config, { note = '', external = '' } =
     slot = { ...rest, external };
     fs.writeFileSync(file, JSON.stringify(slot, null, 2) + '\n');
   }
-  if (config.worktree?.install) {
-    const r = sh(config.worktree.install, wt, 600000);
+  const install = installCommandFor(wt, config.worktree?.install);
+  if (install) {
+    const r = sh(install, wt, 600000);
     process.stderr.write(r.output);
     if (!r.ok) process.stderr.write(`zero-friction: install failed in ${wt}; the worktree exists but dependencies may be missing.\n`);
   }

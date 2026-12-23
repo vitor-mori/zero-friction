@@ -53,19 +53,73 @@ function claudeInstall(id, scope, cwd) {
   return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}` };
 }
 
-// Installs, from inside `wt`, each plugin that `root` has with project or local scope. The committed
-// .claude/settings.json already enables them, so it is put back byte for byte if the install rewrote it.
-// Returns [{ id, scope, ok, output }]; a failure leaves the worktree usable and says how to finish by hand.
-export function repeatInstalls(root, wt, { installed = readInstalled(), run = claudeInstall, log = (s) => process.stderr.write(s) } = {}) {
-  const todo = installsToRepeat(installed, root, wt);
+const installedFile = () => path.join(pluginsRoot(), 'installed_plugins.json');
+
+// Rewrites Claude Code's install record with `change` applied to a fresh read, through a temporary file, so a
+// record written meanwhile is kept and a reader never sees half a file. Returns false when there is no record.
+function editInstalled(file, change) {
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+  if (!change(data)) return false;
+  const tmp = `${file}.zf-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+  return true;
+}
+
+// The main checkout's record of a plugin for one scope, when its installed copy is still on disk.
+function sourceRecord(installed, id, scope, root, platform) {
+  return records(installed?.plugins?.[id]).find((r) => r.scope === scope && samePath(r.projectPath, root, platform) && r.installPath && fs.existsSync(r.installPath)) || null;
+}
+
+// Installs, from inside `wt`, each plugin that `root` has with project or local scope, at the same version: the
+// main checkout's record is copied with the worktree's folder, pointing at the copy already on disk (no download, and
+// no newer version than the main checkout's, as `claude plugin install` would fetch). When that copy is gone, it runs
+// `claude plugin install`; the committed .claude/settings.json is then put back byte for byte if the install rewrote it.
+// Returns [{ id, scope, ok, output, version? }]; a failure leaves the worktree usable and says how to finish by hand.
+export function repeatInstalls(root, wt, { installed = readInstalled(), file = installedFile(), run = claudeInstall, log = (s) => process.stderr.write(s), now = new Date(), platform = process.platform } = {}) {
+  const todo = installsToRepeat(installed, root, wt, platform);
   if (!todo.length) return [];
   const settings = path.join(wt, '.claude', 'settings.json');
   const before = fs.existsSync(settings) ? fs.readFileSync(settings) : null;
-  const done = todo.map(({ id, scope }) => ({ id, scope, ...run(id, scope, wt) }));
+  const done = [];
+  for (const { id, scope } of todo) {
+    const src = sourceRecord(installed, id, scope, root, platform);
+    if (src) {
+      const rec = { ...src, projectPath: wt, installedAt: now.toISOString(), lastUpdated: now.toISOString() };
+      const ok = editInstalled(file, (data) => {
+        data.plugins ||= {};
+        const list = records(data.plugins[id]);
+        if (list.some((r) => r.scope === scope && r.projectPath === wt)) return false;
+        data.plugins[id] = [...list, rec];
+        return true;
+      });
+      done.push({ id, scope, ok: ok || records(readInstalled(path.dirname(file))?.plugins?.[id]).some((r) => r.scope === scope && r.projectPath === wt), version: src.version, output: '' });
+    } else done.push({ id, scope, ...run(id, scope, wt) });
+  }
   if (before && !before.equals(fs.existsSync(settings) ? fs.readFileSync(settings) : Buffer.alloc(0))) fs.writeFileSync(settings, before);
   for (const d of done) {
-    if (d.ok) log(`zero-friction: installed ${d.id} (${d.scope} scope) for ${wt}.\n`);
+    if (d.ok) log(`zero-friction: installed ${d.id}${d.version ? ` ${d.version}` : ''} (${d.scope} scope) for ${wt}.\n`);
     else log(`zero-friction: could not install ${d.id} for ${wt}; in that folder run: claude plugin install ${d.id} --scope ${d.scope}\n`);
   }
   return done;
+}
+
+// Drops the install records of a folder that is gone (a removed worktree), so Claude Code's list does not keep a
+// plugin "installed" for a path that no longer exists. Returns the ids dropped. The plugins' copies stay: other
+// folders use them.
+export function dropInstalls(wt, { file = installedFile(), platform = process.platform } = {}) {
+  const dropped = [];
+  editInstalled(file, (data) => {
+    for (const [id, entry] of Object.entries(data.plugins || {})) {
+      const list = records(entry);
+      const keep = list.filter((r) => !((r.scope === 'project' || r.scope === 'local') && samePath(r.projectPath, wt, platform)));
+      if (keep.length === list.length) continue;
+      dropped.push(id);
+      if (keep.length) data.plugins[id] = Array.isArray(entry) ? keep : keep[0];
+      else delete data.plugins[id];
+    }
+    return dropped.length > 0;
+  });
+  return dropped;
 }
