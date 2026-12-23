@@ -8,13 +8,14 @@
 //
 // The plugin is found in this order: ZF_PLUGIN_ROOT; CLAUDE_PLUGIN_ROOT when it is zero-friction (Codex sets it
 // for plugins too); Claude Code's install record (~/.claude/plugins/installed_plugins.json), preferring the
-// install for this repository, then the user-wide one, then the newest.
+// install for this repository, then the user-wide one, then the newest; then Codex's copy of the plugin.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const ALIASES = { wt: 'worktree/wt.mjs', ports: 'delivery/ports.mjs', status: 'delivery/status.mjs', config: 'config/config.mjs', base: 'delivery/worktree-base.mjs' };
+const ALIASES = { wt: 'worktree/wt.mjs', ports: 'delivery/ports.mjs', status: 'delivery/status.mjs', config: 'config/config.mjs', base: 'delivery/worktree-base.mjs', agents: 'setup/other-agents.mjs', gemini: 'setup/gemini-extension.mjs' };
 
 function isPlugin(dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'zero-friction'; } catch { return false; }
@@ -43,19 +44,33 @@ export function candidates(env = process.env, cwd = process.cwd()) {
     .flatMap(([, e]) => (Array.isArray(e) ? e : [e])).filter((r) => r && r.installPath && isPlugin(r.installPath));
   const rank = (r) => (r.projectPath && same(r.projectPath, main) ? 0 : r.scope === 'user' ? 1 : 2);
   recs.sort((a, b) => rank(a) - rank(b) || String(b.lastUpdated || '').localeCompare(String(a.lastUpdated || '')));
-  return [...new Set([...out, ...recs.map((r) => path.resolve(r.installPath))])];
+  // Codex keeps its copy in $CODEX_HOME/plugins/cache/<marketplace>/zero-friction/<version>: for a machine with Codex only.
+  const codex = [];
+  try {
+    const cache = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'plugins', 'cache');
+    for (const m of fs.readdirSync(cache)) {
+      const dir = path.join(cache, m, 'zero-friction');
+      if (fs.existsSync(dir)) for (const v of fs.readdirSync(dir).sort().reverse()) if (isPlugin(path.join(dir, v))) codex.push(path.join(dir, v));
+    }
+  } catch {}
+  return [...new Set([...out, ...recs.map((r) => path.resolve(r.installPath)), ...codex])];
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-if (!cmd) { console.error(`Usage: zf.mjs <${Object.keys(ALIASES).join('|')}|folder/script.mjs> [args]`); process.exit(2); }
-const roots = candidates();
-if (!roots.length) { console.error('zero-friction is not installed on this machine (install it in Claude Code, or set ZF_PLUGIN_ROOT to a clone).'); process.exit(3); }
-const rel = ALIASES[cmd] || cmd;
-const inside = (root) => { const s = path.resolve(root, 'scripts', rel); return s.startsWith(path.join(root, 'scripts') + path.sep) ? s : null; };
-if (!inside(roots[0])) { console.error(`${rel} is not a script path.`); process.exit(2); }
-// An older install may lack a newer script: take the first install that has it.
-const root = roots.find((r) => fs.existsSync(inside(r)));
-if (!root) { console.error(`No script ${rel} in ${roots[0]}/scripts: update the plugin (claude plugin update zero-friction@zero-friction) or check the name.`); process.exit(2); }
-const script = inside(root);
-const r = spawnSync(process.execPath, [script, ...rest], { stdio: 'inherit', env: { ...process.env, ZF_PLUGIN_ROOT: root } });
-process.exit(r.status ?? 1);
+// Run as a command (the shim), not when imported.
+if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) main();
+
+function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (!cmd) { console.error(`Usage: zf.mjs <${Object.keys(ALIASES).join('|')}|folder/script.mjs> [args]`); process.exit(2); }
+  const roots = candidates();
+  if (!roots.length) { console.error('zero-friction is not installed on this machine (install it in Claude Code or Codex, or set ZF_PLUGIN_ROOT to a clone).'); process.exit(3); }
+  const rel = ALIASES[cmd] || cmd;
+  const inside = (root) => { const s = path.resolve(root, 'scripts', rel); return s.startsWith(path.join(root, 'scripts') + path.sep) ? s : null; };
+  if (!inside(roots[0])) { console.error(`${rel} is not a script path.`); process.exit(2); }
+  // An older install may lack a newer script: take the first install that has it.
+  const root = roots.find((r) => fs.existsSync(inside(r)));
+  if (!root) { console.error(`No script ${rel} in ${roots[0]}/scripts: update the plugin (claude plugin update zero-friction@zero-friction) or check the name.`); process.exit(2); }
+  const script = inside(root);
+  const r = spawnSync(process.execPath, [script, ...rest], { stdio: 'inherit', env: { ...process.env, ZF_PLUGIN_ROOT: root } });
+  process.exit(r.status ?? 1);
+}

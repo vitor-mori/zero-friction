@@ -1,6 +1,6 @@
 # zero-friction
 
-A private Claude Code plugin that picks the steps of a delivery by the size of the request. A small change goes straight from the request to a PR; only a large one gets questions, a plan, worktrees and a full review.
+A private plugin for Claude Code, also installable in Codex and Gemini CLI, that picks the steps of a delivery by the size of the request. A small change goes straight from the request to a PR; only a large one gets questions, a plan, worktrees and a full review.
 
 - One living spec per subject, in its own folder (`<area>/<subject>/spec.md`, plus `glossary.md` for its own terms), with a dated History table. A new request edits the existing spec.
 - ADRs only for decisions that cross subjects.
@@ -14,6 +14,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - The plugin declares no plugin dependencies: Claude Code refuses a plugin whose dependency is missing or turned off, losing every hook and skill. Setup installs the companion plugins (context-mode) instead, and evals turn off whatever `evals.pluginsOff` lists, so a round measures the change and not the person's other plugins.
 - Worktrees get the main checkout's version of each per-folder plugin, never a newer one: context-mode keeps one `context.db` for all checkouts of a repository and migrates it forward, and an older copy then refuses it ("context.db schema is version 9, expected 6"). The database does not go back; to recover, update context-mode in the main checkout (`claude plugin update context-mode@context-mode --scope project` there, then in each worktree that still has the old one) or remove the old copy, as context-mode's own `ctx_doctor` says.
 - Worktrees go in `worktree.dir`, inside or outside the repository, and one script (`wt.mjs`, reached from any agent through `.zero-friction/bin/zf.mjs`) creates, lists, moves, removes and prepares them with their own ports, so Claude Code, Codex and Gemini CLI share the same worktrees.
+- Codex installs the plugin from the same marketplace and runs its hooks as they are; Gemini CLI gets an extension built from the plugin (`gemini-extension.mjs`). Both read `AGENTS.md` and the skills mirrored into `.agents/skills` (`other-agents.mjs`), and their hook input (Codex's `apply_patch`, Gemini's `BeforeTool`, `write_file`, ...) is read into Claude Code's shape, so the session start, write guard, per-file lint and exit checks hold in the three. `dev/agents/real-run.mjs` runs both CLIs against local model servers to prove it.
 - What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
 - An issue handed over is the request: its key names the delivery, and the issue gets a comment, the PR link or a new status at the moments the project chose, asked first unless the project said otherwise (`updating-issues`).
 - Commit messages and PR titles follow the convention the project already uses (commitizen, commitlint, Nx Release, changesets, release-please, git-cliff or its own script), so the changelog built from them reads right; setup suggests one only when there is none.
@@ -33,7 +34,16 @@ claude plugin marketplace add vitor-mori/zero-friction --scope project
 claude plugin install zero-friction@zero-friction --scope project
 ```
 
-Then ask Claude to set the project up (the `setting-up-projects` skill); it also installs context-mode, a companion plugin. Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in `.claude/settings.json`. Installed copies update only when `version` in `.claude-plugin/plugin.json` goes up, so bump it on every release. For a private repo, background updates need `GITHUB_TOKEN` set.
+Then ask Claude to set the project up (the `setting-up-projects` skill); it also installs context-mode, a companion plugin. Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in `.claude/settings.json`. Installed copies update only when `version` goes up, so bump it on every release in `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `package.json` (a test checks they match). For a private repo, background updates need `GITHUB_TOKEN` set.
+
+In Codex (the hooks ask for trust once, in `/hooks`):
+
+```bash
+codex plugin marketplace add vitor-mori/zero-friction
+codex plugin add zero-friction@zero-friction
+```
+
+In Gemini CLI, with the plugin installed in Claude Code or Codex, or a clone (`ZF_PLUGIN_ROOT`): `node .zero-friction/bin/zf.mjs gemini build --link` in a set-up project, or `node <plugin>/scripts/setup/gemini-extension.mjs build --link`. The extension finds the plugin each time it runs and refreshes its copy of the skills when the plugin's version changes.
 
 `/plugin configure zero-friction@<marketplace>` holds three optional values: a git host token, a tracker token and the Atlassian account email. Only a connection through the REST API needs them; a logged-in CLI (`gh`, `glab`) or an MCP server leaves them empty. Ask Claude "which token do I need?" and it says whether one is needed, which, where to create it and with which permissions (`scripts/setup/token-guide.mjs`). Paste the value only in that dialog, never in the chat.
 
@@ -42,7 +52,8 @@ Then ask Claude to set the project up (the `setting-up-projects` skill); it also
 Grouped by context. The first five folders are where Claude Code looks for plugin parts; everything the skills run sits in `scripts/`, one folder per context with its own templates; `dev/` is only for working on the plugin.
 
 ```text
-.claude-plugin/      plugin.json and marketplace.json
+.claude-plugin/      plugin.json and marketplace.json (Codex reads the marketplace too)
+.codex-plugin/       plugin.json for Codex
 agents/              implementer, reviewer, researcher
 skills/              28 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
@@ -52,7 +63,8 @@ stacks/              13 packs setup copies into a project's .claude/skills/: 6 s
                      composition, web performance, API design, security, database migrations, observability)
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
-  setup/             workspace projects, stack packs, add-ons, auto-update; templates/ for AGENTS.md, .worktreeinclude and zf.mjs
+  setup/             workspace projects, stack packs, add-ons, auto-update, Codex and Gemini CLI; templates/ for AGENTS.md,
+                     .worktreeinclude, zf.mjs and the Gemini extension's hook runner
   worktree/          wt.mjs: create, list, move, remove and set up worktrees in worktree.dir, for any agent
   delivery/          plans, blocks, branches, push with its checks, ports per service, released-or-not; templates/plan.md and block.md
   docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
@@ -72,6 +84,7 @@ dev/
   SPEC.md            the design, in Portuguese
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md
+  agents/            real Codex and Gemini CLI runs against local model servers (real-run.mjs)
 ```
 
 ## Development

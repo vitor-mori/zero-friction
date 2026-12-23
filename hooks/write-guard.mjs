@@ -62,9 +62,12 @@ if (isMain(import.meta.url)) {
   }
 
   if (!WRITE_TOOLS.includes(tool)) process.exit(0);
-  const target = input.tool_input?.file_path || input.tool_input?.notebook_path;
-  if (!target) process.exit(0);
-  const abs = path.resolve(cwd, target);
+  // One call can write several files (a Codex apply_patch): each one is checked.
+  for (const target of input.files) checkWrite(input, tool, cwd, agent, path.resolve(cwd, target));
+  process.exit(0);
+}
+
+function checkWrite(input, tool, cwd, agent, abs) {
   // paths.frozen: files that must not change once they exist (a released version's guide). New files are fine.
   try {
     const { root, configured, config } = loadConfig(cwd);
@@ -84,9 +87,9 @@ if (isMain(import.meta.url)) {
     // The delivery folder of the main checkout is the shared state channel; block agents write their block file there.
     const mainRoot = mainCheckoutRoot(wt);
     const shared = path.relative(path.join(mainRoot, '.zero-friction', 'deliveries'), abs);
-    if (!shared.startsWith('..') && !path.isAbsolute(shared)) process.exit(0);
+    if (!shared.startsWith('..') && !path.isAbsolute(shared)) return;
     if (rel.startsWith('..') || path.isAbsolute(rel)) deny(`This session works in the worktree ${wt}. Writing to ${abs} would change another checkout; write inside the worktree.`);
-    process.exit(0);
+    return;
   }
   if (agent === 'implementer') {
     let protect = false;

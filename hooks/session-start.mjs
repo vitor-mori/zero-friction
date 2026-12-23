@@ -62,6 +62,13 @@ export function buildContext(cwd, now = Date.now(), env = process.env) {
   return text;
 }
 
+// Claude Code puts the plugin's folder in place of ${CLAUDE_PLUGIN_ROOT} in skills; Codex and Gemini CLI give the
+// skill text as it is, and their shell has no such variable. So the session is told the folder.
+export function clientNote(client, root = PLUGIN_ROOT) {
+  if (!client || client === 'claude') return '';
+  return `\n- In this ${client === 'gemini' ? 'Gemini CLI' : 'Codex'} session, \`\${CLAUDE_PLUGIN_ROOT}\` in the zero-friction skills is ${root}: write that folder in its place when you run their commands (the shell does not have the variable). In a project set up with zero-friction, \`node .zero-friction/bin/zf.mjs <folder>/<script>.mjs\` runs the same scripts.`;
+}
+
 if (isMain(import.meta.url)) {
   const input = readInput();
   const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
@@ -78,5 +85,6 @@ if (isMain(import.meta.url)) {
     if (exported.length) note += `\n- Plugin options available to scripts: ${names(exported)}. Never print them.`;
     if (skipped.length) note += `\n- Plugin options not exported because they contain a quote or line break: ${names(skipped)}. Ask the person to set them again in /plugin configure.`;
   } catch {}
+  note += clientNote(input.client);
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd) + note } });
 }

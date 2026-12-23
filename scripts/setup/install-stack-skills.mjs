@@ -15,8 +15,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
-import { findProjectRoot } from '../lib/config.mjs';
+import { findProjectRoot, loadConfig } from '../lib/config.mjs';
 import { loadPacks, STACKS_DIR } from './detect-stacks.mjs';
+import { mirrors, syncMirror } from '../lib/gates.mjs';
 
 const SKIP_FILES = new Set(['stack.json']);
 export const PLACEHOLDER = /<!--\s*setup:/;
@@ -202,6 +203,16 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
   return { root, installed, skipped, unknown, filled, unfilled, errors, stackSkills, dryRun };
 }
 
+// A project that mirrors .claude/skills for Codex and Gemini CLI (.agents/skills) gets the copy refreshed at once,
+// so the mirror check in push.mjs never finds it behind.
+export function mirrorSkills(root) {
+  try {
+    const { config } = loadConfig(root);
+    const own = mirrors(config).filter((m) => String(m.from).replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '') === '.claude/skills');
+    return own.length ? syncMirror(root, { ...config, mirror: own }) : [];
+  } catch { return []; }
+}
+
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['force', 'dry-run', 'json', 'update']);
   const skills = list(flags.skills);
@@ -209,6 +220,7 @@ if (isMain(import.meta.url)) {
   if (flags.update) {
     const root = path.resolve(flags.root || findProjectRoot());
     const r = updateStackSkills(root, { skills, dryRun: !!flags['dry-run'], stacksDir });
+    if (!flags['dry-run'] && r.length) mirrorSkills(root);
     if (flags.json) console.log(JSON.stringify({ updated: r, dryRun: !!flags['dry-run'] }, null, 2));
     else if (!r.length) console.log('Every installed pack skill matches the plugin\'s pack.');
     else for (const u of r) console.log(`${flags['dry-run'] ? 'would update' : 'updated'} ${u.skill} from ${u.pack}; kept its "This project" section${u.kept.length ? ` and ${u.kept.join(', ')}` : ''}`);
@@ -226,6 +238,7 @@ if (isMain(import.meta.url)) {
   }
   const drafts = flags.drafts ? path.resolve(root, flags.drafts) : undefined;
   const r = installStackSkills(root, skills, { force: !!flags.force, dryRun: !!flags['dry-run'], stacksDir, fill, drafts });
+  if (!r.dryRun && (r.installed.length || r.filled.length)) mirrorSkills(root);
   if (flags.json) console.log(JSON.stringify(r, null, 2));
   else {
     for (const i of r.installed) console.log(`${r.dryRun ? 'would install' : 'installed'} ${i.skill} -> ${i.path}`);

@@ -260,7 +260,7 @@ test('zf.mjs runs the plugin\'s scripts for agents outside Claude Code, finding 
   fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
     'zero-friction@zero-friction': [{ scope: 'project', projectPath: '/some/other/repo', installPath: '/nowhere' }, { scope: 'project', projectPath: root, installPath: PLUGIN, lastUpdated: '2026-01-01' },
       { scope: 'project', projectPath: root, installPath: old, lastUpdated: '2026-12-01' }] } }));
-  const env = { ...process.env, CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, ZF_CONFIG_HOME: USER_CONFIG_HOME };
+  const env = { ...process.env, CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, CODEX_HOME: tmp('zf-codex-'), ZF_CONFIG_HOME: USER_CONFIG_HOME };
   delete env.CLAUDE_PLUGIN_ROOT; delete env.ZF_PLUGIN_ROOT;
   const zf = (cwd, ...args) => spawnSync(process.execPath, [shim, ...args], { cwd, env, encoding: 'utf8' });
   const c = zf(root, 'wt', 'create', 'DEV-5');
