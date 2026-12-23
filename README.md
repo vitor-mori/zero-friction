@@ -10,7 +10,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - Quality gates live in hooks (lint per file, checks on exit, read-only reviewer, worktree guard, report format).
 - One PR per delivery, or a delivery branch when the git host is not connected.
 - Settings in three layers: the plugin's defaults, the person's user file (their defaults for every project) and the project's file, which wins.
-- After the setup briefing's yes, the add-ons (codegraph, RTK when chosen, the stack packs' MCP servers) are installed and wired by script on Windows, macOS, Linux and in Claude Code on the web, for the project only where the tool allows it.
+- After the setup briefing's yes, the add-ons (codegraph, RTK when chosen, ffmpeg for evidence videos, the stack packs' MCP servers) are installed and wired by script on Windows, macOS, Linux and in Claude Code on the web, for the project only where the tool allows it.
 - What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
 - An issue handed over is the request: its key names the delivery, and the issue gets a comment, the PR link or a new status at the moments the project chose, asked first unless the project said otherwise (`updating-issues`).
 - Commit messages and PR titles follow the convention the project already uses (commitizen, commitlint, Nx Release, changesets, release-please, git-cliff or its own script), so the changelog built from them reads right; setup suggests one only when there is none.

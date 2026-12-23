@@ -107,6 +107,10 @@ test('check-recorder: cache path per OS, Playwright missing, ffmpeg build missin
   const mp4 = checkRecorder(root, { findCore: () => cache, env, system: () => false });
   assert.equal(mp4.code, 0);
   assert.match(mp4.message, /ffmpeg is not found .*: scenes stay separate/);
+  assert.match(mp4.message, /apply --only ffmpeg/);
+  const stale = checkRecorder(root, { findCore: () => cache, env, system: () => ({ bin: 'ffmpeg', stale: [{ from: 'evidence.ffmpeg', path: '/old/ffmpeg' }] }) });
+  assert.equal(stale.code, 0); assert.equal(stale.systemFfmpeg, true);
+  assert.match(stale.message, /evidence\.ffmpeg points to \/old\/ffmpeg, which no longer exists; using ffmpeg instead/);
   // Playwright 1.59+ records with its screencast, so the ffmpeg build is no longer required.
   fs.rmSync(path.join(cache, 'ffmpeg-1011'), { recursive: true });
   const old = checkRecorder(root, { findCore: () => cache, env, version: () => [1, 58, 0] });
@@ -244,7 +248,25 @@ test('attach: plan per tracker and host, gh version, sizes, Jira upload over RES
   assert.match(oldGh[0].reason, /2\.99/);
   const jiraCfg = { tracker: { kind: 'jira', url: 'https://acme.atlassian.net/' } };
   assert.equal(plan({ config: jiraCfg, settings, targets: ['tracker'], key: 'DEV-1', files, env: {} })[0].method, 'manual');
-  assert.match(plan({ config: jiraCfg, settings, targets: ['tracker'], key: 'DEV-1', files, env: {} })[0].reason, /cannot upload/);
+  assert.match(plan({ config: jiraCfg, settings, targets: ['tracker'], key: 'DEV-1', files, env: {} })[0].reason, /no tracker token/);
+  // Jira through the Atlassian MCP without a token: the agent sends the note, and the files when the server can upload.
+  const viaMcp = plan({ config: { tracker: { ...jiraCfg.tracker, connection: 'mcp:atlassian' } }, settings, targets: ['tracker'], key: 'DEV-1', files, env: {} })[0];
+  assert.equal(viaMcp.method, 'jira-mcp'); assert.equal(viaMcp.tools.upload, 'uploadAttachmentToJiraIssue');
+  // Bitbucket PR: a comment over REST, pointing to the issue when the files go there; no token -> the MCP.
+  const bbCfg = { tracker: { kind: 'jira', url: 'https://acme.atlassian.net', connection: 'mcp:atlassian' }, gitHost: { kind: 'bitbucket', mode: 'pr', connection: 'rest' } };
+  const both = plan({ config: bbCfg, settings, targets: ['tracker', 'pr'], key: 'DEV-1', pr: 'https://bitbucket.org/acme/ui/pull-requests/42', files, env: { ZF_GIT_HOST_TOKEN: 't', ZF_API_USER: 'u@x', ZF_TRACKER_TOKEN: 't' } });
+  assert.deepEqual(both.map((x) => x.method), ['jira-rest', 'bitbucket-rest']);
+  assert.equal(both[1].pr, '42'); assert.equal(both[1].linkTracker, true); assert.deepEqual(both[1].files, []);
+  const prOnly = plan({ config: bbCfg, settings, targets: ['pr'], pr: '7', files, env: {} })[0];
+  assert.equal(prOnly.method, 'bitbucket-mcp'); assert.equal(prOnly.files.length, files.length); assert.match(prOnly.reason, /no attachments on PR comments/);
+  const { bitbucketSend } = await import('../../scripts/evidence/attach.mjs');
+  const bbCalls = [];
+  const bbFetch = async (url, init) => { bbCalls.push({ url, init }); return { ok: true, status: 201, text: async () => JSON.stringify({ id: 9, links: { html: { href: 'https://bitbucket.org/acme/ui/pull-requests/42#comment-9' } } }) }; };
+  const sent = await bitbucketSend(both[1], '## Evidências', { key: 'DEV-1', env: { ZF_GIT_HOST_TOKEN: 't', ZF_API_USER: 'u@x' }, fetchImpl: bbFetch, where: { workspace: 'acme', repo: 'ui' } });
+  assert.equal(sent.ok, true);
+  assert.equal(bbCalls[0].url, 'https://api.bitbucket.org/2.0/repositories/acme/ui/pullrequests/42/comments');
+  assert.match(JSON.parse(bbCalls[0].init.body).content.raw, /Files: attached to DEV-1\./);
+  assert.equal(bbCalls[0].init.headers.Authorization, `Basic ${Buffer.from('u@x:t').toString('base64')}`);
   const j = plan({ config: jiraCfg, settings, targets: ['tracker'], key: 'DEV-1', files, env: { ZF_TRACKER_TOKEN: 't', ZF_API_USER: 'u@x' } })[0];
   assert.equal(j.method, 'jira-rest');
   assert.equal(j.site, 'https://acme.atlassian.net');
@@ -371,6 +393,30 @@ test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without
   write(root, 'node_modules/ffmpeg-static/index.js', 'module.exports = "/static/ffmpeg";');
   assert.equal(findFfmpeg({ env: {}, root, runs: only('/static/ffmpeg') }), '/static/ffmpeg');
   assert.equal(parseDuration('Input #0\n  Duration: 00:00:31.48, start: 0.000000'), 31.48);
+  // A configured path whose folder was deleted is reported, and the ffmpeg on PATH is used instead of failing.
+  const { ffmpegSource, staleNotes, audioCheck } = await import('../../scripts/evidence/audio.mjs');
+  const gone = 'C:/Users/v/.particles-evidence/node_modules/ffmpeg-static/ffmpeg.exe';
+  const src = ffmpegSource({ env: {}, config: { evidence: { ffmpeg: gone } }, runs: only('ffmpeg'), root: '/nowhere', dirs: [] });
+  assert.equal(src.bin, 'ffmpeg'); assert.equal(src.source, 'PATH');
+  assert.deepEqual(src.stale, [{ from: 'evidence.ffmpeg', path: gone, layer: 'user' }]);
+  assert.match(staleNotes(src)[0], /evidence\.ffmpeg points to .*particles-evidence.*no longer exists; using ffmpeg instead\. Fix, after the person's yes: config\.mjs unset evidence\.ffmpeg --user\./);
+  const envStale = ffmpegSource({ env: { ZF_FFMPEG: '/gone/ffmpeg' }, runs: () => false, root: '/nowhere', dirs: [] });
+  assert.equal(envStale.bin, null); assert.match(staleNotes(envStale)[0], /ZF_FFMPEG .* ignored\. Fix, after the person's yes: unset ZF_FFMPEG in the environment/);
+  // Set in the project file: the fix names the project file and says the path belongs in the user file.
+  const inProject = ffmpegSource({ env: {}, config: { evidence: { ffmpeg: gone } }, layers: [{ name: 'default', values: {} }, { name: 'user', values: {} }, { name: 'project', values: { evidence: { ffmpeg: gone } } }], runs: only('ffmpeg'), root: '/nowhere', dirs: [] });
+  assert.match(staleNotes(inProject)[0], /unset evidence\.ffmpeg --project \(a path of one machine/);
+  // A bare name that does not run is not stale; nothing is reported for PATH.
+  assert.deepEqual(ffmpegSource({ env: { ZF_FFMPEG: 'ffmpeg7' }, runs: () => false, root: '/nowhere', dirs: [] }).stale, []);
+  // Freshly installed by winget: found in WinGet\Links before a new shell puts it on PATH.
+  const links = path.join(root, 'WinGet', 'Links');
+  assert.equal(ffmpegSource({ env: {}, runs: only(path.join(links, 'ffmpeg.exe')), root: '/nowhere', dirs: [links] }).source, 'installer folder');
+  const { ffmpegDirs } = await import('../../scripts/evidence/audio.mjs');
+  assert.match(ffmpegDirs({ platform: 'win32', env: { LOCALAPPDATA: 'C:/L' }, home: 'C:/h' })[0], /WinGet[\\/]Links$/);
+  // The checks warn about the stale path but do not fail for it, and say how to install when ffmpeg is missing.
+  const warned = audioCheck({ audio: { music: 'none' } }, { ff: () => true, stale: () => ['evidence.ffmpeg points to x, which no longer exists'] });
+  assert.equal(warned.code, 0); assert.match(warned.message, /no longer exists/);
+  const noFf = audioCheck({ audio: { music: 'synth' } }, { ff: () => false, stale: () => [] });
+  assert.equal(noFf.code, 1); assert.match(noFf.message, /addons\.mjs" apply --only ffmpeg/);
   assert.equal(parseDuration('no header'), 0);
 
 });

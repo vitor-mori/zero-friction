@@ -289,7 +289,7 @@
           "lang": { "type": "string", "description": "Ignored" },
           "piperModel": { "type": "string", "description": "Ignored" }
         } },
-        "ffmpeg": { "type": "string", "description": "Path of the ffmpeg to use on this machine (set it in the user file); empty: ZF_FFMPEG, FFMPEG_PATH, the ffmpeg-static package, then PATH" },
+        "ffmpeg": { "type": "string", "description": "Path of the ffmpeg to use on this machine (set it in the user file); empty: ZF_FFMPEG, FFMPEG_PATH, the ffmpeg-static package, PATH, then the folders winget, Scoop and Homebrew link into. A path that no longer exists is reported and the next one is used" },
         "maxUploadMB": { "type": "number", "minimum": 1, "description": "Videos larger than this are shrunk before attaching (default 10, GitHub's limit for videos on free plans)" },
         "attachTo": { "enum": ["tracker", "pr", "both", "none"] },
         "noteTemplate": { "type": "string", "description": "Markdown file with {{title}}, {{id}}, {{summary}}, {{items}}. Empty: the built-in note" },
@@ -310,9 +310,11 @@
           "enabled": { "type": "boolean" },
           "promptHook": { "type": "boolean", "description": "Keep the hook codegraph adds to every prompt; off until an eval shows a gain" },
           "telemetry": { "type": "boolean" } } },
+        "ffmpeg": { "type": "object", "additionalProperties": false, "properties": {
+          "enabled": { "enum": [true, false, "auto"], "description": "Install ffmpeg with the system package manager (winget, Scoop or Chocolatey; Homebrew; apt, dnf, pacman, zypper or apk). auto (default): only when the project records evidence videos" } } },
         "mcp": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean", "description": "Add the official MCP servers of the installed stack packs" } } },
         "cloud": { "type": "object", "additionalProperties": false, "properties": {
-          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true)" } } }
+          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph", "ffmpeg"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true)" } } }
       }
     },
     "setup": {

@@ -120,6 +120,6 @@ Remove this delivery's worktrees (`git worktree list`, then `git worktree remove
 
 ## Maintenance
 
-- Sources: `dev/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket); [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
+- Sources: `dev/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket); [Rovo MCP supported tools](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/), [ROVO-1019](https://jira.atlassian.com/browse/ROVO-1019) and Bitbucket's OpenAPI description, read 2026-12-23; [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
 - Date: 2026-12-12.
 - Known limits: the History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.
