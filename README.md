@@ -11,6 +11,7 @@ A private Claude Code plugin that picks the steps of a delivery by the size of t
 - One PR per delivery, or a delivery branch when the git host is not connected.
 - Settings in three layers: the plugin's defaults, the person's user file (their defaults for every project) and the project's file, which wins.
 - After the setup briefing's yes, the add-ons (codegraph, RTK when chosen, ffmpeg for evidence videos, the stack packs' MCP servers) are installed and wired by script on Windows, macOS, Linux and in Claude Code on the web, for the project only where the tool allows it.
+- Worktrees go in `worktree.dir`, inside or outside the repository, and one script (`wt.mjs`, reached from any agent through `.zero-friction/bin/zf.mjs`) creates, lists, moves, removes and prepares them with their own ports, so Claude Code, Codex and Gemini CLI share the same worktrees.
 - What agents learn about the project goes into the project (skills, `AGENTS.md`), not into memory on one machine; `promoting-machine-memory` moves what is already there.
 - An issue handed over is the request: its key names the delivery, and the issue gets a comment, the PR link or a new status at the moments the project chose, asked first unless the project said otherwise (`updating-issues`).
 - Commit messages and PR titles follow the convention the project already uses (commitizen, commitlint, Nx Release, changesets, release-please, git-cliff or its own script), so the changelog built from them reads right; setup suggests one only when there is none.
@@ -50,7 +51,8 @@ stacks/              13 packs setup copies into a project's .claude/skills/: 6 s
                      composition, web performance, API design, security, database migrations, observability)
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
-  setup/             workspace projects, stack packs, add-ons, auto-update; templates/ for AGENTS.md and .worktreeinclude
+  setup/             workspace projects, stack packs, add-ons, auto-update; templates/ for AGENTS.md, .worktreeinclude and zf.mjs
+  worktree/          wt.mjs: create, list, move, remove and set up worktrees in worktree.dir, for any agent
   delivery/          plans, blocks, branches, push with its checks, ports per service, released-or-not; templates/plan.md and block.md
   docs/              spec layout, docs detection and migration; templates/ for spec, glossary, decision
   reuse/             reuse scan and generators list

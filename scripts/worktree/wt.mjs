@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// One entry point for worktrees, for any agent (Claude Code, Codex, Gemini CLI) or a person: the same code the
+// Claude Code WorktreeCreate and WorktreeRemove hooks run. Worktrees go in worktree.dir (.claude/worktrees by
+// default; a folder outside the repository, such as ../worktrees/{repo}, works with every tool and with pickers
+// that hide dot folders).
+//
+//   wt.mjs create <name>          creates <dir>/<name> on branch <branchPrefix><name>; prints only the path
+//   wt.mjs path <name>            prints the path of an existing worktree (by folder name or branch)
+//   wt.mjs list [--json]          the repository's worktrees: name, branch, slot and ports, changes, who made it
+//   wt.mjs remove <name|path>     removes a worktree with no uncommitted changes; keeps a branch with own commits
+//   wt.mjs move <name|path> [--to <folder>]
+//                                 moves a worktree into worktree.dir (or --to), then installs the per-folder plugins
+//                                 again and rebuilds the code graph there
+//   wt.mjs setup [path] [--tool codex|gemini|...]
+//                                 prepares a worktree another tool made (ports, .worktreeinclude, install, plugins,
+//                                 code graph) without taking it over: the plugin never sweeps it
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig, gitRoot } from '../lib/config.mjs';
+import { git, tryGit } from '../lib/run.mjs';
+import { createWorktree, prepareWorktree, wantsIndex, buildIndex } from '../lib/worktree-create.mjs';
+import { removeWorktree, readSlot, portsOf, writeSlot } from '../lib/worktrees.mjs';
+import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
+import { canonicalPath, repeatInstalls } from '../lib/plugin-scope.mjs';
+
+function context(cwd) {
+  const root = gitRoot(cwd);
+  if (!root) throw new Error(`Not a git repository: ${cwd}`);
+  const main = mainCheckoutRoot(root);
+  return { root, main, config: loadConfig(main).config };
+}
+
+// Every worktree of the repository, main checkout left out: [{ name, path, branch, locked, slot, ports, made }].
+export function listWorktrees(cwd = process.cwd()) {
+  const { main, config } = context(cwd);
+  const dir = worktreesDir(main, config);
+  const blocks = (tryGit(['worktree', 'list', '--porcelain'], main) || '').split('\n\n').filter(Boolean).slice(1);
+  return blocks.map((b) => {
+    const lines = b.split('\n');
+    const p = path.resolve(lines[0].replace(/^worktree /, ''));
+    const branch = (lines.find((l) => l.startsWith('branch ')) || '').replace(/^branch refs\/heads\//, '') || null;
+    const slot = readSlot(p);
+    const made = !slot ? 'unknown' : slot.external ? `external (${slot.external})` : slot.adopted ? 'adopted' : 'plugin';
+    return {
+      name: path.basename(p), path: p, branch, exists: fs.existsSync(p),
+      locked: lines.some((l) => l.startsWith('locked')), inDir: isInside(p, dir),
+      slot: slot?.slot ?? null, ports: slot ? portsOf(slot.slot, config) : null, made,
+    };
+  });
+}
+
+// The worktree a name or path points at: an existing linked worktree folder, or the one whose folder name or
+// branch (with worktree.branchPrefix) matches.
+export function findWorktree(cwd, ref) {
+  const all = listWorktrees(cwd);
+  const asPath = path.resolve(cwd, ref);
+  const byPath = all.find((w) => w.path === asPath || (fs.existsSync(asPath) && w.path === canonicalPath(asPath)));
+  if (byPath) return byPath;
+  const { config } = context(cwd);
+  const hits = all.filter((w) => w.name === ref || w.branch === ref || w.branch === `${config.worktree?.branchPrefix || ''}${ref}`);
+  if (hits.length > 1) throw new Error(`"${ref}" matches several worktrees: ${hits.map((w) => w.path).join(', ')}; pass the path`);
+  if (!hits.length) throw new Error(`No worktree named "${ref}" (wt.mjs list shows them)`);
+  return hits[0];
+}
+
+export function removeByRef(cwd, ref, { force = false } = {}) {
+  const w = findWorktree(cwd, ref);
+  if (w.made.startsWith('external') && !force) throw new Error(`${w.path} belongs to ${w.made.slice(10, -1)}; remove it there, or pass --force`);
+  if (w.locked) throw new Error(`${w.path} is locked (Claude Code locks the worktree of a running agent or background session); when that work is done: git worktree unlock "${w.path}"`);
+  return { path: w.path, ...removeWorktree(w.path) };
+}
+
+// Moves a worktree with git worktree move (git updates its own links both ways). The per-folder plugin installs
+// and the code graph name the old folder, so they are done again in the new one.
+export function moveWorktree(cwd, ref, { to } = {}) {
+  const { main, config } = context(cwd);
+  const w = findWorktree(cwd, ref);
+  const target = path.resolve(main, to || path.join(worktreesDir(main, config), w.name));
+  if (w.path === target) return { from: w.path, to: target, moved: false, reason: 'already there' };
+  if (fs.existsSync(target)) throw new Error(`${target} already exists`);
+  if (w.locked) throw new Error(`${w.path} is locked (Claude Code locks the worktree of a running agent or background session); close that session, then: git worktree unlock "${w.path}"`);
+  const inside = linkedWorktreeOf(path.resolve(cwd));
+  if (inside && inside === w.path) throw new Error('Run move from the main checkout or another folder, not from inside the worktree being moved');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  try { git(['worktree', 'move', w.path, target], main); }
+  catch (e) {
+    const msg = (e.stderr || e.message || '').toString().trim().split('\n').pop();
+    throw new Error(`git worktree move failed: ${msg}${/submodule/i.test(msg) ? ' (git cannot move a worktree with submodules: commit or push its work, remove it and create it again in the new folder)' : ''}`);
+  }
+  const now = canonicalPath(target);
+  // A worktree made by hand gets its own ports now, like session start would give it.
+  if (!readSlot(now)) writeSlot(main, now, config, { adopted: true });
+  const plugins = config.worktree?.plugins !== false ? repeatInstalls(main, now) : [];
+  const indexed = wantsIndex(main, config) ? buildIndex(now) : null;
+  return { from: w.path, to: now, moved: true, plugins: plugins.map((p) => ({ id: p.id, ok: p.ok })), indexed };
+}
+
+// Prepares a worktree another tool made, from the worktree's own folder or a path to it.
+export function setupWorktree(cwd, ref, { tool = 'other' } = {}) {
+  const { main, config } = context(cwd);
+  const wt = ref ? findWorktree(cwd, ref).path : linkedWorktreeOf(path.resolve(cwd));
+  if (!wt) throw new Error('Not inside a linked worktree; pass its path or name');
+  const own = readSlot(wt);
+  // A worktree the plugin made stays the plugin's; any other one is marked as the tool's, so it is never swept.
+  const external = own && !own.external && !own.adopted ? '' : tool;
+  const r = prepareWorktree(main, canonicalPath(wt), config, { external });
+  return { path: canonicalPath(wt), ...r, plugins: (r.plugins || []).map((p) => ({ id: p.id, ok: p.ok })) };
+}
+
+function print(flags, obj, text) { console.log(flags.json ? JSON.stringify(obj) : text); }
+
+if (isMain(import.meta.url)) {
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'force']);
+  const [cmd, ref] = _;
+  const cwd = process.cwd();
+  try {
+    if (cmd === 'create' && ref) {
+      const wt = createWorktree(ref, cwd);
+      print(flags, { path: wt, ...readSlot(wt) }, wt);
+    } else if (cmd === 'path' && ref) {
+      print(flags, findWorktree(cwd, ref), findWorktree(cwd, ref).path);
+    } else if (cmd === 'list') {
+      const all = listWorktrees(cwd);
+      const { main, config } = context(cwd);
+      const where = `Worktree folder: ${worktreesDir(main, config)}${config.worktree?.dir ? '' : ` (default ${DEFAULT_DIR}; set worktree.dir to move it)`}`;
+      print(flags, { dir: worktreesDir(main, config), worktrees: all }, [where, ...all.map((w) => `${w.name}  ${w.branch || '(detached)'}  ${w.slot != null ? `slot ${w.slot}` : 'no slot'}  ${w.made}${w.locked ? '  locked' : ''}${w.inDir ? '' : '  (outside the folder)'}\n  ${w.path}`)].join('\n'));
+    } else if (cmd === 'remove' && ref) {
+      const r = removeByRef(cwd, ref, { force: !!flags.force });
+      print(flags, r, r.removed ? `Removed ${r.path}.${r.reason ? ` ${r.reason}` : ''}` : r.reason);
+      if (!r.removed) process.exit(1);
+    } else if (cmd === 'move' && ref) {
+      const r = moveWorktree(cwd, ref, { to: typeof flags.to === 'string' ? flags.to : undefined });
+      print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
+    } else if (cmd === 'setup') {
+      const r = setupWorktree(cwd, ref, { tool: typeof flags.tool === 'string' ? flags.tool : 'other' });
+      print(flags, r, `Prepared ${r.path}: slot ${r.slot} (${Object.entries(r.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}).`);
+    } else {
+      console.error('Usage: wt.mjs create <name> | path <name> | list [--json] | remove <name|path> [--force] | move <name|path> [--to <folder>] | setup [path] [--tool <name>]');
+      process.exit(2);
+    }
+  } catch (e) { console.error(`zero-friction: ${e.message}`); process.exit(1); }
+}

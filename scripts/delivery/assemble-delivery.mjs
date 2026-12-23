@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds branch delivery/<id> in its own worktree (.claude/worktrees/delivery-<id>) and merges each block branch into it.
+// Builds branch delivery/<id> in its own worktree (<worktree.dir>/delivery-<id>) and merges each block branch into it.
 // The main checkout is never switched.
 // --prepare (no --branches needed): creates the delivery branch and worktree when missing and makes it the base the
 // next worktrees start from (worktree-base.mjs), so each block's worktree is built on the delivery branch with the
@@ -10,7 +10,8 @@ import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { loadConfig, gitRoot } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
 import { validId } from '../lib/delivery.mjs';
-import { writeSlot } from '../lib/worktrees.mjs';
+import { writeSlot, worktreeOfBranch } from '../lib/worktrees.mjs';
+import { worktreesDir } from '../lib/worktree-paths.mjs';
 import { setBase } from '../lib/worktree-base.mjs';
 
 export function assemble(cwd, id, branches, base, { prepare = false } = {}) {
@@ -18,12 +19,13 @@ export function assemble(cwd, id, branches, base, { prepare = false } = {}) {
   const root = gitRoot(cwd);
   if (!root) throw new Error('Not a git repository');
   const target = `delivery/${id}`;
-  const wt = path.join(root, '.claude', 'worktrees', `delivery-${id}`);
+  const { config } = loadConfig(root);
+  const wt = worktreeOfBranch(root, target) || path.join(worktreesDir(root, config), `delivery-${id}`);
   if (!fs.existsSync(path.join(wt, '.git'))) {
     fs.mkdirSync(path.dirname(wt), { recursive: true });
     const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${target}`], root);
     git(exists ? ['worktree', 'add', wt, target] : ['worktree', 'add', '-b', target, wt, base], root);
-    try { writeSlot(root, wt, loadConfig(root).config); } catch { /* ports are a convenience here */ }
+    try { writeSlot(root, wt, config); } catch { /* ports are a convenience here */ }
   }
   if (prepare) setBase(root, target, { by: `delivery ${id}` });
   const merged = []; let conflict = null;

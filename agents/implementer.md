@@ -9,7 +9,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 ## Before writing code
 
-1. Read `plan.md` and your `<block>.md` in the delivery folder of the main checkout (the folder that holds `.claude/worktrees/`; the delivery folder is not in git, so your worktree has no copy). If your block file says `Status: done`, stop and return its state.
+1. Read `plan.md` and your `<block>.md` in the delivery folder of the main checkout (the folder `git worktree list` prints first; your worktree may sit outside it, in `worktree.dir`, and the delivery folder is not in git, so your worktree has no copy). If your block file says `Status: done`, stop and return its state.
 2. Read the specs the plan lists. They hold the current behavior and the terms to use.
 3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules.
 4. Map what the change touches (callers, tests, exports, config) with codegraph if it is installed, otherwise with Grep. Climb the reuse ladder from the base rules before writing new code.

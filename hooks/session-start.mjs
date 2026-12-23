@@ -67,7 +67,7 @@ if (isMain(import.meta.url)) {
   // Leftover clean worktrees from earlier sessions (Claude Code does not always call WorktreeRemove).
   let swept = [];
   let adopted = [];
-  try { const { root, configured, config } = loadConfig(cwd); if (configured) { swept = sweepWorktrees(root); adopted = adoptWorktrees(root, config); } } catch {}
+  try { const { root, configured, config } = loadConfig(cwd); if (configured) { swept = sweepWorktrees(root, Date.now(), 6, config); adopted = adoptWorktrees(root, config); } } catch {}
   let note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
   if (adopted.length) note += `\n- Reserved ports for ${adopted.length} worktree(s) made outside the plugin: ${adopted.map((a) => `${path.basename(a.path)} (slot ${a.slot})`).join(', ')}. They are never removed automatically.`;
   // Tokens from /plugin configure reach Bash only through CLAUDE_ENV_FILE. Names only, never values.

@@ -8,6 +8,7 @@ import { readInput, deny, agentName, bumpCounter } from '../scripts/lib/hookio.m
 import { loadConfig, generatorCreating } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { isFrozen } from '../scripts/lib/gates.mjs';
+import { linkedWorktreeOf, mainCheckoutRoot } from '../scripts/lib/worktree-paths.mjs';
 
 const WRITE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const READ_ONLY = ['reviewer', 'researcher'];
@@ -34,9 +35,18 @@ export function generatorReminder(root, config, abs, key) {
   return `${rel} is the kind of file the "${g.name}" generator creates. Run it instead of writing the file by hand: preview with \`${g.command}${g.dryRun ? ` ${g.dryRun}` : ' --dry-run'}\`, then run it for real, and edit only what it does not cover. If this generator does not fit this file, write it again and say why in your report.`;
 }
 
+// The worktree a session is isolated in, or null: a linked worktree under .claude/worktrees, or one the plugin set
+// up anywhere else (worktree.dir, or another agent's worktree prepared with wt.mjs setup). A worktree made by hand
+// and only given ports (adopted) is not isolated.
 export function worktreeRoot(p) {
   const m = p.split(path.sep).join('/').match(/^(.*\/\.claude\/worktrees\/[^/]+)/);
-  return m ? m[1] : null;
+  if (m) return m[1].split('/').join(path.sep);
+  const top = linkedWorktreeOf(p);
+  if (!top) return null;
+  try {
+    const slot = JSON.parse(fs.readFileSync(path.join(top, '.zf-slot'), 'utf8'));
+    return slot.adopted ? null : top;
+  } catch { return null; }
 }
 
 if (isMain(import.meta.url)) {
@@ -72,7 +82,7 @@ if (isMain(import.meta.url)) {
   if (wt) {
     const rel = path.relative(wt, abs);
     // The delivery folder of the main checkout is the shared state channel; block agents write their block file there.
-    const mainRoot = wt.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
+    const mainRoot = mainCheckoutRoot(wt);
     const shared = path.relative(path.join(mainRoot, '.zero-friction', 'deliveries'), abs);
     if (!shared.startsWith('..') && !path.isAbsolute(shared)) process.exit(0);
     if (rel.startsWith('..') || path.isAbsolute(rel)) deny(`This session works in the worktree ${wt}. Writing to ${abs} would change another checkout; write inside the worktree.`);
