@@ -77,3 +77,26 @@ test('init, run against no skill, and compare: trigger rate, quiet near misses a
   assert.equal(cmp.json.trigger.baseline, 0);
   assert.ok(cmp.json.ci.diff > 0);
 });
+
+test('eval runs turn off the plugins in evals.pluginsOff in every arm, and can leave the base rules out', async () => {
+  const { runSetup, PLUGINS_OFF } = await import('../../scripts/evals/lib.mjs');
+  assert.deepEqual(runSetup({}).off, PLUGINS_OFF, 'the default list when the config names none');
+  assert.ok(PLUGINS_OFF.includes('context-mode@context-mode'));
+  assert.deepEqual(JSON.parse(runSetup({ evals: { pluginsOff: ['a@b', 'c@d'] } }, { on: ['c@d'] }).settings), { enabledPlugins: { 'a@b': false } }, 'the project or user list replaces the default; --plugins-on keeps one');
+  assert.deepEqual(runSetup({ evals: { pluginsOff: [] } }).off, [], 'an empty list turns nothing off');
+  assert.deepEqual(runSetup({ evals: { coreRules: false } }).env, { ZF_CORE_RULES: 'off' });
+
+  const root = repo({ version: 1, evals: { pluginsOff: ['my-style@market'], coreRules: false } });
+  write(root, '.claude/skills/using-acme-button/SKILL.md', SKILL);
+  write(root, 'evals/skills/using-acme-button/cases/example-1/prompt.md', '---\ntags: [trigger]\n---\nAdd a button.\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'skill');
+  const log = path.join(tmp('zf-log-'), 'args.jsonl');
+  const fake = FAKE.replace("out({ type: 'system', subtype: 'init' });", `require('fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({ settings: process.argv[process.argv.indexOf('--settings') + 1], core: process.env.ZF_CORE_RULES || '' }) + '\\n');\nout({ type: 'system', subtype: 'init' });`);
+  const bin = write(tmp('zf-bin-'), 'claude', fake); fs.chmodSync(bin, 0o755);
+  const r = run('evals/skill-evals.mjs', { cwd: root, env: { ZF_WORK_DIR: tmp('zf-work-'), ZF_CLAUDE_BIN: bin }, args: ['run', 'using-acme-button', '--model', 'claude-haiku-5-5', '--cases', 'example-1', '--runs', '1', '--baseline', 'none'] });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /plugins off in every arm: my-style@market; base rules off/);
+  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(calls.length, 2, 'both arms');
+  for (const c of calls) { assert.deepEqual(JSON.parse(c.settings), { enabledPlugins: { 'my-style@market': false } }); assert.equal(c.core, 'off'); }
+});

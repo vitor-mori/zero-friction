@@ -407,3 +407,10 @@ test('ports reserves a slot for a worktree made by hand instead of reusing the m
   assert.equal(JSON.parse(r.stdout).ports.storybook, 9010);
   assert.equal(JSON.parse(run('delivery/ports.mjs', { args: ['--json'], cwd: root }).stdout).slot, 0);
 });
+
+test('session start leaves the base rules out for an eval run that asks (ZF_CORE_RULES=off)', async () => {
+  const { buildContext } = await import('../../hooks/session-start.mjs');
+  const root = project();
+  assert.match(buildContext(root), /zero-friction base rules/);
+  assert.doesNotMatch(buildContext(root, Date.now(), { ZF_CORE_RULES: 'off' }), /zero-friction base rules/);
+});

@@ -20,6 +20,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { workRoot, roundDir, outWarning, listRounds, cleanRounds } from './workdir.mjs';
+import { runSetup } from '../../scripts/evals/lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -206,13 +207,15 @@ function check() {
 }
 
 // Runs each case with the real CLI (`claude -p`): real hooks, skills, agents and Workflow.
-// The plugin arm loads this folder with --plugin-dir; the baseline arm does not. Other style
-// plugins of the machine are turned off in both arms so they do not change the answers.
-const OTHER_PLUGINS_OFF = { enabledPlugins: { 'caveman@caveman': false, 'ponytail@ponytail': false, 'mattpocock-skills@claude-plugins-official': false } };
+// The plugin arm loads this folder with --plugin-dir; the baseline arm does not. context-mode and the style plugins
+// of the machine are turned off in both arms so they do not change the answers (scripts/evals/lib.mjs runSetup;
+// --plugins-on a@b keeps one, --core-rules off leaves the base rules out).
+const SETUP = runSetup({}, { on: String(opt('plugins-on', '')).split(',').filter(Boolean), coreRules: opt('core-rules', '') === 'off' ? false : undefined });
+const OTHER_PLUGINS_OFF = JSON.parse(SETUP.settings);
 const TOOLS = ['Read', 'Write', 'Edit', 'Bash', 'PowerShell', 'Glob', 'Grep', 'Skill', 'Agent', 'Workflow'];
 
 function claudeP(args, cwd, input, timeoutMs) {
-  return spawnSync('claude', args, { cwd, input, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024, env: process.env });
+  return spawnSync('claude', args, { cwd, input, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...SETUP.env } });
 }
 
 function judge(criteria, finalText, cwd) {
