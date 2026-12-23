@@ -13,6 +13,8 @@
 //   wt.mjs move <name|path> [--to <folder>]
 //                                 moves a worktree into worktree.dir (or --to), then installs the per-folder plugins
 //                                 again, rebuilds the code graph there and carries Claude Code's trust of the folder
+//   wt.mjs plugins                gives every worktree the main checkout's plugin versions and drops the install
+//                                 records of worktrees that are gone (session start does it too)
 //   wt.mjs setup [path] [--tool codex|gemini|...]
 //                                 prepares a worktree another tool made (ports, .worktreeinclude, install, plugins,
 //                                 code graph) without taking it over: the plugin never sweeps it
@@ -22,7 +24,7 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, gitRoot } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
 import { createWorktree, prepareWorktree, wantsIndex, buildIndex } from '../lib/worktree-create.mjs';
-import { removeWorktree, readSlot, portsOf, writeSlot } from '../lib/worktrees.mjs';
+import { removeWorktree, readSlot, portsOf, writeSlot, syncWorktreePlugins } from '../lib/worktrees.mjs';
 import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
 import { canonicalPath, repeatInstalls, dropInstalls } from '../lib/plugin-scope.mjs';
 import { moveTrust } from '../lib/claude-trust.mjs';
@@ -140,11 +142,18 @@ if (isMain(import.meta.url)) {
     } else if (cmd === 'move' && ref) {
       const r = moveWorktree(cwd, ref, { to: typeof flags.to === 'string' ? flags.to : undefined });
       print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''}${r.cleared?.length ? ` Records of the old folder dropped: ${r.cleared.join(', ')}.` : ''}${r.trust === 'moved' ? ' Claude Code\'s trust moved with it.' : r.trust === 'not trusted' ? ' The old folder was not trusted in Claude Code, so the new one is not either; open it once in Claude Code to trust it.' : String(r.trust).startsWith('not moved') ? ` Claude Code's trust ${r.trust}.` : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
+    } else if (cmd === 'plugins') {
+      const { main, config } = context(cwd);
+      const r = syncWorktreePlugins(main, config);
+      print(flags, r, [
+        ...r.aligned.map((a) => `${a.id} (${a.scope}) in ${a.wt}: ${a.from || 'missing'} -> ${a.to}`),
+        ...r.dropped.map((d) => `dropped ${d.id} for ${d.path} (folder gone)`),
+      ].join('\n') || 'Every worktree has the main checkout\'s plugin versions.');
     } else if (cmd === 'setup') {
       const r = setupWorktree(cwd, ref, { tool: typeof flags.tool === 'string' ? flags.tool : 'other' });
       print(flags, r, `Prepared ${r.path}: slot ${r.slot} (${Object.entries(r.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}).`);
     } else {
-      console.error('Usage: wt.mjs create <name> [--base <ref>] | path <name> | list [--json] | remove <name|path> [--force] | move <name|path> [--to <folder>] | setup [path] [--tool <name>]');
+      console.error('Usage: wt.mjs create <name> [--base <ref>] | path <name> | list [--json] | remove <name|path> [--force] | move <name|path> [--to <folder>] | plugins | setup [path] [--tool <name>]');
       process.exit(2);
     }
   } catch (e) { console.error(`zero-friction: ${e.message}`); process.exit(1); }

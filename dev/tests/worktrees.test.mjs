@@ -345,3 +345,55 @@ test('worktree.install auto runs the lockfile\'s frozen install', async () => {
   assert.equal(installCommandFor(d, 'make deps'), 'make deps');
   assert.equal(installCommandFor(d, ''), '');
 });
+
+test('worktrees follow the main checkout\'s plugin versions and records of gone worktrees are dropped', async () => {
+  const { alignInstalls, dropStaleInstalls } = await import('../../scripts/lib/plugin-scope.mjs');
+  const { root, dir } = outside();
+  const a = wt(root, 'create', 'A').stdout.trim(); const b = wt(root, 'create', 'B').stdout.trim();
+  const cache = tmp('zf-cache-'); const file = path.join(cache, 'installed_plugins.json');
+  const copy = tmp('zf-copy-');
+  const gone = path.join(dir, 'GONE'); const elsewhere = path.join(tmp('zf-x-'), 'not-mounted');
+  fs.writeFileSync(file, JSON.stringify({ version: 2, plugins: {
+    'zero-friction@zero-friction': [
+      { scope: 'local', projectPath: root, installPath: copy, version: '0.20.0' },
+      { scope: 'local', projectPath: a, installPath: '/old', version: '0.19.1', installedAt: 'then' },
+      { scope: 'local', projectPath: gone, installPath: '/old', version: '0.18.1' },
+      { scope: 'local', projectPath: elsewhere, installPath: '/old', version: '0.18.1' }],
+    'gone-copy@x': [{ scope: 'project', projectPath: root, installPath: path.join(copy, 'missing'), version: '2.0.0' }, { scope: 'project', projectPath: a, installPath: '/x', version: '1.0.0' }] } }));
+  const aligned = alignInstalls(root, [a, b], { file });
+  assert.deepEqual(aligned.map((x) => [path.basename(x.wt), x.id, x.from, x.to]), [['A', 'zero-friction@zero-friction', '0.19.1', '0.20.0'], ['B', 'zero-friction@zero-friction', null, '0.20.0']]);
+  let data = JSON.parse(fs.readFileSync(file, 'utf8')).plugins;
+  const recA = data['zero-friction@zero-friction'].find((r) => r.projectPath === a);
+  assert.deepEqual([recA.version, recA.installPath, recA.installedAt], ['0.20.0', copy, 'then']);
+  assert.equal(data['gone-copy@x'].find((r) => r.projectPath === a).version, '1.0.0', 'a main copy that is gone gives nothing to copy');
+  assert.deepEqual(alignInstalls(root, [a, b], { file }), [], 'nothing twice');
+  const dropped = dropStaleInstalls([dir, path.join(root, '.claude', 'worktrees')], { file });
+  assert.deepEqual(dropped, [{ id: 'zero-friction@zero-friction', path: gone }]);
+  data = JSON.parse(fs.readFileSync(file, 'utf8')).plugins;
+  assert.ok(data['zero-friction@zero-friction'].some((r) => r.projectPath === elsewhere), 'a folder outside the worktree folders is never dropped');
+  // The same through wt.mjs and at session start.
+  fs.writeFileSync(file, JSON.stringify({ version: 2, plugins: { 'zero-friction@zero-friction': [
+    { scope: 'local', projectPath: root, installPath: copy, version: '0.21.0' }, { scope: 'local', projectPath: a, installPath: copy, version: '0.20.0' }] } }));
+  const r = run('worktree/wt.mjs', { args: ['plugins', '--json'], cwd: root, env: { CLAUDE_CODE_PLUGIN_CACHE_DIR: cache } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.json.aligned.map((x) => [path.basename(x.wt), x.to]), [['A', '0.21.0'], ['B', '0.21.0']]);
+  fs.writeFileSync(file, JSON.stringify({ version: 2, plugins: { 'context-mode@context-mode': [
+    { scope: 'local', projectPath: root, installPath: copy, version: '2.1.7' }, { scope: 'local', projectPath: b, installPath: copy, version: '2.2.24' }] } }));
+  const ctx = run('hooks/session-start.mjs', { input: { cwd: a, hook_event_name: 'SessionStart' }, env: { CLAUDE_CODE_PLUGIN_CACHE_DIR: cache } }).json.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /Set the plugins of (A, B|B, A) to the main checkout's versions \(context-mode 2\.1\.7\)/);
+  assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).plugins['context-mode@context-mode'].every((x) => x.version === '2.1.7'), 'never a newer version than the main checkout\'s');
+});
+
+test('a duplicate record in another letter case is dropped on Windows, keeping the one spelled like the disk', async () => {
+  const { dropMisspelledInstalls } = await import('../../scripts/lib/plugin-scope.mjs');
+  const file = path.join(tmp('zf-cache-'), 'installed_plugins.json');
+  fs.writeFileSync(file, JSON.stringify({ version: 2, plugins: { 'zero-friction@zero-friction': [
+    { scope: 'local', projectPath: 'C:\\Dev\\mk-particles-lib', version: '0.20.0' },
+    { scope: 'local', projectPath: 'C:\\dev\\mk-particles-lib', version: '0.19.0' },
+    { scope: 'project', projectPath: 'C:\\dev\\mk-particles-lib', version: '0.18.0' }] } }));
+  const spell = () => 'C:\\Dev\\mk-particles-lib';
+  assert.deepEqual(dropMisspelledInstalls(['c:\\dev\\mk-particles-lib'], { file, platform: 'win32', spell }), [{ id: 'zero-friction@zero-friction', path: 'C:\\dev\\mk-particles-lib' }]);
+  const left = JSON.parse(fs.readFileSync(file, 'utf8')).plugins['zero-friction@zero-friction'];
+  assert.deepEqual(left.map((r) => `${r.scope} ${r.projectPath}`), ['local C:\\Dev\\mk-particles-lib', 'project C:\\dev\\mk-particles-lib'], 'a record with no correctly spelled twin stays');
+  assert.deepEqual(dropMisspelledInstalls(['/a'], { file, platform: 'linux' }), []);
+});

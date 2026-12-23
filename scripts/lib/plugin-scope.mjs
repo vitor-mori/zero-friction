@@ -135,3 +135,82 @@ export function dropInstalls(wt, { file = installedFile(), platform = process.pl
   });
   return dropped;
 }
+
+// Brings each worktree's per-folder install records to the main checkout's: the same version and copy on disk for
+// every plugin the main checkout has with project or local scope. `claude plugin update` run inside a worktree can
+// answer "already at the latest version" (it compares with the newest install anywhere) and leave the worktree's
+// record behind, and an update in the main checkout never reaches the worktrees. Only records whose main copy is still
+// on disk are copied. Returns [{ wt, id, scope, from, to }] for each record added or changed.
+export function alignInstalls(root, wts, { file = installedFile(), platform = process.platform, now = new Date() } = {}) {
+  const changed = [];
+  editInstalled(file, (data) => {
+    for (const [id, entry] of Object.entries(data.plugins || {})) {
+      let list = records(entry);
+      for (const scope of ['project', 'local']) {
+        // The record spelled like the folder on disk wins over a duplicate in another letter case.
+        const mains = list.filter((r) => r.scope === scope && samePath(r.projectPath, root, platform) && r.installPath && fs.existsSync(r.installPath));
+        const main = mains.find((r) => r.projectPath === root) || mains.sort((x, y) => String(y.lastUpdated || '').localeCompare(String(x.lastUpdated || '')))[0];
+        if (!main) continue;
+        for (const wt of wts) {
+          if (samePath(wt, root, platform)) continue;
+          const i = list.findIndex((r) => r.scope === scope && samePath(r.projectPath, wt, platform));
+          const had = i >= 0 ? list[i] : null;
+          if (had && had.version === main.version && had.installPath === main.installPath) continue;
+          const rec = { ...main, projectPath: had ? had.projectPath : wt, installedAt: had?.installedAt || now.toISOString(), lastUpdated: now.toISOString() };
+          list = had ? list.map((r, j) => (j === i ? rec : r)) : [...list, rec];
+          changed.push({ wt, id, scope, from: had?.version || null, to: main.version || null });
+        }
+      }
+      if (changed.some((c) => c.id === id)) data.plugins[id] = list;
+    }
+    return changed.length > 0;
+  });
+  return changed;
+}
+
+// Drops project and local records of folders that no longer exist inside `dirs` (the worktree folders), left by a
+// worktree removed or moved before the plugin cleaned up after itself. Folders elsewhere are never touched: a record
+// for a path that is not there may be a drive not mounted now. Returns [{ id, path }].
+export function dropStaleInstalls(dirs, { file = installedFile(), platform = process.platform, exists = fs.existsSync } = {}) {
+  const dropped = [];
+  const inside = (p) => dirs.some((d) => norm(p, platform).startsWith(norm(d, platform) + '/'));
+  editInstalled(file, (data) => {
+    for (const [id, entry] of Object.entries(data.plugins || {})) {
+      const list = records(entry);
+      const keep = list.filter((r) => {
+        const stale = (r.scope === 'project' || r.scope === 'local') && r.projectPath && inside(r.projectPath) && !exists(r.projectPath);
+        if (stale) dropped.push({ id, path: r.projectPath });
+        return !stale;
+      });
+      if (keep.length === list.length) continue;
+      if (keep.length) data.plugins[id] = Array.isArray(entry) ? keep : keep[0];
+      else delete data.plugins[id];
+    }
+    return dropped.length > 0;
+  });
+  return dropped;
+}
+
+// Drops records of `folders` spelled in another letter case than the folder on disk, when a record spelled like the
+// disk exists for the same plugin and scope (Windows and macOS only; elsewhere the case is part of the path).
+// Claude Code matches the session's folder by its exact spelling, so the other one is a leftover. Returns [{ id, path }].
+export function dropMisspelledInstalls(folders, { file = installedFile(), platform = process.platform, spell = canonicalPath } = {}) {
+  if (platform !== 'win32' && platform !== 'darwin') return [];
+  const dropped = [];
+  const disk = folders.map((f) => spell(f));
+  editInstalled(file, (data) => {
+    for (const [id, entry] of Object.entries(data.plugins || {})) {
+      const list = records(entry);
+      const keep = list.filter((r) => {
+        if (r.scope !== 'project' && r.scope !== 'local') return true;
+        const d = disk.find((x) => samePath(x, r.projectPath, platform));
+        if (!d || r.projectPath === d || !list.some((o) => o !== r && o.scope === r.scope && o.projectPath === d)) return true;
+        dropped.push({ id, path: r.projectPath });
+        return false;
+      });
+      if (keep.length !== list.length) data.plugins[id] = Array.isArray(entry) ? keep : keep[0];
+    }
+    return dropped.length > 0;
+  });
+  return dropped;
+}

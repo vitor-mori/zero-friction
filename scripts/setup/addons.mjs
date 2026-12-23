@@ -147,6 +147,9 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
     const here = recs.some((r) => r.scope === 'user' || ((r.scope === 'project' || r.scope === 'local') && samePath(r.projectPath, root)));
     return { id: c.id, installed: here, enabled: enabled[c.id] !== false, marketplace: !!known[c.marketplace] };
   });
+  // Companions go in the scope zero-friction itself has here (local when it was installed for this machine only).
+  const own = [].concat(installed['zero-friction@zero-friction'] || []).find((r) => (r.scope === 'project' || r.scope === 'local') && samePath(r.projectPath, root));
+  const pluginScope = own?.scope || 'project';
   const ff = ffmpegSource({ env, config, layers, root, dirs });
   const packs = loadPacks().filter((p) => p.mcp?.name && Object.values(config.stackSkills || {}).flat().concat((config.projects || []).flatMap((x) => [].concat(x.stackSkills ? (Array.isArray(x.stackSkills) ? x.stackSkills : Object.values(x.stackSkills).flat()) : []))).includes(p.skill));
   return {
@@ -155,6 +158,7 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
     ffmpeg: { bin: ff.bin, source: ff.source, stale: ff.stale },
     atlassian: atlassianServers(root, { home, env }),
     plugins: companions,
+    pluginScope,
     mcp: packs.map((p) => ({ name: p.mcp.name, pack: p.skill, install: p.mcp.install, present: present({ name: p.mcp.name, install: p.mcp.install }) })),
     remote: env.CLAUDE_CODE_REMOTE === 'true',
   };
@@ -234,8 +238,9 @@ export function plan(state, config, { only = [], platform = process.platform, en
     const st = state.plugins.find((x) => x.id === c.id) || {};
     if (!st.installed && !which('claude', env, extraBinDirs(env.HOME || os.homedir(), env))) steps.push({ addon: 'plugins', kind: 'note', why: `${c.id} is not installed and the claude command is not on PATH: in Claude Code run /plugin marketplace add ${c.repo}, then /plugin install ${c.id}` });
     else if (!st.installed) {
-      if (!st.marketplace) steps.push({ addon: 'plugins', kind: 'wire', run: `claude plugin marketplace add ${c.repo} --scope project`, why: `marketplace of ${c.id}` });
-      steps.push({ addon: 'plugins', kind: 'install', run: `claude plugin install ${c.id} --scope project`, why: `${c.id} ${c.why}; a companion, not a dependency, so evals can turn it off` });
+      const scope = state.pluginScope || 'project';
+      if (!st.marketplace) steps.push({ addon: 'plugins', kind: 'wire', run: `claude plugin marketplace add ${c.repo} --scope ${scope}`, why: `marketplace of ${c.id}` });
+      steps.push({ addon: 'plugins', kind: 'install', run: `claude plugin install ${c.id} --scope ${scope}`, why: `${c.id} ${c.why}; a companion, not a dependency, so evals can turn it off` });
     } else if (!st.enabled) steps.push({ addon: 'plugins', kind: 'note', why: `${c.id} is installed but turned off in the settings; turn it on in /plugin, or add it to addons.plugins.skip` });
   }
   if (want('mcp') && a.mcp.enabled) {
