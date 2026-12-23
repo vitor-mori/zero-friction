@@ -182,7 +182,9 @@ test('report-format accepts markdown sections or JSON keys and ignores other age
   assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:implementer', last_assistant_message: md } }).stdout, '');
   const json = '{"done":"x","pendingDecisions":[],"files":[],"publicApiChanged":false}';
   assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'implementer', last_assistant_message: json } }).stdout, '');
-  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'reviewer', last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone' } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'reviewer', last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone\n## Rules applied\nrepo-angular' } }).stdout, '');
+  // The reviewer says which project rules it read, so the person sees the rules the review really used.
+  assert.match(run('hooks/report-format.mjs', { input: { agent_type: 'reviewer', session_id: `rules-${Date.now()}`, last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone' } }).json.reason, /Rules applied/);
   assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'Explore', last_assistant_message: 'free text' } }).stdout, '');
 });
 

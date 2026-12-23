@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Takes the before or after screenshots of one story or page for a delivery: one per viewport × theme from the
 // config's `evidence` settings, saved into the delivery's evidence folder and listed in its index.md.
-// Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <storybook url>] | --url <url>) [--name <short>] [--note "..."] [--json]
+// Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <storybook url>] | --url <url> | --playground <name>) [--name <short>] [--note "..."] [--json]
 // Exit 3 when Playwright is not installed; 1 when the page logged console errors (the shots are still saved).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { evidenceSettings, shotName, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
-import { storyUrls, resolveBase } from '../ui/capture.mjs';
+import { storyUrls, resolveBase, resolvePage } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { collect } from './collect.mjs';
 
@@ -42,17 +42,17 @@ export async function shoot(pw, { target, name, label, settings, outDir }) {
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const label = flags.label;
-  if (typeof flags.id !== 'string' || !['before', 'after'].includes(label) || (!flags.story && !flags.url)) {
-    console.error('Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <url>] | --url <url>) [--name <short>] [--note "..."] [--json]');
+  if (typeof flags.id !== 'string' || !['before', 'after'].includes(label) || (!flags.story && !flags.url && !flags.playground)) {
+    console.error('Usage: shoot.mjs --id <delivery> --label before|after (--story <id> [--base <url>] | --url <url> | --playground <name>) [--name <short>] [--note "..."] [--json]');
     process.exit(2);
   }
   const { root, config } = loadConfig();
   const settings = evidenceSettings(config);
   let target, link, name;
   if (flags.story) {
-    const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, currentPorts().ports.storybook);
+    const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, currentPorts().ports);
     ({ iframe: target, link } = storyUrls(base, flags.story)); name = flags.story;
-  } else { target = link = flags.url; name = typeof flags.name === 'string' ? flags.name : (new URL(flags.url).pathname.split('/').filter(Boolean).pop() || 'page').replace(/\.[a-z]+$/i, ''); }
+  } else { target = link = resolvePage(flags, config, currentPorts().ports); name = typeof flags.name === 'string' ? flags.name : typeof flags.playground === 'string' && new URL(target).pathname === '/' ? flags.playground : (new URL(target).pathname.split('/').filter(Boolean).pop() || 'page').replace(/\.[a-z]+$/i, ''); }
   const pw = await loadPlaywright(root);
   if (!pw) { console.error(`Playwright is not installed. Open ${link} by hand, or install it with the person's yes.`); process.exit(3); }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-shoot-'));

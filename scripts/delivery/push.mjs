@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// Pushes the current branch after the checks a branch must pass before it leaves the machine.
+// The remote name is the branch without worktree.branchPrefix, with worktree.remotePrefix in front, so a worktree
+// branch "DEV-1234" (or "worktree-DEV-1234") reaches the remote as "<remotePrefix>DEV-1234".
+// gitHost.push, when set, is the project's own push command and runs in place of git push
+// ({branch} the local branch, {remoteBranch} the name on the remote, {force} "--force" when asked).
+// Usage: push.mjs [--force] [--dry-run] [--json]
+// Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig } from '../lib/config.mjs';
+import { tryGit, sh } from '../lib/run.mjs';
+import { trackedDeliveryFiles } from './close-plan.mjs';
+import { gateSingle } from '../commits/commit.mjs';
+import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
+
+export function remoteName(branch, config) {
+  const w = config.worktree || {};
+  const bare = w.branchPrefix && branch.startsWith(w.branchPrefix) ? branch.slice(w.branchPrefix.length) : branch;
+  return `${w.remotePrefix || ''}${bare}`;
+}
+
+// Everything that stops a push, as plain sentences. Empty means the branch may go.
+export function pushProblems(root, config, branch) {
+  const problems = [];
+  const base = config.gitHost?.baseBranch || 'main';
+  const def = (tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root) || '').replace(/^origin\//, '');
+  const remote = remoteName(branch, config);
+  if (!branch || branch === 'HEAD') problems.push('no branch is checked out (detached HEAD)');
+  else if ([base, def].filter(Boolean).includes(remote) || [base, def].filter(Boolean).includes(branch)) problems.push(`"${remote}" is the base branch; work reaches it only through a PR or the delivery integration`);
+  if (remote !== branch && tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${remote}`], root)) problems.push(`a different local branch is already named "${remote}"; pushing would overwrite its remote copy`);
+  const plans = trackedDeliveryFiles(root, config);
+  if (plans.length && !config.deliveriesInGit) problems.push(`delivery plans are in git (${plans.slice(0, 3).join(', ')}): close-plan.mjs --check says how to take them out`);
+  else if (plans.length) problems.push(`delivery plans are still in the branch (${plans.slice(0, 3).join(', ')}): untrack them in a last commit (delivering, step 2)`);
+  const single = gateSingle(root, config);
+  if (single) problems.push(single);
+  const frozen = frozenChanges(root, config);
+  if (frozen.length) problems.push(`frozen files changed (paths.frozen): ${frozen.join(', ')}; restore them, they belong to a released version`);
+  const mirror = mirrorDiff(root, config);
+  if (mirror.length) problems.push(`${describeMirror(mirror)}; run mirror.mjs sync and commit`);
+  return problems;
+}
+
+export function pushCommand(root, config, branch, force) {
+  const remote = remoteName(branch, config);
+  if (config.gitHost?.push) return config.gitHost.push.replaceAll('{branch}', branch).replaceAll('{remoteBranch}', remote).replaceAll('{force}', force ? '--force' : '').replace(/\s+/g, ' ').trim();
+  // --force-with-lease with the expected value: refused when someone else pushed since our last fetch.
+  const sha = force ? tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote}`], root) : null;
+  const lease = force ? ` --force-with-lease=${remote}:${sha || ''}` : '';
+  return `git push${lease} -u origin ${branch}:refs/heads/${remote}`;
+}
+
+if (isMain(import.meta.url)) {
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run']);
+  const { root, config } = loadConfig();
+  const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
+  const problems = pushProblems(root, config, branch);
+  const command = pushCommand(root, config, branch, !!flags.force);
+  const result = { branch, remoteBranch: remoteName(branch, config), command, problems };
+  if (problems.length) {
+    console.log(flags.json ? JSON.stringify(result, null, 2) : `Not pushed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
+    process.exit(1);
+  }
+  if (flags['dry-run']) { console.log(flags.json ? JSON.stringify(result, null, 2) : `Would run: ${command}`); process.exit(0); }
+  const r = sh(command, root, 300000);
+  const rejected = /\b(rejected|stale info|non-fast-forward|fetch first)\b/i.test(r.output);
+  const out = { ...result, pushed: r.ok, output: r.output.trim().split('\n').slice(-8).join('\n'), ...(rejected ? { remoteChanged: true } : {}) };
+  if (flags.json) console.log(JSON.stringify(out, null, 2));
+  else {
+    process.stdout.write(r.output);
+    if (!r.ok && rejected) console.error(`The remote ${out.remoteBranch} has commits this branch does not have. Fetch and look at them before anything else; do not force over them.`);
+    else if (!r.ok) console.error('The push failed; the output above says why (access, network, a server hook).');
+  }
+  process.exit(r.ok ? 0 : 3);
+}

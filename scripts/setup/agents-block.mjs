@@ -28,7 +28,8 @@ export function commandLines(config, root) {
   const full = (c.fullCheck || []).map((x) => (typeof x === 'string' ? { name: 'full', run: x } : x)).filter((x) => x.run);
   if (full.length) lines.push(`- Checks before a PR: ${full.map((x) => `${x.name} \`${x.run}\``).join(', ')}.`);
   if ((c.affectedChecks || []).length || c.affectedTests) lines.push(`- Checks for what changed: ${[...(c.affectedChecks || []), c.affectedTests].filter(Boolean).map((x) => `\`${x}\``).join(', ')}.`);
-  const lint = Object.entries(c.lintFile || {}).map(([g, cmd]) => `\`${cmd}\` for ${g}`);
+  // Globs go in backticks: bare, a Markdown formatter reads their * as emphasis and rewrites them (**/*.ts → **/_.ts).
+  const lint = Object.entries(c.lintFile || {}).map(([g, cmd]) => `\`${cmd}\` for \`${g}\``);
   if (lint.length) lines.push(`- Lint one file: ${lint.join('; ')}.`);
   if (root && fs.existsSync(path.join(root, 'nx.json'))) lines.push('- Workspace: Nx. Run tasks with `nx run <project>:<target>` or `nx affected -t <target>`; read a project\'s targets with `nx show project <name> --json`.');
   if (root && fs.existsSync(path.join(root, 'package.json'))) {

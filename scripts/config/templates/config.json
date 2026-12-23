@@ -10,7 +10,8 @@
     "decisions": "docs/adr",
     "glossary": "docs/GLOSSARY.md",
     "evidence": "",
-    "backlog": "docs/backlog"
+    "backlog": "docs/backlog",
+    "frozen": []
   },
   "deliveriesInGit": false,
   "staleDeliveryDays": 3,
@@ -19,7 +20,8 @@
     "lintFile": { "**/*.{ts,js,mjs}": "npx eslint {file}" },
     "affectedChecks": ["npx tsc --noEmit -p tsconfig.json"],
     "affectedTests": "npx vitest related --run {files}",
-    "fullCheck": [{ "name": "test", "run": "npm test" }]
+    "fullCheck": [{ "name": "test", "run": "npm test" }],
+    "changedLines": []
   },
   "maxGateAttempts": 3,
   "sizing": {
@@ -38,7 +40,7 @@
     "exclude": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/target/**", "**/.dart_tool/**", "**/generated/**", "**/*.{spec,test}.*", "**/*Test.java", "**/*_test.{go,dart}"],
     "command": ""
   },
-  "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "" },
+  "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "", "push": "" },
   "tracker": { "kind": "none", "connection": "", "issuePattern": "" },
   "commits": {
     "convention": "auto",
@@ -54,12 +56,15 @@
     "breaking": "both",
     "breakingType": "breaking",
     "changeLines": "",
+    "changeLinesOrder": "any",
+    "changeLinesFirst": false,
     "forbidFooters": [],
     "landing": "squash",
     "command": "",
     "check": ""
   },
-  "changelog": { "source": "auto", "tool": "", "preview": "", "renderer": "" },
+  "changelog": { "source": "auto", "tool": "", "preview": "", "renderer": "", "tagPattern": "" },
+  "mirror": [],
   "issueUpdates": {
     "mode": "ask",
     "on": { "start": [], "planned": [], "implemented": ["comment"], "prOpened": ["link"], "merged": [] },

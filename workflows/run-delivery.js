@@ -48,6 +48,7 @@ const BLOCK_REPORT = {
   },
   required: ['status', 'summary', 'pendingDecisions', 'blockFile', 'branch'],
 };
+const STEP_REPORT = { type: 'object', properties: { ok: { type: 'boolean' }, note: { type: 'string' } }, required: ['ok'] };
 const FIX_REPORT = { ...BLOCK_REPORT, required: ['status', 'summary', 'pendingDecisions', 'blockFile'] };
 const CHECK_REPORT = {
   type: 'object',
@@ -63,8 +64,9 @@ const REVIEW_REPORT = {
   properties: {
     findings: { type: 'array', items: { type: 'object', properties: { severity: { type: 'string', enum: ['blocker', 'suggestion'] }, file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' } }, required: ['severity', 'problem'] } },
     pendingDecisions: { type: 'array', items: { type: 'string' } },
+    rulesApplied: { type: 'array', items: { type: 'string' } },
   },
-  required: ['findings', 'pendingDecisions'],
+  required: ['findings', 'pendingDecisions', 'rulesApplied'],
 };
 const FINAL_REPORT = {
   type: 'object',
@@ -85,11 +87,19 @@ function implementPrompt(b) {
   ].join('\n');
 }
 
-const result = { status: 'done', delivery, blocks: [], decisions: [], findings: [], branch: '', pr: '' };
+const result = { status: 'done', delivery, blocks: [], decisions: [], findings: [], rulesApplied: [], branch: '', pr: '' };
 
 // ---- Implement ----
 phase('Implement');
 const failedBlocks = new Set();
+// The delivery branch exists before the first block and is the base new worktrees start from, so every block
+// builds on it (work already on the delivery branch included), not on the remote's base branch. A block that
+// depends on another merges that block's branch itself (implementPrompt).
+const prepare = await agent([
+  `Run ${script('delivery/assemble-delivery.mjs')} ${delivery} --prepare --base ${base} --json from the main checkout.`,
+  'Do nothing else. Return the JSON: ok (true when it exited 0), note (its error line otherwise).',
+].join('\n'), { schema: STEP_REPORT, label: 'prepare delivery branch' });
+if (!prepare || !prepare.ok) log(`delivery branch not prepared (${(prepare && prepare.note) || 'no report'}); blocks start from the base branch`);
 for (const wave of waves(blocks)) {
   const runnable = wave.filter((b) => !b.dependsOn.some((d) => failedBlocks.has(d)));
   for (const b of wave) if (!runnable.includes(b)) { failedBlocks.add(b.name); result.blocks.push({ name: b.name, status: 'skipped', summary: 'a block it depends on did not finish' }); }
@@ -143,7 +153,8 @@ const reviewPrompt = (lenses) => [
   'You are the zero-friction reviewer; you are read-only.',
   `Review branch delivery/${delivery} against ${base} (git diff ${base}...delivery/${delivery}) with these lenses: ${lenses.join(', ')}.`,
   `The plan is ${dir}/plan.md; the specs it lists say what is right.`,
-  'Return the JSON: findings (severity blocker or suggestion, file, problem, fix) and pendingDecisions (only what the person must decide).',
+  'For the project-rules lens, read the SKILL.md files that config.mjs for <file> lists in skillFiles for each touched file.',
+  'Return the JSON: findings (severity blocker or suggestion, file, problem, fix), pendingDecisions (only what the person must decide) and rulesApplied (the skills you read).',
 ].join('\n');
 const reviews = input.parallelReview
   ? await Promise.all(LENSES.map((l) => agent(reviewPrompt([l]), { schema: REVIEW_REPORT, label: `review ${l}`, agentType: 'zero-friction:reviewer' })))
@@ -151,6 +162,7 @@ const reviews = input.parallelReview
 for (const r of reviews) {
   if (!r) continue;
   result.findings.push(...(r.findings || []));
+  for (const x of r.rulesApplied || []) if (!result.rulesApplied.includes(x)) result.rulesApplied.push(x);
   for (const d of r.pendingDecisions || []) result.decisions.push({ block: 'review', decision: d });
 }
 if (result.decisions.length) {
@@ -187,7 +199,7 @@ result.branch = `delivery/${delivery}`;
 if (mode === 'pr') {
   const fin = await agent([
     `Open the pull request for delivery ${delivery}. Follow step 3 of ${pluginRoot}/skills/delivering/SKILL.md and the reference for the git host in .zero-friction/config.json (gitHost).`,
-    `Push branch delivery/${delivery} and open one PR into ${base} with a short summary from ${dir}/plan.md and the issue key when there is one.`,
+    `Check out delivery/${delivery}, push it with node ${pluginRoot}/scripts/delivery/push.mjs (never git push directly; it runs the checks a branch must pass and the project's own push command), and open one PR into ${base} with a short summary from ${dir}/plan.md and the issue key when there is one.`,
     'Do not merge and do not watch the pipeline; the main session does that with the person.',
     'Return the JSON: ok, pr (the URL), note (one line when something failed).',
   ].join('\n'), { schema: FINAL_REPORT, label: 'open PR' });

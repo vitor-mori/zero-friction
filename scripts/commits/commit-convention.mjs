@@ -144,6 +144,8 @@ export function settingsOf(config = {}) {
     breaking: ['both', 'bang', 'footer', 'type'].includes(c.breaking) ? c.breaking : 'both',
     breakingType: typeof c.breakingType === 'string' && c.breakingType ? c.breakingType : 'breaking',
     changeLines: typeof c.changeLines === 'string' ? c.changeLines : '',
+    changeLinesOrder: c.changeLinesOrder === 'types' ? 'types' : 'any',
+    changeLinesFirst: c.changeLinesFirst === true,
     forbidFooters: Array.isArray(c.forbidFooters) ? c.forbidFooters : [],
     landing: ['squash', 'single', 'merge'].includes(c.landing) ? c.landing : 'squash',
     command: typeof c.command === 'string' ? c.command : '',
@@ -229,8 +231,25 @@ export function checkMessage(message, { convention = 'conventional', settings = 
   if (settings.changeLines) {
     const re = changeLineRegex(settings.changeLines);
     const lines = body.split('\n').filter((l) => re.test(l));
+    // A line that starts like a change line but does not parse (a broken type) would be dropped by the renderer.
+    const prefix = settings.changeLines.split('{type}')[0].trim();
+    if (prefix) for (const l of body.split('\n')) if (l.trim().startsWith(prefix) && !re.test(l)) errors.push(`"${l.trim().slice(0, 60)}" starts like a change line but does not read as "${settings.changeLines}"`);
     if (!lines.length) errors.push(`list each change in the body as "${settings.changeLines.replace('{type}', 'type').replace('{text}', 'what changed')}"`);
     for (const l of lines) { const t = re.exec(l).groups.type; if (!settings.types.includes(t)) errors.push(`"${t}" in "${l.trim()}" is not one of the types`); }
+    if (lines.length && settings.changeLinesFirst) {
+      const firstText = body.split('\n').find((l) => l.trim());
+      if (firstText !== undefined && !re.test(firstText)) errors.push('the change lines come first in the body, right after the blank line under the first line');
+      else {
+      const block = body.split('\n').filter((l) => l.trim());
+      const lastLine = block.findIndex((l) => !re.test(l));
+      if (lastLine >= 0 && block.slice(lastLine).some((l) => re.test(l))) errors.push('keep the change lines together, before any other text');
+      }
+    }
+    if (settings.changeLinesOrder === 'types') {
+      const rank = lines.map((l) => settings.types.indexOf(re.exec(l).groups.type));
+      const bad = rank.findIndex((r, i) => i > 0 && r >= 0 && rank[i - 1] > r);
+      if (bad > 0) errors.push(`order the change lines by type as listed (${settings.types.join(', ')}): "${lines[bad].trim()}" comes before "${lines[bad - 1].trim()}"`);
+    }
   }
   return errors;
 }
@@ -241,12 +260,15 @@ export function changeLineRegex(template) {
   return new RegExp(`^\\s*${esc}\\s*$`);
 }
 
+const rankOf = (settings, t) => { const i = settings.types.indexOf(t); return i < 0 ? settings.types.length : i; };
+
 export function buildMessage({ type, scope = '', subject, body = '', breaking = '', issue = '', changes = [] }, { convention = 'conventional', settings = settingsOf({}) } = {}) {
   let sc = scope;
   if (breaking && settings.breaking === 'type') type = settings.breakingType;
   const bang = breaking && ['both', 'bang'].includes(settings.breaking);
   const footerBreak = breaking && ['both', 'footer'].includes(settings.breaking);
-  const list = settings.changeLines ? changes.map((c) => settings.changeLines.replace('{type}', c.type).replace('{text}', c.text)) : [];
+  const ordered = settings.changeLinesOrder === 'types' ? [...changes].sort((a, b) => rankOf(settings, a.type) - rankOf(settings, b.type)) : changes;
+  const list = settings.changeLines ? ordered.map((c) => settings.changeLines.replace('{type}', c.type).replace('{text}', c.text)) : [];
   let subj = String(subject || '').trim().replace(/\.$/, '');
   if (issue && settings.issueKey === 'scope' && !sc) sc = issue;
   if (issue && settings.issueKey === 'subject') subj = `${issue} ${subj}`;
@@ -306,7 +328,8 @@ if (isMain(import.meta.url)) {
     process.exit(errors.length ? 1 : 0);
   } else if (cmd === 'message') {
     if (!str(flags.subject) || (r.convention === 'conventional' && !str(flags.type))) { console.error('Usage: commit-convention.mjs message --type <t> --subject "..." [--scope s] [--body "..."] [--breaking "..."] [--issue KEY]'); process.exit(2); }
-    const changes = str(flags.changes).split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const i = x.indexOf(':'); return { type: x.slice(0, i).trim(), text: x.slice(i + 1).trim() }; });
+    // A ";" separates changes only before "<type>:", so a ";" inside one change's text stays in it.
+    const changes = str(flags.changes).split(/;\s*(?=[a-z][a-z0-9-]*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const i = x.indexOf(':'); return { type: x.slice(0, i).trim(), text: x.slice(i + 1).trim() }; });
     const text = buildMessage({ type: str(flags.type), scope: str(flags.scope), subject: str(flags.subject), body: str(flags.body), breaking: str(flags.breaking), issue: str(flags.issue), changes }, { convention: r.convention, settings: r.settings });
     const errors = checkMessage(text, { convention: r.convention, settings: r.settings, scopes });
     process.stdout.write(text);

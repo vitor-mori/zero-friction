@@ -34,14 +34,16 @@ Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" --check`. Exit
 
 ```bash
 git rm -r --cached .zero-friction/deliveries/<id>
-git commit -m "Remove delivery plan <id> from the branch"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit.mjs" --file <message file>
 ```
+
+The message follows `writing-commit-messages`; with `commits.landing: "single"` the script amends the branch's one commit instead of adding one.
 
 Verify: `--check` exits 0. Then avoid `git add -A` for the rest of the delivery, which would stage the folder again.
 
 ## 3. Push and open the PR
 
-Push the delivery branch (`delivery/<id>`, or the branch the small request was made on) and open the PR against `gitHost.baseBranch`. Title and body are written for people, in `languages.release`:
+Push with `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/push.mjs"`, never with `git push` directly: it refuses the base branch, a branch with more than one commit when `commits.landing` is "single", delivery plans still in git, changed files under `paths.frozen` and mirrors out of sync (`mirror`), each with the fix to run; it publishes the branch under its remote name (`worktree.branchPrefix` taken off, `worktree.remotePrefix` put on) and runs the project's own push command when `gitHost.push` is set. After an amend or a squash pass `--force`, which pushes with a lease and stops when someone else pushed meanwhile (exit 3: fetch and look before anything else). Then open the PR from that branch (`delivery/<id>`, or the branch the small request was made on) against `gitHost.baseBranch`. Title and body are written for people, in `languages.release`:
 
 - **Title:** what changes in a few words, in the project's commit convention (`writing-commit-messages`), because with squash merges the title becomes the commit the changelog tools read: `feat(text-field): outline border on form fields` with the key where `commits.issueKey` says, or "PRT-123 Outline border on form fields" when the convention is `none`. Check it with `commit-convention.mjs check`. With `commits.landing: "single"`, the branch's one commit carries that message and the title repeats its first line.
 - **Body:** what changes and why (two to four sentences, from the plan's State summary or the session); the specs touched, as links; the checks that ran; evidence (attached in step 7, or the link to the kept files when `paths.evidence` is set); a "Breaking changes" section only when something breaks, with who is affected and a link to the changelog entry; a "Left out" line only when something was left out.
@@ -102,7 +104,7 @@ Verify: `git diff origin/<base>...HEAD -- <specs path>` shows exactly one new ro
 
 ## 8. Rebase if needed, then merge
 
-If the base moved and the host reports a conflict or requires an up-to-date branch: `git fetch`, `git rebase origin/<base>`, resolve the conflicts, run step 1 again, `git push --force-with-lease`, and wait for green again (step 4). A conflict in files another open delivery owns is a question for the person, not a guess.
+If the base moved and the host reports a conflict or requires an up-to-date branch: `git fetch`, `git rebase origin/<base>`, resolve the conflicts, run step 1 again, `push.mjs --force`, and wait for green again (step 4). A conflict in files another open delivery owns is a question for the person, not a guess.
 
 Merge as `commits.landing` says: squash by default, using the checked title and body as the squash message (not the host's default list of commits); `single`, a merge of the branch's one commit; `merge`, the repository's own method. Delete the remote branch.
 

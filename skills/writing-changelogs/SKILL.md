@@ -58,6 +58,8 @@ Migration steps for a breaking change:
 
 A breaking change is written only after the person's OK (base rule 4). The OK covers the entry; no compatibility shim or deprecated alias is added unless the person asks for one.
 
+Before calling a change breaking, ask whether the thing was ever released: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/published.mjs" <file> [--symbol <name>]` reads the last release tag (`changelog.tagPattern`, such as `{project}@*`). A file or name added since that tag reached nobody yet, so changing it needs no migration entry, only the entry for the addition itself.
+
 ## 4. Usage skill
 
 In a library project, the consumer usage skill changes only when the way to use the package changes. Hand that to `authoring-skills`; this skill does not rewrite usage text.

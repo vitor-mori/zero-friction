@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { repo, write, run, git, tmp } from './helpers.mjs';
+import { remoteName, pushCommand } from '../../scripts/delivery/push.mjs';
+
+// A repo with a bare origin, the base branch published and a work branch checked out.
+function withOrigin(config, branch = 'DEV-1') {
+  const root = repo(config);
+  const bare = tmp('zf-origin-');
+  git(bare, 'init', '-q', '--bare', '-b', 'main');
+  git(root, 'remote', 'add', 'origin', bare);
+  git(root, 'push', '-q', '-u', 'origin', 'main');
+  git(root, 'checkout', '-q', '-b', branch);
+  return { root, bare };
+}
+const commit = (root, file, msg) => { write(root, file, `${msg}\n`); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', msg); };
+
+test('remoteName strips the branch prefix and adds the remote prefix', () => {
+  assert.equal(remoteName('worktree-DEV-1', { worktree: { branchPrefix: 'worktree-' } }), 'DEV-1');
+  assert.equal(remoteName('DEV-1', { worktree: { remotePrefix: 'feature/' } }), 'feature/DEV-1');
+  assert.equal(remoteName('DEV-1', {}), 'DEV-1');
+});
+
+test('push.mjs pushes the branch under its remote name, and refuses the base branch', () => {
+  const { root, bare } = withOrigin({ gitHost: { baseBranch: 'main' }, worktree: { branchPrefix: 'wt-' } }, 'wt-DEV-7');
+  commit(root, 'a.txt', 'work');
+  const r = run('delivery/push.mjs', { args: ['--json'], cwd: root });
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.equal(r.json.remoteBranch, 'DEV-7');
+  assert.ok(git(bare, 'branch', '--list', 'DEV-7'), 'the remote has DEV-7');
+  git(root, 'checkout', '-q', 'main');
+  const base = run('delivery/push.mjs', { args: ['--json'], cwd: root });
+  assert.equal(base.code, 1);
+  assert.match(base.json.problems.join(' '), /base branch/);
+});
+
+test('push.mjs refuses when a different local branch already has the remote name', () => {
+  const { root } = withOrigin({ worktree: { branchPrefix: 'wt-' } }, 'DEV-2');
+  git(root, 'checkout', '-q', '-b', 'wt-DEV-2');
+  const r = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
+  assert.equal(r.code, 1);
+  assert.match(r.json.problems.join(' '), /already named "DEV-2"/);
+});
+
+test('push.mjs with landing single refuses two commits; commit.mjs amends and squashes', () => {
+  const { root } = withOrigin({ commits: { convention: 'conventional', landing: 'single' } });
+  const msg = write(root, '../msg-single.txt', 'feat(ui): add a field\n');
+  write(root, 'a.txt', '1\n'); git(root, 'add', '-A');
+  assert.equal(run('commits/commit.mjs', { args: ['--file', msg], cwd: root }).code, 0);
+  write(root, 'b.txt', '2\n'); git(root, 'add', '-A');
+  const second = run('commits/commit.mjs', { args: ['--file', msg, '--json', '--dry-run'], cwd: root });
+  assert.equal(second.json.action, 'amend', 'the second commit amends the first');
+  assert.equal(run('commits/commit.mjs', { args: ['--file', msg], cwd: root }).code, 0);
+  assert.equal(git(root, 'rev-list', '--count', 'main..HEAD'), '1');
+  commit(root, 'c.txt', 'extra commit by hand');
+  const p = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
+  assert.equal(p.code, 1);
+  assert.match(p.json.problems.join(' '), /2 commits/);
+  assert.equal(run('commits/commit.mjs', { args: ['count'], cwd: root }).code, 1);
+  assert.equal(run('commits/commit.mjs', { args: ['squash', '--file', msg], cwd: root }).code, 0);
+  assert.equal(git(root, 'rev-list', '--count', 'main..HEAD'), '1');
+  assert.equal(run('delivery/push.mjs', { args: ['--dry-run'], cwd: root }).code, 0);
+});
+
+test('commit.mjs refuses a message against the convention and runs the project command when set', () => {
+  const { root } = withOrigin({ commits: { convention: 'conventional', command: 'node -e "require(\'fs\').writeFileSync(\'ran.txt\', require(\'fs\').readFileSync(process.argv[1], \'utf8\'))" {file}' } });
+  const bad = write(root, '../msg-bad.txt', 'did stuff\n');
+  assert.equal(run('commits/commit.mjs', { args: ['--file', bad], cwd: root }).code, 1);
+  const good = write(root, '../msg-good.txt', 'fix(ui): keep the value\n');
+  assert.equal(run('commits/commit.mjs', { args: ['--file', good], cwd: root }).code, 0);
+  assert.match(fs.readFileSync(path.join(root, 'ran.txt'), 'utf8'), /fix\(ui\)/);
+});
+
+test('push.mjs refuses frozen files changed and mirrors out of sync; gitHost.push replaces git push', () => {
+  const { root } = withOrigin({ paths: { frozen: ['guides/v1/**'] }, mirror: [{ from: '.agents/skills', to: '.claude/skills' }], gitHost: { push: 'echo pushing {branch} as {remoteBranch} {force}' } });
+  git(root, 'checkout', '-q', 'main');
+  write(root, 'guides/v1/guide.md', 'old\n'); write(root, '.agents/skills/a/SKILL.md', 'x\n'); write(root, '.claude/skills/a/SKILL.md', 'x\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base'); git(root, 'push', '-q', 'origin', 'main');
+  git(root, 'checkout', '-q', 'DEV-1'); git(root, 'reset', '-q', '--hard', 'main');
+  write(root, 'guides/v1/guide.md', 'changed\n'); write(root, 'guides/v2/guide.md', 'new\n'); write(root, '.agents/skills/a/SKILL.md', 'y\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'work');
+  const r = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
+  assert.equal(r.code, 1);
+  const text = r.json.problems.join('\n');
+  assert.match(text, /guides\/v1\/guide\.md/); assert.doesNotMatch(text, /guides\/v2/, 'a new file under a frozen glob is fine');
+  assert.match(text, /\.claude\/skills differs/);
+  assert.equal(run('friction/mirror.mjs', { args: ['sync'], cwd: root }).code, 0);
+  git(root, 'checkout', '-q', 'main', '--', 'guides/v1/guide.md');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'fix');
+  const ok = run('delivery/push.mjs', { args: ['--force'], cwd: root });
+  assert.equal(ok.code, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /pushing DEV-1 as DEV-1 --force/);
+  assert.equal(pushCommand(root, { worktree: { remotePrefix: 'f/' } }, 'DEV-1', true).startsWith('git push --force-with-lease=f/DEV-1:'), true);
+});
+
+test('write guard refuses an edit to a frozen file and lets a new one through', () => {
+  const root = repo({ paths: { frozen: ['guides/v1/**'] } });
+  write(root, 'guides/v1/guide.md', 'old\n');
+  const edit = run('hooks/write-guard.mjs', { input: { tool_name: 'Edit', cwd: root, tool_input: { file_path: path.join(root, 'guides/v1/guide.md') } } });
+  assert.equal(edit.json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(edit.json.hookSpecificOutput.permissionDecisionReason, /frozen/);
+  const create = run('hooks/write-guard.mjs', { input: { tool_name: 'Write', cwd: root, tool_input: { file_path: path.join(root, 'guides/v1/new.md') } } });
+  assert.equal(create.stdout, '');
+});

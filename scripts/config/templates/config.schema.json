@@ -23,7 +23,8 @@
         "lintFile": { "$ref": "#/$defs/globMap" },
         "affectedChecks": { "type": "array", "items": { "type": "string" } },
         "affectedTests": { "type": "string" },
-        "fullCheck": { "$ref": "#/$defs/checkList" }
+        "fullCheck": { "$ref": "#/$defs/checkList" },
+        "changedLines": { "type": "array", "description": "Checks held only on the lines the work added or changed (a ratchet for rules the old code does not follow yet). run gets {files}; findings are read as path:line", "items": { "type": "object", "required": ["run"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "run": { "type": "string" }, "files": { "anyOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" } } ] } } } }
       }
     },
     "stackSkills": {
@@ -98,9 +99,11 @@
       "properties": {
         "specs": { "type": "string" }, "decisions": { "type": "string" }, "glossary": { "type": "string" },
         "deliveries": { "type": "string", "description": "Older field, ignored: plans always live in .zero-friction/deliveries" }, "evidence": { "type": "string" },
-        "backlog": { "type": "string", "description": "Work planned for later, one file per item, committed with the docs (scripts/delivery/backlog.mjs)" }
+        "backlog": { "type": "string", "description": "Work planned for later, one file per item, committed with the docs (scripts/delivery/backlog.mjs)" },
+        "frozen": { "type": "array", "items": { "type": "string" }, "description": "Globs of files that must not change once they exist, such as a released version's migration guide. The write guard and push.mjs refuse changes; new files are fine" }
       }
     },
+    "mirror": { "type": "array", "description": "Folders kept as exact copies of another, such as .agents/skills -> .claude/skills (scripts/friction/mirror.mjs). push.mjs refuses a branch whose copy differs", "items": { "type": "object", "required": ["from", "to"], "additionalProperties": false, "properties": { "from": { "type": "string" }, "to": { "type": "string" } } } },
     "deliveriesInGit": { "type": "boolean" },
     "staleDeliveryDays": { "type": "number", "minimum": 0 },
     "commands": { "$ref": "#/$defs/commands" },
@@ -138,7 +141,8 @@
         "kind": { "type": "string", "description": "github, gitlab, bitbucket or none" },
         "mode": { "enum": ["pr", "branch-only"] },
         "baseBranch": { "type": "string" },
-        "connection": { "type": "string" }
+        "connection": { "type": "string" },
+        "push": { "type": "string", "description": "The project's own push command, run by push.mjs in place of git push after its checks: {branch} the local branch, {remoteBranch} its name on the remote, {force} --force when asked. Empty: git push with --force-with-lease when forced" }
       }
     },
     "tracker": {
@@ -170,6 +174,8 @@
         "breaking": { "enum": ["both", "bang", "footer", "type"], "description": "How a breaking change is marked: ! and a BREAKING CHANGE footer (both), one of them, or a type of its own (type)" },
         "breakingType": { "type": "string", "description": "The type that marks a breaking change when breaking is type" },
         "changeLines": { "type": "string", "description": "One body line per user-facing change, such as - [{type}] {text}. Empty: no list" },
+        "changeLinesOrder": { "enum": ["any", "types"], "description": "types: the change lines follow the order of types (breaking before feat before fix, as listed)" },
+        "changeLinesFirst": { "type": "boolean", "description": "The change lines open the body, together, before any other text" },
         "forbidFooters": { "type": "array", "items": { "type": "string" }, "description": "Footer tokens the project rejects, such as Co-Authored-By" },
         "landing": { "enum": ["squash", "single", "merge"], "description": "How a branch reaches the base: squash (the PR title is the commit), single (the branch is one commit, amended, then merged), merge (every commit lands)" },
         "command": { "type": "string", "description": "The project's own command that makes the commit, with {file} for the message file. Empty: git commit -F {file}" },
@@ -183,7 +189,8 @@
         "source": { "enum": ["auto", "commits", "files", "buffer", "none"], "description": "commits: a tool writes it from history; files: one change file per change (changesets, Nx version plans); buffer: an Unreleased section or buffer file edited per change; auto: detected" },
         "tool": { "type": "string", "description": "The tool that writes it, as detected (nx-release, release-please, changesets, git-cliff, commitizen-py...)" },
         "preview": { "type": "string", "description": "Command that shows the next changelog without writing it, such as npx nx release changelog --dry-run" },
-        "renderer": { "type": "string", "description": "Where the plugin's Nx Release renderer is copied (scripts/commits/changelog-renderer.mjs). Empty: tools/release/changelog-renderer.cjs when installed" }
+        "renderer": { "type": "string", "description": "Where the plugin's Nx Release renderer is copied (scripts/commits/changelog-renderer.mjs). Empty: tools/release/changelog-renderer.cjs when installed" },
+        "tagPattern": { "type": "string", "description": "Release tags, as git describe --match takes them; {project} is a project's name (for example {project}@* with Nx Release independent versions). Empty: the newest tag. Used by published.mjs" }
       }
     },
     "issueUpdates": {
@@ -214,9 +221,11 @@
       "additionalProperties": false,
       "properties": {
         "portBase": { "type": "integer" }, "portsPerSlot": { "type": "integer" }, "install": { "type": "string" },
+        "ports": { "type": "object", "description": "Services that get a port in each slot, with their offset inside the slot's block of portsPerSlot ports, such as { storybook: 0, app: 1, api: 2 }. {port:<service>} in URLs and commands is filled with the slot's port. A service with its own port family takes { base, step }: base + slot × step (step 1 by default), such as { playground: { base: 4200 }, storybook: { base: 9000 } }. Empty: storybook 0, app 1, e2e 2", "additionalProperties": { "anyOf": [ { "type": "integer", "minimum": 0 }, { "type": "object", "required": ["base"], "additionalProperties": false, "properties": { "base": { "type": "integer", "minimum": 1 }, "step": { "type": "integer", "minimum": 1 } } } ] } },
         "branchPrefix": { "type": "string", "description": "Put in front of the worktree's name to make its branch (Claude Code's own default is worktree-). Empty (default): the branch is the name, such as DEV-1234" },
         "remotePrefix": { "type": "string", "description": "Prefix of the branch as published on the remote, such as feature/: a worktree named DEV-1234 starts from origin/feature/DEV-1234 when that exists" },
-        "base": { "enum": ["remote", "head"], "description": "remote (default): a new branch starts from its published branch, or from the remote's default branch after a fetch; head: from the local HEAD" },
+        "base": { "enum": ["remote", "head"], "description": "remote (default): a new branch starts from its published branch; else from the local base set with worktree-base.mjs (a delivery branch, assemble-delivery.mjs --prepare) or, for a worktree made inside another, that worktree's branch; else from the remote's default branch after a fetch. head: from the local HEAD" },
+        "plugins": { "type": "boolean", "description": "Install again, from each new worktree, the plugins the main checkout has with project or local scope (Claude Code records those per folder, so a worktree would have them enabled but not installed). Default true" },
         "codegraph": { "type": "boolean", "description": "Build the codegraph index in each new worktree. Unset: when the main checkout has one (.codegraph/) and addons.codegraph is not off" }
       }
     },
@@ -225,7 +234,7 @@
       "description": "Where the UI can be seen. A project has UI when storybookUrl or playgrounds is filled",
       "properties": {
         "storybookUrl": { "type": "string", "description": "Base URL of Storybook (or Histoire, Ladle, Widgetbook)" },
-        "playgrounds": { "type": "array", "description": "Running apps that show what a story cannot (shell, routes, micro-frontends)", "items": { "type": "object", "properties": { "name": { "type": "string" }, "url": { "type": "string" }, "start": { "type": "string" }, "covers": { "type": "array", "items": { "type": "string" } } } } },
+        "playgrounds": { "type": "array", "description": "Running apps that show what a story cannot (shell, routes, micro-frontends)", "items": { "type": "object", "properties": { "name": { "type": "string" }, "url": { "type": "string", "description": "{port} is the slot's port of the service named like the playground, or of port, or app; {port:<service>} names one" }, "port": { "type": "string", "description": "The worktree.ports service whose port {port} means in url and start" }, "start": { "type": "string" }, "covers": { "type": "array", "items": { "type": "string" } } } } },
         "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
         "budgets": {
           "type": "object",

@@ -17,6 +17,13 @@ export function frontmatter(text) {
   return out;
 }
 
+// Relative links in Markdown text, outside code: web links, mail, anchors and ${VARIABLE} paths are left out.
+export function localLinks(text) {
+  const bare = text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+  return [...bare.matchAll(/\]\(<?([^)>\s]+)>?(?:\s+"[^"]*")?\)/g)].map((m) => m[1])
+    .filter((l) => l && !l.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(l) && !l.includes('${') && !l.startsWith('/'));
+}
+
 const isGerund = (name) => /^[a-z0-9]+ing(-[a-z0-9]+)*$/.test(name) || name.split('-').some((w, i) => i === 0 && w.endsWith('ing'));
 
 export function lintFile(file, kind) {
@@ -46,18 +53,23 @@ export function lintFile(file, kind) {
   if (caps) add('error', `all-caps ${[...new Set(caps)].join('/')}: explain why instead, or enforce it in a hook`);
   if (kind === 'skill') {
     const dir = path.resolve(path.dirname(file));
-    for (const m of text.matchAll(/\]\(([^)#\s]+\.md)\)/g)) {
-      const target = path.resolve(dir, m[1]);
-      if (/^https?:/.test(m[1])) continue;
-      if (!fs.existsSync(target)) add('error', `broken link ${m[1]}`);
-      else if (!target.startsWith(dir + path.sep)) add('warning', `link ${m[1]} leaves the skill folder`);
+    // A link with an anchor (#section) points into another file on purpose; it is checked for existence only.
+    for (const link of localLinks(text)) {
+      const file = link.split('#')[0];
+      const target = path.resolve(dir, file);
+      if (!fs.existsSync(target)) add('error', `broken link ${link}`);
+      else if (file === link && link.endsWith('.md') && !target.startsWith(dir + path.sep)) add('warning', `link ${link} leaves the skill folder`);
     }
     const refs = path.join(dir, 'references');
     if (fs.existsSync(refs)) for (const r of fs.readdirSync(refs).filter((f) => f.endsWith('.md'))) {
       const rt = fs.readFileSync(path.join(refs, r), 'utf8').replace(/\r\n/g, '\n');
       const rl = rt.split('\n').length;
       if (rl > 100 && !/^##?\s+(Contents|Table of contents)/im.test(rt)) add('error', `references/${r} has ${rl} lines and no table of contents`);
-      for (const m of rt.matchAll(/\]\(([^)#\s]+\.md)\)/g)) if (!/^https?:/.test(m[1])) add('warning', `references/${r} links to ${m[1]}: keep references one level deep`);
+      for (const link of localLinks(rt)) {
+        const file = link.split('#')[0];
+        if (!fs.existsSync(path.resolve(refs, file))) add('error', `references/${r} has a broken link ${link}`);
+        else if (file === link && link.endsWith('.md')) add('warning', `references/${r} links to ${link}: keep references one level deep`);
+      }
       if (!text.includes(`references/${r}`)) add('warning', `references/${r} is not linked from SKILL.md`);
     }
   }

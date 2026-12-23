@@ -4,10 +4,14 @@
 // tools change files under .claude/, and with nobody there to approve (claude -p) those writes fail.
 //
 // Usage: install-stack-skills.mjs [--skills <packs>] [--fill <file.json>] [--drafts <dir>] [--root <dir>] [--force] [--dry-run] [--json]
+//        install-stack-skills.mjs --update [--skills <packs>] [--dry-run] [--json]
+//   --update  brings installed pack skills up to the plugin's current pack: every file from the pack is replaced and
+//             the project's own "## This project" section, and any file the project added, are kept
 //   --skills  packs the person accepted, copied from the plugin's stacks/ folder
 //   --fill    JSON { "<skill>": "<markdown>" }: the body of each skill's "## This project" section
 //   --drafts  folder with one subfolder per skill written from scratch (each with a SKILL.md); it is removed once all are installed
 // Exit codes: 0 done, 1 unknown pack or bad input, 3 installed but a "This project" placeholder is still unfilled.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
@@ -16,6 +20,86 @@ import { loadPacks, STACKS_DIR } from './detect-stacks.mjs';
 
 const SKIP_FILES = new Set(['stack.json']);
 export const PLACEHOLDER = /<!--\s*setup:/;
+// Written next to an installed pack skill: which pack it came from and the hash of the pack's own text, so a later
+// plugin version can tell the skill is out of date and refresh it without touching the project's section.
+export const MARKER = '.zero-friction-pack.json';
+
+function packFiles(dir, base = dir) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_FILES.has(e.name) || e.name === MARKER) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...packFiles(p, base)); else out.push(path.relative(base, p).split(path.sep).join('/'));
+  }
+  return out.sort();
+}
+
+// The "## This project" section's body, or null when the skill has none.
+export function thisProject(md) {
+  const lines = String(md).replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((l) => /^## This project\s*$/.test(l));
+  if (start < 0) return null;
+  let end = lines.findIndex((l, i) => i > start && /^## /.test(l));
+  if (end < 0) end = lines.length;
+  return lines.slice(start + 1, end).join('\n').trim();
+}
+
+// Hash of a pack's generic text: every file, with SKILL.md's "This project" section left out.
+export function packHash(dir) {
+  const h = crypto.createHash('sha1');
+  for (const rel of packFiles(dir)) {
+    let text = fs.readFileSync(path.join(dir, rel), 'utf8').replace(/\r\n/g, '\n');
+    if (rel === 'SKILL.md') text = fillThisProject(text, '') ?? text;
+    h.update(`${rel}\n${text}\n`);
+  }
+  return h.digest('hex').slice(0, 16);
+}
+const writeMarker = (dir, pack) => fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ pack: pack.skill, hash: packHash(pack.dir) }, null, 2) + '\n');
+export function readMarker(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8')); } catch { return null; } }
+
+// Installed skills that came from a pack (marker, or a folder named like a pack with a "This project" section) and
+// whose generic text differs from the pack now: [{ skill, pack }].
+export function outdatedPacks(root, { stacksDir = STACKS_DIR } = {}) {
+  const skillsDir = path.join(root, '.claude', 'skills');
+  if (!fs.existsSync(skillsDir)) return [];
+  const packs = loadPacks(stacksDir);
+  const out = [];
+  for (const pack of packs) {
+    for (const e of fs.readdirSync(skillsDir, { withFileTypes: true }).filter((x) => x.isDirectory())) {
+      const dir = path.join(skillsDir, e.name);
+      const marker = readMarker(dir);
+      const fromPack = marker ? marker.pack === pack.skill : e.name === pack.skill && hasSkill(dir) && thisProject(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')) !== null;
+      if (!fromPack) continue;
+      if (!marker || marker.hash !== packHash(pack.dir)) out.push({ skill: e.name, pack: pack.skill });
+    }
+  }
+  return out;
+}
+
+// Refreshes installed pack skills: the pack's files replace the generic ones; the project's "This project" body
+// and the files the project added stay. Returns [{ skill, pack, changed }].
+export function updateStackSkills(root, { skills = [], dryRun = false, stacksDir = STACKS_DIR } = {}) {
+  const packs = new Map(loadPacks(stacksDir).map((p) => [p.skill, p]));
+  const targets = outdatedPacks(root, { stacksDir }).filter((o) => !skills.length || skills.includes(o.skill) || skills.includes(o.pack));
+  const done = [];
+  for (const { skill, pack: packName } of targets) {
+    const pack = packs.get(packName);
+    const dir = path.join(root, '.claude', 'skills', skill);
+    const own = thisProject(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')) || '';
+    const extra = packFiles(dir).filter((rel) => !packFiles(pack.dir).includes(rel));
+    if (!dryRun) placeDir((d) => {
+      copyDir(pack.dir, d);
+      for (const rel of extra) { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.copyFileSync(path.join(dir, rel), path.join(d, rel)); }
+      const md = fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8');
+      // A skill folder named apart from its pack keeps its own name in the frontmatter.
+      const named = skill === packName ? md : md.replace(/^name:\s*.*$/m, `name: ${skill}`);
+      fs.writeFileSync(path.join(d, 'SKILL.md'), fillThisProject(named, own) ?? named);
+      writeMarker(d, pack);
+    }, dir);
+    done.push({ skill, pack: packName, kept: extra });
+  }
+  return done;
+}
 
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
@@ -81,7 +165,7 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
     const target = path.join(skillsDir, name);
     if (hasSkill(target) && !force) skipped.push({ skill: name, reason: 'exists; pass --force to replace it' });
     else {
-      if (!dryRun) placeDir((d) => copyDir(pack.dir, d), target);
+      if (!dryRun) placeDir((d) => { copyDir(pack.dir, d); writeMarker(d, pack); }, target);
       installed.push({ skill: name, path: path.relative(root, target), from: 'pack' });
     }
     for (const g of pack.globs || []) (stackSkills[g] ||= []).includes(name) || stackSkills[g].push(name);
@@ -119,9 +203,17 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['force', 'dry-run', 'json']);
+  const { flags } = parseArgs(process.argv.slice(2), ['force', 'dry-run', 'json', 'update']);
   const skills = list(flags.skills);
   const stacksDir = flags.stacks || STACKS_DIR;
+  if (flags.update) {
+    const root = path.resolve(flags.root || findProjectRoot());
+    const r = updateStackSkills(root, { skills, dryRun: !!flags['dry-run'], stacksDir });
+    if (flags.json) console.log(JSON.stringify({ updated: r, dryRun: !!flags['dry-run'] }, null, 2));
+    else if (!r.length) console.log('Every installed pack skill matches the plugin\'s pack.');
+    else for (const u of r) console.log(`${flags['dry-run'] ? 'would update' : 'updated'} ${u.skill} from ${u.pack}; kept its "This project" section${u.kept.length ? ` and ${u.kept.join(', ')}` : ''}`);
+    process.exit(0);
+  }
   if (!skills.length && !flags.fill && !flags.drafts) {
     console.error('Pass --skills with the packs the person accepted (e.g. --skills working-in-nx,working-in-angular), --fill with the "This project" text, or --drafts with skills written from scratch. Available packs: ' + loadPacks(stacksDir).map((p) => p.skill).join(', '));
     process.exit(2);

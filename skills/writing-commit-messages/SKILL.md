@@ -27,11 +27,17 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit-convention.mjs" message --typ
 - **Scope:** the project or package the change is about, from the allowed list when there is one (`scopes`). When the project has a general scope (`scopeList`) and also allows library names (`projectScopes`), use the library's name for a change that only that library's consumers see (one component, its stories, its usage docs), and the general scope for anything wider. In Nx the files touched decide which project's changelog gets the entry; the scope only names it, so do not pick a scope that hides the main project. A change across several projects either gets no scope or is split.
 - **Subject:** what changes for the reader, imperative, lower case after the colon unless the project writes otherwise, no full stop, in `commits.language` (empty: `languages.release`).
 - **Breaking change:** as `commits.breaking` says: `!` after the type or scope and a `BREAKING CHANGE:` footer saying what breaks and how to migrate (default), only one of them, or a type of its own (`breakingType`, such as `breaking`) where the project rejects both. Only after the person's OK (base rule 4).
-- **Change lines:** when `commits.changeLines` is set (such as `- [{type}] {text}`), the body lists each user-facing change on its own line with its type; the project's changelog renderer reads those lines (the plugin offers one for Nx Release: `writing-changelogs`, references/sources.md). Pass them with `--changes "fix:select keeps its value;improve:faster list"`.
+- **Change lines:** when `commits.changeLines` is set (such as `- [{type}] {text}`), the body lists each user-facing change on its own line with its type; the project's changelog renderer reads those lines (the plugin offers one for Nx Release: `writing-changelogs`, references/sources.md). Pass them with `--changes "fix:select keeps its value;improve:faster list"`. `commits.changeLinesOrder: "types"` orders them as `types` lists them, and `commits.changeLinesFirst` puts them together at the top of the body; `message` builds them that way and `check` refuses the other way.
 - **Issue key:** where `commits.issueKey` says (default: a `Refs: PRT-130` footer). Jira links commits and PRs that mention the key.
 - **Body:** why, when the subject does not say it; wrap at 72 columns.
 
-When `commits.command` is set (the project's own commit script), write the message to a file and run that command with the file in place of `{file}`. Otherwise, when the project has an interactive prompt (`cz`, `git cz`, `cz commit`), do not run it: it waits for keyboard input. Write the same message with `git commit -F <file>`, or `-m` for a one-line message. Hooks still run on the commit, and a hook that rejects the message is fixed by rewriting the message, never by `--no-verify`.
+Commit with the message file through the plugin's script, which checks the message, then runs the project's own commit script when `commits.command` is set, or else `git commit -F`; with `commits.landing: "single"` it amends the branch's one commit instead of adding a second:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit.mjs" --file <message file>
+```
+
+`commit.mjs count` says how many commits the branch has since the base (exit 1 when "single" and more than one) and `commit.mjs squash --file <message file>` joins them into one. Do not run an interactive prompt (`cz`, `git cz`, `cz commit`): it waits for keyboard input. Hooks still run on the commit, and a hook that rejects the message is fixed by rewriting the message, never by `--no-verify`. To check commits made by hand too, `node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/git-hook.mjs" install` adds a local commit-msg hook (it writes nothing where the project already manages its hooks; `status` says what to add there).
 
 ## 3. Check before using it
 

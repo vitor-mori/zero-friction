@@ -5,7 +5,7 @@ For projects that do not connect the git host (`gitHost.mode: "branch-only"` or 
 ## 1. Assemble the delivery branch
 
 - **run-delivery** already assembled `delivery/<id>`; check that the branch it returned exists.
-- **Blocks run outside the workflow:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/assemble-delivery.mjs" <id> --branches <block-branch-a>,<block-branch-b> --base <base>`. It stops on the first conflict and names it; resolve it on `delivery/<id>` (ask the person when the conflict is between two blocks' intents) and run it again.
+- **Blocks run outside the workflow:** first `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/assemble-delivery.mjs" <id> --prepare --base <base>`, which creates `delivery/<id>` and makes it the base the blocks' worktrees start from; after the blocks, `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/assemble-delivery.mjs" <id> --branches <block-branch-a>,<block-branch-b> --base <base>`. It stops on the first conflict and names it; resolve it on `delivery/<id>` (ask the person when the conflict is between two blocks' intents) and run it again.
 - **Small request in the session:** the work is already on its own branch; nothing to assemble.
 
 Verify: `git log --oneline <base>..delivery/<id>` shows the work of every block.

@@ -45,6 +45,11 @@ export function buildContext(cwd, now = Date.now()) {
     const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
     if (other.length) lines.push(`- Docs in another format appeared: ${other.map((f) => f.format).join(', ')}. Mention it once; checking-health covers it.`);
   }
+  // A worktree that could not start from the remote (no network, an SSH key refused): the agent tells the person.
+  try {
+    const slot = JSON.parse(fs.readFileSync(path.join(root, '.zf-slot'), 'utf8'));
+    if (slot.note) lines.push(`- This worktree did not start where the plugin wanted: ${slot.note}. Tell the person once, in one line, that the branch may sit on an old base (fix: reach the remote, then rebase on it).`);
+  } catch {}
   // Notes agents saved about this project on this machine only: other machines and other agents never see them.
   try {
     const mem = pendingSummary(root);

@@ -7,6 +7,7 @@ import { isMain } from '../scripts/lib/args.mjs';
 import { readInput, deny, agentName, bumpCounter } from '../scripts/lib/hookio.mjs';
 import { loadConfig, generatorCreating } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
+import { isFrozen } from '../scripts/lib/gates.mjs';
 
 const WRITE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const READ_ONLY = ['reviewer', 'researcher'];
@@ -54,6 +55,12 @@ if (isMain(import.meta.url)) {
   const target = input.tool_input?.file_path || input.tool_input?.notebook_path;
   if (!target) process.exit(0);
   const abs = path.resolve(cwd, target);
+  // paths.frozen: files that must not change once they exist (a released version's guide). New files are fine.
+  try {
+    const { root, configured, config } = loadConfig(cwd);
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    if (configured && !rel.startsWith('..') && fs.existsSync(abs) && isFrozen(config, rel)) deny(`${rel} is frozen (paths.frozen): it belongs to a version already released. Put the change in the current version's file instead; if this file really must change, the person edits paths.frozen first.`);
+  } catch { /* a broken config never blocks a write */ }
   if (tool === 'Write') {
     try {
       const { root, configured, config } = loadConfig(cwd);

@@ -9,6 +9,7 @@ import { scan, describe } from '../scripts/reuse/reuse-scan.mjs';
 import { loadConfig, configFor } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { sh, changedFiles, shellQuote } from '../scripts/lib/run.mjs';
+import { runChangedLines, describeFindings } from '../scripts/checks/changed-lines.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
 const input = readInput();
@@ -34,6 +35,16 @@ for (const f of files) for (const cmd of configFor(config, f, matches).commands.
 }
 const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
 
+// A worktree that could not start from the remote (no network, an SSH key refused) says so once: the agent's
+// report then tells the person the work may sit on an old base.
+function startNote() {
+  try {
+    const slot = JSON.parse(fs.readFileSync(path.join(root, '.zf-slot'), 'utf8'));
+    if (!slot.note || bumpCounter('start-note', `${key}-${slot.note}`) > 1) return;
+    block(`This worktree did not start where the plugin wanted: ${slot.note}. Say it in your report in one line, so the person knows the branch may sit on an old base. Then finish as you would.`);
+  } catch {}
+}
+
 // Repetition is a fact to act on, not a failure: the same finding stops the turn at most once.
 function reuseCheck() {
   let r;
@@ -44,14 +55,19 @@ function reuseCheck() {
   block(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then finish as you would.`);
 }
 
-if (!groups.size) { reuseCheck(); process.exit(0); }
-
 const failures = [];
 for (const [cmd, own] of groups) {
   const r = sh(cmd.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
   if (!r.ok) failures.push(`$ ${cmd.replaceAll('{files}', own.join(' '))}\n${tail(r.output, 2500)}`);
 }
-if (!failures.length) { resetCounter('gate', key); reuseCheck(); process.exit(0); }
+// Rules held only on the lines the work added or changed (commands.changedLines), after the full checks pass.
+if (!failures.length) {
+  try {
+    const cl = runChangedLines(root, config);
+    if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
+  } catch {}
+}
+if (!failures.length) { resetCounter('gate', key); startNote(); reuseCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

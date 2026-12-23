@@ -25,7 +25,7 @@ Named in the agent file; pass them by these names:
 1. `correctness`: does what the plan and spec say; edge cases, errors, tests that prove it.
 2. `reuse`: duplicates something the project, platform or a dependency already does; can be shorter without losing validation, security or accessibility.
 3. `api-docs`: breaking changes without an OK (including a public export of a published library removed, renamed or marked internal because the repository does not use it), missing changelog entry, specs not updated, terms that differ from the subject's `glossary.md` or the project glossary.
-4. `project-rules`: the stack skills that `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists for each touched file, and DS divergences recorded in the specs.
+4. `project-rules`: the project's skills that `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists for each touched file (`skillFiles` gives each `SKILL.md`: stack skills, the plugin's packs installed in the project, a library's usage skills), and DS divergences recorded in the specs. The reviewer reads those files itself and names them in its "Rules applied" section.
 
 ## Running it
 
@@ -39,6 +39,7 @@ The agent returns findings as `[blocker|suggestion] path:line — problem — fi
 - **Suggestions:** apply the ones that are clearly right and cheap; mention the rest in one line only if they need the person's choice.
 - **Pending decisions:** ask with `asking-questions`, all at once.
 - **Findings "none":** say nothing about the review and move to the next step (base rule 7).
+- **Rules applied** names no skill while the change touches code, or lists skills as missing: the project's rules were not part of the review. Say so in one line, with the fix: map the skills in `stackSkills` (`setting-up-projects`, "Project rules in review").
 
 Verify each blocker before acting on it: open the file at the line and confirm the problem exists. A reviewer with clean context can misread intent the spec explains.
 

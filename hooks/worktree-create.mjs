@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // WorktreeCreate: creates the worktree, copies .worktreeinclude files, assigns a slot and ports, runs install and,
-// when the project uses codegraph, builds the worktree's index. Prints only the worktree path on stdout; everything
+// when the project uses codegraph, builds the worktree's index. Plugins the main checkout installed with project or
+// local scope are installed again from the worktree, since Claude Code records those installs per folder. Prints only the worktree path on stdout; everything
 // else goes to stderr.
 // The branch is the worktree's name (worktree.branchPrefix in front, empty by default). A new branch starts from
 // the remote: when the name is already published (origin/<name>, or origin/<worktree.remotePrefix><name>), from
@@ -16,6 +17,8 @@ import { git, tryGit, sh } from '../scripts/lib/run.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { portsFor, nextSlot, writeSlot } from '../scripts/lib/worktrees.mjs';
 import { addonsConfig } from '../scripts/setup/addons.mjs';
+import { readBase } from '../scripts/lib/worktree-base.mjs';
+import { canonicalPath, repeatInstalls } from '../scripts/lib/plugin-scope.mjs';
 
 export { portsFor, nextSlot };
 
@@ -32,15 +35,32 @@ export function defaultBranch(root, config) {
   return config.gitHost?.baseBranch || 'main';
 }
 
-// Where a new branch starts: { ref, upstream?, note? }. Never throws: falls back to HEAD with a note.
+// The local branch a new worktree builds on instead of the remote, or null: the base set with worktree-base.mjs
+// (a delivery branch whose blocks get their own worktrees, or an issue branch named on purpose), else, for a
+// worktree made from inside another linked worktree, that worktree's own branch (a sub-worktree of a plan).
+export function localBase(root, config) {
+  const set = readBase(root);
+  if (set) return { ref: set.ref, why: `the base set with worktree-base.mjs (${set.ref})` };
+  const gitFile = path.join(root, '.git');
+  const linked = fs.existsSync(gitFile) && fs.statSync(gitFile).isFile();
+  const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root);
+  if (linked && branch && branch !== 'HEAD' && ![config.gitHost?.baseBranch, defaultBranch(root, config)].includes(branch)) return { ref: branch, why: `the branch of the worktree it was made from (${branch})` };
+  return null;
+}
+
+// Where a new branch starts: { ref, upstream?, note?, from? }. Never throws: falls back to HEAD with a note.
+// Order: worktree.base "head"; the branch already published under this name (resuming an issue); a local base
+// (localBase above); the remote's default branch after a fetch.
 export function startPoint(root, name, config, net = gitNet) {
   const wtc = config.worktree || {};
   if (wtc.base === 'head') return { ref: 'HEAD' };
-  if (!tryGit(['remote', 'get-url', 'origin'], root)) return { ref: 'HEAD', note: 'no origin remote; started from HEAD' };
+  const local = localBase(root, config);
+  if (!tryGit(['remote', 'get-url', 'origin'], root)) return local ? { ref: local.ref, from: local.why } : { ref: 'HEAD', note: 'no origin remote; started from HEAD' };
   const candidates = [...new Set([name, `${wtc.remotePrefix || ''}${name}`])];
   const published = net(['ls-remote', '--heads', 'origin', ...candidates], root, 30000);
-  if (published === null) return { ref: 'HEAD', note: 'could not reach origin; started from HEAD' };
+  if (published === null) return local ? { ref: local.ref, from: local.why } : { ref: 'HEAD', note: 'could not reach origin; started from HEAD' };
   const found = candidates.find((c) => published.split('\n').some((l) => l.endsWith(`refs/heads/${c}`)));
+  if (!found && local) return { ref: local.ref, from: local.why };
   const target = found || defaultBranch(root, config);
   if (net(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`], root) === null) return { ref: 'HEAD', note: `could not fetch origin/${target}; started from HEAD` };
   if (found) return { ref: `origin/${found}`, upstream: `origin/${found}` };
@@ -97,13 +117,14 @@ export function includedFiles(root) {
 }
 
 export function createWorktree(name, cwd) {
+  let startNoteFor = '';
   if (!/^[\w.-]+$/.test(name)) throw new Error(`Invalid worktree name: ${name}`);
   const root = gitRoot(cwd);
   if (!root) throw new Error(`Not a git repository: ${cwd}`);
   const { config } = loadConfig(root);
   const dir = path.join(root, '.claude', 'worktrees');
-  const wt = path.join(dir, name);
-  if (fs.existsSync(path.join(wt, '.git'))) return wt;
+  let wt = path.join(dir, name);
+  if (fs.existsSync(path.join(wt, '.git'))) return canonicalPath(wt);
   fs.mkdirSync(dir, { recursive: true });
   const branch = `${config.worktree?.branchPrefix || ''}${name}`;
   const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root);
@@ -114,22 +135,29 @@ export function createWorktree(name, cwd) {
   } else {
     const start = startPoint(root, name, config);
     if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
+    if (start.from) process.stderr.write(`zero-friction: ${branch} starts from ${start.from}.\n`);
+    startNoteFor = start.note || '';
     git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
     if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
   }
 
+  // One spelling of the folder from here on: the path printed for the session, the plugin install record and the
+  // codegraph index all use the folder as the disk spells it.
+  wt = canonicalPath(wt);
   for (const rel of includedFiles(root)) {
     const dest = path.join(wt, rel);
     if (fs.existsSync(dest)) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(root, rel), dest);
   }
-  writeSlot(root, wt, config);
+  writeSlot(root, wt, config, { note: startNoteFor });
   if (config.worktree?.install) {
     const r = sh(config.worktree.install, wt, 600000);
     process.stderr.write(r.output);
     if (!r.ok) process.stderr.write(`zero-friction: install failed in ${wt}; the worktree exists but dependencies may be missing.\n`);
   }
+  // Plugins installed with project or local scope are recorded per folder, so the worktree gets its own install.
+  if (config.worktree?.plugins !== false) repeatInstalls(root, wt);
   if (wantsIndex(root, config)) buildIndex(wt);
   return wt;
 }
