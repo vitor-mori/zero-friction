@@ -34,7 +34,8 @@ export function listFiles(root) {
     for (const e of entries) {
       const p = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        if (SKIP.has(e.name) || p === '.claude/worktrees') continue;
+        // A folder with a .git file is another checkout (a worktree kept inside the repository by worktree.dir).
+        if (SKIP.has(e.name) || p === '.claude/worktrees' || fs.existsSync(path.join(root, p, '.git'))) continue;
         walk(p);
       } else if (e.isFile()) out.push(p);
       if (out.length >= MAX_FILES) return;

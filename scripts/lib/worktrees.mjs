@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tryGit } from './run.mjs';
 import { pullBlocksFromWorktrees } from './delivery.mjs';
+import { linkedWorktrees, worktreesDir, worktreeDirs, isInside, mainCheckoutRoot } from './worktree-paths.mjs';
+
+export { linkedWorktrees };
 
 // The services that get a port in each slot (worktree.ports). A number is the service's offset inside the slot's
 // block of portsPerSlot ports from portBase ({ "storybook": 0, "app": 1 }); { "base": 4200, "step": 1 } gives the
@@ -45,7 +48,7 @@ export function playgroundUrl(config, name, ports) {
   return fillPorts(p.url, ports, service);
 }
 
-// The lowest free slot among the worktrees in .claude/worktrees and any other ones git lists.
+// The lowest free slot among the worktrees in the worktree folder and any other ones git lists.
 export function nextSlot(worktreesDir, others = []) {
   const used = new Set();
   const dirs = fs.existsSync(worktreesDir) ? fs.readdirSync(worktreesDir).map((d) => path.join(worktreesDir, d)) : [];
@@ -57,19 +60,12 @@ export function nextSlot(worktreesDir, others = []) {
   return s;
 }
 
-// The linked worktrees git knows for this repository (the main checkout left out).
-export function linkedWorktrees(root) {
-  const out = tryGit(['worktree', 'list', '--porcelain'], root) || '';
-  const paths = out.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => path.resolve(l.slice(9)));
-  return paths.slice(1).filter((p) => fs.existsSync(p));
-}
-
 // Gives a worktree a slot and its ports in .zf-slot, kept out of git status. `adopted` marks a worktree the plugin
 // did not create (made before it, or by hand): it gets ports but session start never removes it.
-export function writeSlot(root, wt, config, { adopted = false, note = '' } = {}) {
-  const slot = nextSlot(path.join(root, '.claude', 'worktrees'), linkedWorktrees(root).filter((p) => p !== path.resolve(wt)));
+export function writeSlot(root, wt, config, { adopted = false, external = '', note = '' } = {}) {
+  const slot = nextSlot(worktreesDir(root, config), linkedWorktrees(root).filter((p) => p !== path.resolve(wt)));
   const ports = portsOf(slot, config);
-  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}), ...(note ? { note } : {}) }, null, 2) + '\n');
+  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}), ...(external ? { external } : {}), ...(note ? { note } : {}) }, null, 2) + '\n');
   const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
   if (common) {
     const exclude = path.join(common, 'info', 'exclude');
@@ -111,20 +107,33 @@ export function removeWorktree(wt) {
   return { removed: true, branch, ...(branchKept ? { reason: `kept branch ${branch}: it has commits that are not merged yet.` } : {}) };
 }
 
-// Clean worktrees made by worktree-create.mjs (they hold .zf-slot) and untouched for minAgeHours.
-export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6) {
-  const dir = path.join(root, '.claude', 'worktrees');
-  if (!fs.existsSync(dir)) return [];
+// The worktree that has `branch` checked out, wherever it is, or null.
+export function worktreeOfBranch(root, branch) {
+  const blocks = (tryGit(['worktree', 'list', '--porcelain'], root) || '').split('\n\n');
+  const b = blocks.find((x) => x.split('\n').includes(`branch refs/heads/${branch}`));
+  return b ? path.resolve(b.split('\n')[0].replace(/^worktree /, '')) : null;
+}
+
+// What the plugin knows of a worktree from its .zf-slot: { slot, ports, adopted, external } or null.
+export function readSlot(wt) {
+  try { return JSON.parse(fs.readFileSync(path.join(wt, '.zf-slot'), 'utf8')); } catch { return null; }
+}
+
+// Clean worktrees the plugin made (they hold .zf-slot, not marked adopted or external) in the worktree folder or
+// the old default, untouched for minAgeHours. Worktrees anywhere else, or another tool's, are never swept.
+export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6, config = {}) {
+  const main = mainCheckoutRoot(root);
+  const dirs = worktreeDirs(main, config);
   const removed = [];
-  for (const d of fs.readdirSync(dir)) {
-    const wt = path.join(dir, d);
+  for (const wt of linkedWorktrees(main)) {
+    if (!dirs.some((d) => isInside(wt, d))) continue;
     const slot = path.join(wt, '.zf-slot');
-    if (!fs.existsSync(slot)) continue;
-    try { if (JSON.parse(fs.readFileSync(slot, 'utf8')).adopted) continue; } catch { continue; }
+    const own = readSlot(wt);
+    if (!own || own.adopted || own.external) continue;
     const touched = Math.max(fs.statSync(slot).mtimeMs, fs.statSync(wt).mtimeMs);
     if (now - touched < minAgeHours * 3600e3) continue;
     const r = removeWorktree(wt);
-    if (r.removed) removed.push(d);
+    if (r.removed) removed.push(path.basename(wt));
   }
   return removed;
 }

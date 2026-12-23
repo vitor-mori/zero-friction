@@ -1,6 +1,7 @@
 // Reads and writes delivery folders: plan.md plus one <block>.md per block.
 import fs from 'node:fs';
 import path from 'node:path';
+import { linkedWorktrees } from './worktree-paths.mjs';
 
 const FIELDS = ['Status', 'Summary', 'Pending decisions', 'Next step', 'Files', 'Public API changed'];
 
@@ -42,13 +43,16 @@ export function readBlock(file) {
 // An implementer isolated in a worktree may write only inside it, so it records its block file at the same
 // relative path there. Copies those files into the main checkout's delivery folder when they say more:
 // the main copy is missing or still pending, or the worktree copy is newer. plan.md is never taken.
+// Worktrees are the ones git lists (wherever worktree.dir put them) plus the folders under .claude/worktrees.
 export function pullBlocksFromWorktrees(root, dir) {
-  const wtDir = path.join(root, '.claude', 'worktrees');
-  if (!fs.existsSync(wtDir)) return [];
+  const legacy = path.join(root, '.claude', 'worktrees');
+  const places = new Set(linkedWorktrees(root));
+  if (fs.existsSync(legacy)) for (const d of fs.readdirSync(legacy)) places.add(path.join(legacy, d));
   const rel = path.relative(root, dir);
   const pulled = [];
-  for (const wt of fs.readdirSync(wtDir)) {
-    const src = path.join(wtDir, wt, rel);
+  for (const place of places) {
+    const wt = path.basename(place);
+    const src = path.join(place, rel);
     if (!fs.existsSync(src)) continue;
     for (const f of fs.readdirSync(src).filter((n) => n.endsWith('.md') && n !== 'plan.md')) {
       const from = path.join(src, f); const to = path.join(dir, f);

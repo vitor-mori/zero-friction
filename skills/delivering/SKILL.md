@@ -112,7 +112,7 @@ Verify: the host shows the PR as merged and `git log origin/<base> -1` is the de
 
 ## 9. Clean up
 
-Remove this delivery's worktrees (`git worktree list`, then `git worktree remove` for those under `.claude/worktrees/` that belong to its blocks) and delete the local branches. Then the `merged` event of `updating-issues`: what the person said yes to in step 6, or what the project's mode auto lists; closing the issue when the merge did not close it counts as one of these. No record call, because the plan is closed. Then one line to the person: merged, with the link, and what was done on the issue.
+Remove this delivery's worktrees (`node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree/wt.mjs" list`, then `wt.mjs remove <name>` for those that belong to its blocks, wherever `worktree.dir` put them) and delete the local branches. Then the `merged` event of `updating-issues`: what the person said yes to in step 6, or what the project's mode auto lists; closing the issue when the merge did not close it counts as one of these. No record call, because the plan is closed. Then one line to the person: merged, with the link, and what was done on the issue.
 
 ## Examples
 

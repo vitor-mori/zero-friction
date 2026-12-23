@@ -5,13 +5,15 @@
 //
 // Usage: agents-block.mjs [--root <dir>] [--reference <folder>[,<folder>]] [--file AGENTS.md] [--dry-run]
 //   --reference  folders of docs kept as reference (an older format the person chose to keep); new docs go in the format above
-// Also adds an import of AGENTS.md to CLAUDE.md or .claude/CLAUDE.md when one exists, so Claude reads the block.
+// Also adds an import of AGENTS.md to CLAUDE.md or .claude/CLAUDE.md when one exists, so Claude reads the block,
+// and writes .zero-friction/bin/zf.mjs, the command the block gives every agent for the plugin's scripts.
 // Prints the block; with --dry-run writes nothing. Exit 1 when the markers are broken (a start without an end).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { loadConfig, PLUGIN_ROOT } from '../lib/config.mjs';
 import { resolve as resolveCommits, scopesFor } from '../commits/commit-convention.mjs';
+import { DEFAULT_DIR } from '../lib/worktree-paths.mjs';
 
 export const START = '<!-- zero-friction:start -->';
 export const END = '<!-- zero-friction:end -->';
@@ -69,6 +71,8 @@ export function renderBlock(config, references = [], root = null) {
     .replace('{{projectLines}}', projectLines)
     .replace('{{referenceLines}}', referenceLines)
     .replace('{{commandLines}}', commandLines(config, root))
+    .replace(/\{\{worktreeDir\}\}/g, trim(config.worktree?.dir || DEFAULT_DIR))
+    .replace(/\{\{branchPrefix\}\}/g, config.worktree?.branchPrefix || '')
     .trimEnd() + '\n';
 }
 
@@ -79,6 +83,19 @@ export function placeBlock(text, block) {
   if (s >= 0) return text.slice(0, s) + block.trimEnd() + text.slice(e + END.length);
   if (!text.trim()) return block;
   return text.replace(/\s*$/, '\n\n') + block;
+}
+
+export const SHIM = path.join('.zero-friction', 'bin', 'zf.mjs');
+
+// .zero-friction/bin/zf.mjs, the command the block names: it finds the installed plugin and runs a script, so
+// Codex, Gemini CLI and a terminal reach the same scripts as Claude Code. Returns true when it was written.
+export function writeShim(root) {
+  const want = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'setup', 'templates', 'zf.mjs'), 'utf8');
+  const f = path.join(root, SHIM);
+  if (fs.existsSync(f) && fs.readFileSync(f, 'utf8') === want) return false;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, want);
+  return true;
 }
 
 // Claude Code reads AGENTS.md on its own only when the project has no CLAUDE.md. When one exists (codegraph, for one,
@@ -106,6 +123,7 @@ if (isMain(import.meta.url)) {
     if (!flags['dry-run']) {
       fs.writeFileSync(file, next);
       for (const f of ensureImport(root)) process.stderr.write(`added the AGENTS.md import to ${f}\n`);
+      if (writeShim(root)) process.stderr.write(`wrote ${SHIM.split(path.sep).join('/')}\n`);
     }
     process.stdout.write(block);
   } catch (e) { console.error(e.message); process.exit(1); }

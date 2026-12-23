@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
+import { worktreeOfBranch } from '../lib/worktrees.mjs';
 
 export function integrate(root, branch, base, message, confirm) {
   if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root)) throw new Error(`Branch ${branch} not found`);
@@ -26,7 +27,8 @@ export function integrate(root, branch, base, message, confirm) {
   }
   // assemble-delivery leaves the branch checked out in its worktree, which blocks deleting it.
   const id = branch.replace(/^delivery\//, '');
-  tryGit(['worktree', 'remove', '--force', path.join(root, '.claude', 'worktrees', `delivery-${id}`)], root);
+  const wt = worktreeOfBranch(root, branch) || path.join(root, '.claude', 'worktrees', `delivery-${id}`);
+  tryGit(['worktree', 'remove', '--force', wt], root);
   tryGit(['branch', '-D', branch], root);
   const branchDeleted = !tryGit(['branch', '--list', branch], root);
   return { ...planned, done: true, commit: git(['rev-parse', '--short', 'HEAD'], root), branchDeleted };

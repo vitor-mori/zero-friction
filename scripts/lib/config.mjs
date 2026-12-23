@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { mainCheckoutRoot } from './worktree-paths.mjs';
 
 // Resolved from this file, not from CLAUDE_PLUGIN_ROOT: a Bash call can inherit that variable from another plugin.
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -68,7 +69,12 @@ export function userLayer(file = userConfigFile()) {
   const values = {};
   const dropped = [];
   for (const [k, v] of Object.entries(raw)) {
-    if (PROJECT_ONLY.includes(k)) dropped.push(k);
+    // worktree.dir is where this machine keeps worktrees (a folder outside the repository, such as
+    // C:/Dev/worktrees/{repo}), so it is the one worktree key a person's own file may set.
+    if (k === 'worktree' && isObject(v) && typeof v.dir === 'string') {
+      values.worktree = { dir: v.dir };
+      if (Object.keys(v).length > 1) dropped.push('worktree (all but dir)');
+    } else if (PROJECT_ONLY.includes(k)) dropped.push(k);
     else values[k] = v;
   }
   return { file, exists: fs.existsSync(file), raw, values, dropped };
@@ -319,14 +325,9 @@ export function configFor(config, relFile, matches, root) {
 // Plans always live here: the workflow, the agents, the hooks and AGENTS.md name this folder.
 export const DELIVERIES = '.zero-friction/deliveries';
 
-// The main checkout of a path inside one of the plugin's worktrees (.claude/worktrees/<name>), or the path itself.
+// The main checkout of a path inside any of the repository's worktrees, or the path itself (worktree-paths.mjs).
 // Plans and evidence belong to the main checkout: a worktree's copy disappears with the worktree.
-export function mainCheckoutRoot(root) {
-  const marker = `${path.sep}.claude${path.sep}worktrees${path.sep}`;
-  const abs = path.resolve(root);
-  const i = abs.indexOf(marker);
-  return i >= 0 ? abs.slice(0, i) : abs;
-}
+export { mainCheckoutRoot };
 
 export function deliveriesDir(root) {
   return path.join(mainCheckoutRoot(root), DELIVERIES);
