@@ -98,7 +98,8 @@ if (isMain(import.meta.url)) {
   if (cmd === 'set' || cmd === 'unset') {
     if (!arg || (cmd === 'set' && value === undefined) || flags.user === flags.project) { console.error(`Usage: config.mjs ${cmd} <key>${cmd === 'set' ? ' <value>' : ''} --user|--project`); process.exit(2); }
     const top = arg.split('.')[0];
-    if (flags.user && PROJECT_ONLY.includes(top)) { console.error(`${top} describes one project and is read only from the project file; use --project.`); process.exit(1); }
+    // worktree.dir is where this machine keeps worktrees: the one worktree key the user file holds (lib/config.mjs).
+    if (flags.user && PROJECT_ONLY.includes(top) && arg !== 'worktree.dir') { console.error(`${top} describes one project and is read only from the project file; use --project.`); process.exit(1); }
     let file;
     if (flags.user) file = userConfigFile();
     else {
