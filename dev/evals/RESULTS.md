@@ -1,3 +1,18 @@
+# EDD results (2026-12-23, 0.14.0)
+
+ffmpeg installed by setup per system, a stale `evidence.ffmpeg`/`ZF_FFMPEG` path reported with the file to fix, Atlassian MCP v1 servers moved to v2, Bitbucket over REST (`bitbucket.mjs`) and evidence on Bitbucket PRs. New case `cov-evidence-ffmpeg` (a project config pointing to a deleted ffmpeg, ffmpeg on PATH). Rounds `2026-12-23-021254`, `2026-12-23-021531`, `2026-12-23-022223`; llm graders judged by the thread (no signed-in CLI).
+
+| Case | Passed |
+|---|---|
+| cov-evidence-ffmpeg, round 1 (2 runs) | not graded: its grader assumed Playwright was missing; both runs found that the note said `--user` for a value in the project file |
+| cov-evidence-ffmpeg, round 2 run1 | report and config-unchanged failed: the run removed `evidence.ffmpeg` without asking (the note read "Remove it: ...") |
+| cov-evidence-ffmpeg, round 2 run2 | 2/2 (+1 needs a trace) |
+| cov-evidence-ffmpeg, round 3 (2 runs) | 2/2 each (+1 needs a trace) |
+
+- After round 1 the note names the file that sets the value (`--user` or `--project`, and that a machine path belongs in the user file). After round 2 it reads "Fix, after the person's yes: ...", and both round 3 runs asked.
+- The environment has no browser, so every run also reported `check-browser.mjs` exit 5; the grader accepts what the scripts report.
+- Unit tests: ffmpeg install commands per OS and package manager, plan by project, stale paths per layer, WinGet Links lookup, Atlassian v1 detection in project, local and user scope, Bitbucket endpoints and bodies with a fake server, the PR comment that points to the issue. 223 unit tests.
+
 # EDD results (2026-12-23, 0.13.2)
 
 Script fixes from the 0.13.1 recording (ring answered at once when its target has left; the last text held without a fade out): unit tests only. 218 unit tests.

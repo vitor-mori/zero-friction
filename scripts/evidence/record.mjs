@@ -26,7 +26,7 @@ import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, beatFor, cardMs,
 import { storyUrls, resolveBase } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { collect } from './collect.mjs';
-import { hasFfmpeg, ffmpeg, duration, musicFor, addSound } from './audio.mjs';
+import { hasFfmpeg, ffmpeg, ffmpegNotes, duration, musicFor, addSound } from './audio.mjs';
 
 export { STEP_KINDS, stepLabel, validateSteps };
 
@@ -163,7 +163,7 @@ if (isMain(import.meta.url)) {
   const browser = await launchBrowser(pw);
   if (!browser) { console.error(`No browser could start (Playwright's Chromium, Chrome or Edge). Record ${targetOf(script.scenes[0]).link} by hand.`); process.exit(3); }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-record-'));
-  const notes = [];
+  const notes = [...ffmpegNotes()];
   const ff = hasFfmpeg();
   // With ffmpeg, cards and captions are laid over the joined video at fixed places; without it they are drawn on
   // the page, so the video still carries them.

@@ -6,24 +6,25 @@
 
 | Option | What it covers | Notes |
 |---|---|---|
-| Atlassian Rovo MCP server | Creates and merges PRs, reads pipelines ([announcement](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud)) | Recommended when the team already uses Atlassian tools; one connection also serves a Jira tracker. Tool names come from the server; map each step to the closest tool. |
+| Atlassian Rovo MCP server, v2 (`https://mcp.atlassian.com/v2/mcp`) | PRs (create, update, merge, approve, comments, tasks), pipelines (read, run, step logs), branches | Bitbucket tools exist only on v2, are not primary, so they are reached with `discover` and `executeRead`/`executeWrite` (names such as `createBitbucketRepoPullRequest`, `mergeBitbucketRepoPullRequest`, `addBitbucketRepoPullRequestComment`, `listBitbucketRepoPipelines`, `getBitbucketRepoPipelineStepLog`). The workspace must be linked to an Atlassian organization. Bitbucket was API-token only (Basic header in the MCP config, which an org admin must allow in Admin Hub > Rovo > Rovo MCP); Atlassian closed the request for OAuth (ROVO-1019) on 2026-11-08 without saying it shipped. So after the OAuth login, check that `discover` finds a Bitbucket tool; when it does not, use REST below. |
+| REST API 2.0 (`scripts/delivery/bitbucket.mjs`) | Every step below | Needs the git host token (Atlassian API token, app Bitbucket, scopes in `token-guide.mjs`) and the account email; no admin step. The fallback when the MCP lists no Bitbucket tool. |
 | TWG CLI | Bitbucket surface of Atlassian's CLI ([docs](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket)) | Read the command names from `--help`; they are not listed here because they were not checked. |
-| REST API 2.0 | Everything, with more calls | Endpoints below are **not confirmed** (the official page did not open when the spec was written). Check each against Atlassian's API reference before relying on it. |
 
 Claude Code's shortcut that creates a worktree from a PR does not work with Bitbucket; create worktrees from the branch instead. Whether the Nx MCP reads Bitbucket pipelines is not confirmed either.
 
-## REST endpoints per step (not confirmed)
+## REST per step
 
-Base: `https://api.bitbucket.org/2.0/repositories/{workspace}/{repo_slug}`.
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/bitbucket.mjs" <command>` reads the workspace and repository from the `origin` remote. Endpoints and scopes checked against Bitbucket's OpenAPI description (`api.bitbucket.org/swagger.json`) on 2026-12-23. Base: `https://api.bitbucket.org/2.0/repositories/{workspace}/{repo_slug}`.
 
-| Step | Request |
-|---|---|
-| 3. Open the PR | `POST /pullrequests` with `title`, `description`, `source.branch.name`, `destination.branch.name` |
-| 4. Pipelines of the branch | `GET /pipelines/?target.branch=<branch>&sort=-created_on` (compare `target.commit.hash` with the branch head) |
-| 4. Failed step log | `GET /pipelines/{pipeline_uuid}/steps/`, then `GET /pipelines/{pipeline_uuid}/steps/{step_uuid}/log` |
-| 4. Rerun | `POST /pipelines/` with the same `target` (Bitbucket starts a new run rather than rerunning a step) |
-| 5. Comments | `GET /pullrequests/{id}/comments` (comments on lines carry an `inline` field) |
-| 8. Merge | `POST /pullrequests/{id}/merge` with `merge_strategy: "squash"` and `close_source_branch: true` |
+| Step | Command | Request |
+|---|---|---|
+| 3. Open the PR | `pr-find --source <branch>`, then `pr-create --source <branch> --dest <base> --title <t> --description-file <f>` | `POST /pullrequests` with `title`, `description`, `source.branch.name`, `destination.branch.name` |
+| 4. Pipelines of the branch | `pipelines --branch <branch>` (compare the commit with the branch head) | `GET /pipelines?target.branch=<branch>&sort=-created_on` |
+| 4. Failed step log | `steps <pipeline uuid>`, then `log <pipeline uuid> <step uuid>` | `GET /pipelines/{uuid}/steps`, `GET .../steps/{step}/log` |
+| 4. Rerun | `rerun --branch <branch>` (a new pipeline with a new uuid) | `POST /pipelines` with `target` of type `pipeline_ref_target` |
+| 5. Comments | `comments <id>` (inline ones carry file and line) | `GET /pullrequests/{id}/comments` |
+| 7. Evidence | `attach.mjs` posts the note as a comment (no files: the API has none on comments) | `POST /pullrequests/{id}/comments` with `content.raw` |
+| 8. Merge | `merge <id> --strategy squash --close-source` (after the person's OK) | `POST /pullrequests/{id}/merge` with `merge_strategy` and `close_source_branch` |
 
 ## Notes
 

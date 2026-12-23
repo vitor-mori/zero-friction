@@ -49,7 +49,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/record.mjs" --id <delivery-id> --sc
 
 Each scene opens with a card (title and description), each step rings its target and dims the rest while its caption shows, and the last card lists the outro. The ring glides from one target to the next; when the target is a hidden native input under a styled control, it goes round the control a person sees. Give the ring the project's focus style: when `video.ring` is unset and the project has a design system, put a `ring` in the script from its focus tokens (`color`, `width`, `radius`, `offset`; a CSS variable such as `var(--focus-ring)` works, with a fallback), and offer to save it as `evidence.video.ring` in the project config so every recording uses it. Change the config only on a yes. Scenes dip through the background between each other, and texts fade in and out. Captions sit in a band at the bottom of the frame and cards fill it, with the same font, size and place in every scene, and each text stays up long enough to be read (about 15 characters a second, 2 to 8 s). There is no narration: the texts carry the story. With `crop: content` each scene frames only the area its steps use, enlarged so it stays sharp; the scenes are joined into one video of `video.width` × `video.height`, converted to `video.format` (mp4 by default, which plays in Jira, GitHub and Safari). It stops at `video.maxSeconds` and says so. A single scene still works the older way: `--steps <steps.json> --story <id>` (or `--url`).
 
-**ffmpeg** joins the scenes, lays the texts over them, makes the mp4 and adds music: on PATH, or its path in `ZF_FFMPEG` or `evidence.ffmpeg` (user file), or the project's `ffmpeg-static` package (`node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/audio.mjs" check`). Without it the texts are drawn on the page instead, so their size and place follow each scene.
+**ffmpeg** joins the scenes, lays the texts over them, makes the mp4 and adds music: on PATH, or its path in `ZF_FFMPEG` or `evidence.ffmpeg` (user file), or the project's `ffmpeg-static` package (`node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/audio.mjs" check`). A configured path that no longer exists is reported and the next ffmpeg is used; pass that line on. Without it the texts are drawn on the page instead, so their size and place follow each scene.
 
 **Music** is off by default (`evidence.audio.music`): `synth` (a soft generated track, no licence question) or the path of a file the project may use, only when the person says it may.
 
@@ -77,7 +77,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 ```
 
 - **GitHub issue or PR:** `gh issue|pr comment --attach` (gh 2.99 or newer); images and videos only. Videos larger than `maxUploadMB` (10 by default, GitHub's limit on free plans) are shrunk first.
-- **Jira:** files over REST with the tracker token and account email from `/plugin configure` and `tracker.url` in the config; the Atlassian MCP server cannot upload files. Without the token, the note goes as the comment and the files are listed for the person to drag in; say so.
+- **Jira:** files over REST with the tracker token and account email from `/plugin configure` and `tracker.url` in the config. Without the token and with the Atlassian MCP as the connection, `attach.mjs` answers `jira-mcp`: send the note with `addOrEditJiraIssueComment` and each file with `uploadAttachmentToJiraIssue` when the server lists it (v2, through `discover`/`executeWrite`); otherwise the files are listed for the person to drag in; say so.
+- **Bitbucket PR:** Bitbucket's API has no attachments on PR comments. With the git host token, `attach.mjs` posts the note as a PR comment (`bitbucket-rest`) and, when the files went to the tracker issue, says so in the comment; without it, `bitbucket-mcp`: post that comment with the Atlassian MCP's `addBitbucketRepoPullRequestComment`. With no tracker taking the files, they are listed for the person.
 - **Other trackers and hosts, `attachTo: none`, no connection:** the note and the file list, for the person.
 - Sending is visible to other people, so the dry run's list and targets go in the delivery's OK, and the real run waits for the yes. A rerun does not post twice (`--again` to send once more).
 - **Not kept** (`kept: false`, the default folder inside the delivery): the comment is the only lasting copy; `delivering` says the local evidence is deleted with the plan. **Kept** (`paths.evidence` outside the deliveries folder): link the kept files instead of attaching them.
@@ -89,8 +90,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 | Playwright (exit 3) | give the story's direct link so the person can see it, and offer to install Playwright; never install it without a yes |
 | Before server not running | start it on the base branch in a temporary worktree; if that is not possible, take only the after shots and say the before is missing |
 | A recorder (`check-recorder.mjs` exit 1: Playwright older than 1.59 and no ffmpeg build) | numbered frames in one image; offer `npx playwright install ffmpeg` or a Playwright update, run only on a yes |
-| ffmpeg | scenes stay separate videos, as recorded, texts drawn on the page, no music; say so and offer to install ffmpeg (or set `evidence.ffmpeg`) on a yes |
-| gh older than 2.99, or no Jira token | the note goes without files and the files are listed for the person (`attach.mjs` says which) |
+| ffmpeg | scenes stay separate videos, as recorded, texts drawn on the page, no music; say so and offer `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/addons.mjs" apply --only ffmpeg` (the system's package manager), run only on a yes |
+| gh older than 2.99, or no Jira token and no upload tool on the Atlassian MCP | the note goes without files and the files are listed for the person (`attach.mjs` says which) |
 
 ## How to verify
 

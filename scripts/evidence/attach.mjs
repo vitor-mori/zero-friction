@@ -3,8 +3,12 @@
 // one comment with the files attached, normally when the delivery is merged and the issue closes.
 //   GitHub issue or PR: gh issue|pr comment --attach (gh 2.99 or newer; images and videos only).
 //   Jira: REST (POST /rest/api/3/issue/<key>/attachments, then a comment), with the tracker token and account
-//         email set in /plugin configure and tracker.url in the config. The Atlassian MCP server cannot upload
-//         files, so without the token the note goes as a comment and the files are listed for the person.
+//         email set in /plugin configure and tracker.url in the config. Without the token, step `jira-mcp`: the
+//         agent sends the note with the Atlassian MCP server, and the files with its uploadAttachmentToJiraIssue
+//         tool when the server lists it (MCP v2; not checked here), else they are listed for the person.
+//   Bitbucket PR: REST (POST .../pullrequests/<id>/comments) with the git host token and account email. Bitbucket's
+//         API has no attachments on PR comments, so the comment carries the note and points to the tracker issue
+//         when the files went there; otherwise the files are listed for the person.
 //   Anything else: the note and the list of files, for the person to attach.
 // Videos larger than evidence.maxUploadMB are shrunk with ffmpeg first. What was sent is recorded in the
 // delivery (issue-updates.json, event merged, action evidence), so a rerun does not post twice.
@@ -23,6 +27,7 @@ import { MEDIA, isVideo, shrinkArgs } from '../lib/video-script.mjs';
 import { noteEntries, attachTargets } from './note.mjs';
 import { readRecord, addRecord } from '../tracker/issue-updates.mjs';
 import { hasFfmpeg, ffmpeg } from './audio.mjs';
+import { client as bitbucketClient, repoOf as bitbucketRepo } from '../delivery/bitbucket.mjs';
 
 export const GH_ATTACH_MIN = [2, 99, 0];
 
@@ -63,7 +68,8 @@ export function plan({ config, settings, targets, key, pr, files, env = process.
         const creds = !!(env.ZF_TRACKER_TOKEN && env.ZF_API_USER);
         if (!key) steps.push({ target: 'tracker', method: 'manual', reason: 'no issue key' });
         else if (creds && site) steps.push({ target: 'tracker', method: 'jira-rest', key, site, files });
-        else steps.push({ target: 'tracker', method: 'manual', key, files, reason: !site ? 'tracker.url is not set in the config (the Jira site, like https://<site>.atlassian.net)' : 'no tracker token: the Atlassian MCP server cannot upload files. Set the tracker token and account email in /plugin configure, or attach the files by hand; the note can still go as a comment' });
+        else if (/atlassian|rovo|mcp/i.test(config.tracker?.connection || '')) steps.push({ target: 'tracker', method: 'jira-mcp', key, files, tools: { comment: 'addOrEditJiraIssueComment', upload: 'uploadAttachmentToJiraIssue' }, reason: 'no tracker token: send the note with the Atlassian MCP server, and the files with uploadAttachmentToJiraIssue when the server lists it (MCP v2, through discover and executeWrite); otherwise list them for the person. The tracker token in /plugin configure lets this script send both' });
+        else steps.push({ target: 'tracker', method: 'manual', key, files, reason: !site ? 'tracker.url is not set in the config (the Jira site, like https://<site>.atlassian.net)' : 'no tracker token: set the tracker token and account email in /plugin configure, or attach the files by hand; the note can still go as a comment' });
       } else if (kind === 'github') {
         const ref = githubRef(key);
         if (!ref) steps.push({ target: 'tracker', method: 'manual', reason: 'no issue number' });
@@ -72,7 +78,15 @@ export function plan({ config, settings, targets, key, pr, files, env = process.
       } else steps.push({ target: 'tracker', method: 'manual', key, files, reason: `attaching to ${kind || 'this tracker'} is done by hand` });
     }
     if (t === 'pr') {
-      if (config.gitHost?.kind !== 'github') steps.push({ target: 'pr', method: 'manual', files, reason: `attaching to a ${config.gitHost?.kind || 'git host'} pull request is done by hand` });
+      if (config.gitHost?.kind === 'bitbucket') {
+        const id = String(pr || '').match(/(\d+)\/?$/)?.[1];
+        const filesToTracker = steps.some((x) => x.target === 'tracker' && /rest|mcp|gh/.test(x.method));
+        const creds = !!(env.ZF_GIT_HOST_TOKEN && env.ZF_API_USER);
+        const files2 = filesToTracker ? [] : files;
+        if (!id) steps.push({ target: 'pr', method: 'manual', files: files2, reason: 'no pull request id' });
+        else steps.push({ target: 'pr', method: creds ? 'bitbucket-rest' : 'bitbucket-mcp', pr: id, files: files2, linkTracker: filesToTracker, tools: creds ? undefined : { comment: 'addBitbucketRepoPullRequestComment' },
+          reason: `Bitbucket has no attachments on PR comments: ${filesToTracker ? 'the comment points to the tracker issue, where the files go' : 'the files are listed for the person'}${creds ? '' : '; no git host token, so the comment goes through the Atlassian MCP server (v2) when it lists Bitbucket tools'}` });
+      } else if (config.gitHost?.kind !== 'github') steps.push({ target: 'pr', method: 'manual', files, reason: `attaching to a ${config.gitHost?.kind || 'git host'} pull request is done by hand` });
       else if (!atLeast(gh, GH_ATTACH_MIN)) steps.push({ target: 'pr', method: 'manual', files, reason: `gh ${GH_ATTACH_MIN.join('.')} or newer attaches files (${gh ? `this one is ${gh.join('.')}` : 'gh is not installed'})` });
       else {
         const ref = githubRef(pr);
@@ -122,6 +136,15 @@ export function fitFiles(files, maxMB, tmpDir, { ff = hasFfmpeg, run = ffmpeg } 
   return { files: out, left, shrunk };
 }
 
+// The PR comment on Bitbucket: the note, plus a line pointing to the tracker issue when the files went there.
+export async function bitbucketSend(step, note, { key = '', root = process.cwd(), env = process.env, fetchImpl = fetch, where = bitbucketRepo(root) } = {}) {
+  if (!where) return { ok: false, sent: [], error: 'origin is not a bitbucket.org remote' };
+  const bb = bitbucketClient(where, env, fetchImpl);
+  const body = step.linkTracker && key ? `${note.trim()}\n\nFiles: attached to ${key}.` : note;
+  const c = await bb.comment(step.pr, body);
+  return { ok: true, sent: [], url: c.url };
+}
+
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json', 'dry-run', 'again']);
   if (typeof flags.id !== 'string') { console.error('Usage: attach.mjs --id <delivery> [--key <KEY>] [--pr <n|url>] [--to tracker|pr|both] [--prepend <file>] [--dry-run] [--again] [--json]'); process.exit(2); }
@@ -146,7 +169,7 @@ if (isMain(import.meta.url)) {
   const result = { steps: shown, tooLarge: fit.left, shrunk: fit.shrunk, kept: evidenceKept(root, config), note };
   if (flags['dry-run']) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.method}${s.method === 'manual' ? ` (${s.reason})` : ''}; ${s.files.length} file(s)`).join('\n'));
+    console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.method}${s.method === 'manual' || /mcp$/.test(s.method) ? ` (${s.reason})` : ''}; ${s.files.length} file(s)`).join('\n'));
     process.exit(0);
   }
   const tmpNote = path.join(tmpDir, 'note.md');
@@ -156,12 +179,13 @@ if (isMain(import.meta.url)) {
     let r;
     if (s.method === 'gh') r = ghSend(s, tmpNote);
     else if (s.method === 'jira-rest') r = await jiraSend(s, note, process.env).catch((e) => ({ ok: false, sent: [], error: e.message }));
+    else if (s.method === 'bitbucket-rest') r = await bitbucketSend(s, note, { key, root }).catch((e) => ({ ok: false, sent: [], error: e.message }));
     else r = { ok: false, manual: true };
-    shown[i].result = r.manual ? 'by hand' : r.ok ? 'sent' : `failed: ${r.error}`;
+    shown[i].result = r.manual ? (/mcp$/.test(s.method) ? 'for the agent, through the Atlassian MCP server' : 'by hand') : r.ok ? 'sent' : `failed: ${r.error}`;
     if (!r.ok && !r.manual) failed = true;
   }
   fs.rmSync(tmpDir, { recursive: true, force: true });
   if (steps.some((s, i) => shown[i].result === 'sent') && fs.existsSync(path.join(deliveriesDir(root), flags.id))) addRecord(root, flags.id, { event: 'merged', action: 'evidence' });
-  console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.result}${s.method === 'manual' ? ` (${s.reason})` : ''}`).join('\n'));
+  console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.result}${s.method === 'manual' || /mcp$/.test(s.method) ? ` (${s.reason})` : ''}`).join('\n'));
   process.exit(failed ? 1 : 0);
 }

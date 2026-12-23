@@ -42,6 +42,44 @@ test('install commands follow each tool\'s docs per OS and never use the crates.
   for (const p of ['linux', 'darwin', 'win32']) assert.doesNotMatch(installCommand('rtk', { platform: p, hasCurl: true, hasBrew: true }), /cargo install rtk/);
 });
 
+test('ffmpeg install follows the system package manager, and never waits for a sudo password', () => {
+  const has = (...names) => (c) => names.includes(c);
+  assert.equal(installCommand('ffmpeg', { platform: 'win32', has: has('winget') }), 'winget install --id Gyan.FFmpeg -e --accept-package-agreements --accept-source-agreements');
+  assert.equal(installCommand('ffmpeg', { platform: 'win32', has: has('scoop') }), 'scoop install ffmpeg');
+  assert.equal(installCommand('ffmpeg', { platform: 'win32', has: has('choco') }), 'choco install ffmpeg -y');
+  assert.equal(installCommand('ffmpeg', { platform: 'win32', has: has() }), null);
+  assert.equal(installCommand('ffmpeg', { platform: 'darwin', hasBrew: true, has: has() }), 'brew install ffmpeg');
+  assert.equal(installCommand('ffmpeg', { platform: 'linux', root: true, has: has('apt-get') }), 'apt-get update && env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg');
+  assert.equal(installCommand('ffmpeg', { platform: 'linux', root: false, has: has('sudo', 'dnf') }), 'sudo -n dnf install -y ffmpeg');
+  assert.equal(installCommand('ffmpeg', { platform: 'linux', root: false, has: has('sudo', 'pacman') }), 'sudo -n pacman -S --noconfirm ffmpeg');
+  assert.equal(installCommand('ffmpeg', { platform: 'linux', root: true, has: has('apk') }), 'apk add ffmpeg');
+  assert.equal(installCommand('ffmpeg', { platform: 'linux', root: false, has: has('apt-get') }), null, 'no root and no sudo');
+  assert.equal(installCommand('ffmpeg', { platform: 'linux', root: false, hasBrew: true, has: has() }), 'brew install ffmpeg');
+});
+
+test('ffmpeg is planned for projects that record evidence videos, or when asked; a stale configured path is a note', () => {
+  const root = repo({ version: 1 });
+  const ffState = (bin, stale = []) => ({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin, source: bin ? 'PATH' : null, stale } });
+  const opts = { platform: 'win32', env: { PATH: '' } };
+  const off = normalizeConfig({ addons: { codegraph: { enabled: false } } });
+  assert.deepEqual(plan(ffState(null), off, opts), [], 'no UI: no evidence videos, ffmpeg not wanted');
+  const ui = normalizeConfig({ ui: { storybookUrl: 'http://localhost:6006' }, addons: { codegraph: { enabled: false } } });
+  const steps = plan(ffState(null), ui, { platform: 'darwin', env: { PATH: '' } });
+  assert.deepEqual(steps.map((s) => `${s.addon}:${s.kind}`), ['ffmpeg:note'], 'no Homebrew: says how to install by hand');
+  assert.match(steps[0].why, /winget install Gyan\.FFmpeg/);
+  const noVideo = normalizeConfig({ ui: { storybookUrl: 'x' }, evidence: { video: { enabled: false } }, addons: { codegraph: { enabled: false } } });
+  assert.deepEqual(plan(ffState(null), noVideo, opts), []);
+  const forced = normalizeConfig({ addons: { codegraph: { enabled: false }, ffmpeg: { enabled: true } } });
+  assert.equal(plan(ffState(null), forced, opts).length, 1);
+  assert.deepEqual(plan(ffState(null), normalizeConfig({ ui: { storybookUrl: 'x' }, addons: { codegraph: { enabled: false }, ffmpeg: { enabled: false } } }), opts), []);
+  assert.equal(plan(ffState(null), off, { ...opts, only: ['ffmpeg'] }).length, 1, '--only ffmpeg asks for it');
+  const stale = plan(ffState('ffmpeg', [{ from: 'evidence.ffmpeg', path: 'C:/old/ffmpeg.exe' }]), ui, opts);
+  assert.deepEqual(stale.map((s) => `${s.addon}:${s.kind}`), ['ffmpeg:note']);
+  assert.match(stale[0].why, /C:\/old\/ffmpeg\.exe, which no longer exists; using ffmpeg instead; fix, after the person's yes: config\.mjs unset evidence\.ffmpeg --user/);
+  assert.match(cloudScript(normalizeConfig({ addons: { cloud: { install: ['ffmpeg'] } } })), /command -v ffmpeg .*apt-get install -y ffmpeg/);
+  void root;
+});
+
 test('plan skips what is installed and wired, and installs what is missing', () => {
   const root = repo({ addons: { rtk: { enabled: true }, codegraph: { enabled: true } } });
   const home = tmp('zf-home-');
@@ -145,4 +183,28 @@ test('the AGENTS.md block lists the project\'s real commands, and CLAUDE.md file
   assert.deepEqual(ensureImport(root), ['.claude/CLAUDE.md']);
   assert.match(fs.readFileSync(path.join(root, '.claude/CLAUDE.md'), 'utf8'), /^@\.\.\/AGENTS\.md\n/);
   assert.deepEqual(ensureImport(root), [], 'once');
+});
+
+test('Atlassian MCP: v1 servers in any scope are moved to v2; a Jira or Bitbucket connection with no server gets one', async () => {
+  const { atlassianServers, ATLASSIAN_V2 } = await import('../../scripts/setup/addons.mjs');
+  const root = repo({ version: 1 });
+  const home = tmp('zf-home-');
+  write(root, '.mcp.json', JSON.stringify({ mcpServers: { atlassian: { type: 'sse', url: 'https://mcp.atlassian.com/v1/sse' } } }));
+  write(home, '.claude.json', JSON.stringify({ mcpServers: { rovo: { type: 'http', url: 'https://mcp.atlassian.com/v1/mcp/authv2/' }, tok: { type: 'http', url: 'https://mcp.atlassian.com/v1/mcp', headers: { Authorization: 'Basic x' } }, fine: { type: 'http', url: ATLASSIAN_V2 }, other: { url: 'https://example.com/mcp' } }, projects: { [root]: { mcpServers: { jira: { url: 'https://mcp.atlassian.com/v1/mcp' } } } } }));
+  const found = atlassianServers(root, { home, env: {} });
+  assert.deepEqual(found.map((x) => `${x.scope}:${x.name}:${x.legacy}`), ['project:atlassian:true', 'local:jira:true', 'user:rovo:true', 'user:tok:true', 'user:fine:false']);
+  const config = normalizeConfig({ addons: { codegraph: { enabled: false } } });
+  const steps = plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: found }, config, { platform: 'linux', env: { PATH: '' } });
+  assert.deepEqual(steps.map((s) => s.run || s.kind), [
+    `claude mcp remove atlassian --scope project && claude mcp add --transport http --scope project atlassian ${ATLASSIAN_V2}`,
+    `claude mcp remove jira --scope local && claude mcp add --transport http --scope local jira ${ATLASSIAN_V2}`,
+    `claude mcp remove rovo --scope user && claude mcp add --transport http --scope user rovo ${ATLASSIAN_V2}`,
+    'note',
+  ]);
+  assert.match(steps[0].why, /retired in March 2027.*log in again/);
+  assert.match(steps[3].why, /own auth headers/);
+  const jira = normalizeConfig({ tracker: { kind: 'jira', connection: 'mcp:atlassian' }, addons: { codegraph: { enabled: false } } });
+  const add = plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: [] }, jira, { platform: 'linux', env: { PATH: '' } });
+  assert.deepEqual(add.map((s) => s.run), [`claude mcp add --transport http --scope user atlassian ${ATLASSIAN_V2}`]);
+  assert.deepEqual(plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: [found[4]] }, jira, { platform: 'linux', env: { PATH: '' } }), [], 'already on v2');
 });

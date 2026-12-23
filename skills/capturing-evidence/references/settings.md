@@ -23,7 +23,7 @@ All live under `evidence` in `.zero-friction/config.json`. A missing field takes
 | `video.sheet` | `true` | a contact sheet next to the video: one frame per step with its caption |
 | `audio.music` | `none` | `synth` (a soft generated track) or the path of an audio file the project may use |
 | `audio.musicVolume` | `0.5` | 0 to 1, over the track brought to a standard loudness first: 1 is full, 0.5 a background level, the same for any file |
-| `ffmpeg` | `""` | the path of the ffmpeg to use on this machine; set it in the user file (`config.mjs set evidence.ffmpeg <path> --user`). Empty: `ZF_FFMPEG`, `FFMPEG_PATH`, the project's `ffmpeg-static` package, then PATH. ffprobe is not needed |
+| `ffmpeg` | `""` | the path of the ffmpeg to use on this machine; set it in the user file (`config.mjs set evidence.ffmpeg <path> --user`). Empty: `ZF_FFMPEG`, `FFMPEG_PATH`, the project's `ffmpeg-static` package, PATH, then the folders winget, Scoop and Homebrew link into. A path that no longer exists is reported and skipped. Setup installs ffmpeg (`addons.mjs`, add-on `ffmpeg`). ffprobe is not needed |
 | `maxUploadMB` | `10` | larger videos are shrunk before attaching (GitHub's limit for videos on free plans); files still too large are named and left out |
 | `attachTo` | `tracker` | `tracker` (the PR when there is no tracker), `pr`, `both`, `none` |
 | `noteTemplate` | `""` | path to a markdown file with `{{title}}`, `{{id}}`, `{{summary}}`, `{{items}}` |
@@ -31,4 +31,4 @@ All live under `evidence` in `.zero-friction/config.json`. A missing field takes
 | `mask` | `[]` | CSS selectors painted over (dates, avatars, random data), so before and after differ only by the change |
 | `disableAnimations` | `true` | freezes animations and transitions, so shots do not catch a frame mid-move |
 
-There is no narration (removed in 0.12.0); `audio.narration`, `tts`, `voice`, `lang` and `piperModel` from 0.11 are ignored. Where the files live is `paths.evidence` (empty: inside the delivery folder, deleted when the plan closes). Attaching to Jira over REST also needs `tracker.url` (`https://<site>.atlassian.net`) and the tracker token and account email in `/plugin configure`.
+There is no narration (removed in 0.12.0); `audio.narration`, `tts`, `voice`, `lang` and `piperModel` from 0.11 are ignored. Where the files live is `paths.evidence` (empty: inside the delivery folder, deleted when the plan closes). Attaching to Jira over REST also needs `tracker.url` (`https://<site>.atlassian.net`) and the tracker token and account email in `/plugin configure`; without them the Atlassian MCP v2 may upload (`uploadAttachmentToJiraIssue`). A Bitbucket PR gets the note as a comment, never the files (its API has none on comments).

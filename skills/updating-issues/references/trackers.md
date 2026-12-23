@@ -6,20 +6,25 @@ Use the connection in `tracker.connection`. Tool names change between server ver
 
 ### Atlassian MCP (Rovo MCP server)
 
-| Purpose | Tool (2026-12) |
+Endpoint `https://mcp.atlassian.com/v2/mcp` (the v1 endpoints stop in March 2027; `addons.mjs plan` moves a v1 server). In v2 only the primary tools appear by name (`getJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createJiraIssue`, `searchJiraIssuesUsingJql`); the others are found with `discover` (describe the goal) and run with `executeRead` or `executeWrite` and the operation name. A server added with `?tools=all` lists them all by name.
+
+| Purpose | Operation (v2, 2026-12) |
 |---|---|
 | Read the issue | `getJiraIssue`, `listJiraIssueComments`, `listJiraIssueRemoteIssueLinks` |
 | Comment | `addOrEditJiraIssueComment` |
 | Status | `listJiraIssueTransitions`, then `transitionJiraIssue` with the transition id |
 | Link the PR or spec | `createJiraIssueRemoteIssueLink` |
 | Assign to the person | `getJiraCurrentUser` for the account id, then `editJiraIssue` with the assignee field |
+| Attach a file | `uploadAttachmentToJiraIssue` (v2 only; how it takes the file was not checked: read its schema first) |
 | Checklist | a comment with the items as a list (Jira has no native task list in comments) |
+
+A v1 server (`/v1/sse`, `/v1/mcp`) had these as plain tools and no upload. When a name is missing, `discover` it before falling back.
 
 ### REST v3 (Cloud)
 
 Basic auth with the account email and an API token; `https://<site>.atlassian.net/rest/api/3`.
 
-Files (evidence): `POST /issue/<key>/attachments`, multipart field `file`, header `X-Atlassian-Token: no-check`. The Atlassian MCP server has no upload tool (2026), so files need REST: `scripts/evidence/attach.mjs` does it with the tracker token, the account email and `tracker.url`.
+Files (evidence): `POST /issue/<key>/attachments`, multipart field `file`, header `X-Atlassian-Token: no-check`. `scripts/evidence/attach.mjs` does it with the tracker token, the account email and `tracker.url`; without the token it hands the upload to the Atlassian MCP v2 (`uploadAttachmentToJiraIssue`) when the server lists it.
 
 | Purpose | Call |
 |---|---|
