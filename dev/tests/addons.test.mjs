@@ -228,6 +228,9 @@ test('companion plugins are installed by setup, not declared as dependencies, an
   assert.deepEqual(only(check(root, config, env, home)), []);
   fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'context-mode@context-mode': [{ scope: 'project', projectPath: '/elsewhere' }] } }));
   assert.equal(only(check(root, config, env, home)).length, 1, 'an install for another folder does not count');
+  // zero-friction installed for this machine only (local scope): the companion goes in the same scope.
+  fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'zero-friction@zero-friction': [{ scope: 'local', projectPath: root }] } }));
+  assert.deepEqual(only(check(root, config, env, home)), ['install:claude plugin install context-mode@context-mode --scope local']);
   const skip = normalizeConfig({ addons: { plugins: { skip: ['context-mode@context-mode'] } } });
   assert.deepEqual(plan(check(root, skip, env, home), skip, { only: ['plugins'], env }), []);
   assert.match(cloudScript(normalizeConfig({ addons: { cloud: { install: ['plugins'] } } })), /claude plugin install context-mode@context-mode --scope project/);
