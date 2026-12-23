@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, write, run, git, PLUGIN } from './helpers.mjs';
+import { repo, write, run, git, PLUGIN, tmp } from './helpers.mjs';
 
 const LINT = "const s=require('fs').readFileSync(process.argv[2],'utf8'); if(s.includes('BAD')){console.error('found BAD in '+process.argv[2]);process.exit(1)}";
 const CHECK = "const fs=require('fs'); const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('type error in '+bad.join(','));process.exit(1)}";
@@ -205,7 +205,7 @@ test('worktree-create makes the worktree, copies ignored files, assigns slots an
   assert.equal(r1.stdout.trim().split('\n').length, 1);
   assert.match(r1.stderr, /installed/);
   assert.equal(fs.readFileSync(path.join(wt, '.env'), 'utf8'), 'SECRET=1\n');
-  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'worktree-a');
+  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'a');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(wt, '.zf-slot'), 'utf8')).ports.storybook, 7010);
   assert.equal(git(wt, 'status', '--porcelain'), '');
   const r2 = run('hooks/worktree-create.mjs', { args: ['--name', 'b'], cwd: root });
@@ -245,7 +245,7 @@ test('worktree-remove removes a clean worktree and its branch when the branch ha
   const r = run('hooks/worktree-remove.mjs', { input: { worktree_path: wt, cwd: root, hook_event_name: 'WorktreeRemove' } });
   assert.equal(r.code, 0, r.stderr);
   assert.ok(!fs.existsSync(wt));
-  assert.equal(git(root, 'branch', '--list', 'worktree-clean'), '');
+  assert.equal(git(root, 'branch', '--list', 'clean'), '');
 });
 
 test('worktree-remove keeps the branch of a worktree with commits, and keeps a worktree with uncommitted changes', () => {
@@ -254,7 +254,7 @@ test('worktree-remove keeps the branch of a worktree with commits, and keeps a w
   write(done, 'src/new.js', 'x'); git(done, 'add', '-A'); git(done, 'commit', '-q', '-m', 'work');
   assert.equal(run('hooks/worktree-remove.mjs', { input: { worktree_path: done, cwd: root } }).code, 0);
   assert.ok(!fs.existsSync(done));
-  assert.match(git(root, 'branch', '--list', 'worktree-done'), /worktree-done/);
+  assert.match(git(root, 'branch', '--list', 'done'), /done/);
   const dirty = run('hooks/worktree-create.mjs', { input: { name: 'dirty', cwd: root } }).stdout.trim();
   write(dirty, 'src/wip.js', 'x');
   const r = run('hooks/worktree-remove.mjs', { input: { worktree_path: dirty, cwd: root } });
@@ -320,4 +320,88 @@ test('removing a worktree first copies its finished block files to the main chec
   write(wt, '.zero-friction/deliveries/DLV-9/main.md', '# Block: main\n\nStatus: needs-decision\n');
   assert.equal(removeWorktree(wt).removed, true);
   assert.match(fs.readFileSync(path.join(root, '.zero-friction/deliveries/DLV-9/main.md'), 'utf8'), /needs-decision/);
+});
+
+test('worktree-create starts a new branch from the remote: the published branch when it exists, else the default branch', () => {
+  const origin = tmp('zf-origin-'); git(origin, 'init', '-q', '--bare', '-b', 'main');
+  const root = repo({ version: 1, worktree: { remotePrefix: 'feature/' } });
+  git(root, 'remote', 'add', 'origin', origin);
+  git(root, 'push', '-q', 'origin', 'main');
+  // Someone else pushed to main and published feature/DEV-7; the local main has an unpushed commit.
+  const other = tmp('zf-other-'); git(other, 'clone', '-q', origin, '.');
+  git(other, 'config', 'user.email', 'o@x'); git(other, 'config', 'user.name', 'O');
+  write(other, 'remote.txt', 'r\n'); git(other, 'add', '-A'); git(other, 'commit', '-q', '-m', 'remote'); git(other, 'push', '-q', 'origin', 'main');
+  git(other, 'checkout', '-q', '-b', 'feature/DEV-7'); write(other, 'f.txt', 'f\n'); git(other, 'add', '-A'); git(other, 'commit', '-q', '-m', 'feature'); git(other, 'push', '-q', 'origin', 'feature/DEV-7');
+  write(root, 'local.txt', 'l\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'local only');
+
+  const a = run('hooks/worktree-create.mjs', { args: ['--name', 'DEV-9'], cwd: root });
+  assert.equal(a.code, 0, a.stderr);
+  const wa = a.stdout.trim();
+  assert.equal(git(wa, 'rev-parse', '--abbrev-ref', 'HEAD'), 'DEV-9', 'the name alone, no worktree- prefix');
+  assert.ok(fs.existsSync(path.join(wa, 'remote.txt')) && !fs.existsSync(path.join(wa, 'local.txt')), 'from origin/main after a fetch, not the local HEAD');
+  assert.match(a.stderr, /1 local commit\(s\) on HEAD are not in it/);
+
+  const b = run('hooks/worktree-create.mjs', { args: ['--name', 'DEV-7'], cwd: root });
+  const wb = b.stdout.trim();
+  assert.ok(fs.existsSync(path.join(wb, 'f.txt')), 'from the published feature/DEV-7');
+  assert.equal(git(wb, 'rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/feature/DEV-7');
+
+  write(root, '.zero-friction/config.json', JSON.stringify({ version: 1, worktree: { base: 'head', branchPrefix: 'wt/' } }));
+  const c = run('hooks/worktree-create.mjs', { args: ['--name', 'x'], cwd: root });
+  const wc = c.stdout.trim();
+  assert.equal(git(wc, 'rev-parse', '--abbrev-ref', 'HEAD'), 'wt/x');
+  assert.ok(fs.existsSync(path.join(wc, 'local.txt')), 'base head keeps the local start');
+  // No remote: HEAD, and stderr says so.
+  const lone = repo({ version: 1 });
+  const d = run('hooks/worktree-create.mjs', { args: ['--name', 'y'], cwd: lone });
+  assert.equal(d.code, 0); assert.match(d.stderr, /no origin remote; started from HEAD/);
+  // A branch already checked out elsewhere is refused with a clear message.
+  const e = run('hooks/worktree-create.mjs', { args: ['--name', 'main'], cwd: lone });
+  assert.notEqual(e.code, 0); assert.match(e.stderr, /already checked out/);
+});
+
+test('worktree-create builds the codegraph index when the main checkout has one; worktree.codegraph false skips it', async () => {
+  const { wantsIndex } = await import('../../hooks/worktree-create.mjs');
+  const root = repo({ version: 1 });
+  assert.equal(wantsIndex(root, {}), false);
+  fs.mkdirSync(path.join(root, '.codegraph'));
+  assert.equal(wantsIndex(root, {}), true);
+  assert.equal(wantsIndex(root, { worktree: { codegraph: false } }), false);
+  assert.equal(wantsIndex(root, { addons: { codegraph: { enabled: false } } }), false);
+  const bin = tmp('zf-cgbin-');
+  const f = write(bin, 'codegraph', `#!${process.execPath}\nrequire('fs').mkdirSync('.codegraph', { recursive: true }); require('fs').writeFileSync('.codegraph/args', process.argv.slice(2).join(' '));`);
+  fs.chmodSync(f, 0o755);
+  const r = run('hooks/worktree-create.mjs', { args: ['--name', 'cg'], cwd: root, env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(fs.readFileSync(path.join(r.stdout.trim(), '.codegraph', 'args'), 'utf8'), 'init --yes');
+});
+
+test('worktrees made outside the plugin get their own slot, marked adopted, and are never swept', async () => {
+  const { adoptWorktrees, sweepWorktrees } = await import('../../scripts/lib/worktrees.mjs');
+  const root = repo({ version: 1 });
+  const made = run('hooks/worktree-create.mjs', { args: ['--name', 'ours'], cwd: root }).stdout.trim();
+  const byHand = path.join(tmp('zf-hand-'), 'wt');
+  git(root, 'worktree', 'add', '-q', '-b', 'hand', byHand);
+  const adopted = adoptWorktrees(root, { worktree: { portBase: 6100, portsPerSlot: 10 } });
+  assert.deepEqual(adopted.map((a) => [path.basename(a.path), a.slot]), [['wt', 2]]);
+  const slot = JSON.parse(fs.readFileSync(path.join(byHand, '.zf-slot'), 'utf8'));
+  assert.equal(slot.adopted, true); assert.equal(slot.ports.storybook, 6120);
+  assert.equal(git(byHand, 'status', '--porcelain'), '', '.zf-slot kept out of git status');
+  assert.deepEqual(adoptWorktrees(root, {}), [], 'nothing left to adopt');
+  const inside = path.join(root, '.claude', 'worktrees', 'old');
+  git(root, 'worktree', 'add', '-q', '-b', 'old', inside);
+  adoptWorktrees(root, {});
+  assert.deepEqual(sweepWorktrees(root, Date.now() + 48 * 3600e3), ['ours'], 'the adopted one is never removed');
+  assert.ok(fs.existsSync(inside));
+  void made;
+});
+
+test('ports reserves a slot for a worktree made by hand instead of reusing the main checkout\'s ports', () => {
+  const root = repo({ version: 1, worktree: { portBase: 9000, portsPerSlot: 10 } });
+  const wt = path.join(tmp('zf-hand-'), 'wt');
+  git(root, 'worktree', 'add', '-q', '-b', 'hand2', wt);
+  const r = run('delivery/ports.mjs', { args: ['--json'], cwd: wt });
+  assert.equal(JSON.parse(r.stdout).slot, 1);
+  assert.equal(JSON.parse(r.stdout).ports.storybook, 9010);
+  assert.equal(JSON.parse(run('delivery/ports.mjs', { args: ['--json'], cwd: root }).stdout).slot, 0);
 });

@@ -38,6 +38,10 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `stackSkills` | the stack skills generated | glob → list of skill names; per project, see [Projects](#projects) |
 | `protectMainCheckout` | template | `false`; `true` only when the person wants implementers kept out of the main checkout |
 | `worktree.install` | lockfile | the install command that uses the lockfile, such as `pnpm install --frozen-lockfile` |
+| `worktree.branchPrefix` | existing local branches, team habit | empty (the branch is the worktree's name, such as `DEV-1234`); `worktree-` keeps Claude Code's own naming |
+| `worktree.remotePrefix` | `git ls-remote --heads origin` (most branches named `feature/<key>`, for example) or the project's push script | the prefix the team's published branches carry, such as `feature/`; a worktree named after an issue then starts from its published branch |
+| `worktree.base` | — | leave unset (`remote`: new branches start from the published branch or from the remote's default branch after a fetch); `head` only when the team branches from local work |
+| `worktree.codegraph` | — | leave unset: each new worktree gets its codegraph index when the main checkout has one |
 | `worktree.portBase`, `portsPerSlot` | ports the dev servers use | keep the template unless they collide |
 | `ui.storybookUrl` | Storybook config and its dev script | local URL, such as `http://localhost:6006` |
 | `ui.playgrounds` | briefing item 6 | `[{ "name": "...", "url": "...", "start": "<command>", "covers": ["shell", "routes"] }]` |

@@ -48,10 +48,10 @@ test('happy path: dependency waves, check, one review, PR; no message per agent'
   assert.deepEqual(order.slice(3), ['check', 'review', 'open PR']);
   assert.deepEqual(phases, ['Implement', 'Check', 'Review', 'Finalize']);
   const select = calls.find((c) => c.label === 'implement select').prompt;
-  assert.match(select, /git merge --no-edit worktree-DLV-9-form-field/);
+  assert.match(select, /git merge --no-edit DLV-9-form-field/);
   assert.equal(calls.find((c) => c.label === 'implement select').opts.agentType, 'zero-friction:implementer');
   assert.match(select, /\.zero-friction\/deliveries\/DLV-9\/select.md/);
-  assert.match(calls.find((c) => c.label === 'check').prompt, /assemble-delivery.mjs" DLV-9 --branches worktree-DLV-9-form-field,worktree-DLV-9-select,worktree-DLV-9-text-field/);
+  assert.match(calls.find((c) => c.label === 'check').prompt, /assemble-delivery.mjs" DLV-9 --branches DLV-9-form-field,DLV-9-select,DLV-9-text-field/);
   assert.deepEqual(result.findings, [{ severity: 'suggestion', problem: 'rename' }]);
 });
 

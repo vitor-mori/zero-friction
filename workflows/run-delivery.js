@@ -4,7 +4,7 @@ export const meta = {
   phases: [{ title: 'Implement' }, { title: 'Check' }, { title: 'Review' }, { title: 'Fix' }, { title: 'Finalize' }],
 };
 
-// args: { pluginRoot, delivery, blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview, maxParallel }
+// args: { pluginRoot, delivery, blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix) }
 const input = typeof args === 'string' ? JSON.parse(args) : (args || {});
 const { pluginRoot, delivery } = input;
 if (!pluginRoot || !delivery) throw new Error('run-delivery needs args.pluginRoot and args.delivery');
@@ -19,7 +19,7 @@ const script = (p) => `node "${pluginRoot}/scripts/${p}"`;
 // Each implementer runs with isolation: 'worktree' (the plugin's WorktreeCreate hook makes it), so Claude Code
 // names the branch; the implementer reports it and later waves and the assembly use the reported name.
 const branches = {};
-const branchOf = (b) => branches[b] || `worktree-${delivery}-${b}`;
+const branchOf = (b) => branches[b] || `${input.branchPrefix || ''}${delivery}-${b}`;
 
 // Dependency waves: a block runs after every block it depends on.
 function waves(list) {

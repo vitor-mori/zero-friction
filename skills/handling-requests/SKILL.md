@@ -101,7 +101,7 @@ Arguments:
  "parallelReview": false, "maxParallel": <orchestration.maxParallel>}
 ```
 
-`blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API; `maxParallel` caps how many implementers run at once.
+Add `"branchPrefix"` with `worktree.branchPrefix` only when the config sets one. `blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API; `maxParallel` caps how many implementers run at once.
 
 ## 6. Continue an open delivery
 

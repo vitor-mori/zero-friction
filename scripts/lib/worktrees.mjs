@@ -11,6 +11,53 @@ export function portsFor(slot, base = 6100, per = 10) {
   return { storybook: start, app: start + 1, e2e: start + 2, range: [start, start + per - 1] };
 }
 
+// The lowest free slot among the worktrees in .claude/worktrees and any other ones git lists.
+export function nextSlot(worktreesDir, others = []) {
+  const used = new Set();
+  const dirs = fs.existsSync(worktreesDir) ? fs.readdirSync(worktreesDir).map((d) => path.join(worktreesDir, d)) : [];
+  for (const d of [...dirs, ...others]) {
+    try { used.add(JSON.parse(fs.readFileSync(path.join(d, '.zf-slot'), 'utf8')).slot); } catch {}
+  }
+  let s = 1;
+  while (used.has(s)) s++;
+  return s;
+}
+
+// The linked worktrees git knows for this repository (the main checkout left out).
+export function linkedWorktrees(root) {
+  const out = tryGit(['worktree', 'list', '--porcelain'], root) || '';
+  const paths = out.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => path.resolve(l.slice(9)));
+  return paths.slice(1).filter((p) => fs.existsSync(p));
+}
+
+// Gives a worktree a slot and its ports in .zf-slot, kept out of git status. `adopted` marks a worktree the plugin
+// did not create (made before it, or by hand): it gets ports but session start never removes it.
+export function writeSlot(root, wt, config, { adopted = false } = {}) {
+  const slot = nextSlot(path.join(root, '.claude', 'worktrees'), linkedWorktrees(root).filter((p) => p !== path.resolve(wt)));
+  const ports = portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot);
+  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}) }, null, 2) + '\n');
+  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
+  if (common) {
+    const exclude = path.join(common, 'info', 'exclude');
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    const cur = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+    if (!cur.split('\n').includes('.zf-slot')) fs.appendFileSync(exclude, `${cur && !cur.endsWith('\n') ? '\n' : ''}.zf-slot\n`);
+  }
+  return { slot, ports };
+}
+
+// Worktrees without .zf-slot (created before the plugin, or by hand) would use the main checkout's ports; this
+// reserves a slot for each. Returns [{ path, slot }].
+export function adoptWorktrees(root, config) {
+  const done = [];
+  for (const wt of linkedWorktrees(root)) {
+    if (fs.existsSync(path.join(wt, '.zf-slot'))) continue;
+    const { slot } = writeSlot(root, wt, config, { adopted: true });
+    done.push({ path: wt, slot });
+  }
+  return done;
+}
+
 // Removes a worktree with no uncommitted changes; deletes its branch only when that has no unmerged commits.
 export function removeWorktree(wt) {
   const status = tryGit(['status', '--porcelain'], wt);
@@ -39,6 +86,7 @@ export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6) {
     const wt = path.join(dir, d);
     const slot = path.join(wt, '.zf-slot');
     if (!fs.existsSync(slot)) continue;
+    try { if (JSON.parse(fs.readFileSync(slot, 'utf8')).adopted) continue; } catch { continue; }
     const touched = Math.max(fs.statSync(slot).mtimeMs, fs.statSync(wt).mtimeMs);
     if (now - touched < minAgeHours * 3600e3) continue;
     const r = removeWorktree(wt);

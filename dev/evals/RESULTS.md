@@ -1,3 +1,7 @@
+# EDD results (2026-12-23, 0.15.0)
+
+Worktrees closer to how the team branches: a new branch starts from its published branch or from the remote's default branch after a fetch, the branch is the worktree's name (`worktree.branchPrefix` optional), the codegraph index is built in each new worktree, and worktrees made outside the plugin get their own ports. Hook and script changes only; the skills gained config rows and one health-check row, no new decision, so no EDD round. Unit tests: start from origin/main with a local commit left out and said, start from a published `feature/<name>` with tracking, `base: head`, no remote, a branch already checked out, the codegraph index with a stand-in binary, adopted worktrees never swept, ports for a worktree made by hand. 227 unit tests.
+
 # EDD results (2026-12-23, 0.14.0)
 
 ffmpeg installed by setup per system, a stale `evidence.ffmpeg`/`ZF_FFMPEG` path reported with the file to fix, Atlassian MCP v1 servers moved to v2, Bitbucket over REST (`bitbucket.mjs`) and evidence on Bitbucket PRs. New case `cov-evidence-ffmpeg` (a project config pointing to a deleted ffmpeg, ffmpeg on PATH). Rounds `2026-12-23-021254`, `2026-12-23-021531`, `2026-12-23-022223`; llm graders judged by the thread (no signed-in CLI).
