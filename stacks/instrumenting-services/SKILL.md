@@ -48,6 +48,6 @@ Passwords, tokens, cookies, full card numbers, and personal data beyond what the
 
 ## Maintenance
 
-- Sources, checked 2026-12-15: [OpenTelemetry documentation](https://opentelemetry.io/docs/), [semantic conventions](https://opentelemetry.io/docs/specs/semconv/), [W3C Trace Context](https://www.w3.org/TR/trace-context/), [Google SRE book, monitoring distributed systems](https://sre.google/sre-book/monitoring-distributed-systems/), [addyosmani observability-and-instrumentation](https://github.com/addyosmani/agent-skills), [OpenTelemetry and Grafana in 2026](https://grafana.com/blog/opentelemetry-and-grafana-labs-whats-new-and-whats-next-in-2026/).
-- Known limits: the stability of each OpenTelemetry signal and auto-instrumentation differs by language; check the language's status page before promising one.
+- Sources, checked 2026-12-23: [OpenTelemetry documentation](https://opentelemetry.io/docs/), [semantic conventions](https://opentelemetry.io/docs/specs/semconv/), [W3C Trace Context](https://www.w3.org/TR/trace-context/), [Google SRE book, monitoring distributed systems](https://sre.google/sre-book/monitoring-distributed-systems/), [addyosmani observability-and-instrumentation](https://github.com/addyosmani/agent-skills), [OpenTelemetry and Grafana in 2026](https://grafana.com/blog/opentelemetry-and-grafana-labs-whats-new-and-whats-next-in-2026/).
+- Known limits: the stability of each OpenTelemetry signal and auto-instrumentation differs by language (in 2026 traces and logs are stable, the metrics SDK is mixed, Profiles is a public alpha); check the language's status page before promising one.
 - Re-check when the project changes its telemetry backend or OpenTelemetry changes a signal's stability in the project's language.

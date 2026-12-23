@@ -53,4 +53,5 @@ Apply the accepted change, rerun the three measurements and keep the change only
 ## Maintenance
 
 - This skill holds no tool flags on purpose; flags and versions live in the stack packs under `stacks/` and their sources. Re-check a pack when its tool has a major release.
+- Re-checked 2026-12-23 with the Nx (24.2.1) and Angular (22.3) packs: the order of steps still matches them; nothing here changed.
 - If a stack has no pack yet, measure and propose with the same order, and suggest a new pack through `improving-friction`.

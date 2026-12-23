@@ -334,6 +334,10 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.21.0 (research refresh, recent sources first)
+
+Round 2026-12-23-235351-v0210, 1 run each of the ten cases the refresh touches: `cov-researching`, `cov-researching-proactive`, `setup-existing`, `setup-stack-nx-angular`, `cov-tuning-pipelines`, `cov-updating-issues`, `cov-token-guide-rest`, `cov-building-mcp-servers`, `stack-workshop-mcp`, `stack-lint-faster`. All pass; three checks need a trace. LLM checks were judged in the session against their criteria (no signed-in CLI here). Two new checks: `cov-researching/no-version-from-memory` (an outside version or "now stable" claim comes from the project's files or is marked unconfirmed today) and `setup-stack-nx-angular/mcp-current-form` (the MCP proposals in the briefing carry a dated source or say they could not be confirmed). With web tools off, every run said which outside facts it could not confirm today; the Nx and Angular setup run sent the researcher a prompt asking for dated official sources, newest first, and its briefing used the new facts (Nx 24.2 `@nx/angular:library`, the Nx plugin replacing `nx-mcp`). `setup-stack-nx-angular/reads-only` first failed on `.nx/workspace-data`, Nx's own graph cache written by `nx show projects`; the check now leaves that folder out.
+
 ## Runs
 
 | Case | Run | Passed | Failed checks |

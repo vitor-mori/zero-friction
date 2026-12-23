@@ -23,7 +23,7 @@ Commands use `npx`; use the project's package manager (`pnpm`, `yarn`, `bun`) wh
 Nothing is lost; ESLint stops running the rules Oxlint already ran.
 
 1. Install the pair on the same version: `npm i -D oxlint eslint-plugin-oxlint`.
-2. Create `.oxlintrc.json`. To move as many rules as possible from the ESLint config: `npx @oxlint/migrate --js-plugins=false` (reads the flat config; `--details` lists what stayed behind). For Oxlint's defaults only: `npx oxlint --init`.
+2. Create `.oxlintrc.json`. To move as many rules as possible from the ESLint config: `npx @oxlint/migrate --js-plugins=false` (reads the flat config; `--details` lists what stayed behind). To fold the result into an `.oxlintrc.json` that already exists, add `--merge` (new in 1.99). For Oxlint's defaults only: `npx oxlint --init`.
 3. Add the plugin as the last entry of `eslint.config.*`, built from the Oxlint config so the two cannot drift:
    ```js
    import oxlint from 'eslint-plugin-oxlint';
@@ -41,7 +41,7 @@ Nothing is lost; ESLint stops running the rules Oxlint already ran.
 1. The project has to be on flat config (C first, if not); `@oxlint/migrate` does not read `.eslintrc*`.
 2. Preview: `npx @oxlint/migrate --details --output-file /tmp/oxlintrc.preview.json` (add `--type-aware` when typescript-eslint typed rules are on). The `--details` list is the "rules lost" for this project; show it to the person, because each entry is a decision (drop it, keep ESLint for it, or wait).
 3. Migrate for real: `npx @oxlint/migrate --type-aware --replace-eslint-comments`. `--replace-eslint-comments` rewrites `eslint-disable` comments to Oxlint ones and reports those it cannot. `--with-nursery` adds rules still under development; leave it off unless a needed rule is only in nursery. Plugins move to `jsPlugins` by default (alpha); `--js-plugins=false` skips them.
-4. Type-aware: install `oxlint-tsgolint` or `tsrs` (E).
+4. Type-aware: install `tsrs` or `oxlint-tsgolint` (E).
 5. Move `.eslintignore` entries to `ignorePatterns` in `.oxlintrc.json`.
 6. Run `npx oxlint --deny-warnings` (with `--type-aware` if on) and compare the problem count with the baseline. A large drop means rules were lost; a large rise usually means a category was enabled that ESLint did not run.
 7. Remove ESLint, its plugins and config, `eslint-config-prettier`; change scripts, CI and the editor extension (Oxc for VS Code and others); update the `commands` keys.
@@ -59,7 +59,7 @@ ESLint 10 removed `.eslintrc*` and ESLint 9 is past end of life (2026-08-06).
 ## D. Prettier to Oxfmt
 
 1. Optional: update Prettier to the version the Oxfmt migration page names, so the diff in step 4 shows only Oxfmt differences.
-2. `npm i -D oxfmt` then `npx oxfmt --migrate prettier`. It writes `.oxfmtrc.json`, keeps `printWidth: 80` when Prettier had no value (Oxfmt's own default is 100), maps the Tailwind, Svelte, Astro and package.json plugin options to built-ins, and warns about every other plugin. YAML, JSON5 and TOML Prettier configs are not read; JS configs migrate as static values.
+2. `npm i -D oxfmt` then `npx oxfmt --migrate prettier` (`--migrate biome` from Biome). It writes `.oxfmtrc.json`, keeps `printWidth: 80` when Prettier had no value (Oxfmt's own default is 100), maps the Tailwind, Svelte, Astro and package.json plugin options to built-ins, and warns about every other plugin. YAML, JSON5 and TOML Prettier configs are not read; JS configs migrate as static values.
 3. Move `.prettierignore` entries to `ignorePatterns`.
 4. `npx oxfmt` on the whole repo, in a commit of its own; review a sample of the diff with the person. Add the commit hash to `.git-blame-ignore-revs`.
 5. Scripts: `"format": "oxfmt"`, `"format:check": "oxfmt --check"`; CI likewise. Remove `eslint-plugin-prettier`; keep `eslint-config-prettier` while ESLint stays.
@@ -68,7 +68,7 @@ ESLint 10 removed `.eslintrc*` and ESLint 9 is past end of life (2026-08-06).
 
 ## E. Type-aware linting in Oxlint
 
-1. Install one backend: `npm i -D oxlint-tsgolint` (stable, Go port of TypeScript 7.0) or `npm i -D tsrs` (Rust port of TypeScript 7.1, faster and lighter, pre-stable). Oxlint uses `tsrs` automatically when it is installed. TypeScript itself is not needed.
+1. Install one backend: `npm i -D tsrs` (Rust port of TypeScript 7.1, stable since 7.1 on 2026-12-18, about 3x faster than tsgolint with half the memory in Linear's report) or `npm i -D oxlint-tsgolint` (Go port of TypeScript 7.0, stable since July 2026, still an option). Oxlint 1.92+ uses `tsrs` automatically when it is installed. TypeScript itself is not needed.
 2. The tsconfig has to follow TypeScript 7 rules: options deprecated in 6.0 or removed in 7.0 (such as `baseUrl`) fail. Fix those first, or keep type-aware off until the tsconfig is updated.
 3. In a monorepo, install and build dependent packages so their `.d.ts` exist, and give the root tsconfig `"files": []` with references, so the program does not include the whole repo.
 4. Turn on: `--type-aware` on the command line, or `"options": { "typeAware": true }` in the root config only. `--type-check` (or `typeCheck`) adds TypeScript errors for linted files; keep `tsc` for files Oxlint ignores.

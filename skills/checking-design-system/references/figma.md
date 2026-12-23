@@ -4,7 +4,7 @@ Used for a `designSystem.sources` entry with `kind: "figma"`, usually with role 
 
 ## Access
 
-Read Figma through the Figma MCP server (the Dev Mode server in the desktop app, or the remote server). Tool names change between versions, so list the server's tools first and pick by purpose. As of 2026 the relevant ones are:
+Read Figma through the Figma MCP server: the remote server at `https://mcp.figma.com/mcp`, or the desktop app's Dev Mode server at `http://127.0.0.1:3845/mcp`. Tool names change between versions, so list the server's tools first and pick by purpose. As of December 2026 the relevant ones are:
 
 | Purpose | Tool (check the server's list) |
 |---|---|
@@ -13,6 +13,8 @@ Read Figma through the Figma MCP server (the Dev Mode server in the desktop app,
 | Variables and styles used (colors, type, spacing) | `get_variable_defs` |
 | Image of a frame, to compare with a story screenshot | `get_screenshot` |
 | Code Connect mapping (Figma component → code component) | `get_code_connect_map` |
+| Find a component, variable or style across the team's libraries (remote server only) | `search_design_system` |
+| Libraries the file uses (remote server only) | `get_libraries` |
 
 Without the MCP, the Figma REST API works with a personal token the person keeps in an environment variable on their machine (for example `FIGMA_TOKEN`), never in the repository or the chat.
 
@@ -28,3 +30,7 @@ Without the MCP, the Figma REST API works with a personal token the person keeps
 - A frame can use a detached instance or a local override; check that a value comes from a variable before calling the code wrong.
 - Variable names often use `/` (`color/primary/500`) while CSS uses `-`; normalize both sides the same way before comparing.
 - Large files make `get_design_context` answers long; select the single component node, not the page.
+
+## Maintenance
+
+- Source: [Figma MCP tools and prompts](https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts), read 2026-12-23: server URLs and the tool list above, `search_design_system` and `get_libraries` on the remote server only.

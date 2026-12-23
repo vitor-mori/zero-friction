@@ -25,7 +25,7 @@ Pick from this ladder only the steps whose stage is expensive in the table:
 2. **Remote cache** for task outputs and dependencies, so a task that already ran with the same inputs is not run again.
 3. **Fail early.** Lint and type checks before builds and long tests, so a typo fails in one minute instead of twenty.
 4. **Split heavy tasks.** Without Nx Cloud, fixed shards for tests and e2e. With Nx Cloud, the Atomizer splits them per file.
-5. **Ultracache and self-healing CI**, for Nx Cloud workspaces.
+5. **Ultracache and self-healing CI**, for Nx Cloud workspaces. Ultracache acts only on Nx Cloud Workers, so on a CI you run yourself it comes after distribution.
 
 For each proposal state: the stage it targets, the expected saving in minutes per run, taken from the table (never "faster" without a number), the cost (money, setup time, a new service that receives code or cache artifacts), and how to undo it. One change per number (do not bundle two), numbered strictly by cost to adopt: free config changes first, paid services last. Ask once, numbered, with your recommendation; switch nothing on before the yes, because pipeline changes cost money and affect the whole team. Nx Cloud steps are in [references/nx-cloud.md](references/nx-cloud.md).
 
@@ -58,6 +58,6 @@ Propose the step with the target channel named; posting reaches other people, so
 
 ## Maintenance
 
-- Sources: plugin spec, sections "Pipeline" and "PR por entrega"; [Atomizer](https://nx.dev/docs/features/ci-features/split-and-cache-e2e-tests); [Ultracache](https://nx.dev/blog/dynamic-task-packing-ultracache); [self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
-- Written 2026-12-12.
+- Sources: plugin spec, sections "Pipeline" and "PR por entrega"; [Atomizer](https://nx.dev/docs/features/ci-features/split-and-cache-e2e-tests) (read 2026-12-23); [remote cache and Ultracache](https://nx.dev/docs/features/ci-features/remote-cache.md) (undated, read 2026-12-23); [Ultracache and Nx versions](https://nx.dev/docs/kb/ultracache-nx-versions) (2026-11-26); [CI commands](https://nx.dev/docs/reference/nx-cloud/ci-commands) and [migrate to ci config](https://nx.dev/docs/kb/migrate-to-ci-config) (2026-12-03); [Bitbucket Pipelines](https://nx.dev/ci/monorepo-ci-bitbucket-pipelines) (2026-12-03); [bring your own CI](https://nx.dev/docs/kb/bring-your-own-ci) (2026-12-10); [self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci.md) (read 2026-12-23); [pricing](https://nx.dev/pricing) and [credits pricing](https://nx.dev/ci/reference/credits-pricing) (read 2026-12-23); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
+- Written 2026-12-12; Nx Cloud reference re-checked 2026-12-23 against Nx 24.2.1.
 - Known limits: the plugin has no pipeline scripts yet, so measurement uses the git host's own CLI or API; Nx Cloud features and plans change often; costs per minute differ by service and runner.

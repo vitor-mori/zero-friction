@@ -195,6 +195,51 @@ test('report-format gives up after two refusals so an agent cannot loop', () => 
   assert.equal(run('hooks/report-format.mjs', { input }).stdout, '');
 });
 
+test('report-format checks a SubagentHandback report before it goes and denies one without the sections', () => {
+  const sid = `hb-${Date.now()}`;
+  const pre = (message, agent_id = 'h1') => ({ hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_type: 'zero-friction:researcher', session_id: sid, agent_id, tool_input: { message } });
+  const bad = run('hooks/report-format.mjs', { input: pre('All done.') }).json.hookSpecificOutput;
+  assert.equal(bad.permissionDecision, 'deny');
+  assert.match(bad.permissionDecisionReason, /Missing: Findings, Sources/);
+  assert.match(bad.permissionDecisionReason, /SubagentHandback again/);
+  assert.equal(run('hooks/report-format.mjs', { input: pre('## Findings\nx\n## Sources\nhttps://a.example') }).stdout, '');
+  // After a handback the last message is only the closing words: SubagentStop lets it end.
+  assert.equal(run('hooks/report-format.mjs', { input: { hook_event_name: 'SubagentStop', agent_type: 'zero-friction:researcher', session_id: sid, agent_id: 'h1', last_assistant_message: 'Handed back.' } }).stdout, '');
+  // The mark is used once: a later stop of the same agent without a report is checked again.
+  assert.equal(run('hooks/report-format.mjs', { input: { hook_event_name: 'SubagentStop', agent_type: 'researcher', session_id: sid, agent_id: 'h1', last_assistant_message: 'x' } }).json.decision, 'block');
+  // Other tools and other agents pass untouched.
+  assert.equal(run('hooks/report-format.mjs', { input: { ...pre('x'), tool_name: 'Bash' } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { ...pre('x'), agent_type: 'Explore' } }).stdout, '');
+});
+
+test('report-format gives up on a SubagentHandback after two denials, and reads a passing handback from the transcript', () => {
+  const sid = `hb2-${Date.now()}`;
+  const pre = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_type: 'reviewer', session_id: sid, agent_id: 'h2', tool_input: { message: 'short' } };
+  assert.equal(run('hooks/report-format.mjs', { input: pre }).json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(run('hooks/report-format.mjs', { input: pre }).json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(run('hooks/report-format.mjs', { input: pre }).stdout, '');
+  // No mark (another agent id), but the transcript holds a handback with the sections.
+  const dir = tmp('zf-tr-');
+  const transcript = path.join(dir, 'agent.jsonl');
+  const report = '## Findings\nnone\n## Pending decisions\nnone\n## Rules applied\nrepo-angular';
+  fs.writeFileSync(transcript, [
+    JSON.stringify({ type: 'user', message: { role: 'user', content: 'review' } }),
+    JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'SubagentHandback', input: { message: report } }] } }),
+  ].join('\n') + '\n');
+  const stop = { hook_event_name: 'SubagentStop', agent_type: 'reviewer', session_id: sid, agent_id: 'h3', last_assistant_message: 'Done.', agent_transcript_path: transcript };
+  assert.equal(run('hooks/report-format.mjs', { input: stop }).stdout, '');
+  // A transcript whose handback lacks the sections does not count.
+  fs.writeFileSync(transcript, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message: 'nope' } }] } }) + '\n');
+  assert.equal(run('hooks/report-format.mjs', { input: { ...stop, agent_id: 'h4' } }).json.decision, 'block');
+});
+
+test('hooks.json runs the base rules on every way a session starts, a fork included', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'hooks/hooks.json'), 'utf8')).hooks;
+  const start = hooks.SessionStart.find((e) => e.hooks.some((h) => h.command.includes('session-start.mjs')));
+  assert.deepEqual(start.matcher.split('|').sort(), ['clear', 'compact', 'fork', 'resume', 'startup']);
+  assert.ok(hooks.PreToolUse.some((e) => e.matcher === 'SubagentHandback' && e.hooks.some((h) => h.command.includes('report-format.mjs'))));
+});
+
 // ---- worktree-create ----
 test('worktree-create makes the worktree, copies ignored files, assigns slots and prints only the path', () => {
   const root = repo({ worktree: { portBase: 7000, portsPerSlot: 10, install: 'node -e "console.log(\'installed\')"' } });

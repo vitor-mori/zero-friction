@@ -32,7 +32,9 @@ A question about something outside the code (a library's current API, a migratio
 
 When the person asked several questions, the final message answers all of them, together, even when the code part was found first: text written before the agent returns does not reach the person as the answer.
 
-Start the `researcher` agent (Agent tool) with one question, what would settle it, and the project facts it needs (versions from the lockfile or manifest, the relevant config). It returns findings, sources with dates, and what it could not confirm. Running it as an agent keeps the fetched pages out of this session.
+Start the `researcher` agent (Agent tool) with one question, what would settle it, today's date, and the project facts it needs (versions from the lockfile or manifest, the relevant config). It returns findings, sources with dates, and what it could not confirm. Running it as an agent keeps the fetched pages out of this session.
+
+Recent beats remembered. Tools, MCP servers and agent integrations change month to month (an MCP endpoint retired, a builder replaced, a plugin that now bundles the server), so a finding counts only with a dated source, newest first. When the agent's newest source on a point is older than six months, say "old source" next to the finding and treat it as unconfirmed until a newer one turns up. A version, an install command or an endpoint is quoted from the registry, release page or vendor doc read today, with that date.
 
 When a finding suggests a change (a new library, a different pattern), bring it to the person as a suggestion in the project's own style, with its cost (migration effort, new dependency, risk). Do not switch on your own.
 
@@ -44,7 +46,7 @@ Where to look, cheapest first:
 
 - **Domain packs not installed:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-stacks.mjs" --json --not-installed --kind domain`. Offer one when the request touches its concern (a new screen without `making-uis-accessible`, a migration without `migrating-databases`), using its `suggest` text.
 - **A check a script already does:** contrast ratio, axe scan, bundle size, migration lint. A suggestion that replaces a manual review with a script is worth more than advice.
-- **Official tools from the vendor of what the project uses:** a vendor-published skill, MCP server or CLI (for example the database vendor's own Postgres skill). The researcher agent checks that it exists today and who publishes it.
+- **Official tools from the vendor of what the project uses:** a vendor-published skill, MCP server, Claude Code plugin or CLI (for example the database vendor's own Postgres skill, or a framework's plugin that bundles its MCP server). The researcher agent checks that it exists today, who publishes it and its release date, since these appear and change faster than anything else here.
 
 Third-party skills and MCP servers run with the agent's permissions, and install counts on skill directories can be inflated. So a suggestion of one says who publishes it, recommends reading its files before installing, prefers vendor-published ones and a pinned commit, and never one that fetches its instructions from the web at run time.
 
@@ -68,5 +70,5 @@ To another skill (usually `asking-questions` or `handling-requests`): the facts,
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Perguntas e pesquisa" and "A base" (rule 3); `agents/researcher.md`; [Vercel: AGENTS.md outperforms skills in agent evals](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) (2026-01-27), on skills that go unused unless something points to them; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
-- Date: 2026-12-15.
-- Known limits: whether codegraph understands Angular templates and dependency injection is not yet confirmed (spec, "Não confirmado"); for those, confirm impact with Grep too.
+- Date: 2026-12-15; recency rule added 2026-12-23, after a review that day found the Atlassian MCP, Nx, Storybook, Spring Tools and Dart MCP guidance a few weeks to a few months behind the vendors.
+- Known limits: codegraph 1.6.7 links Angular routes and template child components; dependency injection is not documented, so confirm DI impact with Grep (README of npm `@colbymchenry/codegraph` 1.6.7, read 2026-12-23).

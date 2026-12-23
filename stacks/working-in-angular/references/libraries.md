@@ -9,6 +9,7 @@
 - [Build output and compatibility](#build-output-and-compatibility)
 - [Consuming the library inside the workspace](#consuming-the-library-inside-the-workspace)
 - [Moving from ng-packagr to the library builder](#moving-from-ng-packagr-to-the-library-builder)
+- [In Nx](#in-nx)
 - [Checks before a release](#checks-before-a-release)
 - [Sources](#sources)
 
@@ -19,7 +20,8 @@ Read the library's `build` target in `angular.json` (or `project.json` in Nx):
 | Builder | Config of entry points | Status |
 |---|---|---|
 | `@angular/build:library` | `exports` in the library's `package.json`; created with `ng generate entry-point <name> --project <lib>` | New in v22.3; what `ng generate library` writes now; Rolldown bundling, TypeScript incremental cache |
-| `@angular/build:ng-packagr` or `@angular-devkit/build-angular:ng-packagr` | `ng-package.json` at the root and in each secondary entry point folder | Deprecated in v22.3, still works |
+| `@angular/build:ng-packagr` or `@angular-devkit/build-angular:ng-packagr` | `ng-package.json` at the root and in each secondary entry point folder | Marked deprecated in `@angular/build`'s `builders.json` since v22.3, still works; `ng-packagr` 22.3.0 is still published |
+| `@nx/angular:library` (Nx 24.2+), `@nx/angular:package` or `@nx/angular:ng-packagr-lite` | see [In Nx](#in-nx) | `@nx/angular:library` wraps `@angular/build:library`; the other two are deprecated with Angular 22.3+ |
 
 Write code for the builder the project has. The move between them is a separate, proposed change (see below).
 
@@ -83,9 +85,18 @@ Rules for both:
 
 ## Moving from ng-packagr to the library builder
 
-Available from CLI v22.3 as the optional `use-library-builder` migration. What it does, per its PR: converts entry points to the `exports` map, moves assets and style options out of `ng-package.json`, sets `compilationMode` to full for development, deletes `ng-package.json` files and the `ngPackage` key, and removes `ng-packagr` when no other target uses it.
+Available from v22.3.0 as the optional `use-library-builder` migration in `@schematics/angular`: `ng update @angular/cli --name use-library-builder`. What it does, per its PR: converts entry points to the `exports` map, moves assets and style options out of `ng-package.json`, sets `compilationMode` to full for development, deletes `ng-package.json` files and the `ngPackage` key, and removes `ng-packagr` when no other target uses it.
 
-Cost: one PR per library; the published package layout must be compared before and after (file list, `exports`, `.d.ts` output), because consumers import from it. Propose it with that cost; do not run it as part of another change. The exact `ng update` invocation was not shown in the sources read; check `ng update --help` or the CLI changelog before suggesting a command.
+Cost: one PR per library; the published package layout must be compared before and after (file list, `exports`, `.d.ts` output), because consumers import from it. Propose it with that cost; do not run it as part of another change. Before running it, check that every `ng-package.json` option the library uses has a place in the new builder; whether `allowedNonPeerDependencies` does is not confirmed.
+
+## In Nx
+
+In an Nx workspace, upgrade and convert through Nx, not `ng update` (see `working-in-nx`):
+
+- **Version first.** Nx 24.1.x migrates Angular only to ~22.1. Nx 24.2 migrations go to 22.2 and then 22.3 in steps; the 22.2 step is skipped when a project uses webpack Module Federation or Cypress component testing older than 16.4, and the 22.3 step runs only from 22.2. So a workspace on Nx 24.1 runs `npx nx migrate 24.2.1` (then `npx nx migrate --run-migrations`) before it can use the library builder through Nx.
+- **Executor.** Nx 24.2.0 adds `@nx/angular:library`, which wraps `@angular/build:library` with incremental builds and requires `outputPath`. It is absent in 24.1.1. With Angular 22.3+, `@nx/angular:package` and `@nx/angular:ng-packagr-lite` are deprecated.
+- **Conversion.** `npx nx g @nx/angular:convert-to-library-executor [project]` moves the `ng-package.json` config into the target options and the `exports` map, and converts `@nx/angular:*` library executors to `@nx/angular:library` and `@angular/build:ng-packagr` to `@angular/build:library`. Without a project argument it converts every library, so pass one project per PR.
+- Cost and checks are the same as above: compare the published package before and after (file list, `exports`, `.d.ts`), one library per PR.
 
 ## Checks before a release
 
@@ -99,6 +110,6 @@ Cost: one PR per library; the published package layout must be compared before a
 
 ## Sources
 
-Checked 2026-12-12: [Creating libraries](https://angular.dev/tools/libraries/creating-libraries) (current), [Creating libraries, v21](https://v21.angular.dev/tools/libraries/creating-libraries), [CLI v22.3.0 release notes](https://github.com/angular/angular-cli/releases/tag/v22.3.0), [use-library-builder migration PR](https://github.com/angular/angular-cli/pull/34232), [ng-packagr secondary entry points](https://github.com/ng-packagr/ng-packagr/blob/main/docs/secondary-entrypoints.md), [ng build](https://angular.dev/tools/cli/build).
+Re-checked 2026-12-23: npm (`@angular/build` 22.3.2 `builders.json`, `@schematics/angular` 22.3.x migrations, `ng-packagr` 22.3.0, `@nx/angular` 24.1.1 and 24.2.1 executors, generators and migrations). Checked 2026-12-12: [Creating libraries](https://angular.dev/tools/libraries/creating-libraries) (current), [Creating libraries, v21](https://v21.angular.dev/tools/libraries/creating-libraries), [CLI v22.3.0 release notes](https://github.com/angular/angular-cli/releases/tag/v22.3.0), [use-library-builder migration PR](https://github.com/angular/angular-cli/pull/34232), [ng-packagr secondary entry points](https://github.com/ng-packagr/ng-packagr/blob/main/docs/secondary-entrypoints.md), [ng build](https://angular.dev/tools/cli/build).
 
-Not confirmed: the `ng update` command for `use-library-builder`; whether the library builder supports every ng-packagr option the project uses (for example `allowedNonPeerDependencies`); whether Nx's own Angular library executors adopt the new builder.
+Not confirmed: whether the library builder supports every ng-packagr option the project uses (for example `allowedNonPeerDependencies`).

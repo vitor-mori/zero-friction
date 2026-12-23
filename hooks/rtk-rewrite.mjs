@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // PreToolUse on Bash: in a project with addons.rtk.enabled (mode plugin-hook or auto), asks `rtk rewrite` for the
 // compact form of the command and hands it back as updatedInput, so RTK filters the output without RTK's global
-// hook or its long command list. No permission decision is returned: the changed command goes through the normal
-// permission rules. Any failure leaves the command as it was.
+// hook or its long command list. In Claude Code no permission decision is returned: the changed command goes
+// through the normal permission rules (and auto mode). Codex takes updatedInput only with permissionDecision
+// "allow" and marks the hook failed otherwise (learn.chatgpt.com/docs/hooks, read 2026-12-23); that "allow" may also
+// skip Codex's own approval of the command, so under Codex the hook rewrites nothing. Any failure leaves the
+// command as it was.
 import { spawnSync } from 'node:child_process';
 import { isMain } from '../scripts/lib/args.mjs';
 import { readInput, out } from '../scripts/lib/hookio.mjs';
@@ -27,7 +30,16 @@ export function rewrite(input, env = process.env) {
   return { ...input.tool_input, command: next };
 }
 
+// The hook's answer for a rewritten command, by the tool that runs the hook.
+// None under Codex: its updatedInput needs "allow", which would approve the command for the person.
+export function answer(updated, client = 'claude') {
+  if (client === 'codex') return null;
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: updated } };
+}
+
 if (isMain(import.meta.url)) {
-  const updated = rewrite(readInput());
-  if (updated) out({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: updated } });
+  const input = readInput();
+  const updated = rewrite(input);
+  const reply = updated && answer(updated, input.client);
+  if (reply) out(reply);
 }

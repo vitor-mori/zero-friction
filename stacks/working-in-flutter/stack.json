@@ -8,6 +8,6 @@
   "mcp": {
     "name": "dart",
     "install": "claude mcp add --transport stdio dart -- dart mcp-server",
-    "docs": "https://docs.flutter.dev/ai/mcp-server"
+    "docs": "https://docs.flutter.dev/ai/get-started"
   }
 }

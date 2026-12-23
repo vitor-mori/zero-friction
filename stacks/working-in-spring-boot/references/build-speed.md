@@ -94,7 +94,7 @@ Optionally copy the template to `.mvn/maven-build-cache-config.xml` to exclude g
 
 ## Sources
 
-Checked 2026-12-12:
+Checked 2026-12-12; Maven 3.10.3 (2026-12-07, 4.0 still a release candidate) and Gradle 9.9.4 as current re-checked 2026-12-23:
 
 - [Gradle performance guide](https://docs.gradle.org/current/userguide/performance.html), [build cache](https://docs.gradle.org/current/userguide/build_cache.html), [configuration cache](https://docs.gradle.org/current/userguide/configuration_cache.html), [command line](https://docs.gradle.org/current/userguide/command_line_interface.html), [Build Scan](https://docs.gradle.org/current/userguide/inspect.html)
 - [Maven download (versions)](https://maven.apache.org/download.cgi), [Maven CLI options](https://maven.apache.org/ref/current/maven-embedder/cli.html), [Surefire test goal](https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html), [Build Cache Extension](https://maven.apache.org/extensions/maven-build-cache-extension/), [mvnd](https://github.com/apache/maven-mvnd)

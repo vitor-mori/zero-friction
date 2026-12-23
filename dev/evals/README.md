@@ -11,7 +11,7 @@ Cases that prove the plugin's behavior, from a one-line color change to a batch 
 
 ## Running
 
-With an authenticated CLI: `claude plugin eval dev/evals/cases --max-cost-usd 5` (the `regex`, `file_exists` and `llm` graders use the official format).
+With an authenticated CLI: `claude plugin eval . --eval-dir dev/evals/cases --max-cost-usd 5` (the `regex`, `file_exists` and `llm` graders use the official format).
 
 Without one, `run-local.mjs` prepares each case as a git repo and builds the prompt a runner agent receives, then grades the result:
 

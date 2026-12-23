@@ -33,6 +33,7 @@ Use only what the project's `@angular/core` major supports.
 | `@Service()`, `injectAsync()` | v22 | |
 | Spread, arrow functions, multiple `@case`, `@default never;` in templates | v22 | |
 | Vitest through `@angular/build:unit-test` | v20 experimental | default v21 |
+| `@boundary` error boundaries | v22.2 developer preview | |
 | `@angular/build:library` builder | v22.3 | ng-packagr builder deprecated v22.3 |
 
 ## Components
@@ -107,6 +108,20 @@ export class Quantity {
 - Self-closing tags for components without content (`<app-avatar />`).
 - v22 allows short arrow functions, spread and comments inside tags; keep logic in `computed()` anyway, because templates are hard to test.
 - `NgOptimizedImage` (`ngSrc`) for static images, not for base64 inline images.
+
+Error boundaries (v22.2, developer preview) catch errors thrown while a block renders:
+
+```html
+@boundary {
+  <app-orders-chart [data]="orders()" />
+} @error (let err) {
+  <p>The chart failed to load.</p>
+}
+```
+
+- Several `@error … when <condition>` blocks pick a fallback by error; `$reset` in the `@error` block retries the content (check its exact call form on the API page or with the MCP's `search_documentation` before writing a retry button).
+- Errors thrown by projected `<ng-content>` are not caught by the boundary around it.
+- Developer preview: offer it with that cost (the API can still change in a minor) rather than adding it to every screen.
 
 ## Services and injection
 
@@ -237,6 +252,6 @@ Each is a schematic; run it per folder with `--path` and in its own PR, because 
 
 ## Sources
 
-Checked 2026-12-12: [best practices](https://angular.dev/ai/develop-with-ai), [v22 announcement](https://blog.angular.dev/announcing-angular-v22-c52bb83a4664), [zoneless](https://angular.dev/guide/zoneless), [httpResource](https://angular.dev/guide/http/http-resource), [resource](https://angular.dev/guide/signals/resource), [Signal Forms](https://angular.dev/essentials/signal-forms), [defer](https://angular.dev/guide/templates/defer), [incremental hydration](https://angular.dev/guide/incremental-hydration), [accessibility](https://angular.dev/best-practices/a11y), [styling](https://angular.dev/guide/components/styling), [Injectable to Service](https://angular.dev/reference/migrations/injectable-to-service), [migrations](https://angular.dev/reference/migrations), [signal inputs migration](https://angular.dev/reference/migrations/signal-inputs), [control flow migration](https://angular.dev/reference/migrations/control-flow), [inject migration](https://angular.dev/reference/migrations/inject-function).
+Re-checked 2026-12-23: [@boundary](https://angular.dev/api/core/@boundary) (compiler 22.2.0). Checked 2026-12-12: [best practices](https://angular.dev/ai/develop-with-ai), [v22 announcement](https://blog.angular.dev/announcing-angular-v22-c52bb83a4664), [zoneless](https://angular.dev/guide/zoneless), [httpResource](https://angular.dev/guide/http/http-resource), [resource](https://angular.dev/guide/signals/resource), [Signal Forms](https://angular.dev/essentials/signal-forms), [defer](https://angular.dev/guide/templates/defer), [incremental hydration](https://angular.dev/guide/incremental-hydration), [accessibility](https://angular.dev/best-practices/a11y), [styling](https://angular.dev/guide/components/styling), [Injectable to Service](https://angular.dev/reference/migrations/injectable-to-service), [migrations](https://angular.dev/reference/migrations), [signal inputs migration](https://angular.dev/reference/migrations/signal-inputs), [control flow migration](https://angular.dev/reference/migrations/control-flow), [inject migration](https://angular.dev/reference/migrations/inject-function).
 
 Not confirmed on the pages read: the earlier "Available" versions in the version map (taken from release history, not re-read), the exact version in which `provideCssVarNamespacing` and direct `[aria-label]` binding arrived, the exact layout of stacked `@case` labels, and the commands of the migrations marked "see the migrations overview".

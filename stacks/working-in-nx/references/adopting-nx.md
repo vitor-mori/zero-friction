@@ -1,6 +1,6 @@
 # Adopting Nx in an existing repo
 
-Facts from the Nx 24 docs, checked 2026-12-12. Adoption changes shared config and package scripts, so it is proposed with its cost and run only after the person's yes (base rule 3).
+Facts from the Nx 24 docs, checked 2026-12-12; `--aiAgents` and the MCP line re-checked 2026-12-23 against Nx 24.2.1. Adoption changes shared config and package scripts, so it is proposed with its cost and run only after the person's yes (base rule 3).
 
 ## Contents
 
@@ -35,7 +35,7 @@ Non-interactive form, once the answers are known (flags from the commands refere
 npx nx@latest init --interactive=false --plugins=skip --cacheable=build,test,lint --aiAgents=none
 ```
 
-`--plugins` takes `skip`, `all`, or a list such as `@nx/vite,@nx/eslint`; `--nxCloud` sets up Nx Cloud; `--aiAgents` takes `claude`, `codex`, `copilot`, `cursor`, `gemini`, `opencode` or `none`. Recommend `--aiAgents=none` inside a zero-friction project and add the MCP server on its own (see SKILL.md), so Nx does not write a second set of agent files.
+`--plugins` takes `skip`, `all`, or a list such as `@nx/vite,@nx/eslint`; `--nxCloud` sets up Nx Cloud; `--aiAgents` sets up `claude`, `codex` or `opencode`, or `none`; other agent names only get a warning (Nx 24.2.1). Recommend `--aiAgents=none` inside a zero-friction project and add the Nx tools on their own afterwards (see "Official MCP server" in SKILL.md), so the diff to `.claude/settings.json` and `.gitignore` is reviewed as its own step.
 
 ## Steps
 
@@ -53,7 +53,7 @@ npx nx@latest init --interactive=false --plugins=skip --cacheable=build,test,lin
 - Add `namedInputs` (`default`, `production`, `sharedGlobals`) and `targetDefaults` for `build`, `test`, `lint` as in `references/caching.md` of this skill. Do this after the first measurement, so the gain is visible.
 - Set `defaultBase` in `nx.json` when the base branch is not `main`.
 - Add `tags` to projects before turning on boundary rules: under the rule, a project without tags cannot depend on any other project unless all tags are allowed (`*`).
-- Add the Nx MCP server if the person wants it: `claude mcp add nx-mcp npx nx mcp`.
+- Add the Nx tools if the person wants them: on Nx 24.2 or newer, the Nx plugin through `npx nx configure-ai-agents --agents claude --no-interactive`, which bundles the MCP server; on older versions, `claude mcp add nx-mcp npx nx mcp`. Not both.
 
 ## Moving code in
 

@@ -16,18 +16,18 @@
 - [Histoire](#histoire)
 - [Widgetbook (Flutter)](#widgetbook-flutter)
 
-Checked against the official docs on 2026-12-12. Every install below changes package files, so it runs only after the person's yes.
+Checked against the official docs on 2026-12-12; versions, peers, Nx, Histoire and the agent tooling re-checked on 2026-12-23 (sources in SKILL.md, Maintenance). Every install below changes package files, so it runs only after the person's yes.
 
 ## Before installing
 
 1. Confirm the project needs a workshop (table in SKILL.md).
 2. Read the versions that constrain the choice: Node (`node -v`), TypeScript, the framework, Vite or Webpack, and in Nx the `@nx/storybook` peer range (`npm view @nx/storybook@<nx version> peerDependencies`).
-3. Pick the Storybook major: 11 when Node is 22.12+, TypeScript 5.9 or 6.x and nothing pins it lower; 10.x in an Nx workspace until `@nx/storybook` accepts 11.
+3. Pick the Storybook major: 11 when Node is 22.12+, TypeScript 5.9 or newer, Angular 21+ (for Angular) and nothing pins it lower. In Nx: 24.2+ accepts 11 (`@nx/storybook` peers `storybook >=9 <12`) and `nx migrate` moves 10 → 11; Nx 24.1 or older stays on 10.
 
 ## Storybook: common steps
 
 - New install: `npm create storybook@latest` (pnpm: `pnpm --allow-build=esbuild create storybook@latest`, Yarn: `yarn create storybook@latest`). For 10.x, pin the major in the command (`npm create storybook@10`; not shown in the docs, check `--help`).
-- Add-ons: `npx storybook add @storybook/addon-vitest`, `npx storybook add @storybook/addon-a11y`, optional `npx storybook add @storybook/addon-mcp`.
+- Add-ons: `npx storybook add @storybook/addon-vitest`, `npx storybook add @storybook/addon-a11y`, optional `npx storybook add @storybook/addon-mcp` (11.1 needs Storybook 11.1 and the Vitest addon; on Storybook 10 use its 10.x line, `@storybook/addon-mcp@10`).
 - Lint: `npm install --save-dev eslint-plugin-storybook`, then in `eslint.config.js`:
 
 ```js
@@ -37,7 +37,7 @@ import { defineConfig } from 'eslint/config';
 export default defineConfig([...storybook.configs['flat/recommended']]);
 ```
 
-- Agent skills (Storybook 11, optional, see SKILL.md): `npx storybook automigrate skills` adds `.claude/skills/`, `skills-lock.json` and a section in `AGENTS.md`.
+- Agent skills (Storybook 11, optional, they overlap with `writing-stories` and `checking-ui`, see SKILL.md): `npx storybook automigrate skills` adds `.claude/skills/`, `.agents/skills/`, `skills-lock.json`, a section in `AGENTS.md`, and a section in `CLAUDE.md` when `CLAUDE.md` does not import `AGENTS.md`. The Claude Code plugin is the other route: `/plugin marketplace add storybookjs/storybook`, then `/plugin install storybook@storybook`.
 - Add `storybook-static/` to `.gitignore`.
 
 ## React
@@ -63,8 +63,8 @@ Two framework packages:
 
 | Package | Needs | Gives |
 |---|---|---|
-| `@storybook/angular-vite` (preview, stable planned with 11) | Angular 21+, Vite 8+ | Vitest addon, faster dev and HMR, docgen through `angular-component-meta` with no Compodoc, agent tooling |
-| `@storybook/angular` (Webpack 5) | Angular per its page 18 to 22; Webpack 5.101+ | works with custom Webpack config; Compodoc docs; no Vitest addon |
+| `@storybook/angular-vite` (still preview in 11.1) | Angular 21+, Vite 8+ | Vitest addon, faster dev and HMR, docgen through `angular-component-meta` with no Compodoc, agent tooling |
+| `@storybook/angular` (Webpack 5) | Angular 21–22 on Storybook 11 (18–22 on 10.x); Webpack 5.101+ | works with custom Webpack config; Compodoc docs; no Vitest addon |
 
 `angular-vite` in `.storybook/main.ts`:
 
@@ -88,11 +88,11 @@ Webpack package: builders `@storybook/angular:start-storybook` and `@storybook/a
 - `nx add @nx/storybook` (version in step with `nx`), then `nx g @nx/storybook:configuration <project>`; Angular, React and Vue have their own generators that also write stories.
 - The plugin `@nx/storybook/plugin` in `nx.json` infers `storybook`, `build-storybook` (cached), `test-storybook` and `static-storybook`.
 - Angular start targets wait for the port from `SBCONFIG_PORT`, then the `port` option; pass `--port=<slot port>` so each worktree gets its own.
-- Upgrades go through `nx migrate latest` then `nx migrate --run-migrations`. When checked, Nx 24 migrations moved Storybook 10 to `^10.6.2` and listed none for 11; check the migrations page before upgrading a workspace to 11.
+- Upgrades go through `nx migrate latest` then `nx migrate --run-migrations`. Nx 24.2+: `nx migrate` moves Storybook 10 → 11 through `update-24-2-0-migrate-storybook-v11`, which swaps `@storybook/test-runner` for `@storybook/addon-vitest`, runs `storybook upgrade`, drops `preview-url` and turns off the `storybook/no-uninstalled-addons` lint rule. Nx 24.1 or older: stay on 10 (its migrations stop at `^10.6.2`). A Webpack Angular project loses story tests on the way, since the Vitest addon needs Vite.
 
 ## Story tests and accessibility
 
-- Vitest addon: Vite frameworks only; Storybook 11 needs Vitest 4.0+. It adds a Vitest project using `storybookTest` from `@storybook/addon-vitest/vitest-plugin` in browser mode (Playwright provider, Chromium headless). Script: `"test-storybook": "vitest --project=storybook"`.
+- Vitest addon: Vite frameworks only; on Storybook 11.1 it peers `vitest ^4 || ^5`. It adds a Vitest project using `storybookTest` from `@storybook/addon-vitest/vitest-plugin` in browser mode (Playwright provider, Chromium headless). Script: `"test-storybook": "vitest --project=storybook"`.
 - In CI: `vitest run --project=storybook`, split with `--shard=N/M` when the job is long; `--coverage` gives coverage from stories.
 - a11y: in `.storybook/preview.*` set `parameters: { a11y: { test: 'error' } }`. Rules go in `parameters.a11y.config.rules`, the checked DOM in `parameters.a11y.context`, a stricter ruleset in `parameters.a11y.options.runOnly`.
 - Storybook 10 with Webpack has `@storybook/test-runner` against a running Storybook; it is removed in 11.
@@ -118,11 +118,11 @@ npx storybook dev -p "$PORT" --exact-port --ci
 
 ## Ladle
 
-React only, on Vite. `npm install --save-dev @ladle/react`; stories are `*.stories.tsx` in CSF-like form. Commands: `npx ladle serve --port <port>`, `npx ladle build --outDir <dir>`, `npx ladle preview --port <port>`. Config folder `.ladle`. No Vitest addon, MCP server or a11y test level; pair it with Vitest or Playwright tests that import the same components.
+React only, on Vite. Latest 5.1.1 (2025-11-04; old, the project is quiet). `npm install --save-dev @ladle/react`; stories are `*.stories.tsx` in CSF-like form. Commands: `npx ladle serve --port <port>`, `npx ladle build --outDir <dir>`, `npx ladle preview --port <port>`. Config folder `.ladle`. No Vitest addon, MCP server or a11y test level; pair it with Vitest or Playwright tests that import the same components.
 
 ## Histoire
 
-Vue 3 (also Nuxt, Quasar), React 18/19 and Svelte 4/5. Install for Vue: `pnpm add -D histoire @histoire/plugin-vue`. Stable line 0.17; the site presents 1.0 as beta, with `histoire test`, an a11y plugin, visual baselines and an MCP server. The CLI port flag was not confirmed in the docs; read `npx histoire dev --help` before recording the start command.
+Vue 3 (also Nuxt, Quasar), React 18/19 and Svelte 4/5. Install for Vue: `pnpm add -D histoire @histoire/plugin-vue`. npm latest is 1.0.0-beta.7 (2026-12-14); 0.17.17 (2024-04-09) is the last 0.17 and no longer maintained. The 1.0 beta needs Node 22.12+, Vite 7 or 8 and, for its tests, Vitest ^4.1.10 or ^5.1.1, and adds `histoire test`, `histoire visual`, an a11y plugin and an MCP server. Start with `npx histoire dev --port <port>` (`-p`). `dev` also starts the MCP server on 6007 by default, so parallel worktrees collide there: pass `--no-mcp`, or `--mcp-port <port>` that differs per slot. `histoire mcp` runs the server alone.
 
 ## Widgetbook (Flutter)
 
@@ -142,4 +142,4 @@ Widget buildCoolButtonUseCase(BuildContext context) => const CoolButton();
 4. `lib/main.dart` holds a `WidgetbookApp` annotated with `@widgetbook.App()` returning `Widgetbook.material(directories: directories)` from the generated `main.directories.g.dart`.
 5. Generate with `dart run build_runner build -d`; run with `flutter run -d web-server --web-port <port>` for a browser URL the capture script can open.
 
-Widgetbook Cloud (reviews, visual and a11y regression, sharing) is optional: free up to 1,000 snapshots a month, paid plans from $149 a month. Golden tests in `flutter test` are the free option. Widgetbook 4.0 is in prerelease; stay on 3.x until it is stable.
+Widgetbook Cloud (reviews, visual and a11y regression, sharing) is optional: free up to 1,000 snapshots a month, Starter $149 a month for 10,000 (pricing page read 2026-12-23). Golden tests in `flutter test` are the free option. Stable is 3.25.0 (2026-06-25); 4.0 is in prerelease (4.0.0-beta.16, 2026-12-10), so stay on 3.x until it is stable.

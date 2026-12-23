@@ -20,14 +20,14 @@ If a script or skill covers it, say so and stop. Library usage and migration bel
 
 ## 1. Research and plan
 
-- Read the [specification changelog](https://modelcontextprotocol.io/specification/latest/changelog) for 2026-07-28 and the SDK's README; both moved recently, so confirm details there rather than from memory. Use the `researcher` agent so the pages stay out of the main context.
+- Read the [specification changelog](https://modelcontextprotocol.io/specification/latest/changelog) for 2026-07-28 and the SDK's README; both moved recently, so confirm details there rather than from memory. In short (checked 2026-12-23): the protocol is stateless, with no `initialize` handshake; a server must answer `server/discover` (supported versions, capabilities, identity); every request carries its protocol version and client capabilities in `_meta` (`io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities`), and a version the server does not speak gets `UnsupportedProtocolVersion` (-32022) with the supported list. Use the `researcher` agent so the pages stay out of the main context.
 - Write down 10 or more real tasks the server must handle, each with its expected answer written next to it (a value, a file, a count: something a grader can check, not "behaves well"), and show all of them in the plan (not a few examples and "about ten"). The plan also names the later phases by name: testing with the MCP Inspector, then the evaluation with and without the server. They become the eval cases in phase 4.
 - Design the tools from those tasks (rules below) and decide the transport: **stdio** for a local server, **Streamable HTTP** for a remote one.
 - Medium or large work goes through `handling-requests` like any other delivery; the tool list belongs in the subject's spec.
 
 ## 2. Implement
 
-- Use the TypeScript SDK v2 (`@modelcontextprotocol/server`), and name that package in the plan. Check the package name and current version on the registry before adding it. Writing the protocol by hand is fine for a throwaway test; a published server uses the SDK so protocol changes arrive with an upgrade.
+- Use the TypeScript SDK v2 (`@modelcontextprotocol/server`, 2.6.0 on 2026-12-17, which implements the 2026-07-28 specification), and name that package in the plan. It replaces the v1 package `@modelcontextprotocol/sdk` (last 1.32.3); a server still on v1 speaks the old handshake, so moving it is a migration, not a version bump. Check the current version on the registry before adding it. Writing the protocol by hand is fine for a throwaway test; a published server uses the SDK so protocol changes arrive with an upgrade.
 - No session state in the protocol layer: each request carries what it needs (for example a document id), and anything that must persist lives in the server's own store keyed by that id. This is what the 2026-07-28 specification expects and what lets HTTP servers scale.
 - Follow the patterns in [references/patterns.md](references/patterns.md): one core with two transports, readable aliases, tools that execute instead of opine, a closing call that fixes, holds or asks, guides as resources.
 
@@ -47,7 +47,7 @@ npx @modelcontextprotocol/inspector --cli <command> --method tools/list
 npx @modelcontextprotocol/inspector --cli <command> --method tools/call --tool-name <name> --tool-arg key=value
 ```
 
-The CLI mode makes the checks scriptable; check `--help` for the current flags. Confirm for each tool: the listed schema matches the design, a valid call returns the lean answer, an invalid call returns an error that says how to fix it. Add these as model-free tests in the project's test runner.
+The CLI mode makes the checks scriptable. Inspector 2.20.0 (2026-12-18) keeps the v1 CLI flags, but the mode flag (`--cli`) must come first, before the server command; it needs Node `^22.23.4 || ^24.22.1 || >=26.12.1`. Check `--help` for the flags of the version you run. Confirm for each tool: the listed schema matches the design, a valid call returns the lean answer, an invalid call returns an error that says how to fix it. Add these as model-free tests in the project's test runner.
 
 ## 4. Evaluate
 
@@ -73,5 +73,5 @@ The phase 1 tasks become a suite in `evals/mcp/<server>/` and run with `mcp-eval
 ## Maintenance
 
 - Sources: plugin spec, sections "MCP" and "MCP próprio"; [Anthropic mcp-builder](https://github.com/anthropics/skills/tree/main/skills/mcp-builder); [MCP specification changelog](https://modelcontextprotocol.io/specification/latest/changelog); [Writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents).
-- Written 2026-12-12; evaluation through `mcp-eval.mjs` added 2026-12-22.
-- Known limits: the 2026-07-28 specification and the SDK v2 package name come from the plugin spec and were not checked against the live docs while writing; Inspector flags change between versions.
+- Written 2026-12-12; evaluation through `mcp-eval.mjs` added 2026-12-22; specification 2026-07-28, SDK 2.6.0 and Inspector 2.20.0 details added 2026-12-23.
+- Known limits: the specification, SDK and Inspector details were checked against the live changelog and package registry on 2026-12-23, not by building a server with them; Inspector flags change between versions.

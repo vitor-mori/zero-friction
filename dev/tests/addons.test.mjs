@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, tmp, PLUGIN } from './helpers.mjs';
 import { check, plan, apply, installCommand, removePromptHook, cloudScript } from '../../scripts/setup/addons.mjs';
-import { rewrite } from '../../hooks/rtk-rewrite.mjs';
+import { rewrite, answer } from '../../hooks/rtk-rewrite.mjs';
 import { cloudAddons } from '../../hooks/cloud-addons.mjs';
 import { renderBlock, ensureImport } from '../../scripts/setup/agents-block.mjs';
 import { normalizeConfig } from '../../scripts/lib/config.mjs';
@@ -155,6 +155,17 @@ test('the Bash hook rewrites through rtk only where the project turned rtk on, w
   assert.equal(r.json.hookSpecificOutput.permissionDecision, undefined, 'the permission rules still decide');
 });
 
+test('under Codex the Bash hook rewrites nothing: Codex needs allow for updatedInput, which would approve the command', () => {
+  const bin = tmp('zf-bin-'); fakeTools(bin);
+  const on = repo({ addons: { rtk: { enabled: true } } });
+  const env = { PATH: [bin, NODE_DIR].join(path.delimiter) };
+  const r = run('../hooks/rtk-rewrite.mjs', { input: { tool_name: 'Bash', cwd: on, tool_input: { command: 'git status' } }, env: { ...env, PLUGIN_ROOT: PLUGIN } });
+  assert.equal(r.json, null);
+  assert.equal(answer({ command: 'rtk ls' }, 'codex'), null);
+  assert.equal(answer({ command: 'rtk ls' }, 'claude').hookSpecificOutput.permissionDecision, undefined);
+  assert.equal(answer({ command: 'rtk ls' }, 'gemini').hookSpecificOutput.permissionDecision, undefined);
+});
+
 test('cloud hook: nothing locally; in a cloud session it installs the listed add-ons and puts them on PATH', () => {
   const root = repo({ addons: { cloud: { install: ['codegraph'] } } });
   const home = tmp('zf-home-');
@@ -199,10 +210,24 @@ test('Atlassian MCP: v1 servers in any scope are moved to v2; a Jira or Bitbucke
     `claude mcp remove atlassian --scope project && claude mcp add --transport http --scope project atlassian ${ATLASSIAN_V2}`,
     `claude mcp remove jira --scope local && claude mcp add --transport http --scope local jira ${ATLASSIAN_V2}`,
     `claude mcp remove rovo --scope user && claude mcp add --transport http --scope user rovo ${ATLASSIAN_V2}`,
-    'note',
+    'wire',
   ]);
-  assert.match(steps[0].why, /retired in March 2027.*log in again/);
-  assert.match(steps[3].why, /own auth headers/);
+  assert.match(steps[0].why, /switched to v2 by Atlassian on 2027-03-01; move it now.*log in again/);
+  // A server with its own auth headers is moved in its file, headers kept; no secret in the plan.
+  assert.deepEqual([steps[3].fn, steps[3].server], ['moveAtlassianServer', { name: 'tok', scope: 'user' }]);
+  assert.match(steps[3].why, /auth headers stay.*org admin must allow API-token auth/);
+  assert.doesNotMatch(JSON.stringify(steps), /Basic x/);
+  const done = apply(root, [steps[3]], { home, env: {} });
+  assert.equal(done[0].ok, true);
+  const after = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+  assert.deepEqual(after.mcpServers.tok, { type: 'http', url: ATLASSIAN_V2, headers: { Authorization: 'Basic x' } });
+  assert.equal(after.mcpServers.rovo.url, 'https://mcp.atlassian.com/v1/mcp/authv2/', 'other servers untouched');
+  assert.equal(after.projects[root].mcpServers.jira.url, 'https://mcp.atlassian.com/v1/mcp');
+  assert.equal(apply(root, [steps[3]], { home, env: {} })[0].ok, false, 'already moved: nothing to rewrite');
+  const { moveAtlassianServer } = await import('../../scripts/setup/addons.mjs');
+  write(root, '.mcp.json', JSON.stringify({ mcpServers: { atl: { type: 'sse', url: 'https://mcp.atlassian.com/v1/sse', headers: { Authorization: 'Bearer k' } } } }));
+  assert.equal(moveAtlassianServer(root, { name: 'atl', scope: 'project' }, { home, env: {} }), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.mcp.json'), 'utf8')).mcpServers.atl, { type: 'http', url: ATLASSIAN_V2, headers: { Authorization: 'Bearer k' } });
   const jira = normalizeConfig({ tracker: { kind: 'jira', connection: 'mcp:atlassian' }, addons: { codegraph: { enabled: false } } });
   const add = plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: [] }, jira, { platform: 'linux', env: { PATH: '' } });
   assert.deepEqual(add.map((s) => s.run), [`claude mcp add --transport http --scope user atlassian ${ATLASSIAN_V2}`]);
@@ -234,4 +259,14 @@ test('companion plugins are installed by setup, not declared as dependencies, an
   const skip = normalizeConfig({ addons: { plugins: { skip: ['context-mode@context-mode'] } } });
   assert.deepEqual(plan(check(root, skip, env, home), skip, { only: ['plugins'], env }), []);
   assert.match(cloudScript(normalizeConfig({ addons: { cloud: { install: ['plugins'] } } })), /claude plugin install context-mode@context-mode --scope project/);
+});
+
+test('pack MCP: a plugin in providedBy that bundles the server counts as present (Nx 24.2+ nx@nx-plugins)', () => {
+  const root = repo({ stackSkills: { 'working-in-nx': ['working-in-nx'] } });
+  const home = tmp('zf-home-');
+  const env = { PATH: NODE_DIR, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+  const nx = (s) => s.mcp.find((m) => m.name === 'nx-mcp');
+  assert.equal(nx(check(root, normalizeConfig({ stackSkills: { 'working-in-nx': ['working-in-nx'] } }), env, home))?.present, false);
+  write(root, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'nx@nx-plugins': true } }));
+  assert.equal(nx(check(root, normalizeConfig({ stackSkills: { 'working-in-nx': ['working-in-nx'] } }), env, home))?.present, true);
 });

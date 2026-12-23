@@ -9,7 +9,8 @@ import { optionsSet } from '../lib/plugin-options.mjs';
 
 const REST = /\b(rest|api|http|token)\b/i;
 
-// Where to create each token and the least it needs. Checked against the hosts' docs on 2026-12-14;
+// Where to create each token and the least it needs. Checked against the hosts' docs on 2026-12-14 (Bitbucket
+// app passwords re-checked 2026-12-23);
 // the page that creates the token is the final word on scope names.
 const GUIDES = {
   github: {
@@ -27,7 +28,7 @@ const GUIDES = {
     cli: 'glab auth login',
   },
   bitbucket: {
-    token: 'Atlassian API token with scopes, app Bitbucket (app passwords are being retired)',
+    token: 'Atlassian API token with scopes, app Bitbucket (app passwords were removed on 2026-07-28)',
     create: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     permissions: ['read:repository:bitbucket', 'read:pullrequest:bitbucket and write:pullrequest:bitbucket', 'read:pipeline:bitbucket (write:pipeline:bitbucket only to rerun)'],
     user: true,
