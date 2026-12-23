@@ -12,7 +12,7 @@
 //   wt.mjs remove <name|path>     removes a worktree with no uncommitted changes; keeps a branch with commits no other branch or remote has
 //   wt.mjs move <name|path> [--to <folder>]
 //                                 moves a worktree into worktree.dir (or --to), then installs the per-folder plugins
-//                                 again and rebuilds the code graph there
+//                                 again, rebuilds the code graph there and carries Claude Code's trust of the folder
 //   wt.mjs setup [path] [--tool codex|gemini|...]
 //                                 prepares a worktree another tool made (ports, .worktreeinclude, install, plugins,
 //                                 code graph) without taking it over: the plugin never sweeps it
@@ -25,6 +25,7 @@ import { createWorktree, prepareWorktree, wantsIndex, buildIndex } from '../lib/
 import { removeWorktree, readSlot, portsOf, writeSlot } from '../lib/worktrees.mjs';
 import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
 import { canonicalPath, repeatInstalls, dropInstalls } from '../lib/plugin-scope.mjs';
+import { moveTrust } from '../lib/claude-trust.mjs';
 
 function context(cwd) {
   const root = gitRoot(cwd);
@@ -96,8 +97,11 @@ export function moveWorktree(cwd, ref, { to } = {}) {
   const plugins = config.worktree?.plugins !== false ? repeatInstalls(main, now) : [];
   // The old folder is gone, so its install records would list plugins for a path that no longer exists.
   const cleared = dropInstalls(w.path);
+  // Claude Code's trust names the folder too; a trusted old folder stays trusted at the new path.
+  let trust;
+  try { trust = moveTrust(w.path, now); } catch (e) { trust = `not moved: ${e.message}`; }
   const indexed = wantsIndex(main, config) ? buildIndex(now) : null;
-  return { from: w.path, to: now, moved: true, plugins: plugins.map((p) => ({ id: p.id, ok: p.ok })), cleared, indexed };
+  return { from: w.path, to: now, moved: true, plugins: plugins.map((p) => ({ id: p.id, ok: p.ok })), cleared, trust, indexed };
 }
 
 // Prepares a worktree another tool made, from the worktree's own folder or a path to it.
@@ -135,7 +139,7 @@ if (isMain(import.meta.url)) {
       if (!r.removed) process.exit(1);
     } else if (cmd === 'move' && ref) {
       const r = moveWorktree(cwd, ref, { to: typeof flags.to === 'string' ? flags.to : undefined });
-      print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''}${r.cleared?.length ? ` Records of the old folder dropped: ${r.cleared.join(', ')}.` : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
+      print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''}${r.cleared?.length ? ` Records of the old folder dropped: ${r.cleared.join(', ')}.` : ''}${r.trust === 'moved' ? ' Claude Code\'s trust moved with it.' : r.trust === 'not trusted' ? ' The old folder was not trusted in Claude Code, so the new one is not either; open it once in Claude Code to trust it.' : String(r.trust).startsWith('not moved') ? ` Claude Code's trust ${r.trust}.` : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
     } else if (cmd === 'setup') {
       const r = setupWorktree(cwd, ref, { tool: typeof flags.tool === 'string' ? flags.tool : 'other' });
       print(flags, r, `Prepared ${r.path}: slot ${r.slot} (${Object.entries(r.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}).`);

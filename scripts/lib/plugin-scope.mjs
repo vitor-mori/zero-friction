@@ -72,10 +72,16 @@ function sourceRecord(installed, id, scope, root, platform) {
   return records(installed?.plugins?.[id]).find((r) => r.scope === scope && samePath(r.projectPath, root, platform) && r.installPath && fs.existsSync(r.installPath)) || null;
 }
 
+// True when the main checkout's record of a plugin names a copy on disk that is no longer there.
+function missingCopy(installed, id, scope, root, platform) {
+  return records(installed?.plugins?.[id]).some((r) => r.scope === scope && samePath(r.projectPath, root, platform) && r.installPath && !fs.existsSync(r.installPath));
+}
+
 // Installs, from inside `wt`, each plugin that `root` has with project or local scope, at the same version: the
 // main checkout's record is copied with the worktree's folder, pointing at the copy already on disk (no download, and
-// no newer version than the main checkout's, as `claude plugin install` would fetch). When that copy is gone, it runs
-// `claude plugin install`; the committed .claude/settings.json is then put back byte for byte if the install rewrote it.
+// no newer version than the main checkout's, as `claude plugin install` would fetch). When that copy is gone it installs
+// nothing and says to reinstall in the main checkout first. Only a record that names no copy (an old format) falls
+// back to `claude plugin install`; the committed .claude/settings.json is then put back byte for byte if rewritten.
 // Returns [{ id, scope, ok, output, version? }]; a failure leaves the worktree usable and says how to finish by hand.
 export function repeatInstalls(root, wt, { installed = readInstalled(), file = installedFile(), run = claudeInstall, log = (s) => process.stderr.write(s), now = new Date(), platform = process.platform } = {}) {
   const todo = installsToRepeat(installed, root, wt, platform);
@@ -95,11 +101,17 @@ export function repeatInstalls(root, wt, { installed = readInstalled(), file = i
         return true;
       });
       done.push({ id, scope, ok: ok || records(readInstalled(path.dirname(file))?.plugins?.[id]).some((r) => r.scope === scope && r.projectPath === wt), version: src.version, output: '' });
+    } else if (missingCopy(installed, id, scope, root, platform)) {
+      // `claude plugin install` would fetch the newest version. A plugin that keeps data shared by every checkout
+      // (context-mode's context.db) migrates it, and the main checkout's older copy then refuses it. So the worktree
+      // gets nothing until the main checkout has its copy again.
+      done.push({ id, scope, ok: false, missing: true, output: '' });
     } else done.push({ id, scope, ...run(id, scope, wt) });
   }
   if (before && !before.equals(fs.existsSync(settings) ? fs.readFileSync(settings) : Buffer.alloc(0))) fs.writeFileSync(settings, before);
   for (const d of done) {
     if (d.ok) log(`zero-friction: installed ${d.id}${d.version ? ` ${d.version}` : ''} (${d.scope} scope) for ${wt}.\n`);
+    else if (d.missing) log(`zero-friction: not installed ${d.id} for ${wt}: the main checkout's copy of it is gone, and a fresh install could bring a newer version than the main checkout's. Run claude plugin install ${d.id} --scope ${d.scope} in ${root} first, then the same in the worktree, so both get one version.\n`);
     else log(`zero-friction: could not install ${d.id} for ${wt}; in that folder run: claude plugin install ${d.id} --scope ${d.scope}\n`);
   }
   return done;
