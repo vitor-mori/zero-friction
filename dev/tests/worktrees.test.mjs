@@ -223,3 +223,14 @@ test('zf.mjs runs the plugin\'s scripts for agents outside Claude Code, finding 
   const none = spawnSync(process.execPath, [shim, 'wt', 'list'], { cwd: root, env: { ...env, CLAUDE_CODE_PLUGIN_CACHE_DIR: tmp('empty-') }, encoding: 'utf8' });
   assert.equal(none.status, 3); assert.match(none.stderr, /not installed on this machine/);
 });
+
+test('config.mjs set worktree.dir --user writes the machine\'s worktree folder; other worktree keys stay project-only', () => {
+  const root = repo({ version: 1 });
+  const home = tmp('zf-cfg-');
+  const env = { ZF_CONFIG_HOME: home };
+  assert.equal(run('config/config.mjs', { args: ['set', 'worktree.dir', 'C:/Dev/worktrees/{repo}', '--user'], cwd: root, env }).code, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')), { worktree: { dir: 'C:/Dev/worktrees/{repo}' } });
+  assert.equal(run('config/config.mjs', { args: ['get', 'worktree.dir'], cwd: root, env }).stdout.trim(), 'C:/Dev/worktrees/{repo}');
+  const refused = run('config/config.mjs', { args: ['set', 'worktree.install', 'x', '--user'], cwd: root, env });
+  assert.equal(refused.code, 1);
+});
