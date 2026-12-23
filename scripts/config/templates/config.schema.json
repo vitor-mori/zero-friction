@@ -212,7 +212,13 @@
     "worktree": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "portBase": { "type": "integer" }, "portsPerSlot": { "type": "integer" }, "install": { "type": "string" } }
+      "properties": {
+        "portBase": { "type": "integer" }, "portsPerSlot": { "type": "integer" }, "install": { "type": "string" },
+        "branchPrefix": { "type": "string", "description": "Put in front of the worktree's name to make its branch (Claude Code's own default is worktree-). Empty (default): the branch is the name, such as DEV-1234" },
+        "remotePrefix": { "type": "string", "description": "Prefix of the branch as published on the remote, such as feature/: a worktree named DEV-1234 starts from origin/feature/DEV-1234 when that exists" },
+        "base": { "enum": ["remote", "head"], "description": "remote (default): a new branch starts from its published branch, or from the remote's default branch after a fetch; head: from the local HEAD" },
+        "codegraph": { "type": "boolean", "description": "Build the codegraph index in each new worktree. Unset: when the main checkout has one (.codegraph/) and addons.codegraph is not off" }
+      }
     },
     "ui": {
       "type": "object",

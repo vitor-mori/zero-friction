@@ -7,7 +7,7 @@ import { readInput, out } from '../scripts/lib/hookio.mjs';
 import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../scripts/lib/config.mjs';
 import { listDeliveries, ageDays } from '../scripts/lib/delivery.mjs';
 import { detectDocs } from '../scripts/docs/detect-docs.mjs';
-import { sweepWorktrees } from '../scripts/lib/worktrees.mjs';
+import { sweepWorktrees, adoptWorktrees } from '../scripts/lib/worktrees.mjs';
 import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 import { listItems } from '../scripts/delivery/backlog.mjs';
@@ -61,8 +61,10 @@ if (isMain(import.meta.url)) {
   const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
   // Leftover clean worktrees from earlier sessions (Claude Code does not always call WorktreeRemove).
   let swept = [];
-  try { const { root, configured } = loadConfig(cwd); if (configured) swept = sweepWorktrees(root); } catch {}
+  let adopted = [];
+  try { const { root, configured, config } = loadConfig(cwd); if (configured) { swept = sweepWorktrees(root); adopted = adoptWorktrees(root, config); } } catch {}
   let note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
+  if (adopted.length) note += `\n- Reserved ports for ${adopted.length} worktree(s) made outside the plugin: ${adopted.map((a) => `${path.basename(a.path)} (slot ${a.slot})`).join(', ')}. They are never removed automatically.`;
   // Tokens from /plugin configure reach Bash only through CLAUDE_ENV_FILE. Names only, never values.
   try {
     const { exported, skipped } = exportOptions();

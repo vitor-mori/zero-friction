@@ -1,27 +1,67 @@
 #!/usr/bin/env node
-// WorktreeCreate: creates the worktree, copies .worktreeinclude files, assigns a slot and ports, runs install.
-// Prints only the worktree path on stdout; everything else goes to stderr.
+// WorktreeCreate: creates the worktree, copies .worktreeinclude files, assigns a slot and ports, runs install and,
+// when the project uses codegraph, builds the worktree's index. Prints only the worktree path on stdout; everything
+// else goes to stderr.
+// The branch is the worktree's name (worktree.branchPrefix in front, empty by default). A new branch starts from
+// the remote: when the name is already published (origin/<name>, or origin/<worktree.remotePrefix><name>), from
+// that branch, tracking it; otherwise from the remote's default branch after a fetch. worktree.base "head" keeps
+// the older start from the local HEAD; with no remote or no network the start is HEAD and stderr says so.
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../scripts/lib/args.mjs';
 import { readInput } from '../scripts/lib/hookio.mjs';
 import { loadConfig, gitRoot } from '../scripts/lib/config.mjs';
+import { spawnSync } from 'node:child_process';
 import { git, tryGit, sh } from '../scripts/lib/run.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
-import { portsFor } from '../scripts/lib/worktrees.mjs';
+import { portsFor, nextSlot, writeSlot } from '../scripts/lib/worktrees.mjs';
+import { addonsConfig } from '../scripts/setup/addons.mjs';
 
-export { portsFor };
+export { portsFor, nextSlot };
 
-export function nextSlot(worktreesDir) {
-  const used = new Set();
-  if (fs.existsSync(worktreesDir)) {
-    for (const d of fs.readdirSync(worktreesDir)) {
-      try { used.add(JSON.parse(fs.readFileSync(path.join(worktreesDir, d, '.zf-slot'), 'utf8')).slot); } catch {}
-    }
-  }
-  let s = 1;
-  while (used.has(s)) s++;
-  return s;
+// git with a time limit, for the network calls (a slow or absent network must not hang the hook).
+function gitNet(args, cwd, timeout = 60000) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });
+  return r.status === 0 ? (r.stdout || '').trim() : null;
+}
+
+// The remote's default branch: origin/HEAD when git knows it, else gitHost.baseBranch, else main.
+export function defaultBranch(root, config) {
+  const head = tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root);
+  if (head) return head.replace(/^origin\//, '');
+  return config.gitHost?.baseBranch || 'main';
+}
+
+// Where a new branch starts: { ref, upstream?, note? }. Never throws: falls back to HEAD with a note.
+export function startPoint(root, name, config, net = gitNet) {
+  const wtc = config.worktree || {};
+  if (wtc.base === 'head') return { ref: 'HEAD' };
+  if (!tryGit(['remote', 'get-url', 'origin'], root)) return { ref: 'HEAD', note: 'no origin remote; started from HEAD' };
+  const candidates = [...new Set([name, `${wtc.remotePrefix || ''}${name}`])];
+  const published = net(['ls-remote', '--heads', 'origin', ...candidates], root, 30000);
+  if (published === null) return { ref: 'HEAD', note: 'could not reach origin; started from HEAD' };
+  const found = candidates.find((c) => published.split('\n').some((l) => l.endsWith(`refs/heads/${c}`)));
+  const target = found || defaultBranch(root, config);
+  if (net(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`], root) === null) return { ref: 'HEAD', note: `could not fetch origin/${target}; started from HEAD` };
+  if (found) return { ref: `origin/${found}`, upstream: `origin/${found}` };
+  // Local commits the remote does not have stay out of the worktree: say so, since the person may expect them.
+  const ahead = Number(tryGit(['rev-list', '--count', `origin/${target}..HEAD`], root) || 0);
+  return { ref: `origin/${target}`, ...(ahead ? { note: `started from origin/${target}; ${ahead} local commit(s) on HEAD are not in it (worktree.base "head" starts from HEAD)` } : {}) };
+}
+
+// The worktree's code graph, built when the project uses codegraph (an index in the main checkout, or
+// worktree.codegraph true); worktree.codegraph false turns it off.
+export function wantsIndex(root, config) {
+  const own = config.worktree?.codegraph;
+  if (own === false) return false;
+  if (own === true) return true;
+  return addonsConfig(config).codegraph.enabled !== false && fs.existsSync(path.join(root, '.codegraph'));
+}
+function buildIndex(wt) {
+  let r = sh('codegraph init --yes', wt, 300000);
+  if (!r.ok && /unknown (option|argument)|unexpected argument/i.test(r.output)) r = sh('codegraph init', wt, 300000);
+  if (!r.ok) process.stderr.write(`zero-friction: codegraph init failed in ${wt} (${r.output.trim().split('\n').slice(-1)[0] || `exit ${r.code}`}); the worktree works without the index.\n`);
+  return r.ok;
 }
 
 function walk(dir, root, outList) {
@@ -65,10 +105,18 @@ export function createWorktree(name, cwd) {
   const wt = path.join(dir, name);
   if (fs.existsSync(path.join(wt, '.git'))) return wt;
   fs.mkdirSync(dir, { recursive: true });
-  const branch = `worktree-${name}`;
+  const branch = `${config.worktree?.branchPrefix || ''}${name}`;
   const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root);
-  if (exists) git(['worktree', 'add', wt, branch], root);
-  else git(['worktree', 'add', '-b', branch, wt, 'HEAD'], root);
+  if (exists) {
+    const elsewhere = (tryGit(['worktree', 'list', '--porcelain'], root) || '').split('\n\n').find((b) => b.includes(`branch refs/heads/${branch}\n`) || b.endsWith(`branch refs/heads/${branch}`));
+    if (elsewhere) throw new Error(`branch ${branch} is already checked out in ${elsewhere.split('\n')[0].replace(/^worktree /, '')}; pick another worktree name`);
+    git(['worktree', 'add', wt, branch], root);
+  } else {
+    const start = startPoint(root, name, config);
+    if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
+    git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
+    if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
+  }
 
   for (const rel of includedFiles(root)) {
     const dest = path.join(wt, rel);
@@ -76,19 +124,13 @@ export function createWorktree(name, cwd) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(root, rel), dest);
   }
-  const slot = nextSlot(dir);
-  const ports = portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot);
-  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports }, null, 2) + '\n');
-  const common = path.resolve(root, git(['rev-parse', '--git-common-dir'], root));
-  const exclude = path.join(common, 'info', 'exclude');
-  fs.mkdirSync(path.dirname(exclude), { recursive: true });
-  const cur = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-  if (!cur.split('\n').includes('.zf-slot')) fs.appendFileSync(exclude, `${cur && !cur.endsWith('\n') ? '\n' : ''}.zf-slot\n`);
+  writeSlot(root, wt, config);
   if (config.worktree?.install) {
     const r = sh(config.worktree.install, wt, 600000);
     process.stderr.write(r.output);
     if (!r.ok) process.stderr.write(`zero-friction: install failed in ${wt}; the worktree exists but dependencies may be missing.\n`);
   }
+  if (wantsIndex(root, config)) buildIndex(wt);
   return wt;
 }
 
