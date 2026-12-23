@@ -97,7 +97,8 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   write(old, 'done.txt', 'work'); git(old, 'add', '-A'); git(old, 'commit', '-q', '-m', 'work');
   write(old, 'wip.txt', 'not committed');
   // The main checkout's install record points at a copy on disk: the move copies the record for the new folder, at
-  // the same version, with no download. A record whose copy is gone falls back to `claude plugin install`.
+  // the same version, with no download. A record whose copy is gone installs nothing: `claude plugin install` would
+  // bring a newer version, and context-mode's shared context.db would be migrated past the main checkout's copy.
   const cache = tmp('zf-cache-'); const bin = tmp('zf-bin-'); const log = path.join(bin, 'calls.txt');
   fs.writeFileSync(path.join(cache, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
     'zero-friction@zero-friction': [{ scope: 'project', projectPath: root, installPath: PLUGIN, version: '0.18.1', gitCommitSha: 'abc' }],
@@ -105,7 +106,10 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
     // What the old folder had: gone with it, so the move drops it.
     'old@x': [{ scope: 'project', projectPath: old, installPath: PLUGIN, version: '0.1.0' }] } }));
   fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\necho "$PWD $@" >> "${log}"\n`); fs.chmodSync(path.join(bin, 'claude'), 0o755);
-  const r = run('worktree/wt.mjs', { args: ['move', 'DEV-1006', '--json'], cwd: root, env: { CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  // Claude Code trusted the old folder; the desktop app refuses a session in a folder it does not trust.
+  const conf = tmp('zf-conf-');
+  fs.writeFileSync(path.join(conf, '.claude.json'), JSON.stringify({ projects: { [root]: { hasTrustDialogAccepted: true }, [old]: { hasTrustDialogAccepted: true, allowedTools: ['Bash'] } } }));
+  const r = run('worktree/wt.mjs', { args: ['move', 'DEV-1006', '--json'], cwd: root, env: { CLAUDE_CONFIG_DIR: conf, CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   assert.equal(r.code, 0, r.stderr);
   const now = path.join(dir, 'DEV-1006');
   assert.equal(r.json.to, now);
@@ -113,20 +117,38 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   assert.equal(git(now, 'rev-parse', '--abbrev-ref', 'HEAD'), 'DEV-1006');
   assert.equal(fs.readFileSync(path.join(now, 'wip.txt'), 'utf8'), 'not committed', 'uncommitted work moves with it');
   assert.match(git(root, 'worktree', 'list'), new RegExp(now.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')));
-  assert.deepEqual(r.json.plugins, [{ id: 'zero-friction@zero-friction', ok: true }, { id: 'gone@x', ok: true }]);
+  assert.deepEqual(r.json.plugins, [{ id: 'zero-friction@zero-friction', ok: true }, { id: 'gone@x', ok: false }]);
+  assert.match(r.stderr, /gone@x.*main checkout's copy of it is gone/);
+  assert.equal(r.json.trust, 'moved');
+  const projects = JSON.parse(fs.readFileSync(path.join(conf, '.claude.json'), 'utf8')).projects;
+  assert.deepEqual(projects[now], { hasTrustDialogAccepted: true, allowedTools: ['Bash'] }, 'the old folder\'s entry, under the new path');
+  assert.equal(projects[old], undefined);
   const rec = JSON.parse(fs.readFileSync(path.join(cache, 'installed_plugins.json'), 'utf8')).plugins['zero-friction@zero-friction'].find((x) => x.projectPath === now);
   assert.equal(rec.version, '0.18.1', 'the main checkout\'s version, not the newest');
   assert.equal(rec.installPath, PLUGIN);
   assert.deepEqual(r.json.cleared, ['old@x']);
   const after = JSON.parse(fs.readFileSync(path.join(cache, 'installed_plugins.json'), 'utf8')).plugins;
   assert.ok(!Object.values(after).flat().some((x) => x.projectPath === old), 'no record left for the old folder');
-  assert.equal(fs.readFileSync(log, 'utf8').trim(), `${now} plugin install gone@x --scope project`, 'only the plugin whose copy is gone is downloaded');
+  assert.ok(!fs.existsSync(log), 'nothing is downloaded');
   assert.equal(JSON.parse(fs.readFileSync(path.join(now, '.zf-slot'), 'utf8')).adopted, true, 'a hand-made worktree gets ports, never a sweep');
   assert.match(wt(root, 'move', 'DEV-1006').stdout, /already there/);
   // Claude Code locks the worktree of a running agent; git would refuse, so the script says what to do.
   git(root, 'worktree', 'lock', now);
   const locked = wt(root, 'move', 'DEV-1006', '--to', path.join(dir, 'elsewhere'));
   assert.notEqual(locked.code, 0); assert.match(locked.stderr, /locked.*git worktree unlock/);
+});
+
+test('trust moves only from a trusted folder, spelled like the old key', async () => {
+  const { moveTrust } = await import('../../scripts/lib/claude-trust.mjs');
+  const file = path.join(tmp('zf-conf-'), '.claude.json');
+  fs.writeFileSync(file, JSON.stringify({ other: 1, projects: { 'C:/Dev/mk-particles-lib/.claude/worktrees/DEV-1006': { hasTrustDialogAccepted: true }, 'C:/Dev/x': { hasTrustDialogAccepted: false } } }));
+  assert.equal(moveTrust('C:\\dev\\mk-particles-lib\\.claude\\worktrees\\DEV-1006', 'C:\\Dev\\worktrees\\mk-particles-lib\\DEV-1006', { file, platform: 'win32' }), 'moved');
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(Object.keys(data.projects).sort(), ['C:/Dev/worktrees/mk-particles-lib/DEV-1006', 'C:/Dev/x']);
+  assert.equal(data.other, 1, 'the rest of the file stays');
+  assert.equal(moveTrust('C:\\Dev\\x', 'C:\\Dev\\y', { file, platform: 'win32' }), 'not trusted', 'no trust is made');
+  assert.equal(moveTrust('C:\\Dev\\none', 'C:\\Dev\\y', { file, platform: 'win32' }), 'no entry');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).projects['C:/Dev/y'], undefined);
 });
 
 test('wt.mjs setup prepares another tool\'s worktree without taking it over', async () => {
