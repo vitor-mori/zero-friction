@@ -865,3 +865,10 @@ Do teste no Aura com a 0.18.1 (23/12): `wt.mjs create` em `C:\Dev\worktrees\mk-p
 - **Registros de plugin órfãos.** A remoção tira do `installed_plugins.json` os registros de escopo projeto ou local daquela pasta (gravação atômica sobre uma leitura nova); as cópias dos plugins ficam.
 - **Versão diferente no worktree.** `claude plugin install` buscava a versão mais nova (context-mode 2.2.24 contra 1.0.169 na pasta principal). Agora o registro da pasta principal é copiado com a pasta do worktree, apontando para a mesma cópia em disco: mesma versão, sem download. Só quando essa cópia não existe mais roda o `claude plugin install`. Não verificado aqui que o Claude Code aceita o registro copiado (a nuvem não carrega plugins de escopo projeto): conferir no Aura com `claude plugin list` no worktree.
 - **Sem node_modules.** `worktree.install` já existia; agora aceita `auto`, o install congelado do lockfile (`pnpm install --frozen-lockfile`, `npm ci`, `yarn --immutable` ou `--frozen-lockfile`, `bun --frozen-lockfile`). O setup pergunta.
+
+## Notas da implementação (v0.19.1)
+
+Do `wt.mjs move` do DEV-1006 no Aura com a 0.19.0 (23/12): pasta nova, branch, 3.455 arquivos em stage, vaga, CodeGraph e plugins na versão da pasta principal (registro copiado) ok. Duas sobras, corrigidas:
+
+- **Registros da pasta antiga.** O `move` copiava os registros para a pasta nova e deixava os da antiga no `installed_plugins.json`. Agora os tira, como a remoção.
+- **Branch de teste mantido sem motivo.** A remoção usava `git branch -d`, que compara com o HEAD da pasta principal (master); um worktree criado com `--base DEV-1006` e sem commits próprios ficava com o branch. Agora o branch sai quando todo commit dele está em outro branch ou num remoto, e fica só quando tem commits que nenhum outro tem, com o `git branch -D` na mensagem.
