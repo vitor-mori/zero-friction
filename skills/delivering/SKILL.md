@@ -23,7 +23,7 @@ Load the reference for the host before the first host call; it has the exact com
 
 ## 1. Checks pass
 
-The Stop hook already ran `commands.affectedChecks` of each changed file's project. Before pushing, take the files from `git diff --name-only origin/<base>...HEAD`, read each one's project commands with `config.mjs for <file>`, and run each project's `commands.affectedTests` with its files. Do not run `commands.fullCheck` locally; the pipeline runs the full suite. When the person asks for it anyway, run every item of the list and report each by its `name`.
+The Stop hook already ran `commands.affectedChecks` of each changed file's project. When it accepted a known failure (`known-failures.mjs list`), the PR description and the report say in one line which check still fails, why it was accepted and until when, so the reviewer and the pipeline are not surprised. Before pushing, take the files from `git diff --name-only origin/<base>...HEAD`, read each one's project commands with `config.mjs for <file>`, and run each project's `commands.affectedTests` with its files. Do not run `commands.fullCheck` locally; the pipeline runs the full suite. When the person asks for it anyway, run every item of the list and report each by its `name`.
 
 If any block file or the session reported `Public API changed: yes`, confirm two things before going on: the person's OK for the breaking change is recorded in the plan or the conversation, and, when the changed project is a library (`project.type` from `config.mjs for <file>`), the changelog entry with migration steps exists (`writing-changelogs`). Either missing → stop and get it first (base rule 4).
 

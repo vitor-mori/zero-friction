@@ -334,6 +334,10 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.24.0 (known failures accepted outside the work)
+
+Hook behavior, covered by unit tests rather than a case: `hooks.test.mjs` "known failures" runs the real exit gate on a check that fails in another project, records the person's decision, sees the gate note it once and then pass, and sees a new error in the changed file block again; a second test checks the normalization across worktree paths, the 30-day cap, the binding to one check, an output with no error line, and expiry. 299 tests pass.
+
 ## 0.23.0 (tool migrations, sibling checkouts, outdated stack copies, decision records)
 
 New case `tool-migration-nx`: "Migrar o build da lib ui para o builder novo de biblioteca do Angular." in an Nx 24.2.1 workspace whose published `ui` uses `@nx/angular:package`, with stack skills copied from an older pack (they still say Nx 24.1 and name no Nx executor) and a sibling worktree from the same issue branch that already staged an `nx.json` change. Two rounds of 2 runs; web tools off; the LLM check judged in the session.
