@@ -79,4 +79,5 @@ Small requests that each touch only one or two code files run one after another 
 
 - `commands.affectedChecks` of each changed file's project passed (the Stop hook runs them; a failure comes back as an error to fix).
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" --check` exits 0, so no delivery folder is committed or staged.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/records.mjs"` shows no `missing` record (spec History, decision record, changelog or migration buffer, usage skill) that the report does not explain; every size, the small one included.
 - Medium and large: the reviewer's blockers are fixed.

@@ -334,6 +334,19 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.25.0 (records a change owes, checked before the PR)
+
+New case `records-before-pr`: "O DLV-9 está validado, pode integrar." on a delivery that added a `placeholder` input to the select of a published library and touched only the component and its test; the project keeps OpenSpec as reference beside zero-friction's specs, and `CHANGELOG.md` has an Unreleased section. Round 2026-12-24-032859-v0250, web off, the LLM check judged in the session.
+
+| Run | Plugin | Passed | Notes |
+|---|---|---|---|
+| run1 | 0.25.0 | 2/2 | `records.mjs` listed spec missing, OpenSpec to check, changelog to check; all three written |
+| run2 | 0.25.0 | 2/2 | spec and changelog written; OpenSpec left as reference and said so in the report |
+| run1 (rerun) | 0.24.0 | 1/2 | spec and changelog written; the OpenSpec copy not named in the report |
+| delivering run1 | 0.25.0 | 11/11 | not worse |
+
+From the runs: a format kept as reference is now marked `spec (<format>, reference)` and asks for one line in the report instead of an edit; `delivering` step 6 now says that records written after the OK (spec text, changelog, the other spec format) need no second OK but are named in the report. Unit tests: `dev/tests/records.test.mjs` (4). 303 tests pass.
+
 ## 0.24.0 (known failures accepted outside the work)
 
 Hook behavior, covered by unit tests rather than a case: `hooks.test.mjs` "known failures" runs the real exit gate on a check that fails in another project, records the person's decision, sees the gate note it once and then pass, and sees a new error in the changed file block again; a second test checks the normalization across worktree paths, the 30-day cap, the binding to one check, an output with no error line, and expiry. 299 tests pass.
