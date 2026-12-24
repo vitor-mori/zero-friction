@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { tryGit, workBase } from './run.mjs';
+import { tryGit } from './run.mjs';
+import { ownBase } from './branch-start.mjs';
 import { matches } from './glob.mjs';
 
 // paths.frozen: globs of files that must not change once they exist, such as the migration guide of a version
@@ -15,7 +16,7 @@ export function isFrozen(config, rel) { return frozenGlobs(config).some((g) => m
 export function frozenChanges(root, config) {
   const globs = frozenGlobs(config);
   if (!globs.length) return [];
-  const base = workBase(root, config.gitHost?.baseBranch || 'main');
+  const base = ownBase(root, config);
   const from = base || 'HEAD';
   const out = tryGit(['diff', '--name-status', '--no-renames', from], root) || '';
   const staged = tryGit(['diff', '--cached', '--name-status', '--no-renames', from], root) || '';

@@ -9,6 +9,7 @@ import { scan, describe } from '../scripts/reuse/reuse-scan.mjs';
 import { loadConfig, configFor } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { sh, changedFiles, shellQuote } from '../scripts/lib/run.mjs';
+import { ownBase } from '../scripts/lib/branch-start.mjs';
 import { runChangedLines, describeFindings } from '../scripts/checks/changed-lines.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
@@ -21,7 +22,7 @@ let loaded;
 try { loaded = loadConfig(cwd); } catch { process.exit(0); }
 const { root, configured, config } = loaded;
 if (!configured) process.exit(0);
-const files = changedFiles(root, config.gitHost?.baseBranch || 'main').filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
+const files = changedFiles(root, config.gitHost?.baseBranch || 'main', ownBase(root, config)).filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
 // Deleted files are left out: checks like eslint or tsc fail on a path that is gone.
 // Markdown (specs, ADRs, AGENTS.md, usage skills) is not what build and test checks guard; setup writes only docs and must not trip them.
 if (!files.length) process.exit(0);

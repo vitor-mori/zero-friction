@@ -111,7 +111,7 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 - **Typecheck through Nx, not a bare `tsc`.** Running `tsc -p` on a library tsconfig that has `declaration` and no `noEmit` writes `.d.ts` and `.js` files next to the sources, which then leak into builds and diffs. Suggest the project's `typecheck` target, or the build when there is none. Cost: none.
 - **CI runs the same targets, affected only:** `npx nx affected -t lint test build` after an install with a frozen lockfile. The pipeline itself belongs to `tuning-pipelines`.
 - **Narrower runs while working:** `npx nx affected -t test --uncommitted` for only the working-tree changes, `--exclude <projects>`, `--nxBail` to stop at the first failure. Never guess a flag the docs do not list; `npx nx <command> --help` is the source.
-- **Upgrade through `nx migrate`, never `ng update`,** in an Nx workspace with Angular, because the migration also moves the Nx plugins and their config in step.
+- **Upgrade through `nx migrate`, never `ng update`,** in an Nx workspace with Angular, because the migration also moves the Nx plugins and their config in step. An upgrade goes to the latest Nx (`npx nx migrate latest`, then `npx nx migrate --run-migrations`), not to the next minor: newer Nx is often what unlocks the framework's newer tooling (Nx 24.2 brought `@nx/angular:library` for Angular 22.3's library builder, and `@nx/storybook` support for Storybook 11).
 
 ## This project
 

@@ -4,6 +4,8 @@
 // --prepare (no --branches needed): creates the delivery branch and worktree when missing and makes it the base the
 // next worktrees start from (worktree-base.mjs), so each block's worktree is built on the delivery branch with the
 // blocks merged so far. close-plan.mjs clears that base.
+// The base defaults to the start recorded for delivery/<id>, then the local base (worktree-base.mjs set, or the branch
+// of the worktree this runs in), then gitHost.baseBranch; --base wins. A new delivery branch records where it started.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
@@ -13,6 +15,13 @@ import { validId } from '../lib/delivery.mjs';
 import { writeSlot, worktreeOfBranch } from '../lib/worktrees.mjs';
 import { worktreesDir } from '../lib/worktree-paths.mjs';
 import { setBase } from '../lib/worktree-base.mjs';
+import { recordStart, integrationBase } from '../lib/branch-start.mjs';
+import { localBase } from '../lib/worktree-create.mjs';
+
+// The base of delivery/<id> when --base is not given.
+export function defaultBase(root, config, id) {
+  return integrationBase(root, config, `delivery/${id}`, localBase(root, config)).ref;
+}
 
 export function assemble(cwd, id, branches, base, { prepare = false } = {}) {
   if (!validId(id)) throw new Error(`Invalid delivery id ${id}`);
@@ -25,6 +34,7 @@ export function assemble(cwd, id, branches, base, { prepare = false } = {}) {
     fs.mkdirSync(path.dirname(wt), { recursive: true });
     const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${target}`], root);
     git(exists ? ['worktree', 'add', wt, target] : ['worktree', 'add', '-b', target, wt, base], root);
+    if (!exists) { try { recordStart(root, target, base); } catch { /* counting falls back to gitHost.baseBranch */ } }
     try { writeSlot(root, wt, config); } catch { /* ports are a convenience here */ }
   }
   if (prepare) setBase(root, target, { by: `delivery ${id}` });
@@ -43,11 +53,12 @@ export function assemble(cwd, id, branches, base, { prepare = false } = {}) {
 
 if (isMain(import.meta.url)) {
   const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'prepare']);
-  const { config } = loadConfig();
+  const { root, config } = loadConfig();
   const branches = list(flags.branches);
   if (!_[0] || (!branches.length && !flags.prepare)) { console.error('Usage: assemble-delivery.mjs <id> (--branches a,b | --prepare) [--base main]'); process.exit(2); }
   try {
-    const r = assemble(process.cwd(), _[0], branches, flags.base || config.gitHost?.baseBranch || 'main', { prepare: !!flags.prepare });
+    const base = typeof flags.base === 'string' ? flags.base : defaultBase(gitRoot(process.cwd()) || root, config, _[0]);
+    const r = assemble(process.cwd(), _[0], branches, base, { prepare: !!flags.prepare });
     if (flags.json) console.log(JSON.stringify(r));
     else console.log(r.conflict ? `Conflict merging ${r.conflict.branch} into ${r.branch}: ${r.conflict.files.join(', ')}. Merged before it: ${r.merged.join(', ') || 'none'}.` : `${r.branch} (worktree ${r.worktree}) has ${r.merged.length} block branch(es) merged.`);
     process.exit(r.conflict ? 1 : 0);

@@ -1,6 +1,8 @@
 # Branch-only mode
 
-For projects that do not connect the git host (`gitHost.mode: "branch-only"` or `gitHost.kind: "none"`). There is no PR and no pipeline to watch; the delivery is a `delivery/<id>` branch that a script squash-merges into the base after the person's OK. Steps 1 and 2 of SKILL.md run as written; these steps replace 3 to 8.
+For projects that do not connect the git host (`gitHost.mode: "branch-only"` or `gitHost.kind: "none"`). There is no PR and no pipeline to watch; the delivery is a `delivery/<id>` branch that a script brings into the base as one change after the person's OK. Steps 1 and 2 of SKILL.md run as written; these steps replace 3 to 8.
+
+`<base>` is the branch the delivery is built on: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of delivery/<id>` prints it (the start recorded when the branch was made, then the base set with `worktree-base.mjs set`, then `gitHost.baseBranch`), and the scripts below use it when `--base` is left out. A delivery started from an issue branch (DEV-1006) goes back into DEV-1006, not into the default branch.
 
 ## 1. Assemble the delivery branch
 
@@ -18,7 +20,7 @@ Run `commands.affectedChecks` and `commands.affectedTests` of each file's projec
 
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>"`
 
-Without `--confirm` it only prints what it would do. The commit message is the PR title and body you would have written (SKILL.md step 3), in the project's commit convention (`writing-commit-messages`) and in `languages.release`; check it with `commit-convention.mjs check` before `--confirm`.
+Without `--confirm` it only prints what it would do: only the delivery's own commits (after its recorded start, so a base amended meanwhile does not come back) and, with `commits.landing: "single"` and a base that is a branch of its own with its commit, `amend` (the delivery folds into that one commit; its message is kept unless `--message` is given) instead of `commit`. It changes the base where it is checked out, its own worktree included. The commit message is the PR title and body you would have written (SKILL.md step 3), in the project's commit convention (`writing-commit-messages`) and in `languages.release`; check it with `commit-convention.mjs check` before `--confirm`.
 
 ## 4. Ask for the OK
 
@@ -33,6 +35,6 @@ After the OK:
 3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`.
 4. integrate.mjs never pushes. Push the base only when the OK covered pushing (ask in step 4 when unsure).
 
-Verify: `git log <base> -1` is one squash commit with the message; `git branch --list delivery/<id>` prints nothing.
+Verify: `git log <base> -1` is one squash commit with the message, or, after an `amend`, the base still has one commit of its own (`commit.mjs count` from its checkout); `git branch --list delivery/<id>` prints nothing. An amended base that was published needs `push.mjs --force` from its checkout, only when the OK covered pushing.
 
 Then SKILL.md step 9 (worktrees and local branches).

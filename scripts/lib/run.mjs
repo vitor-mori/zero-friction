@@ -32,9 +32,10 @@ export function workBase(cwd, base = 'main') {
   return tryGit(['merge-base', ref, 'HEAD'], cwd) || null;
 }
 
-// Files changed by the current work: committed since workBase (when given a base), staged, unstaged and untracked.
-export function changedFiles(cwd, base) {
-  const from = base ? workBase(cwd, base) : null;
+// Files changed by the current work: committed since `start` (a commit, such as branch-start's ownBase) or else since
+// workBase (when given a base), staged, unstaged and untracked.
+export function changedFiles(cwd, base, start) {
+  const from = start !== undefined ? start : base ? workBase(cwd, base) : null;
   const tracked = (from && tryGit(['diff', '--name-only', from], cwd)) ?? tryGit(['diff', '--name-only', 'HEAD'], cwd) ?? tryGit(['diff', '--name-only'], cwd) ?? '';
   const untracked = tryGit(['ls-files', '--others', '--exclude-standard'], cwd) ?? '';
   return [...new Set([...tracked.split('\n'), ...untracked.split('\n')].filter(Boolean))];

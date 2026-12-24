@@ -11,12 +11,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { tryGit, workBase, sh, shellQuote } from '../lib/run.mjs';
+import { tryGit, sh, shellQuote } from '../lib/run.mjs';
+import { ownBase } from '../lib/branch-start.mjs';
 import { resolve, checkMessage, scopesFor } from './commit-convention.mjs';
 
-// Commits on the current branch that the base does not have.
+// Commits on the current branch that its base does not have. The base is where the branch started, as recorded when
+// the plugin created it (a worktree started from DEV-1006 does not count DEV-1006's commit as its own), else the
+// merge-base with gitHost.baseBranch.
 export function branchCommits(root, config) {
-  const base = workBase(root, config.gitHost?.baseBranch || 'main');
+  const base = ownBase(root, config);
   if (!base) return { base: null, commits: [] };
   const out = tryGit(['rev-list', '--reverse', `${base}..HEAD`], root) || '';
   return { base, commits: out.split('\n').filter(Boolean) };
@@ -58,7 +61,7 @@ if (isMain(import.meta.url)) {
   const message = fs.readFileSync(file, 'utf8');
   if (_[0] === 'squash') {
     const { base, commits } = branchCommits(root, config);
-    if (!base) { console.error('No base to squash onto (gitHost.baseBranch not found).'); process.exit(1); }
+    if (!base) { console.error('No base to squash onto (no recorded start and gitHost.baseBranch not found).'); process.exit(1); }
     const r = resolve(root, config);
     const errors = checkMessage(message, { convention: r.convention, settings: r.settings, scopes: scopesFor(config, r) });
     if (errors.length) { console.error(errors.map((e) => `- ${e}`).join('\n')); process.exit(1); }

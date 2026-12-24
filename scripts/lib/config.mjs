@@ -85,9 +85,24 @@ export function userLayer(file = userConfigFile()) {
 export function loadConfig(start = process.cwd(), { userFile } = {}) {
   const root = findProjectRoot(start);
   const file = projectConfigFile(root);
+  return composeConfig(root, file, readJson(file, 'project config'), userFile);
+}
+
+// The project file as a git ref has it (`git show <ref>:.zero-friction/config.json`), over the defaults and the user
+// file as usual. For a checkout that was never set up (master) whose worktrees start from a branch that was (DEV-1006).
+// Null when the ref has no such file. `fromRef` in the result names the ref.
+export function loadConfigFromRef(root, ref, { userFile } = {}) {
+  let text;
+  try { text = execFileSync('git', ['show', `${ref}:.zero-friction/config.json`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); }
+  catch { return null; }
+  let own;
+  try { own = JSON.parse(text); } catch (e) { throw new Error(`Invalid JSON in project config ${ref}:.zero-friction/config.json: ${e.message}`); }
+  return { ...composeConfig(root, `${ref}:.zero-friction/config.json`, own, userFile), fromRef: ref };
+}
+
+function composeConfig(root, file, own, userFile) {
   const defaults = defaultConfig();
   const user = userLayer(userFile || userConfigFile());
-  const own = readJson(file, 'project config');
   const layers = [
     { name: 'default', file: path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.json'), values: defaults },
     { name: 'user', file: user.file, exists: user.exists, values: user.values, dropped: user.dropped },

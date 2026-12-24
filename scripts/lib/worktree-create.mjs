@@ -7,9 +7,13 @@
 // the remote: when the name is already published (origin/<name>, or origin/<worktree.remotePrefix><name>), from
 // that branch, tracking it; otherwise from the remote's default branch after a fetch. worktree.base "head" keeps
 // the older start from the local HEAD; with no remote or no network the start is HEAD and stderr says so.
+// The ref a new branch started from is recorded in git config (branch-start.mjs), so commit, push and integrate count
+// the branch's own commits from there, not from gitHost.baseBranch. Claude Code's trust of the checkout it was made
+// from is given to the new folder. A checkout that was never set up (no .zero-friction/config.json, such as master)
+// takes the config of the branch the worktree starts from.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadConfig, gitRoot } from './config.mjs';
+import { loadConfig, loadConfigFromRef, gitRoot, projectConfigFile } from './config.mjs';
 import { spawnSync } from 'node:child_process';
 import { git, tryGit, sh } from './run.mjs';
 import { matches } from './glob.mjs';
@@ -18,6 +22,8 @@ import { addonsConfig } from '../setup/addons.mjs';
 import { readBase, staleBase } from './worktree-base.mjs';
 import { canonicalPath, repeatInstalls } from './plugin-scope.mjs';
 import { worktreesDir, worktreeDirs, mainCheckoutRoot, isInside } from './worktree-paths.mjs';
+import { recordStart, currentBranch } from './branch-start.mjs';
+import { copyTrust } from './claude-trust.mjs';
 
 export { portsFor, nextSlot };
 
@@ -62,7 +68,7 @@ export function startPoint(root, name, config, net = gitNet) {
   if (!found && local) return { ref: local.ref, from: local.why };
   const target = found || defaultBranch(root, config);
   if (net(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`], root) === null) return { ref: 'HEAD', note: `could not fetch origin/${target}; started from HEAD` };
-  if (found) return { ref: `origin/${found}`, upstream: `origin/${found}` };
+  if (found) return { ref: `origin/${found}`, upstream: `origin/${found}`, resume: true };
   // Local commits the remote does not have stay out of the worktree: say so, since the person may expect them.
   const ahead = Number(tryGit(['rev-list', '--count', `origin/${target}..HEAD`], root) || 0);
   return { ref: `origin/${target}`, ...(ahead ? { note: `started from origin/${target}; ${ahead} local commit(s) on HEAD are not in it (worktree.base "head" starts from HEAD)` } : {}) };
@@ -148,12 +154,44 @@ function namedStart(root, ref) {
   throw new Error(`--base ${ref}: no such branch or commit (git fetch first for a remote branch)`);
 }
 
+// The config a new worktree is made with. The checkout's own file when it has one; else the file of the ref the
+// worktree will start from when that is known without the network (--base, or the local base), so branchPrefix,
+// remotePrefix and install follow the project even from a checkout where the plugin was never set up. Returns
+// { config, from } with from null when no file was found yet (createWorktree then reads the new worktree's own file).
+export function configForNew(root, { base } = {}) {
+  const loaded = loadConfig(root);
+  if (loaded.configured) return { config: loaded.config, from: 'checkout' };
+  let probe = null;
+  if (base) { try { probe = namedStart(root, base).ref; } catch { probe = null; } }
+  else probe = localBase(root, loaded.config)?.ref || null;
+  const fromRef = probe ? loadConfigFromRef(root, probe) : null;
+  if (fromRef?.configured) return { config: fromRef.config, from: probe };
+  return { config: loaded.config, from: null };
+}
+
+// What to record as the start of a new branch: { ref, commit } or null.
+// Resuming a published branch records the local base when there is one (its merge-base with the published branch),
+// else nothing (the published branch's own start is unknown; the counting falls back to gitHost.baseBranch).
+function startRecord(root, start, config) {
+  if (start.resume) {
+    const local = localBase(root, config);
+    const mb = local && tryGit(['merge-base', local.ref, start.ref], root);
+    return mb ? { ref: local.ref, commit: mb } : null;
+  }
+  if (start.ref === 'HEAD') {
+    const sha = tryGit(['rev-parse', 'HEAD'], root);
+    return sha ? { ref: currentBranch(root) || sha, commit: sha } : null;
+  }
+  return { ref: start.ref };
+}
+
 export function createWorktree(name, cwd, { base } = {}) {
   let startNoteFor = '';
   if (!/^[\w.-]+$/.test(name)) throw new Error(`Invalid worktree name: ${name}`);
   const root = gitRoot(cwd);
   if (!root) throw new Error(`Not a git repository: ${cwd}`);
-  const { config } = loadConfig(root);
+  let { config, from: configFrom } = configForNew(root, { base });
+  if (configFrom && configFrom !== 'checkout') process.stderr.write(`zero-friction: ${root} has no .zero-friction/config.json; using the one on ${configFrom}.\n`);
   const main = mainCheckoutRoot(root);
   const dir = worktreesDir(main, config);
   let wt = path.join(dir, name);
@@ -176,13 +214,25 @@ export function createWorktree(name, cwd, { base } = {}) {
     if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
     if (start.from) process.stderr.write(`zero-friction: ${branch} starts from ${start.from}.\n`);
     startNoteFor = [start.note, stale].filter(Boolean).join('; ');
+    const rec = startRecord(root, start, config);
     git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
     if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
+    if (rec) { try { recordStart(root, branch, rec.ref, rec.commit); } catch { /* without a record the counting falls back to gitHost.baseBranch */ } }
   }
 
   // One spelling of the folder from here on: the path printed for the session, the plugin install record and the
   // codegraph index all use the folder as the disk spells it.
   wt = canonicalPath(wt);
+  // Still no config: the new worktree's own checkout may have one (it started from a branch set up for the plugin).
+  if (!configFrom && fs.existsSync(projectConfigFile(wt))) {
+    try { config = loadConfig(wt).config; configFrom = 'worktree'; } catch (e) { process.stderr.write(`zero-friction: ${e.message}\n`); }
+  }
+  if (!configFrom) process.stderr.write(`zero-friction: no .zero-friction/config.json in ${root} or on the branch ${branch} starts from, so the project's install (worktree.install) and ports (worktree.ports) were skipped: the worktree got the plugin's default ports and no install. Set the project up with setting-up-projects, or start the worktree from a branch that has it (wt.mjs create ${name} --base <branch>).\n`);
+  // A worktree outside a trusted folder has no trust of its own in Claude Code; give it the trust of the checkout it
+  // was made from, as wt.mjs move carries it.
+  try {
+    if (copyTrust([root, main], wt) === 'copied') process.stderr.write(`zero-friction: Claude Code's trust of ${root === main ? root : `${root} (or ${main})`} given to ${wt}.\n`);
+  } catch { /* trust is a convenience: the session can still ask for it */ }
   prepareWorktree(root, wt, config, { note: startNoteFor });
   return wt;
 }
