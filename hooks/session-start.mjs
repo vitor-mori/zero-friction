@@ -11,6 +11,8 @@ import { sweepWorktrees, adoptWorktrees, syncWorktreePlugins } from '../scripts/
 import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 import { listItems } from '../scripts/delivery/backlog.mjs';
+import { siblingWork, describeSiblings } from '../scripts/lib/sibling-work.mjs';
+import { outdatedPacks } from '../scripts/setup/install-stack-skills.mjs';
 
 const LIMIT = 10000;
 
@@ -43,6 +45,22 @@ export function buildContext(cwd, now = Date.now(), env = process.env) {
     }
     const planned = listItems(root, config).length;
     if (planned) lines.push(`- ${planned} item(s) planned for later in ${config.paths?.backlog || 'docs/backlog'} (not open work; backlog.mjs list).`);
+    // Other checkouts on the same base with changes of their own: two deliveries from DEV-1006 that both edit nx.json
+    // collide only when the second integrates, unless the session sees it first.
+    try {
+      const sib = siblingWork(root, config);
+      const rows = describeSiblings(sib, { maxFiles: 5 });
+      if (rows.length) {
+        lines.push(`- Other work on ${sib.base}, not integrated yet (status.mjs lists it again with what this checkout shares). Before editing a file one of them changed, say so in the path line; a shared file (workspace config, a tool's tsconfig, a stack skill) gets one owner, and whoever integrates second rebases:`);
+        for (const r of rows) lines.push(`  - ${r}`);
+      }
+    } catch {}
+    // Stack skills copied from an older pack: their generic facts (versions, executors, migrations) may be behind the
+    // plugin's, as a copy that still said "Nx 24.1" and "whether Nx adopts the new builder is not confirmed" was.
+    try {
+      const old = outdatedPacks(root);
+      if (old.length) lines.push(`- Stack skills older than this plugin's packs: ${old.map((o) => o.skill).join(', ')}. For their generic part (versions, executors, migrations, commands) read the plugin's copy, ${path.join(PLUGIN_ROOT, 'stacks')}/<pack>/, and trust the installed packages over either copy; the project's "This project" section still holds. Offer once \`node "${path.join(PLUGIN_ROOT, 'scripts', 'setup', 'install-stack-skills.mjs')}" --update\` (it keeps "This project").`);
+    } catch {}
     const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
     if (other.length) lines.push(`- Docs in another format appeared: ${other.map((f) => f.format).join(', ')}. Mention it once; checking-health covers it.`);
   }

@@ -1,0 +1,8 @@
+{
+  "layers": [
+    "nx-angular"
+  ],
+  "steps": [
+    "node \"$EDD_PLUGIN/dev/evals/cases/tool-migration-nx/workspace.mjs\""
+  ]
+}

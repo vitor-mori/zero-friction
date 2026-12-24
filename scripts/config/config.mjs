@@ -138,7 +138,15 @@ if (isMain(import.meta.url)) {
   } else if (cmd === 'for') {
     if (!arg) { console.error('Usage: config.mjs for <file>'); process.exit(2); }
     const rel = path.relative(root, path.resolve(process.cwd(), arg)).split(path.sep).join('/');
-    print(configFor(config, rel, matches, root));
+    const r = configFor(config, rel, matches, root);
+    // A stack skill copied from an older pack may state old versions and miss newer executors or migrations: name
+    // the plugin's copy, so the session reads the generic part there before editing.
+    try {
+      const { outdatedPacks } = await import('../setup/install-stack-skills.mjs');
+      const old = outdatedPacks(root).filter((o) => r.stackSkills.includes(o.skill));
+      if (old.length) r.outdatedSkills = old.map((o) => ({ skill: o.skill, pluginCopy: path.join(PLUGIN_ROOT, 'stacks', o.pack, 'SKILL.md'), note: 'older than the plugin pack: read the plugin copy for the generic part, and the installed packages for versions' }));
+    } catch {}
+    print(r);
   } else if (cmd === 'projects') print(config.projects);
   else if (cmd === 'validate') {
     const user = layers.find((l) => l.name === 'user');

@@ -99,6 +99,8 @@ test('exit-gate blocks while changed files fail the checks, then lets go after t
   const r1 = run('hooks/exit-gate.mjs', { input });
   assert.equal(r1.json.decision, 'block');
   assert.match(r1.json.reason, /attempt 1 of 2[\s\S]*type error in src\/c.js/);
+  assert.match(r1.json.reason, /Your change touches: /);
+  assert.match(r1.json.reason, /Do not edit a project you were not asked to change only to make the check pass/);
   assert.equal(run('hooks/exit-gate.mjs', { input }).json.decision, 'block');
   const r3 = run('hooks/exit-gate.mjs', { input });
   assert.equal(r3.code, 0); assert.equal(r3.json, null);

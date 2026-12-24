@@ -11,12 +11,13 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 1. Read `plan.md` and your `<block>.md` in the delivery folder of the main checkout (the folder `git worktree list` prints first; your worktree may sit outside it, in `worktree.dir`, and the delivery folder is not in git, so your worktree has no copy). If your block file says `Status: done`, stop and return its state.
 2. Read the specs the plan lists. They hold the current behavior and the terms to use.
-3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules.
+3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules. When it also prints `outdatedSkills`, the project's copy is older than the plugin's pack: read the `pluginCopy` it names for the generic part (versions, executors, migrations), and trust the installed packages over both.
 4. Map what the change touches (callers, tests, exports, config) with codegraph if it is installed, otherwise with Grep. Climb the reuse ladder from the base rules before writing new code.
 5. Read your block's "Reuse and generation" lines in the plan and do what they say. For each new file, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs" --for <file>` and use the generator that creates that kind of file (the `generating-code` skill: preview, run, then edit). The write hook stops a hand-written file in a path a registered generator creates.
 
 ## While writing
 
+- Edit files with Edit, Write or MultiEdit, not with shell scripts (`node -e`, a heredoc, `sed -i`): the PostToolUse hook formats and lints only what those tools write.
 - Touch only the files and interfaces your block declares. If you need to change something another block owns, record it as a pending decision instead.
 - A bug fix starts with a test that reproduces the bug. Pure, complex logic gets TDD. Visual-only changes get no new test.
 - If the best solution breaks a public API and the plan does not already record the person's OK, stop and record it as a pending decision with what breaks and who is affected. In a published library, a public export with no user in the repository still has users outside it: removing, renaming or marking it internal is breaking. An export added after the last release (`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/published.mjs" <file> --symbol <name>` says "not in <tag>") reached nobody yet and changes freely.
@@ -24,7 +25,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 ## Finishing
 
-The Stop hook runs the project's checks on the files you changed and sends failures back to you. Fix them; do not disable a check. When they pass it also scans your change for code that repeats code elsewhere and shows you where, once: reuse or extract it when the copies change for the same reason, otherwise write in the `Reuse:` line why they stay apart.
+The Stop hook runs the project's checks on the files you changed and sends failures back to you. Fix them; do not disable a check. A failure in a project your block does not touch is not a reason to edit that project: find out whether your change caused it (a shared config you edited) or it fails without it (only in this worktree, say); fix the first, record the second as a pending decision. When they pass it also scans your change for code that repeats code elsewhere and shows you where, once: reuse or extract it when the copies change for the same reason, otherwise write in the `Reuse:` line why they stay apart.
 
 Write your block file inside your own worktree, at the same relative path (`.zero-friction/deliveries/<id>/<block>.md`). An isolated agent may write only inside its worktree; `merge-block-states.mjs` copies the file into the main checkout. Do not ask for permission to write outside the worktree. Use this exact shape (the workflow and the next session read it):
 

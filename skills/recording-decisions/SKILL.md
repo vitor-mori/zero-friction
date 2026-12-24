@@ -12,6 +12,10 @@ An ADR (architecture decision record: a short file that says what was decided an
 | Decision | Where it goes |
 |---|---|
 | Lint moves from ESLint to oxlint | ADR, because every package's tooling changes |
+| Oxlint runs first and ESLint stays only for what oxlint cannot check (templates, type-aware rules) | ADR, because every package's lint follows the split and nobody guesses why there are two linters |
+| Libraries build with `@nx/angular:library` instead of ng-packagr | ADR, written by the first library that moves; the others link it |
+| The workspace needs Nx 24.2 or newer | Not a record of its own: the version lives only in `package.json` and the lockfile; the ADR that needs it says so in its Consequences ("requires Nx 24.2+, the first with `@nx/angular:library`") |
+| How to call the new executor (options, where entry points go) | The stack skill's "This project" section, not an ADR |
 | Signals instead of RxJS for local state | ADR, because every component's state code changes |
 | Token names follow `<category>-<role>-<step>` | ADR, because every subject that uses tokens follows it |
 | The select's radius is 4 px | History row in the select spec |
@@ -22,6 +26,14 @@ Two tests, in order.
 
 1. **Where:** name the subjects whose specs would change. One subject → History row. A rule shared by a few subjects → shared spec. A way of working that applies across subjects → go to test 2. When unsure, prefer the History row; an ADR can be written later when a second subject needs the same decision.
 2. **Worth a record:** write the ADR only when all three hold. **Hard to reverse:** undoing it means touching many files or migrating data. **Surprising without context:** someone new would ask "why is it like this?" and the code does not answer. **A real trade-off:** there was a credible alternative and something was given up for this choice. Missing one, the rule goes into the project-preference spec (`project/conventions/spec.md` or similar) as a line in Behavior, with a History row, and no ADR. This keeps the ADR folder short enough that people read it.
+
+## Who records it, and when
+
+The flow, not the person, notices that a record is due:
+
+- **A delivery that starts a series.** A tool swap or migration that will reach more than one project (a builder, a linter, a test runner, a framework major), or a workspace convention set by one delivery, gets its ADR in that first delivery, whatever its size, and the deliveries after it link the same ADR instead of writing their own. `handling-requests` names it in the path line ("…and a decision record, since the other libraries follow"). Two parallel deliveries of the same series agree on which one writes it, like any shared file (`status.mjs` lists the siblings).
+- **A decision already in place with no record.** When a delivery, setup or a review meets a workspace-wide choice that passes test 2 and has no ADR (two linters split by what each covers, a builder every library uses), offer the ADR once, as a suggestion with its cost (one file, written from what the code and the config show, with the reason asked only if the code cannot tell). It is written after the yes and never blocks the delivery.
+- **Where each part goes.** Why it was decided: the ADR. How to use it day to day: the stack skill's "This project" section, which links the ADR. The version: only the manifest and lockfile, since a version copied into prose goes stale (a skill that still said "Nx 24.1" in a workspace on 24.2.1 led two deliveries to the wrong executor).
 
 ## Writing the ADR
 
@@ -58,6 +70,7 @@ ADRs are not edited after they are accepted. Write a new ADR whose Context says 
 
 1. "We're moving from ESLint to oxlint." → `docs/adr/0001-oxlint-instead-of-eslint.md`, History rows in the specs of every subject whose tooling or rules change, config commands updated by the delivery. Acceptance: one ADR, each affected spec links it.
 2. "Make the select's radius 4 px." → No ADR; one History row in the select spec. Acceptance: nothing under the decisions folder changes.
+3. "Migrate the build of lib `hadrons` to the new library builder." in a workspace with three ng-packagr libraries and no ADR on it. → The first delivery writes `NNNN-libraries-build-with-nx-angular-library.md` (context: ng-packagr deprecated with Angular 22.3; decision: `@nx/angular:library` through Nx's converter; alternatives: `@angular/build:library` directly, staying on ng-packagr; consequences: one line per library, "requires Nx 24.2+"); the stack skill's "This project" links it; no Nx version is written anywhere but `package.json`. Acceptance: the second library's delivery links the same ADR and writes none.
 3. "The outline border should apply to the select too." → Rule moves to `shared/form-field/spec.md`, both specs point to it. Acceptance: no ADR file.
 
 ## Maintenance
