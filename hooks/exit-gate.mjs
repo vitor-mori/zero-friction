@@ -6,11 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readInput, block, tail, agentName, bumpCounter, resetCounter } from '../scripts/lib/hookio.mjs';
 import { scan, describe } from '../scripts/reuse/reuse-scan.mjs';
-import { loadConfig, configFor } from '../scripts/lib/config.mjs';
+import { loadConfig, configFor, PLUGIN_ROOT as PLUGIN } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { sh, changedFiles, shellQuote } from '../scripts/lib/run.mjs';
 import { ownBase } from '../scripts/lib/branch-start.mjs';
 import { runChangedLines, describeFindings } from '../scripts/checks/changed-lines.mjs';
+import { classify, saveLastFailure } from '../scripts/checks/known-failures.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
 const input = readInput();
@@ -57,9 +58,29 @@ function reuseCheck() {
 }
 
 const failures = [];
+const raw = [];
+const accepted = [];
+const lapsed = [];
 for (const [cmd, own] of groups) {
   const r = sh(cmd.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
-  if (!r.ok) failures.push(`$ ${cmd.replaceAll('{files}', own.join(' '))}\n${tail(r.output, 2500)}`);
+  if (r.ok) continue;
+  // A failure the person accepted as outside the delivery (known-failures.mjs) passes only while every error line
+  // the check prints is one they accepted; any other line, in any project, still blocks.
+  let k = null;
+  try { k = classify(root, cmd, r.output); } catch {}
+  if (k && !k.unknown.length) { accepted.push(...k.matched); continue; }
+  if (k) lapsed.push(...k.stale);
+  raw.push({ check: cmd, output: r.output });
+  failures.push(`$ ${cmd.replaceAll('{files}', own.join(' '))}\n${tail(r.output, 2500)}`);
+}
+try { if (raw.length) saveLastFailure(root, raw); } catch {}
+
+// Known failures still failing are named once per session, so the report says the check is not clean.
+function knownNote() {
+  const ids = [...new Set(accepted.map((a) => a.id))].sort();
+  if (!ids.length || bumpCounter('known', `${key}-${ids.join('-')}`) > 1) return;
+  const list = [...new Map(accepted.map((a) => [a.id, a])).values()].map((a) => `- ${a.id}: ${a.reason} (accepted ${a.since}${a.by ? ` by ${a.by}` : ''}, until ${a.expires})`).join('\n');
+  block(`The checks fail only with failures the person accepted as outside this work (this note shows once and does not block again):\n${list}\n\nSay in your report, in one line, that they still fail and are handled apart. Do not try to fix them here. Then finish as you would.`);
 }
 // Rules held only on the lines the work added or changed (commands.changedLines), after the full checks pass.
 if (!failures.length) {
@@ -68,7 +89,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); reuseCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); reuseCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;
@@ -81,4 +102,4 @@ if (attempt > max) {
 // checkout lacks a build output the main one has) is not a reason to edit another project: two sessions once removed
 // a tool's tsconfig reference to pass this gate. Name the projects the change touches, so the session can tell.
 const touched = [...new Set(files.map((f) => configFor(config, f, matches).project?.name || '(workspace)'))].sort();
-block(`Checks failed on the files you changed (attempt ${attempt} of ${max}). Fix the cause; do not disable the check.\n\nYour change touches: ${touched.join(', ')}. If a failure is in a project outside that list, find out first whether your change caused it (a shared config file you edited, a dependency) or it fails the same way without your change, for example only in this checkout (a build output or cache the main checkout has). Fix what your change caused. Do not edit a project you were not asked to change only to make the check pass: leave it, say in the report what fails and why, and ask the person; after ${max} attempts the gate lets the turn end.\n\n${failures.join('\n\n')}`);
+block(`Checks failed on the files you changed (attempt ${attempt} of ${max}). Fix the cause; do not disable the check.\n\nYour change touches: ${touched.join(', ')}. If a failure is in a project outside that list, find out first whether your change caused it (a shared config file you edited, a dependency) or it fails the same way without your change, for example only in this checkout (a build output or cache the main checkout has). Fix what your change caused. Do not edit a project you were not asked to change only to make the check pass: leave it, say in the report what fails and why, and ask the person; after ${max} attempts the gate lets the turn end. If the person then decides it stays out of this work, record their decision with \`node "${PLUGIN}/scripts/checks/known-failures.mjs" add --reason "<their reason>" --by "<who decided>"\` (only after their yes, never on your own): the gate then accepts exactly those error lines for 14 days and still blocks any new one.${lapsed.length ? `\n\nA known failure accepted earlier has expired: ${[...new Set(lapsed.map((l) => `${l.id} (${l.reason}, until ${l.expires})`))].join('; ')}. Ask the person whether to renew it or fix it.` : ''}\n\n${failures.join('\n\n')}`);

@@ -461,3 +461,54 @@ test('session start leaves the base rules out for an eval run that asks (ZF_CORE
   assert.match(buildContext(root), /zero-friction base rules/);
   assert.doesNotMatch(buildContext(root, Date.now(), { ZF_CORE_RULES: 'off' }), /zero-friction base rules/);
 });
+
+// ---- known failures ----
+const OUTSIDE = "const fs=require('fs'); let fail=false; if(fs.existsSync('tools/stale.flag')){console.error('error TS6305: Output file '+process.cwd()+'/dist/out-tsc/bosons/tokens.d.ts has not been built from source.');console.error('Failed tasks:');console.error('- figma-export:typecheck');fail=true} const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('error type error in '+bad.join(','));fail=true} process.exit(fail?1:0)";
+function outsideProject() {
+  const root = repo(cfg({ maxGateAttempts: 3 }));
+  write(root, 'tools/lint.cjs', LINT);
+  write(root, 'tools/check.cjs', OUTSIDE);
+  write(root, 'tools/stale.flag', '1\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'tools');
+  write(root, 'src/a.js', 'ok\n');
+  return root;
+}
+
+test('known failures: an accepted failure outside the work stops blocking after one note; a new error still blocks', () => {
+  const root = outsideProject();
+  const input = { cwd: root, session_id: `k-${Date.now()}`, hook_event_name: 'Stop' };
+  const first = run('hooks/exit-gate.mjs', { input });
+  assert.equal(first.json.decision, 'block');
+  assert.match(first.json.reason, /known-failures\.mjs" add --reason/);
+  assert.equal(run('checks/known-failures.mjs', { cwd: root, args: ['add'] }).code, 1, 'a reason is required');
+  const add = run('checks/known-failures.mjs', { cwd: root, args: ['add', '--reason', 'typecheck do figma corrigido à parte', '--by', 'Vitor'] });
+  assert.equal(add.code, 0, add.stderr);
+  assert.match(add.stdout, /known failure \w+ until \d{4}-\d{2}-\d{2}/);
+  const note = run('hooks/exit-gate.mjs', { input });
+  assert.equal(note.json.decision, 'block');
+  assert.match(note.json.reason, /accepted as outside this work[\s\S]*typecheck do figma corrigido à parte[\s\S]*Vitor/);
+  const pass = run('hooks/exit-gate.mjs', { input });
+  assert.equal(pass.code, 0); assert.equal(pass.json, null, 'no loop: the note shows once');
+  write(root, 'src/a.js', 'TYPEERR\n');
+  const fresh = run('hooks/exit-gate.mjs', { input: { ...input, session_id: `k2-${Date.now()}` } });
+  assert.equal(fresh.json.decision, 'block', 'a new error line blocks even with the known one present');
+  assert.match(fresh.json.reason, /type error in src\/a\.js/);
+});
+
+test('known failures: the record matches the same error from another worktree path, and expires', async () => {
+  const { errorLines, addKnown, classify, readKnown, storeFile } = await import('../../scripts/checks/known-failures.mjs');
+  const root = repo({});
+  const out = (r) => `error TS6305: Output file '${r}/dist/out-tsc/bosons/tokens.d.ts' has not been built.\n> nx run figma:typecheck took 3.2s\n- figma-export:typecheck\n`;
+  assert.deepEqual(errorLines(out(root), root), ["error TS<n>: Output file '<root>/dist/out-tsc/bosons/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
+  const rec = addKnown(root, { check: 'nx affected -t typecheck', output: out(root), reason: 'fix apart', days: 90 });
+  const days = (Date.parse(rec.expires) - Date.parse(rec.since)) / 86400000;
+  assert.equal(days, 30, 'capped at 30 days');
+  assert.ok(storeFile(root).includes(`${path.sep}.git${path.sep}`), 'kept in git, never committed');
+  assert.deepEqual(classify(root, 'nx affected -t typecheck', out(root)).unknown, []);
+  assert.equal(classify(root, 'another command', out(root)).unknown.length, 2, 'bound to its own check');
+  assert.equal(classify(root, 'nx affected -t typecheck', 'something broke without the usual words').unknown.length, 1, 'no error line: blocks');
+  const later = Date.now() + 31 * 86400000;
+  const k = classify(root, 'nx affected -t typecheck', out(root), later);
+  assert.equal(k.unknown.length, 2); assert.equal(k.stale[0].id, rec.id);
+  assert.equal(readKnown(root).length, 1);
+});
