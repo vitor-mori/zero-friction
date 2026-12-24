@@ -103,7 +103,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/backlog.mjs" add <id> "<title>" --s
 
 ## 7. Git
 
-If `deliveriesInGit` is true, commit the plan folder so the delivery can continue on another machine; `delivering` removes it before the PR and `close-plan.mjs --check` blocks the PR while it is still committed. If false, the folder stays ignored.
+If `deliveriesInGit` is true, commit the plan folder so the delivery can continue on another machine; `push.mjs` pushes it with the branch, `delivering` removes it before the PR and `close-plan.mjs --check` blocks the PR while it is still committed. If false, the folder stays ignored.
 
 ## Hand-off to run-delivery
 

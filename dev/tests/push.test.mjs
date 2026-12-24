@@ -104,3 +104,17 @@ test('write guard refuses an edit to a frozen file and lets a new one through', 
   const create = run('hooks/write-guard.mjs', { input: { tool_name: 'Write', cwd: root, tool_input: { file_path: path.join(root, 'guides/v1/new.md') } } });
   assert.equal(create.stdout, '');
 });
+
+test('push.mjs carries a committed plan when deliveriesInGit is on, and refuses it when off; the PR check still holds it', () => {
+  const on = withOrigin({ deliveriesInGit: true }, 'DEV-8');
+  commit(on.root, '.zero-friction/deliveries/DEV-8/plan.md', '# DEV-8 Work');
+  const pushed = run('delivery/push.mjs', { args: ['--json'], cwd: on.root });
+  assert.equal(pushed.code, 0, pushed.stdout + pushed.stderr);
+  assert.ok(git(on.bare, 'ls-tree', '-r', '--name-only', 'DEV-8').includes('.zero-friction/deliveries/DEV-8/plan.md'), 'the plan reached the remote');
+  assert.equal(run('delivery/close-plan.mjs', { args: ['--check'], cwd: on.root }).code, 1, 'the PR waits until the plan is out');
+  const off = withOrigin({}, 'DEV-9');
+  commit(off.root, '.zero-friction/deliveries/DEV-9/plan.md', '# DEV-9 Work');
+  const refused = run('delivery/push.mjs', { args: ['--json'], cwd: off.root });
+  assert.equal(refused.code, 1);
+  assert.match(refused.json.problems.join(' '), /delivery plans are in git/);
+});
