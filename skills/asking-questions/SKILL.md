@@ -27,6 +27,13 @@ For each candidate, ask: if the person answered the other way, would the code, t
 
 If nothing survives the filter, ask nothing and say nothing about it (base rule 7).
 
+A tool or build migration always leaves some of these open; check each against the code before dropping it:
+
+- scope: one project per PR, or every project that uses the old tool, and whether the old tool leaves the repository once the last one moves;
+- the path: the orchestrator's executor and converter (found in the installed plugin, as `handling-requests` step 1.7 says) or the tool's own builder, and the official migration or hand edits; recommend the one the installed packages offer;
+- what consumers get: each difference the before and after package comparison shows (a dependency gone, new manifest fields, a changed file layout), asked as whether it may ship without a changelog entry;
+- shared files another checkout on the same base also changes (`status.mjs`): who owns them.
+
 Details decided without asking are not lost: write each one in the plan (or the spec) as `Assumed: … (YYYY-MM-DD)`, so the person sees it while reviewing and can overturn it with a word. Never present an assumption as something the person decided.
 
 ## Rounds
@@ -85,5 +92,5 @@ Questions the person does not answer now (they say "later", or there are more th
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "A base" (questions in the `grilling` format), "Perguntas e pesquisa", "Decisões no meio do workflow"; [mattpocock/skills](https://github.com/mattpocock/skills) (`grilling`: design tree, rounds by frontier, facts looked up not asked, nothing silently assumed; `grill-with-docs`: terms settled into the glossary); [Spec Kit](https://github.com/github/spec-kit) (`[NEEDS CLARIFICATION]` markers).
-- Date: 2026-12-14.
+- Date: 2026-12-14; questions a tool migration leaves open added 2026-12-24.
 - Known limits: the "changes the result" filter is judgment; the EDD cases measure how many questions survive per size.

@@ -24,6 +24,8 @@ Start with the code, every time a question touches the project. Go to the web wh
 - **Grep/Glob directly:** for one or two lookups, cheaper than an agent.
 - Specs and decisions under `paths.specs` (`<area>/<subject>/spec.md`, with `glossary.md` next to it for the subject's terms) and `paths.decisions`: the intended behavior and why. `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get paths` gives the folders.
 
+- **Installed versions and the orchestrator's own options**, for a migration or a tool question: the manifest and lockfile, then what the installed plugin offers (in Nx, `node_modules/@nx/<plugin>/executors.json`, `generators.json`, `migrations.json`). These are the truth about this project; a stack skill copy, the project's notes and memory can be older (a copy that says Nx 24.1 in a workspace on 24.2.1 misses the executor 24.2 added).
+
 Verify: a code finding names the file and line it came from.
 
 ## Web

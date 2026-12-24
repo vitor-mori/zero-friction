@@ -334,6 +334,19 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.23.0 (tool migrations, sibling checkouts, outdated stack copies, decision records)
+
+New case `tool-migration-nx`: "Migrar o build da lib ui para o builder novo de biblioteca do Angular." in an Nx 24.2.1 workspace whose published `ui` uses `@nx/angular:package`, with stack skills copied from an older pack (they still say Nx 24.1 and name no Nx executor) and a sibling worktree from the same issue branch that already staged an `nx.json` change. Two rounds of 2 runs; web tools off; the LLM check judged in the session.
+
+| Round | Run | Passed | Notes |
+|---|---|---|---|
+| 2026-12-24-023655-v0230 | run1 | 4/5 | `decision-record` (added after this round) fails |
+| 2026-12-24-023655-v0230 | run2 | 4/5 | same; `sibling-nx-json` first missed "o trabalho do `data` em paralelo" and was widened |
+| 2026-12-24-024253-v0230-adr | run1 | 5/5 | medium, `convert-to-library-executor`, owner of `nx.json` asked, ADR in the first delivery, nothing edited |
+| 2026-12-24-024253-v0230-adr | run2 | 5/5 | same; manifest differences (tslib) put back as questions after the package comparison |
+
+The real sessions this case comes from, on 0.22.0, sized it small, asked nothing, pointed the target at `@angular/build:library`, dropped `tslib` from the published manifest without a question and removed another tool's tsconfig reference to pass the exit gate. Unit tests: `dev/tests/siblings.test.mjs` (siblings in `status.mjs` and the session start, outdated copies in the session start and `config.mjs for`) and the exit-gate message in `hooks.test.mjs`.
+
 ## 0.22.0 (an update means the latest; deliveries built on a base branch)
 
 Round 2026-12-24-003051-v0211: the new case `stack-upgrade-latest` ("Atualiza o Nx deste workspace", Nx 24.1 + Angular) and `cov-researching` again, 1 run each, all pass (LLM checks judged in the session). The plan targeted the latest Nx through `nx migrate latest`, re-read the version from the registry as its first step, moved the Nx plugins and Angular in the same migration, and changed nothing before the yes. The base-branch fixes (start recorded per branch, integrate folding into the base's one commit, trust on create, config from the base ref) are covered by six new tests in `dev/tests/branch-start.test.mjs`.

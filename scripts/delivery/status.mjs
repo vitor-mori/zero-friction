@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Lists open deliveries with age, items, block statuses and pending decisions.
+// Lists open deliveries with age, items, block statuses and pending decisions, and the other checkouts working on
+// the same base with the files they changed (siblings), so a second delivery sees a shared file before editing it.
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, deliveriesDir } from '../lib/config.mjs';
 import { listDeliveries, ageDays } from '../lib/delivery.mjs';
 import { listItems } from './backlog.mjs';
+import { siblingWork, describeSiblings } from '../lib/sibling-work.mjs';
 
 export function status(root, config, now = Date.now()) {
   return listDeliveries(deliveriesDir(root, config)).map((d) => ({
@@ -15,11 +17,19 @@ export function status(root, config, now = Date.now()) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json']);
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'siblings']);
   const { root, config } = loadConfig();
   const rows = status(root, config);
+  let siblings = { base: null, rows: [] };
+  try { siblings = siblingWork(root, config); } catch {}
+  if (flags.siblings && flags.json) { console.log(JSON.stringify(siblings, null, 2)); process.exit(0); }
   if (flags.json) { console.log(JSON.stringify(rows, null, 2)); process.exit(0); }
   const planned = listItems(root, config).length;
+  const sib = describeSiblings(siblings);
+  if (sib.length) {
+    console.log(`Other work on ${siblings.base} (whoever integrates second rebases; a file both change needs one owner):`);
+    for (const l of sib) console.log(`  ${l}`);
+  }
   if (!rows.length) { console.log(`No open deliveries.${planned ? ` ${planned} item(s) planned for later (backlog.mjs list).` : ''}`); process.exit(0); }
   for (const r of rows) {
     console.log(`${r.id} ${r.title} — ${r.items.done}/${r.items.total} items, ${r.ageDays}d${r.stale ? ' (stale)' : ''}`);
