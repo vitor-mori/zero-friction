@@ -1,29 +1,83 @@
 #!/usr/bin/env node
-// Branch-only mode: squash-merges a delivery branch into the base. Without --confirm it only prints the plan.
+// Branch-only mode: brings a delivery branch into its base as one change. Without --confirm it only prints the plan.
+// The base defaults to the branch the delivery started from (recorded when the plugin created it), then the local base
+// (worktree-base.mjs set, or the branch of the worktree this runs in), then gitHost.baseBranch; --base wins.
+// Only the delivery's own work goes in: the commits after its recorded start (branch-start.mjs), joined into one change
+// and applied on the base, so a base that was amended after the delivery started (DEV-1006) does not get its old
+// commit a second time.
+// commits.landing decides how it lands, as commit.mjs does on a branch:
+//   single  the base holds one commit per branch: when the base is a branch of its own (not gitHost.baseBranch or the
+//           remote's default) and already has its commit, the delivery is folded into that commit (amend); otherwise
+//           it becomes the base's one new commit
+//   squash, merge  one new commit on the base, with the message (the behavior before landing was read here)
+// The base is changed where it is checked out (its own worktree, such as DEV-1006's), never switched in another
+// checkout that has it; a base checked out nowhere is checked out in the main checkout.
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
 import { worktreeOfBranch } from '../lib/worktrees.mjs';
+import { resolve as commitSettings } from '../commits/commit-convention.mjs';
+import { ownBaseOf, resolveStart, integrationBase } from '../lib/branch-start.mjs';
+import { defaultBranch, localBase } from '../lib/worktree-create.mjs';
 
-export function integrate(root, branch, base, message, confirm) {
+// The base a delivery branch integrates into when --base is not given.
+export function defaultIntegrationBase(root, config, branch) {
+  return integrationBase(root, config, branch, localBase(root, config));
+}
+
+const count = (root, range) => Number(tryGit(['rev-list', '--count', range], root) || 0);
+
+// Whether the delivery folds into the base's one commit: landing single, a base that is a branch of its own, and a
+// commit of its own on it.
+function foldPlan(root, config, base, landing) {
+  if (landing !== 'single') return { fold: false };
+  const mainBases = [config.gitHost?.baseBranch || 'main', defaultBranch(root, config)];
+  if (mainBases.includes(base)) return { fold: false };
+  const start = ownBaseOf(root, config, base);
+  const own = start ? count(root, `${start}..${base}`) : 0;
+  return { fold: own >= 1, baseCommits: own };
+}
+
+export function integrate(root, branch, base, message, confirm, config = {}) {
   if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root)) throw new Error(`Branch ${branch} not found`);
-  const ahead = Number(tryGit(['rev-list', '--count', `${base}..${branch}`], root) || 0);
-  const behind = Number(tryGit(['rev-list', '--count', `${branch}..${base}`], root) || 0);
-  const files = (tryGit(['diff', '--name-only', `${base}...${branch}`], root) || '').split('\n').filter(Boolean);
-  const planned = { branch, base, ahead, behind, files, message: message || `Deliver ${branch.replace(/^delivery\//, '')}` };
+  if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${base}`], root)) throw new Error(`Base branch ${base} not found`);
+  // Where the delivery's own work starts: its recorded start, else the merge-base with the base (as before records).
+  const start = resolveStart(root, branch, branch)?.commit || tryGit(['merge-base', base, branch], root);
+  if (!start) throw new Error(`${branch} and ${base} have no commit in common.`);
+  const ahead = count(root, `${start}..${branch}`);
+  const behind = count(root, `${branch}..${base}`);
+  const files = (tryGit(['diff', '--name-only', start, branch], root) || '').split('\n').filter(Boolean);
+  const landing = commitSettings(root, config).settings.landing;
+  const { fold, baseCommits } = foldPlan(root, config, base, landing);
+  const planned = { branch, base, ahead, behind, files, landing, action: fold ? 'amend' : 'commit', ...(baseCommits !== undefined ? { baseCommits } : {}),
+    message: message || (fold ? '' : `Deliver ${branch.replace(/^delivery\//, '')}`) };
+  const notes = [];
+  if (fold && baseCommits > 1) notes.push(`${base} has ${baseCommits} commits of its own and lands one: the delivery is folded into the last; join them with commit.mjs squash`);
+  if (fold && !message) notes.push(`${base}'s commit message is kept; add the delivery's lines with commit.mjs --amend yes --file <message> in ${base}'s checkout`);
+  if (fold && tryGit(['rev-parse', '--verify', '--quiet', `${base}@{upstream}`], root)) notes.push(`${base} is published: the amended commit needs push.mjs --force`);
+  planned.notes = notes;
   if (!confirm) return { ...planned, done: false };
-  if (tryGit(['status', '--porcelain', '--untracked-files=no'], root)) throw new Error('Uncommitted changes in the main checkout.');
-  if (!ahead) throw new Error(`${branch} has nothing that ${base} lacks.`);
-  const original = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root);
-  git(['checkout', '-q', base], root);
+  if (!ahead || !files.length) throw new Error(`${branch} has nothing that ${base} lacks.`);
+  // The base changes where it is checked out; a base checked out nowhere is checked out in the main checkout.
+  const at = worktreeOfBranch(root, base);
+  const where = at || root;
+  if (tryGit(['status', '--porcelain', '--untracked-files=no'], where)) throw new Error(`Uncommitted changes in ${where}, where ${base} is checked out.`);
+  const original = at ? null : tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root);
+  if (!at) git(['checkout', '-q', base], root);
+  // The delivery's own work as one commit on top of its start, then picked onto the base: the change since the start,
+  // three-way merged with the base as it is now.
+  const squashed = git(['commit-tree', `${branch}^{tree}`, '-p', start, '-m', `zero-friction: ${branch} as one change`], root);
   try {
-    git(['merge', '--squash', '-q', branch], root);
-    git(['commit', '-q', '-m', planned.message], root);
+    git(['cherry-pick', '--no-commit', squashed], where);
+    if (!tryGit(['diff', '--cached', '--name-only'], where)) throw new Error(`${base} already has every change of ${branch}`);
+    if (fold) git(['commit', '-q', '--amend', ...(message ? ['-m', message] : ['--no-edit'])], where);
+    else git(['commit', '-q', '-m', planned.message], where);
   } catch (e) {
-    tryGit(['reset', '-q', '--hard', 'HEAD'], root);
-    if (original) tryGit(['checkout', '-q', original], root);
-    throw new Error(`Squash merge failed (rebase ${branch} on ${base} first): ${e.message.split('\n')[0]}`);
+    tryGit(['cherry-pick', '--abort'], where);
+    tryGit(['reset', '-q', '--merge'], where);
+    if (original && original !== base) tryGit(['checkout', '-q', original], root);
+    throw new Error(`Integration failed (rebase ${branch} on ${base} first): ${String(e.stderr || e.message).trim().split('\n')[0]}`);
   }
   // assemble-delivery leaves the branch checked out in its worktree, which blocks deleting it.
   const id = branch.replace(/^delivery\//, '');
@@ -31,17 +85,19 @@ export function integrate(root, branch, base, message, confirm) {
   tryGit(['worktree', 'remove', '--force', wt], root);
   tryGit(['branch', '-D', branch], root);
   const branchDeleted = !tryGit(['branch', '--list', branch], root);
-  return { ...planned, done: true, commit: git(['rev-parse', '--short', 'HEAD'], root), branchDeleted };
+  return { ...planned, done: true, at: where, commit: git(['rev-parse', '--short', base], root), branchDeleted };
 }
 
 if (isMain(import.meta.url)) {
   const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'confirm']);
   const { root, config } = loadConfig();
-  if (!_[0]) { console.error('Usage: integrate.mjs <branch> [--base main] [--message "..."] [--confirm]'); process.exit(2); }
+  if (!_[0]) { console.error('Usage: integrate.mjs <branch> [--base <branch>] [--message "..."] [--confirm]'); process.exit(2); }
   try {
-    const r = integrate(root, _[0], flags.base || config.gitHost?.baseBranch || 'main', typeof flags.message === 'string' ? flags.message : '', !!flags.confirm);
+    const base = typeof flags.base === 'string' ? flags.base : defaultIntegrationBase(root, config, _[0]).ref;
+    const r = integrate(root, _[0], base, typeof flags.message === 'string' ? flags.message : '', !!flags.confirm, config);
+    const how = r.action === 'amend' ? `fold ${r.branch} into ${r.base}'s one commit (commits.landing single)` : `squash ${r.branch} into ${r.base} as one new commit`;
     if (flags.json) console.log(JSON.stringify(r));
-    else if (r.done) console.log(`Squash-merged ${r.branch} into ${r.base} as ${r.commit}.${r.branchDeleted ? '' : ` ${r.branch} was not deleted; delete it by hand.`}`);
-    else console.log(`Would squash-merge ${r.branch} into ${r.base}: ${r.ahead} commit(s), ${r.files.length} file(s)${r.behind ? `, ${r.behind} commit(s) behind the base` : ''}. Run again with --confirm after the person's OK.`);
+    else if (r.done) console.log(`${r.action === 'amend' ? 'Folded' : 'Squash-merged'} ${r.branch} into ${r.base} as ${r.commit} (in ${r.at}).${r.branchDeleted ? '' : ` ${r.branch} was not deleted; delete it by hand.`}${r.notes.length ? `\nNote: ${r.notes.join('; ')}.` : ''}`);
+    else console.log(`Would ${how}: ${r.ahead} commit(s), ${r.files.length} file(s)${r.behind ? `, ${r.behind} commit(s) behind the base` : ''}.${r.notes.length ? ` Note: ${r.notes.join('; ')}.` : ''} Run again with --confirm after the person's OK.`);
   } catch (e) { console.error(e.message); process.exit(1); }
 }

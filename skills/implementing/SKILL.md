@@ -9,7 +9,7 @@ The in-session path for small work. Medium and large work runs in the `implement
 
 ## 1. Prepare
 
-1. Create a branch from `gitHost.baseBranch` named for the change (`fix/button-default-color`), unless the person is already on a working branch for it.
+1. Create a branch from `gitHost.baseBranch` named for the change (`fix/button-default-color`), unless the person is already on a working branch for it. When a base is set (`worktree-base.mjs of` prints another branch, such as DEV-1006), start from that one and run `worktree-base.mjs record <it>`, so commits count from it.
 2. Load the stack skills: for each file you will touch, `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` prints its project, `stackSkills` and commands; load with the Skill tool each skill it lists. They hold the stack's rules (naming, patterns, test style), so loading them before editing avoids a review round.
 3. Climb the reuse ladder (base rule 2) using the map `handling-requests` already made.
 4. A new file of a known shape (component, service, endpoint, page, script) comes from the project's generator: load `generating-code`. The write hook stops a hand-written file in a path a registered generator creates.

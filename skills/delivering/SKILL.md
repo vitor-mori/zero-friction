@@ -18,6 +18,7 @@ Load the reference for the host before the first host call; it has the exact com
 
 - **run-delivery returned `done` with a PR:** the workflow already ran the checks and the review and opened the PR. Start at step 4.
 - **A small request finished in the session:** start at step 1. There is no plan folder, and the History row is already in the spec (`writing-specs`), so step 2 is only `close-plan.mjs --check` and step 7 is skipped.
+- **`<base>` below** is the branch the delivery was built on and goes back to: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of <branch>` prints it. A delivery started from another delivery's branch (for example a version upgrade still under review) opens its PR against that branch, not against `gitHost.baseBranch`; the PR body says so in its first line.
 - **Continuing after a pause:** read `.zero-friction/deliveries/<id>/plan.md` and the PR's current state (pipeline, comments, mergeability) before doing anything. They say where it stopped; do not ask the person to recap.
 
 ## 1. Checks pass
@@ -37,7 +38,7 @@ git rm -r --cached .zero-friction/deliveries/<id>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit.mjs" --file <message file>
 ```
 
-The message follows `writing-commit-messages`; with `commits.landing: "single"` the script amends the branch's one commit instead of adding one.
+The message follows `writing-commit-messages`; with `commits.landing: "single"` the script amends the branch's one commit instead of adding one. It counts the branch's commits from where the branch started (recorded when the plugin made it), so a worktree started from an issue branch (DEV-1006) never amends that branch's commit; for a branch made by hand, `worktree-base.mjs record <base branch>` first.
 
 Verify: `--check` exits 0. Then avoid `git add -A` for the rest of the delivery, which would stage the folder again.
 

@@ -11,6 +11,7 @@ import { parseArgs, isMain, list } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { tryGit, workBase, changedFiles, sh, shellQuote } from '../lib/run.mjs';
+import { ownBase } from '../lib/branch-start.mjs';
 
 const KEYWORDS = new Set(('abstract as async await boolean break case catch class const continue default def delete do else enum export extends ' +
   'false final finally for from func function get if implements import in instanceof interface is let new null override package private ' +
@@ -140,8 +141,8 @@ export function scan(root, config, { base, files } = {}) {
   const rc = { ...(config.reuse || {}) };
   const engine = rc.scan || 'builtin';
   if (engine === 'off') return { engine, hits: [] };
-  const from = workBase(root, base || config.gitHost?.baseBranch || 'main');
-  const changed = files?.length ? files : changedFiles(root, base || config.gitHost?.baseBranch || 'main');
+  const from = base ? workBase(root, base) : ownBase(root, config);
+  const changed = files?.length ? files : changedFiles(root, base || config.gitHost?.baseBranch || 'main', from);
   if (!changed.length) return { engine, hits: [] };
   if (engine === 'builtin') return { engine, hits: builtinScan(root, rc, changed, from) };
   const r = externalScan(root, rc, changed);

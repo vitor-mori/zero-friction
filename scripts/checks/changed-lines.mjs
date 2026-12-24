@@ -12,7 +12,8 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
-import { tryGit, workBase, changedFiles, sh, shellQuote } from '../lib/run.mjs';
+import { tryGit, changedFiles, sh, shellQuote } from '../lib/run.mjs';
+import { ownBase } from '../lib/branch-start.mjs';
 
 export function changedLinesChecks(config) {
   const list = config.commands?.changedLines;
@@ -55,8 +56,9 @@ export function parseFindings(output, root) {
 export function runChangedLines(root, config, { base } = {}) {
   const checks = changedLinesChecks(config);
   if (!checks.length) return { checks: 0, findings: [], errors: [] };
-  const from = base || workBase(root, config.gitHost?.baseBranch || 'main');
-  const files = changedFiles(root, config.gitHost?.baseBranch || 'main').filter((f) => fs.existsSync(path.join(root, f)));
+  const start = ownBase(root, config);
+  const from = base || start;
+  const files = changedFiles(root, config.gitHost?.baseBranch || 'main', start).filter((f) => fs.existsSync(path.join(root, f)));
   const lines = addedLines(root, from, files);
   const findings = []; const errors = [];
   for (const c of checks) {
