@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// The records a change owes, and whether the change brings them: the subject spec's History (zero-friction's format,
+// and the spec formats the project already keeps, such as OpenSpec or Spec Kit), a decision record for a tool or
+// workspace decision, the changelog the project uses, the consumers' migration buffer (CHANGES.md), a library's usage
+// skill, and stack skills that name a changed file. Read-only.
+//
+// It finds the candidates; it does not decide. Each item is `present` (the change touches it), `missing` (a record
+// the change most likely owes: add it, or say in the report why it is not needed), `check` (look at it: it may need a
+// line) or `later` (written at release, not in the delivery). The reviewer's public API and docs lens and the pre-PR
+// checks read it.
+//
+// Usage: records.mjs [--base <ref>] [--json]
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig, configFor } from '../lib/config.mjs';
+import { matches } from '../lib/glob.mjs';
+import { changedFiles, tryGit } from '../lib/run.mjs';
+import { ownBase } from '../lib/branch-start.mjs';
+import { detectDocs } from '../docs/detect-docs.mjs';
+import { resolve as resolveCommits, detectBuffer } from '../commits/commit-convention.mjs';
+
+const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, '');
+const RECORD = /(^|\/)(CHANGELOG|CHANGES|RELEASE-SUMMARY)\.md$/i;
+const TEST = /\.(spec|test|stories)\.[cm]?[jt]sx?$|(^|\/)(__tests__|e2e)\//;
+const WORKSPACE = /^(nx\.json|package\.json|pnpm-workspace\.yaml|tsconfig(\.[\w-]+)?\.json|angular\.json|\.github\/workflows\/.+|bitbucket-pipelines\.yml|\.gitlab-ci\.yml|azure-pipelines\.yml|Jenkinsfile|turbo\.json|lerna\.json)$/;
+
+function walk(dir, pick, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!['node_modules', '.git', '_retired'].includes(e.name)) walk(p, pick, out); }
+    else if (pick(p)) out.push(p);
+  }
+  return out;
+}
+const rel = (root, p) => norm(path.relative(root, p));
+
+// Lines the change added to a file, from its own start.
+function added(root, start, file) {
+  const d = tryGit(['diff', '--unified=0', start, '--', file], root) || '';
+  return d.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1));
+}
+function removed(root, start, file) {
+  const d = tryGit(['diff', '--unified=0', start, '--', file], root) || '';
+  return d.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1));
+}
+
+// What a tool or workspace decision is about: executors, builders and dependencies the change adds or removes.
+function decisionTerms(root, start, files) {
+  const terms = new Set();
+  for (const f of files) {
+    if (!/(^|\/)(project|angular|workspace)\.json$|(^|\/)package\.json$|^nx\.json$/.test(f)) continue;
+    for (const l of [...added(root, start, f), ...removed(root, start, f)]) {
+      const ex = /"(executor|builder)"\s*:\s*"([^"]+)"/.exec(l);
+      if (ex) terms.add(ex[2]);
+      const dep = /^\s*"(@?[\w.-]+(?:\/[\w.-]+)?)"\s*:\s*"[\^~]?\d/.exec(l);
+      if (dep && f === 'package.json') terms.add(dep[1]);
+    }
+  }
+  return [...terms];
+}
+
+export function records(root, config, { base } = {}) {
+  const start = base || ownBase(root, config);
+  const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  const inDiff = new Set(files);
+  const specsDir = norm(config.paths?.specs || 'docs/specs');
+  const decisions = norm(config.paths?.decisions || 'docs/adr');
+  const isDoc = (f) => f.startsWith(`${specsDir}/`) || f.startsWith(`${decisions}/`) || RECORD.test(f) || /\.md$/i.test(f) && /(^|\/)(docs|openspec|specs|\.scratch|\.specify)\//.test(f) || f.startsWith('.claude/') || f.startsWith('.agents/');
+  const code = files.filter((f) => !isDoc(f) && !TEST.test(f));
+  const items = [];
+  const push = (it) => { if (!items.some((x) => x.kind === it.kind && x.file === it.file && x.project === it.project)) items.push(it); };
+
+  // Per project the code touches.
+  const byProject = new Map();
+  for (const f of code) {
+    const c = configFor(config, f, matches, root);
+    const key = c.project?.name || '(workspace)';
+    if (!byProject.has(key)) byProject.set(key, { project: c.project, files: [], specs: new Set() });
+    const g = byProject.get(key);
+    g.files.push(f);
+    for (const s of c.specs || []) g.specs.add(s.spec);
+  }
+  const allSpecs = walk(path.join(root, specsDir), (p) => path.basename(p) === 'spec.md').map((p) => rel(root, p));
+  const formats = (() => { try { return detectDocs(root).formats.filter((x) => x.format !== 'zero-friction'); } catch { return []; } })();
+  let commits = null;
+  try { commits = resolveCommits(root, config); } catch {}
+  const buffers = (() => { try { return detectBuffer(root, config); } catch { return []; } })();
+
+  for (const [name, g] of byProject) {
+    const p = g.project;
+    // zero-friction specs: the ones whose targets match, else a subject folder named after the project.
+    const specs = [...g.specs];
+    // With no targets, a subject folder named after the project or after a folder or file stem of a changed file
+    // (`src/lib/select/select.component.ts` -> `components/select/spec.md`).
+    const names = new Set([p?.name, ...g.files.flatMap((f) => [...f.split('/').slice(0, -1), f.split('/').pop().split('.')[0]])].filter((x) => x && x.length > 2 && !['src', 'lib', 'libs', 'apps', 'projects', 'app', 'root'].includes(x)));
+    if (!specs.length) {
+      specs.push(...allSpecs.filter((s) => names.has(s.split('/').slice(-2, -1)[0])));
+    }
+    for (const s of specs) {
+      push({ kind: 'spec', project: name, file: s, status: inDiff.has(s) ? 'present' : 'missing',
+        why: inDiff.has(s) ? 'History updated' : `${g.files.length} file(s) of ${name} changed; a History row when behavior, API, build or a default changed (writing-specs)` });
+    }
+    // Spec formats the project already keeps (OpenSpec, Spec Kit, mattpocock, its own folders): candidates that name
+    // the project, so a format kept beside zero-friction's is not left behind.
+    if (names.size) {
+      for (const fm of formats) {
+        const roots = { openspec: ['openspec'], speckit: ['specs', '.specify'], mattpocock: ['.scratch'], custom: fm.items?.folders || [] }[fm.format] || [];
+        const cands = roots.flatMap((r) => walk(path.join(root, r), (q) => /\.md$/i.test(q)))
+          .map((q) => rel(root, q))
+          .filter((q) => q.toLowerCase().split('/').some((seg) => names.has(seg) || names.has(seg.replace(/\.md$/, ''))) || (() => { try { const t = fs.readFileSync(path.join(root, q), 'utf8'); return p?.path && p.path !== '.' && t.includes(p.path); } catch { return false; } })());
+        const reference = (config.docsKeptAsReference || []).includes(fm.format);
+        for (const q of cands.slice(0, 5)) push({ kind: `spec (${fm.format}${reference ? ', reference' : ''})`, project: name, file: q, status: inDiff.has(q) ? 'present' : 'check',
+          why: inDiff.has(q) ? 'updated' : reference ? `${fm.format} is kept as reference, so the plugin does not write it: say in one line of the report that it now lags, if it does` : `the project also writes ${fm.format} docs and this one is about what changed: update it in that format, or say in one line why it stays` });
+      }
+    }
+    // Library records.
+    const library = p?.type === 'library' || (p?.tags || []).some((t) => /npm|publish/i.test(t));
+    if (library) {
+      const manifest = norm(p.path ? `${p.path}/package.json` : 'package.json');
+      const entry = g.files.filter((f) => f === manifest || /(^|\/)(index|public-api|public_api)\.ts$/.test(f) || /ng-package\.json$/.test(f) || /(^|\/)project\.json$/.test(f));
+      const source = commits?.source || 'none';
+      if (source === 'commits') push({ kind: 'changelog', project: name, file: '(commit message)', status: 'present', why: `${commits.tool || 'the release tool'} builds the changelog from commits: the commit's change lines carry it (writing-commit-messages)` });
+      else if (source === 'files') {
+        const has = files.some((f) => /^\.changeset\/.+\.md$|^\.nx\/version-plans\/.+\.md$/.test(f));
+        push({ kind: 'changelog', project: name, file: commits.tool === 'nx-version-plans' ? '.nx/version-plans/*.md' : '.changeset/*.md', status: has ? 'present' : 'missing', why: has ? 'change file added' : 'the project keeps one change file per user-facing change (writing-changelogs)' });
+      }
+      const buf = buffers.filter((b) => b.buffer || b.unreleased).map((b) => norm(b.file)).filter((f) => f === norm(`${p.path}/CHANGES.md`) || f === norm(`${p.path}/CHANGELOG.md`) || !f.includes('/'));
+      for (const b of [...new Set(buf)]) push({ kind: 'migration buffer', project: name, file: b, status: inDiff.has(b) ? 'present' : (entry.length ? 'missing' : 'check'),
+        why: inDiff.has(b) ? 'entry added' : entry.length ? `public entry, manifest or build of ${name} changed (${entry.slice(0, 3).join(', ')}): an entry when consumers see a difference, or one line in the report saying why not` : 'an entry only when consumers have to do something differently' });
+      const usage = p.path ? walk(path.join(root, p.path, 'skills'), (q) => path.basename(q) === 'SKILL.md').map((q) => rel(root, q)) : [];
+      for (const u of usage) push({ kind: 'usage skill', project: name, file: u, status: inDiff.has(u) ? 'present' : (entry.length ? 'check' : 'check'), why: inDiff.has(u) ? 'updated' : 'consumers\' agents read it: a change only when the way to use the package changes (authoring-skills)' });
+      const summary = [p.path && `${p.path}/RELEASE-SUMMARY.md`, 'RELEASE-SUMMARY.md'].filter(Boolean).find((f) => fs.existsSync(path.join(root, f)));
+      if (summary) push({ kind: 'release summary', project: name, file: summary, status: 'later', why: 'written at release, from the entries above (writing-changelogs)' });
+    }
+  }
+
+  // A tool or workspace decision: workspace-wide files, or executors, builders and dependencies the change swaps.
+  const ws = files.filter((f) => WORKSPACE.test(f));
+  const terms = decisionTerms(root, start, files);
+  if (ws.length || terms.length) {
+    const adrs = walk(path.join(root, decisions), (q) => /\.md$/i.test(q)).map((q) => rel(root, q));
+    const added = adrs.filter((a) => inDiff.has(a));
+    const hits = adrs.filter((a) => { try { const t = fs.readFileSync(path.join(root, a), 'utf8'); return terms.some((x) => t.includes(x)); } catch { return false; } });
+    const status = added.length || hits.length ? 'present' : (terms.length ? 'missing' : 'check');
+    push({ kind: 'decision record', project: '(workspace)', file: added[0] || hits[0] || `${decisions}/NNNN-<title>.md`, status,
+      why: status === 'present' ? (added.length ? 'decision record added' : `an existing record names ${terms.filter((x) => hits.some((h) => fs.readFileSync(path.join(root, h), 'utf8').includes(x))).join(', ')}`)
+        : terms.length ? `the change swaps or adds ${terms.slice(0, 4).join(', ')}: a decision record when other projects follow or it sets a workspace convention (recording-decisions); the version stays in package.json`
+        : `workspace-wide file(s) changed (${ws.slice(0, 3).join(', ')}): a record only if this sets a convention (recording-decisions)` });
+  }
+
+  // Stack and project skills that name a changed file: the line may now be stale.
+  const skills = walk(path.join(root, '.claude', 'skills'), (q) => /\.md$/i.test(q)).map((q) => rel(root, q));
+  for (const s of skills) {
+    if (inDiff.has(s)) continue;
+    let t = ''; try { t = fs.readFileSync(path.join(root, s), 'utf8'); } catch { continue; }
+    const named = code.filter((f) => f.includes('/') && t.includes(f));
+    if (named.length) push({ kind: 'skill', project: '(workspace)', file: s, status: 'check', why: `names ${named.slice(0, 3).join(', ')}, which changed: its line may be stale` });
+  }
+  return { base: start, files: files.length, items };
+}
+
+export function describe(r) {
+  if (!r.items.length) return 'No records owed by this change.';
+  const order = { missing: 0, check: 1, present: 2, later: 3 };
+  return [...r.items].sort((a, b) => order[a.status] - order[b.status]).map((i) => `${i.status.padEnd(7)} ${i.kind}: ${i.file}${i.project && i.project !== '(workspace)' ? ` [${i.project}]` : ''} — ${i.why}`).join('\n');
+}
+
+if (isMain(import.meta.url)) {
+  const { flags } = parseArgs(process.argv.slice(2), ['json']);
+  const { root, config } = loadConfig();
+  const r = records(root, config, { base: flags.base });
+  if (flags.json) console.log(JSON.stringify(r, null, 2));
+  else console.log(describe(r));
+}

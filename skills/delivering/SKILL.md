@@ -27,7 +27,9 @@ The Stop hook already ran `commands.affectedChecks` of each changed file's proje
 
 If any block file or the session reported `Public API changed: yes`, confirm two things before going on: the person's OK for the breaking change is recorded in the plan or the conversation, and, when the changed project is a library (`project.type` from `config.mjs for <file>`), the changelog entry with migration steps exists (`writing-changelogs`). Either missing → stop and get it first (base rule 4).
 
-Verify: every command exits 0 on the current `HEAD`.
+Then the records the change owes: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/records.mjs"` lists, for the changed files, the subject spec's History (in zero-friction's format and in the spec formats the project already keeps, such as OpenSpec or Spec Kit), a decision record for a tool or workspace decision, the changelog the project uses, the consumers' migration buffer (`CHANGES.md`), a library's usage skill, the release summary (written at release, not now) and stack skills that name a changed file. Each `missing` item is written now (`writing-specs`, `recording-decisions`, `writing-changelogs`, `authoring-skills`) or gets one line in the report saying why this change does not need it; each `check` item is read and updated only when its text no longer holds. A decision record waits for the person's yes when nobody asked for it (`recording-decisions`, "Who records it, and when").
+
+Verify: every command exits 0 on the current `HEAD`, and `records.mjs` shows no `missing` item without its line in the report.
 
 ## 2. Plan folder out of the branch
 
@@ -88,7 +90,7 @@ When the pipeline is green on the head commit and no blocker comment is open, se
 - the tracker actions still waiting for a yes (`prOpened`, and `merged` from `issue-updates.mjs policy --event merged`), with their exact text; build the `merged` comment now, because step 7 deletes the plan it reads from;
 - numbered questions only when an answer changes what happens next, each with a recommendation (for example, closing the tracker issue when the merge will not close it).
 
-The merge waits for this OK because it changes the shared branch. An OK the person already gave for this PR (for example, while validating the result in `handling-requests`) counts, as long as nothing but the History rows was pushed since; after a pipeline fix or applied comments, ask again in one line.
+The merge waits for this OK because it changes the shared branch. An OK the person already gave for this PR (for example, while validating the result in `handling-requests`) counts, as long as nothing but records was pushed since: History rows, and the records `records.mjs` showed missing (spec text, changelog or migration buffer entry, a usage skill line, the spec in another format the project writes), each named in the final report. A decision record nobody asked for, a pipeline fix or applied comments still mean asking again in one line.
 
 ## 7. Evidence, History and close the plan (after the OK)
 
