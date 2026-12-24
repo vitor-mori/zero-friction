@@ -24,6 +24,19 @@ const WRITE_SHELL = [
 ];
 export function isWriteShell(cmd) { return WRITE_SHELL.some((rx) => rx.test(cmd || '')); }
 
+// Shell commands that edit source files in place, which the per-file format and lint hook never sees: sed or perl
+// in place, and a node or python script that writes files. Both sessions of one delivery edited this way (and python
+// is often missing on Windows). The kind of edit, or null.
+const EDIT_SHELL = [
+  [/\bsed\b[^|;&]*\s-i/, 'sed -i'], [/\bperl\b[^|;&]*\s-i/, 'perl -i'],
+  [/\bnode\b[^|;&]*\s(-e|--eval|-p|-)(\s|$)[\s\S]*\b(writeFileSync|appendFileSync|writeFile|appendFile)\b/, 'node writing files'],
+  [/\bpython3?\b[\s\S]*(\bopen\([^)]*['"][wa]\+?['"]|\.write_text\(|\.write_bytes\()/, 'python writing files'],
+];
+export function editShell(cmd) {
+  const hit = EDIT_SHELL.find(([rx]) => rx.test(cmd || ''));
+  return hit ? hit[1] : null;
+}
+
 // The reminder for a hand-written file that a generator creates, or null. Asked once per file and session:
 // a second Write of the same path goes through, so a generator that does not fit never blocks the work.
 export function generatorReminder(root, config, abs, key) {
@@ -61,6 +74,15 @@ if (isMain(import.meta.url)) {
     process.exit(0);
   }
 
+  if (tool === 'Bash') {
+    const kind = editShell(input.tool_input?.command);
+    let configured = false;
+    try { configured = loadConfig(cwd).configured; } catch {}
+    // Asked once per kind and session: a second try goes through, for the rare edit the tools cannot make.
+    if (kind && configured && bumpCounter('edit-shell', `${input.session_id || 'nosession'}-${input.agent_id || 'main'}-${kind}`) === 1) {
+      deny(`Edit files with the Edit and Write tools, not with ${kind}: the format and lint hook checks only what those tools write (base rule 6). If the edit tools really cannot make this change (hundreds of files, a binary), run the command again and say why in your report, then run the project's lint on those files.`);
+    }
+  }
   if (!WRITE_TOOLS.includes(tool)) process.exit(0);
   // One call can write several files (a Codex apply_patch): each one is checked.
   for (const target of input.files) checkWrite(input, tool, cwd, agent, path.resolve(cwd, target));

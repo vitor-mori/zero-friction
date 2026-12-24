@@ -13,6 +13,7 @@
 //   bitbucket.mjs comment <id> --body-file <file>          adds a comment (markdown)
 //   bitbucket.mjs pipelines --branch <b> [--limit n]       newest first
 //   bitbucket.mjs steps <pipeline uuid>
+//   bitbucket.mjs baseline --branch <b> [--limit 10]   median and p90 seconds per step over the last finished runs
 //   bitbucket.mjs log <pipeline uuid> <step uuid>          the step's log (last 200 lines)
 //   bitbucket.mjs rerun --branch <b>                       starts a new pipeline on the branch (new uuid)
 //   bitbucket.mjs merge <id> [--strategy squash|merge_commit|fast_forward] [--message-file f] [--close-source]
@@ -82,7 +83,20 @@ export function client({ workspace, repo }, env = process.env, fetchImpl = fetch
     },
     async steps(pipeline) {
       const d = await call('GET', `/pipelines/${encodeURIComponent(pipeline)}/steps`);
-      return (d.values || []).map((s) => ({ uuid: s.uuid, name: s.name, state: s.state?.name, result: s.state?.result?.name || '' }));
+      return (d.values || []).map((s) => ({ uuid: s.uuid, name: s.name, state: s.state?.name, result: s.state?.result?.name || '', seconds: s.duration_in_seconds ?? null }));
+    },
+    // The baseline tuning-pipelines starts from: for the last `limit` finished pipelines of a branch, each step's
+    // median and p90 duration in seconds, with how many runs had it. [{ step, runs, median, p90 }].
+    async baseline(branch, limit = 10) {
+      const runs = (await this.pipelines(branch, limit)).filter((p) => p.state === 'COMPLETED');
+      const by = new Map();
+      for (const p of runs) for (const s of await this.steps(p.uuid)) {
+        if (s.seconds == null) continue;
+        if (!by.has(s.name)) by.set(s.name, []);
+        by.get(s.name).push(s.seconds);
+      }
+      const at = (xs, q) => { const v = [...xs].sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.ceil(q * v.length) - 1)]; };
+      return [...by].map(([step, xs]) => ({ step, runs: xs.length, median: at(xs, 0.5), p90: at(xs, 0.9) }));
     },
     async log(pipeline, step) { return call('GET', `/pipelines/${encodeURIComponent(pipeline)}/steps/${encodeURIComponent(step)}/log`, null, { text: true }); },
     async rerun(branch) { const p = await call('POST', '/pipelines', { target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: branch } }); return { uuid: p.uuid, number: p.build_number }; },
@@ -100,7 +114,7 @@ if (isMain(import.meta.url)) {
   const [cmd, a1, a2] = _;
   const where = repoOf(process.cwd(), flags);
   const say = (v, text) => console.log(flags.json ? JSON.stringify(v, null, 2) : text);
-  const usage = () => { console.error('Usage: bitbucket.mjs repo | pr-find --source b | pr-create --source b --dest b --title t [--description-file f] | pr-get id | comments id | comment id --body-file f | pipelines --branch b | steps uuid | log pipeline step | rerun --branch b | merge id [--strategy s] [--message-file f] [--close-source]  [--workspace w --repo r] [--json]'); process.exit(2); };
+  const usage = () => { console.error('Usage: bitbucket.mjs repo | pr-find --source b | pr-create --source b --dest b --title t [--description-file f] | pr-get id | comments id | comment id --body-file f | pipelines --branch b | steps uuid | baseline --branch b [--limit n] | log pipeline step | rerun --branch b | merge id [--strategy s] [--message-file f] [--close-source]  [--workspace w --repo r] [--json]'); process.exit(2); };
   if (!cmd) usage();
   if (!where) { console.error('No Bitbucket remote: origin is not on bitbucket.org. Pass --workspace and --repo.'); process.exit(2); }
   if (cmd === 'repo') { say(where, `${where.workspace}/${where.repo}`); process.exit(0); }
@@ -114,7 +128,8 @@ if (isMain(import.meta.url)) {
     else if (cmd === 'comments') { if (!a1) usage(); const r = await bb.comments(a1); say(r, r.map((c) => `${c.id}${c.parent ? ` (reply to ${c.parent})` : ''} ${c.author}${c.file ? ` ${c.file}:${c.line ?? ''}` : ''}: ${c.text.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n') || 'No comments.'); }
     else if (cmd === 'comment') { if (!a1 || !flags['body-file']) usage(); const r = await bb.comment(a1, read(flags['body-file'])); say(r, r.url || `comment ${r.id}`); }
     else if (cmd === 'pipelines') { if (!flags.branch) usage(); const r = await bb.pipelines(flags.branch, Number(flags.limit) || 5); say(r, r.map((p) => `${p.number} ${p.state}${p.result ? `/${p.result}` : ''} ${p.commit.slice(0, 8)} ${p.uuid}`).join('\n') || 'No pipelines for this branch.'); }
-    else if (cmd === 'steps') { if (!a1) usage(); const r = await bb.steps(a1); say(r, r.map((s) => `${s.name}: ${s.state}${s.result ? `/${s.result}` : ''} ${s.uuid}`).join('\n')); }
+    else if (cmd === 'steps') { if (!a1) usage(); const r = await bb.steps(a1); say(r, r.map((s) => `${s.name}: ${s.state}${s.result ? `/${s.result}` : ''}${s.seconds != null ? ` ${s.seconds}s` : ''} ${s.uuid}`).join('\n')); }
+    else if (cmd === 'baseline') { if (!flags.branch) usage(); const r = await bb.baseline(flags.branch, Number(flags.limit) || 10); say(r, r.map((s) => `${s.step}: median ${s.median}s, p90 ${s.p90}s (${s.runs} runs)`).join('\n') || 'No finished pipelines with step times for this branch.'); }
     else if (cmd === 'log') { if (!a1 || !a2) usage(); const t = String(await bb.log(a1, a2)); console.log(t.split('\n').slice(-200).join('\n')); }
     else if (cmd === 'rerun') { if (!flags.branch) usage(); const r = await bb.rerun(flags.branch); say(r, `pipeline ${r.number} ${r.uuid}`); }
     else if (cmd === 'merge') {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, write, run } from './helpers.mjs';
+import { repo, write, run, tmp } from './helpers.mjs';
 import { enableAutoUpdate } from '../../scripts/setup/enable-autoupdate.mjs';
 
 test('enable-autoupdate keeps an existing marketplace source and other settings', () => {
@@ -43,4 +43,17 @@ test('agents-block writes the block from the config paths, replaces it in place 
   assert.doesNotMatch(text, /\{\{/);
   write(root, 'AGENTS.md', 'x\n<!-- zero-friction:start -->\nold\n');
   assert.equal(run('setup/agents-block.mjs', { cwd: root }).code, 1);
+});
+
+test('permission-conflicts names the deny and ask rules that match a command the flow runs', async () => {
+  const { ruleMatches } = await import('../../scripts/setup/permission-conflicts.mjs');
+  assert.equal(ruleMatches('Bash(node scripts/release/*)', 'node scripts/release/validate-changelog.mjs'), true);
+  assert.equal(ruleMatches('Bash(pnpm release:*)', 'pnpm release --dry-run'), true);
+  assert.equal(ruleMatches('Bash(pnpm release:*)', 'pnpm test'), false);
+  assert.equal(ruleMatches('Read(./.env)', 'cat .env'), false);
+  const root = repo({ commands: { affectedChecks: ['node scripts/release/validate-changelog.mjs', 'pnpm nx affected -t lint --files={files}'] } });
+  write(root, '.claude/settings.json', JSON.stringify({ permissions: { deny: ['Bash(node scripts/release/*)'], ask: ['Bash(git push:*)'] } }));
+  const r = run('setup/permission-conflicts.mjs', { args: ['--json'], cwd: root, env: { CLAUDE_CONFIG_DIR: tmp('zf-cc-') } });
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.json.map((f) => [f.kind, f.rule, f.where]), [['deny', 'Bash(node scripts/release/*)', 'commands.affectedChecks[0]']]);
 });

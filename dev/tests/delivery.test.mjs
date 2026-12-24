@@ -188,3 +188,14 @@ test('init-delivery renders the plan template with a Reason line; History uses i
   const noReason = { id: 'x', title: 't', reason: '', specs: [], state: { Summary: 'main (done): Select now uses the outline border. extra (done): Docs.' } };
   assert.equal(historyRows(noReason, 'd', {})[0].row[2], 'Select now uses the outline border. Docs.');
 });
+
+test('close-plan marks a History row already written in the spec, so it is not added twice', () => {
+  const root = repo({});
+  delivery(root, { blocks: { search: { status: 'done' } } });
+  write(root, 'docs/specs/components/select/spec.md', '# Select\n\n## History\n\n| Date | Change | Reason | Issue |\n|---|---|---|---|\n| 2026-12-24 | Select search | Search added to the select. | DLV-2 |\n');
+  const r = run('delivery/close-plan.mjs', { args: ['DLV-2', '--dry-run', '--json'], cwd: root });
+  assert.equal(r.json.rows[0].present, true);
+  assert.match(run('delivery/close-plan.mjs', { args: ['DLV-2', '--dry-run'], cwd: root }).stdout, /components\/select: already has a row for this delivery/);
+  write(root, 'docs/specs/components/select/spec.md', '# Select\n\n## History\n\n| Date | Change | Reason | Issue |\n|---|---|---|---|\n');
+  assert.equal(run('delivery/close-plan.mjs', { args: ['DLV-2', '--dry-run', '--json'], cwd: root }).json.rows[0].present, undefined);
+});

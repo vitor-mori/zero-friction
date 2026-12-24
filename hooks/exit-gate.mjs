@@ -10,8 +10,10 @@ import { loadConfig, configFor, PLUGIN_ROOT as PLUGIN } from '../scripts/lib/con
 import { matches } from '../scripts/lib/glob.mjs';
 import { sh, changedFiles, shellQuote } from '../scripts/lib/run.mjs';
 import { ownBase } from '../scripts/lib/branch-start.mjs';
+import { sessionBase, agentWrites, markAgentStopped, runningAgentWrites } from '../scripts/lib/session-work.mjs';
 import { runChangedLines, describeFindings } from '../scripts/checks/changed-lines.mjs';
 import { classify, saveLastFailure } from '../scripts/checks/known-failures.mjs';
+import { records } from '../scripts/delivery/records.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
 const input = readInput();
@@ -23,9 +25,24 @@ let loaded;
 try { loaded = loadConfig(cwd); } catch { process.exit(0); }
 const { root, configured, config } = loaded;
 if (!configured) process.exit(0);
-const files = changedFiles(root, config.gitHost?.baseBranch || 'main', ownBase(root, config)).filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
+// Counted from where this session started when that is later than the branch's own start, so a branch with no
+// recorded start (an issue branch made by hand) does not bring in everything since the default branch.
+const sessionId = input.session_id;
+const agentId = input.agent_id || null;
+const gateBase = sessionBase(root, sessionId, ownBase(root, config));
+let files = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBase).filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
 // Deleted files are left out: checks like eslint or tsc fail on a path that is gone.
 // Markdown (specs, ADRs, AGENTS.md, usage skills) is not what build and test checks guard; setup writes only docs and must not trip them.
+// A subagent answers for the files it wrote (when it wrote any with the edit tools), not for another agent's in the
+// same checkout; the session leaves out the files of its agents still running, which their own stop checks.
+if (agentId) {
+  markAgentStopped(sessionId, agentId);
+  const mine = agentWrites(sessionId, agentId);
+  if (mine.size) files = files.filter((f) => mine.has(path.resolve(root, f)));
+} else {
+  const held = new Set(runningAgentWrites(sessionId).flatMap((a) => [...a.files]));
+  if (held.size) files = files.filter((f) => !held.has(path.resolve(root, f)));
+}
 if (!files.length) process.exit(0);
 
 // Each changed file runs the affected checks of its project (a project's own list, or the top-level one).
@@ -47,14 +64,32 @@ function startNote() {
   } catch {}
 }
 
-// Repetition is a fact to act on, not a failure: the same finding stops the turn at most once.
+// Repetition is a fact to act on, not a failure: each pair of files stops the turn at most once per session, so a
+// new finding does not bring back the ones already shown.
 function reuseCheck() {
   let r;
   try { r = scan(root, config); } catch { return; }
   if (!r.hits.length && !r.text) return;
-  const id = crypto.createHash('sha1').update(r.hits.map((h) => `${h.file}|${h.other.file}`).sort().join(',') + (r.text || '')).digest('hex').slice(0, 12);
-  if (bumpCounter('reuse', `${key}-${id}`) > 1) return;
+  const pairId = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
+  const hits = r.hits.filter((h) => bumpCounter('reuse', `${key}-${pairId([h.file, h.other.file].sort().join('|'))}`) === 1);
+  const text = r.text && bumpCounter('reuse', `${key}-${pairId(r.text)}`) === 1 ? r.text : '';
+  if (!hits.length && !text) return;
+  r = { ...r, hits, text };
   block(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then finish as you would.`);
+}
+
+// The records a change owes (records.mjs), once the checks pass, for the session itself: a session that went
+// straight to the code (a tuning-pipelines change to nx.json and the pipeline, with no plan or review) still hears
+// what the change owes. Each missing record stops the turn once per session.
+function recordsCheck() {
+  if (agentId) return;
+  let r;
+  try { r = records(root, config, { base: gateBase }); } catch { return; }
+  const missing = r.items.filter((i) => i.status === 'missing' && bumpCounter('records', `${key}-${crypto.createHash('sha1').update(`${i.kind}|${i.file}|${i.project}`).digest('hex').slice(0, 12)}`) === 1);
+  if (!missing.length) return;
+  const lines = missing.slice(0, 8).map((i) => `- ${i.kind}: ${i.file}${i.project && i.project !== '(workspace)' ? ` [${i.project}]` : ''}: ${i.why}`);
+  if (missing.length > 8) lines.push(`- and ${missing.length - 8} more (records.mjs lists them)`);
+  block(`This change owes records it does not have yet (this note shows once and does not block again):\n${lines.join('\n')}\n\nWrite each one now (writing-specs, recording-decisions, writing-changelogs, authoring-skills), or say in your report, in one line each, why this change does not need it. A decision record nobody asked for waits for the person's yes. Then finish as you would.`);
 }
 
 const failures = [];
@@ -89,7 +124,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); reuseCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); reuseCheck(); recordsCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

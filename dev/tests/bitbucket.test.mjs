@@ -54,3 +54,20 @@ test('bitbucket: PR create, find, comments, pipelines, rerun and merge use the d
   assert.deepEqual(calls[6].body, { type: 'pullrequest_merge_parameters', merge_strategy: 'squash', close_source_branch: true });
   await assert.rejects(bb.merge(42), /HTTP 409: You can't merge/);
 });
+
+test('bitbucket: steps carry their duration, and baseline gives median and p90 per step over finished runs', async () => {
+  const step = (name, s) => ({ uuid: `{${name}}`, name, state: { name: 'COMPLETED', result: { name: 'SUCCESSFUL' } }, duration_in_seconds: s });
+  const { f, calls } = fake([
+    { status: 200, body: { values: [
+      { uuid: '{a}', build_number: 3, state: { name: 'COMPLETED' }, target: { commit: { hash: 'a' } } },
+      { uuid: '{b}', build_number: 2, state: { name: 'COMPLETED' }, target: { commit: { hash: 'b' } } },
+      { uuid: '{c}', build_number: 1, state: { name: 'IN_PROGRESS' }, target: { commit: { hash: 'c' } } },
+    ] } },
+    { status: 200, body: { values: [step('lint', 60), step('test', 600)] } },
+    { status: 200, body: { values: [step('lint', 80), step('test', 900)] } },
+  ]);
+  const bb = client(where, env, f);
+  const r = await bb.baseline('master', 3);
+  assert.deepEqual(r, [{ step: 'lint', runs: 2, median: 60, p90: 80 }, { step: 'test', runs: 2, median: 600, p90: 900 }]);
+  assert.equal(calls.length, 3, 'the run still in progress is left out');
+});

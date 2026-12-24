@@ -166,3 +166,22 @@ test('maxParallel runs a wide wave in slices', async () => {
   assert.equal(peak, 2);
   assert.equal(result.blocks.length, 5);
 });
+
+test('staged mode checks and reviews the blocks, then stages the result in the session\'s checkout with no commit or PR', async () => {
+  const { result, calls } = await runWorkflow({ ...base, mode: 'staged', deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, (label) => {
+    if (label.startsWith('implement')) return ok();
+    if (label === 'check') return { passed: true, failures: [] };
+    if (label === 'review') return { findings: [], pendingDecisions: [] };
+    if (label === 'stage') return { ok: true };
+    throw new Error(label);
+  });
+  assert.equal(result.status, 'done');
+  assert.equal(result.staged, true);
+  assert.ok(calls.some((c) => c.label === 'review'), 'the review still runs');
+  assert.ok(!calls.some((c) => c.label === 'open PR'));
+  const stage = calls.find((c) => c.label === 'stage').prompt;
+  assert.match(stage, /git diff --binary main\.\.\.delivery\/DLV-9 \| git apply --index --3way/);
+  assert.match(stage, /\/w\/DEV-1006\)/);
+  assert.match(stage, /Do not commit, push or open a PR/);
+});
+

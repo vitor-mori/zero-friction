@@ -28,6 +28,22 @@ export function historyRows(d, date, config) {
   return specs.map((spec) => ({ spec, row: [date, d.title || d.id, reason, issue] }));
 }
 
+// A History row for this delivery that is already in the spec (written during the work, as the small path does):
+// a table row naming the issue key, or the same reason when there is no key. Such a row is marked present, so
+// it is not added twice. The spec is <paths.specs>/<area>/<subject>/spec.md, or <area>/<subject>.md in the old layout.
+export function markPresentRows(home, config, rows) {
+  const specsDir = path.join(home, config?.paths?.specs || 'docs/specs');
+  return rows.map((r) => {
+    const file = [path.join(specsDir, r.spec, 'spec.md'), path.join(specsDir, `${r.spec}.md`)].find((f) => fs.existsSync(f));
+    if (!file) return r;
+    const [, , reason, issue] = r.row;
+    const needle = issue && issue !== '-' ? issue : reason;
+    if (!needle || needle === '-') return r;
+    const present = fs.readFileSync(file, 'utf8').split('\n').some((l) => l.trim().startsWith('|') && l.split('|').map((c) => c.trim()).includes(needle));
+    return present ? { ...r, present: true } : r;
+  });
+}
+
 export function closePlan(root, config, id, { force = false, dryRun = false, date = new Date().toISOString().slice(0, 10) } = {}) {
   const dir = deliveryDir(root, id);
   // The checkout that holds the plan: git and the backlog item are read there, not in another worktree.
@@ -39,8 +55,8 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   if (d.pending.length) problems.push(`${d.pending.length} pending decision(s)`);
   const notDone = d.blocks.filter((b) => b.status !== 'done');
   if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
-  if (problems.length && !force) return { closed: false, problems, rows: historyRows(d, date, config) };
-  const rows = historyRows(d, date, config);
+  if (problems.length && !force) return { closed: false, problems, rows: markPresentRows(home, config, historyRows(d, date, config)) };
+  const rows = markPresentRows(home, config, historyRows(d, date, config));
   // A delivery started from a backlog item deletes the item in the same PR.
   const backlogRel = (fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').match(/^Backlog:\s*(\S+)\s*$/m) || [])[1] || '';
   const backlogFile = backlogRel ? path.join(home, backlogRel) : '';
@@ -75,7 +91,7 @@ if (isMain(import.meta.url)) {
     else {
       if (!r.closed && !r.dryRun) console.log(`Not closed: ${r.problems.join('; ')}. Use --force only if the person agreed.`);
       console.log(`${r.dryRun ? 'Would add' : r.closed ? 'Add' : 'Rows to add later'} these History rows:`);
-      for (const x of r.rows) console.log(`- ${x.spec}: | ${x.row.join(' | ')} |`);
+      for (const x of r.rows) console.log(x.present ? `- ${x.spec}: already has a row for this delivery; do not add it again` : `- ${x.spec}: | ${x.row.join(' | ')} |`);
       if (r.backlog) console.log(`${r.dryRun ? 'Would delete' : r.closed ? 'Deleted' : 'Will delete'} the backlog item ${r.backlog}; commit the deletion with the History rows.`);
     }
     process.exit(r.closed || r.dryRun ? 0 : 1);

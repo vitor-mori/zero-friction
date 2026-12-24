@@ -101,6 +101,15 @@ export function bumpCounter(name, key) {
   fs.writeFileSync(file, JSON.stringify({ n }));
   return n;
 }
+// Small per-session records (where a session started, which files an agent wrote), next to the counters.
+const stateFile = (name, key) => path.join(stateDir(), `${name}-${String(key).replace(/[^\w.-]/g, '_')}.json`);
+export function readState(name, key, fallback = null) {
+  try { return JSON.parse(fs.readFileSync(stateFile(name, key), 'utf8')); } catch { return fallback; }
+}
+export function writeState(name, key, value) {
+  try { fs.writeFileSync(stateFile(name, key), JSON.stringify(value)); } catch {}
+}
+
 export function resetCounter(name, key) {
   try { fs.unlinkSync(path.join(stateDir(), `${name}-${String(key).replace(/[^\w.-]/g, '_')}.json`)); } catch {}
 }

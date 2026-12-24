@@ -68,7 +68,7 @@ Token rules: `{projectRoot}` and `{workspaceRoot}` are required prefixes for fil
 
 - `^production` on `test`: a dependency's spec change does not rerun this project's tests.
 - `targetDefaults` inputs replace the plugin's inferred inputs; they are not merged. Before adding an `inputs` default for a target a plugin infers, compare with `npx nx show project <name>` and only override when the inferred set is wrong.
-- Keys can be target names, globs over target names (`"e2e-ci--**/**"`) or executors (`"@nx/js:tsc"`). The `"..."` token inside an array inserts the base array's items at that spot.
+- Keys can be target names, globs over target names (`"e2e-ci--**/**"` for the default split names; with `ciTargetName: "test-e2e-ci"` the split targets are `test-e2e-ci--<file>`, so the glob is `"test-e2e-ci--**/**"`) or executors (`"@nx/js:tsc"`). The `"..."` token inside an array inserts the base array's items at that spot.
 
 ## Input types beyond files
 

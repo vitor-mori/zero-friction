@@ -13,6 +13,7 @@ The in-session path for small work. Medium and large work runs in the `implement
 2. Load the stack skills: for each file you will touch, `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` prints its project, `stackSkills` and commands; load with the Skill tool each skill it lists. They hold the stack's rules (naming, patterns, test style), so loading them before editing avoids a review round. When it also prints `outdatedSkills`, the project's copy came from an older pack: read the `pluginCopy` it names for the generic part, trust the installed packages over both, and offer the refresh once (the session start names the command).
 3. Climb the reuse ladder (base rule 2) using the map `handling-requests` already made.
 4. A new file of a known shape (component, service, endpoint, page, script) comes from the project's generator: load `generating-code`. The write hook stops a hand-written file in a path a registered generator creates.
+5. Before creating a file, list its future siblings (`ls` the folder it goes in and one level up): a unit that its siblings keep in a folder of its own (a component with its template, styles, test and story) gets one too, nested by context, never a loose file next to those folders. A generator usually does this; check what it made against the siblings.
 
 ## 2. Tests: which ones
 

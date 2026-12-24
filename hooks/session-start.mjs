@@ -6,6 +6,7 @@ import { isMain } from '../scripts/lib/args.mjs';
 import { readInput, out } from '../scripts/lib/hookio.mjs';
 import { loadConfig, deliveriesDir, checkoutRoot, mainCheckoutRoot, PLUGIN_ROOT } from '../scripts/lib/config.mjs';
 import { samePath } from '../scripts/lib/worktree-paths.mjs';
+import { recordSessionStart } from '../scripts/lib/session-work.mjs';
 import { listDeliveries, ageDays } from '../scripts/lib/delivery.mjs';
 import { detectDocs } from '../scripts/docs/detect-docs.mjs';
 import { sweepWorktrees, adoptWorktrees, syncWorktreePlugins } from '../scripts/lib/worktrees.mjs';
@@ -103,7 +104,7 @@ if (isMain(import.meta.url)) {
   let swept = [];
   let adopted = [];
   let plugins = { aligned: [], dropped: [] };
-  try { const { root, configured, config } = loadConfig(cwd); if (configured) { swept = sweepWorktrees(root, Date.now(), 6, config); adopted = adoptWorktrees(root, config); plugins = syncWorktreePlugins(root, config); } } catch {}
+  try { const { root, configured, config } = loadConfig(cwd); if (configured) { recordSessionStart(root, input.session_id); swept = sweepWorktrees(root, Date.now(), 6, config); adopted = adoptWorktrees(root, config); plugins = syncWorktreePlugins(root, config); } } catch {}
   let note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
   if (plugins.aligned.length) note += `\n- Set the plugins of ${[...new Set(plugins.aligned.map((a) => path.basename(a.wt)))].join(', ')} to the main checkout's versions (${[...new Set(plugins.aligned.map((a) => `${a.id.split('@')[0]} ${a.to}`))].join(', ')}). A session already open there loads them when it restarts.`;
   if (adopted.length) note += `\n- Reserved ports for ${adopted.length} worktree(s) made outside the plugin: ${adopted.map((a) => `${path.basename(a.path)} (slot ${a.slot})`).join(', ')}. They are never removed automatically.`;

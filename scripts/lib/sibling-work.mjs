@@ -41,7 +41,10 @@ export function siblingWork(root, config = {}, { max = 8 } = {}) {
     const theirBase = baseOf(root, config, wt.branch);
     const related = theirBase === base || theirBase === branch || wt.branch === base;
     if (!related) continue;
-    const from = ownBaseOf(root, config, wt.branch);
+    // The checkout of the base itself (DEV-1006, whose own commit sits on master) counts only what it changed after
+    // this checkout started from it: its whole branch since master is the base, not sibling work (it once showed as
+    // "3740 files").
+    const from = wt.branch === base && start ? start : ownBaseOf(root, config, wt.branch);
     if (!from) continue;
     const files = changedFiles(wt.path, null, from).filter((f) => !SKIP(f));
     if (!files.length) continue;
