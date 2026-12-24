@@ -28,9 +28,10 @@ export function pushProblems(root, config, branch) {
   if (!branch || branch === 'HEAD') problems.push('no branch is checked out (detached HEAD)');
   else if ([base, def].filter(Boolean).includes(remote) || [base, def].filter(Boolean).includes(branch)) problems.push(`"${remote}" is the base branch; work reaches it only through a PR or the delivery integration`);
   if (remote !== branch && tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${remote}`], root)) problems.push(`a different local branch is already named "${remote}"; pushing would overwrite its remote copy`);
-  const plans = trackedDeliveryFiles(root, config);
-  if (plans.length && !config.deliveriesInGit) problems.push(`delivery plans are in git (${plans.slice(0, 3).join(', ')}): close-plan.mjs --check says how to take them out`);
-  else if (plans.length) problems.push(`delivery plans are still in the branch (${plans.slice(0, 3).join(', ')}): untrack them in a last commit (delivering, step 2)`);
+  // With deliveriesInGit the plan travels with the branch, so another machine can continue the delivery: the push
+  // carries it, and only the PR is held until it is out (close-plan.mjs --check, delivering step 2).
+  const plans = config.deliveriesInGit ? [] : trackedDeliveryFiles(root, config);
+  if (plans.length) problems.push(`delivery plans are in git (${plans.slice(0, 3).join(', ')}): close-plan.mjs --check says how to take them out`);
   const single = gateSingle(root, config);
   if (single) problems.push(single);
   const frozen = frozenChanges(root, config);

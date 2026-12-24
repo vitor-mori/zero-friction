@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../lib/config.mjs';
+import { loadConfig, deliveriesDir, deliveryDir, PLUGIN_ROOT } from '../lib/config.mjs';
 import { validId } from '../lib/delivery.mjs';
 import { relPosix } from '../lib/run.mjs';
 
@@ -25,8 +25,10 @@ export function renderPlan(tpl, id, title, specs, blocks, reason = '') {
 
 export function initDelivery(root, config, id, title, specs = [], blocks = [], reason = '') {
   if (!validId(id)) throw new Error(`Invalid delivery id "${id}": use letters, digits, dot, dash or underscore.`);
-  const dir = path.join(deliveriesDir(root, config), id);
-  if (fs.existsSync(path.join(dir, 'plan.md'))) throw new Error(`Delivery ${id} already exists at ${dir}.`);
+  // The plan goes in the checkout the session works in (a linked worktree keeps its own), never in another one.
+  const dir = path.join(deliveriesDir(root), id);
+  const existing = deliveryDir(root, id);
+  if (fs.existsSync(path.join(existing, 'plan.md'))) throw new Error(existing === dir ? `Delivery ${id} already exists at ${dir}.` : `Delivery ${id} already exists in another checkout, at ${existing}. Continue it there, or move that folder to ${dir} if the work happens here.`);
   fs.mkdirSync(dir, { recursive: true });
   const names = blocks.length ? blocks : ['main'];
   for (const b of names) if (!validId(b)) throw new Error(`Invalid block name "${b}".`);

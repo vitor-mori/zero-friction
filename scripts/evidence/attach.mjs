@@ -21,7 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, evidenceDir, evidenceKept, deliveriesDir } from '../lib/config.mjs';
+import { loadConfig, evidenceDir, evidenceKept, deliveryDir } from '../lib/config.mjs';
 import { evidenceSettings, buildNote, readIndex } from '../lib/evidence.mjs';
 import { MEDIA, isVideo, shrinkArgs } from '../lib/video-script.mjs';
 import { noteEntries, attachTargets } from './note.mjs';
@@ -185,7 +185,7 @@ if (isMain(import.meta.url)) {
     if (!r.ok && !r.manual) failed = true;
   }
   fs.rmSync(tmpDir, { recursive: true, force: true });
-  if (steps.some((s, i) => shown[i].result === 'sent') && fs.existsSync(path.join(deliveriesDir(root), flags.id))) addRecord(root, flags.id, { event: 'merged', action: 'evidence' });
+  if (steps.some((s, i) => shown[i].result === 'sent') && fs.existsSync(deliveryDir(root, flags.id))) addRecord(root, flags.id, { event: 'merged', action: 'evidence' });
   console.log(flags.json ? JSON.stringify(result, null, 2) : shown.map((s) => `${s.target}: ${s.result}${s.method === 'manual' || /mcp$/.test(s.method) ? ` (${s.reason})` : ''}`).join('\n'));
   process.exit(failed ? 1 : 0);
 }

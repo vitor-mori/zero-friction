@@ -49,6 +49,28 @@ export function mainCheckoutRoot(root) {
   return c ? c.main : abs;
 }
 
+// The folder of the checkout that holds `p`: a linked worktree's own folder, or the main checkout. The path itself
+// outside git. Where a session works, so where its delivery plans live.
+export function checkoutRoot(p) {
+  const c = checkoutOf(p);
+  return c ? c.top : path.resolve(p);
+}
+
+// True when two paths name the same folder: letter case ignored on Windows and macOS, where git and the shell can
+// spell the same folder differently (c:/Dev and C:\Dev).
+export function samePath(a, b, platform = process.platform) {
+  const norm = (p) => { const r = path.resolve(p); return platform === 'win32' || platform === 'darwin' ? r.toLowerCase() : r; };
+  return norm(a) === norm(b);
+}
+
+// Every checkout of the repository that holds `root`: the main one first, then the linked worktrees git knows.
+export function allCheckouts(root) {
+  const main = mainCheckoutRoot(root);
+  const out = [];
+  for (const p of [main, ...linkedWorktrees(main)]) if (!out.some((o) => samePath(o, p))) out.push(path.resolve(p));
+  return out;
+}
+
 // The linked worktree that holds `p` (its top folder), or null in a main checkout or outside git.
 export function linkedWorktreeOf(p) {
   const c = checkoutOf(p);

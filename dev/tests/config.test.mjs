@@ -143,16 +143,17 @@ test('config for gives the ADR folder: the project\'s own for a library that has
   assert.equal(configFor(c, 'apps/app/src/a.ts', matches).decisions, 'docs/adr');
 });
 
-test('plans and evidence resolve to the main checkout from inside a worktree; paths.deliveries is ignored with a warning', async () => {
+test('the main checkout of a worktree is known without git; plans and evidence stay in the checkout itself; paths.deliveries is ignored with a warning', async () => {
   const { deliveriesDir, evidenceDir, mainCheckoutRoot } = await import('../../scripts/lib/config.mjs');
   const main = path.resolve('/w/app');
   const wt = path.join(main, '.claude', 'worktrees', 'blk');
   assert.equal(mainCheckoutRoot(wt), main);
   assert.equal(mainCheckoutRoot(path.join(wt, 'src')), main);
   assert.equal(mainCheckoutRoot(main), main);
-  assert.equal(deliveriesDir(wt), path.join(main, '.zero-friction', 'deliveries'));
-  assert.equal(evidenceDir(wt, { paths: {} }, 'D1'), path.join(main, '.zero-friction', 'deliveries', 'D1', 'evidence'));
-  assert.equal(evidenceDir(wt, { paths: { evidence: 'docs/evidence' } }, 'D1'), path.join(main, 'docs', 'evidence', 'D1'));
+  assert.equal(deliveriesDir(main), path.join(main, '.zero-friction', 'deliveries'));
+  assert.equal(deliveriesDir(wt), path.join(wt, '.zero-friction', 'deliveries'), 'a worktree keeps its own plans');
+  assert.equal(evidenceDir(wt, { paths: {} }, 'D1'), path.join(wt, '.zero-friction', 'deliveries', 'D1', 'evidence'));
+  assert.equal(evidenceDir(wt, { paths: { evidence: 'docs/evidence' } }, 'D1'), path.join(wt, 'docs', 'evidence', 'D1'));
   assert.equal(normalizeConfig({ paths: { deliveries: 'plans' } }).paths.deliveries, '.zero-friction/deliveries');
   const root = repo({ paths: { deliveries: 'plans' } });
   const v = run('config/config.mjs', { args: ['validate', '--json'], cwd: root });

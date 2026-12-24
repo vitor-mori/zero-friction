@@ -103,12 +103,12 @@ Never implement a medium or large request, or a batch that became a delivery (st
 Arguments:
 
 ```json
-{"pluginRoot": "${CLAUDE_PLUGIN_ROOT}", "delivery": "<id>", "blocks": [{"name": "<block>", "dependsOn": []}],
+{"pluginRoot": "${CLAUDE_PLUGIN_ROOT}", "delivery": "<id>", "deliveryDir": "<absolute delivery folder>", "blocks": [{"name": "<block>", "dependsOn": []}],
  "baseBranch": "<worktree-base.mjs of delivery/<id>>", "mode": "<gitHost.mode>", "lenses": ["correctness","reuse","api-docs","project-rules"],
  "parallelReview": false, "maxParallel": <orchestration.maxParallel>}
 ```
 
-`baseBranch` is what `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of delivery/<id>` prints: `gitHost.baseBranch` unless a base is set (`worktree-base.mjs set DEV-1006`) or the session sits on another branch, so a delivery built on an issue branch starts from it and goes back into it. Add `"branchPrefix"` with `worktree.branchPrefix` only when the config sets one. `blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API; `maxParallel` caps how many implementers run at once.
+`deliveryDir` is the `dir` field of the delivery in `status.mjs --json`: the folder in the checkout this session works in, so the implementers in their own worktrees read the right plan. `baseBranch` is what `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of delivery/<id>` prints: `gitHost.baseBranch` unless a base is set (`worktree-base.mjs set DEV-1006`) or the session sits on another branch, so a delivery built on an issue branch starts from it and goes back into it. Add `"branchPrefix"` with `worktree.branchPrefix` only when the config sets one. `blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API; `maxParallel` caps how many implementers run at once.
 
 ## 6. Continue an open delivery
 

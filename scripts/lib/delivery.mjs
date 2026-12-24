@@ -1,7 +1,9 @@
 // Reads and writes delivery folders: plan.md plus one <block>.md per block.
 import fs from 'node:fs';
 import path from 'node:path';
-import { linkedWorktrees } from './worktree-paths.mjs';
+import { allCheckouts, mainCheckoutRoot, samePath } from './worktree-paths.mjs';
+
+const DELIVERIES = path.join('.zero-friction', 'deliveries');
 
 const FIELDS = ['Status', 'Summary', 'Pending decisions', 'Next step', 'Files', 'Public API changed'];
 
@@ -41,14 +43,17 @@ export function readBlock(file) {
 }
 
 // An implementer isolated in a worktree may write only inside it, so it records its block file at the same
-// relative path there. Copies those files into the main checkout's delivery folder when they say more:
-// the main copy is missing or still pending, or the worktree copy is newer. plan.md is never taken.
-// Worktrees are the ones git lists (wherever worktree.dir put them) plus the folders under .claude/worktrees.
+// relative path there. Copies those files into the delivery folder `dir` (in whichever checkout holds the plan: the
+// main checkout or a linked worktree) when they say more: that copy is missing or still pending, or the worktree copy
+// is newer. plan.md is never taken. Places are every checkout git lists (wherever worktree.dir put them) plus the
+// folders under the main checkout's .claude/worktrees, the checkout that holds `dir` left out.
 export function pullBlocksFromWorktrees(root, dir) {
-  const legacy = path.join(root, '.claude', 'worktrees');
-  const places = new Set(linkedWorktrees(root));
-  if (fs.existsSync(legacy)) for (const d of fs.readdirSync(legacy)) places.add(path.join(legacy, d));
-  const rel = path.relative(root, dir);
+  const home = path.resolve(dir, '..', '..', '..');
+  const legacy = path.join(mainCheckoutRoot(root), '.claude', 'worktrees');
+  const places = allCheckouts(root);
+  if (fs.existsSync(legacy)) for (const d of fs.readdirSync(legacy)) if (!places.some((p) => samePath(p, path.join(legacy, d)))) places.push(path.join(legacy, d));
+  for (let i = places.length - 1; i >= 0; i--) if (samePath(places[i], home)) places.splice(i, 1);
+  const rel = path.join(DELIVERIES, path.basename(dir));
   const pulled = [];
   for (const place of places) {
     const wt = path.basename(place);

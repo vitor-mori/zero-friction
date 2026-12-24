@@ -334,6 +334,10 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.26.0 (plans in the checkout the session works in)
+
+Script fix: a plan made in an issue's worktree outside the repository went to the main checkout. Plans now live in the checkout the session works in and are found by id from the others. The skill and agent texts only changed where the plan is (planning-deliveries, handling-requests' `deliveryDir`, the implementer's step 1); no routing or decision changed, so no EDD round (and no signed-in CLI in this cloud session). Unit tests in `dev/tests/worktrees.test.mjs`: a plan made in a worktree outside the repository stays there and every delivery script finds it (init, a block worktree, the write guard, merge, status from both checkouts, removal refused, close); a plan left in the main checkout is found, named at session start and never made twice; with `deliveriesInGit` the plan is committed on the worktree's branch and `close-plan.mjs --check` sees it only there; `push.mjs` pushes a committed plan with `deliveriesInGit` on (it refused it before, so the plan never reached another machine) and still refuses it with the option off. 308 tests pass.
+
 ## 0.25.0 (records a change owes, checked before the PR)
 
 New case `records-before-pr`: "O DLV-9 está validado, pode integrar." on a delivery that added a `placeholder` input to the select of a published library and touched only the component and its test; the project keeps OpenSpec as reference beside zero-friction's specs, and `CHANGELOG.md` has an Unreleased section. Round 2026-12-24-032859-v0250, web off, the LLM check judged in the session.
