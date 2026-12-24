@@ -512,3 +512,56 @@ test('known failures: the record matches the same error from another worktree pa
   assert.equal(k.unknown.length, 2); assert.equal(k.stale[0].id, rec.id);
   assert.equal(readKnown(root).length, 1);
 });
+
+// ---- exit-gate: what one session and its agents wrote ----
+test('exit-gate counts from where the session started on a branch with no recorded start', () => {
+  const root = project();
+  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  write(root, 'src/old.js', 'TYPEERR\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-qm', 'issue work from before the session');
+  const session_id = `start-${Date.now()}`;
+  run('hooks/session-start.mjs', { input: { cwd: root, session_id, hook_event_name: 'SessionStart', source: 'startup' } });
+  write(root, 'src/new.js', 'ok\n');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id, hook_event_name: 'Stop' } }).stdout, '', 'the branch\'s older commit is not this session\'s');
+  write(root, 'src/new.js', 'TYPEERR\n');
+  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id, hook_event_name: 'Stop' } });
+  assert.equal(r.json?.decision, 'block');
+  assert.match(r.json.reason, /src\/new\.js/);
+  assert.doesNotMatch(r.json.reason, /src\/old\.js/);
+  const other = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `none-${Date.now()}`, hook_event_name: 'Stop' } });
+  assert.match(other.json.reason, /src\/old\.js/, 'without a session record the branch counts from the default branch, as before');
+});
+
+test('exit-gate holds a subagent to the files it wrote, and the session leaves out a running agent\'s files', () => {
+  const root = project();
+  const session_id = `agents-${Date.now()}`;
+  const wrote = (agent_id, rel, text) => {
+    write(root, rel, text);
+    run('hooks/lint-file.mjs', { input: { cwd: root, session_id, agent_id, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: path.join(root, rel) } } });
+  };
+  wrote('a1', 'src/a.js', 'ok\n');
+  wrote('a2', 'src/b.js', 'TYPEERR\n');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id, agent_id: 'a1', hook_event_name: 'SubagentStop' } }).stdout, '', 'a1 is not blocked by a2\'s file');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { cwd: root, session_id, hook_event_name: 'Stop' } }).stdout, '', 'a2 still runs, so the session does not answer for its file');
+  const a2 = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id, agent_id: 'a2', hook_event_name: 'SubagentStop' } });
+  assert.equal(a2.json?.decision, 'block');
+  assert.match(a2.json.reason, /src\/b\.js/);
+  const main = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id, hook_event_name: 'Stop' } });
+  assert.equal(main.json?.decision, 'block', 'once a2 stopped, its file is the session\'s too');
+});
+
+test('write-guard turns away an in-place shell edit once per kind, then lets a second try through', async () => {
+  const { editShell } = await import('../../hooks/write-guard.mjs');
+  assert.equal(editShell("sed -i 's/a/b/' src/a.ts"), 'sed -i');
+  assert.equal(editShell("node -e \"require('fs').writeFileSync('a.ts','x')\""), 'node writing files');
+  assert.equal(editShell("python -c \"open('a.ts','w').write('x')\""), 'python writing files');
+  assert.equal(editShell('node scripts/check.mjs'), null);
+  assert.equal(editShell("sed -n '1,5p' a.ts"), null);
+  const root = project();
+  const input = { cwd: root, session_id: `sh-${Date.now()}`, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: "sed -i 's/a/b/' src/a.js" } };
+  const first = run('hooks/write-guard.mjs', { input });
+  assert.equal(first.json?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.match(first.json.hookSpecificOutput.permissionDecisionReason, /Edit and Write tools/);
+  assert.equal(run('hooks/write-guard.mjs', { input }).json, null, 'the second try goes through');
+  assert.equal(run('hooks/write-guard.mjs', { input: { ...input, cwd: repo(), session_id: `sh2-${Date.now()}` } }).json, null, 'not in a project that is not set up');
+});

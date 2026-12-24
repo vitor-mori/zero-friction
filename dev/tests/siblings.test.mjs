@@ -65,6 +65,16 @@ test('siblings: a worktree on another base, or one with no changes, is not liste
   assert.deepEqual(siblingWork(b, CFG).rows.map((r) => r.branch), ['DEV-1006-hadrons']);
 });
 
+test('siblings: the base branch\'s own checkout counts only what changed after this checkout started from it', () => {
+  const { root, b } = issueRepo();
+  const base = path.join(tmp('zf-wts-'), 'DEV-1006');
+  git(root, 'worktree', 'add', '-q', base, 'DEV-1006');
+  assert.deepEqual(siblingWork(b, CFG).rows, [], 'its own commit on top of main is the base, not sibling work');
+  write(base, 'apps/playground-e2e/form-chat.spec.ts', 'x\n');
+  git(base, 'add', '-A');
+  assert.deepEqual(siblingWork(b, CFG).rows.map((r) => [r.branch, r.files]), [['DEV-1006', ['apps/playground-e2e/form-chat.spec.ts']]]);
+});
+
 test('session start names the sibling work and its files', () => {
   const { a, b } = issueRepo();
   write(a, 'nx.json', '{ "a": 1 }\n');

@@ -6,10 +6,13 @@ import { readInput, tail } from '../scripts/lib/hookio.mjs';
 import { loadConfig, configFor } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { sh, shellQuote } from '../scripts/lib/run.mjs';
+import { recordWrite } from '../scripts/lib/session-work.mjs';
 
 const input = readInput();
 const cwd = input.cwd || process.cwd();
 // One call can write several files (a Codex apply_patch): each one is formatted and linted.
+// The exit gate checks each agent on the files it wrote (session-work.mjs).
+try { recordWrite(input.session_id, input.agent_id, input.files.map((f) => path.resolve(cwd, f))); } catch {}
 const failures = [];
 for (const file of input.files) failures.push(...lintOne(path.resolve(cwd, file)));
 if (failures.length) {

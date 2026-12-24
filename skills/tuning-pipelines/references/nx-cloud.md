@@ -10,7 +10,17 @@ Read 2026-12-23 from [pricing](https://nx.dev/pricing) and [credits pricing](htt
 - **Team:** $29 a month.
 - **Nx Cloud CI** (public beta since 2026-12-14, a free CI Hobby tier with $30 of usage and 25 workers) runs pipelines itself, but only for repositories on github.com. It does not apply to Bitbucket or other hosts.
 
+**When the credits run out** (what a real Bitbucket setup showed on Nx 24.2.1, 2026-12-24): on Hobby, Nx Cloud turns the workspace off for the rest of the month. A run that still reaches it gets a 401 and `nx` exits 1, and `nx-cloud start-workers` exits with an error on any HTTP failure, so the pipeline turns red instead of running without the cloud. Propose a pipeline whose default path works without Nx Cloud (a variable or branch that skips `start-workers` and the cloud token) and test it with an invalid token before relying on it.
+
 State the plan, the expected credits per month from the baseline table (runs per month times credits per run, plus worker minutes) and what leaves the repository (cache artifacts, logs) in the proposal.
+
+## Tokens and access
+
+Which token CI uses and what it may do is a security choice, so it is a question for the person, numbered with a recommendation, never a default the session picks and records as decided:
+
+- A **read-only** token lets CI read the remote cache but not write it; a **read-write** token lets every run that has it put artifacts in the cache that later runs, the published build included, will reuse. Nx's docs recommend read-write only where the branch is protected (the main branch, release branches), and read-only on PRs from branches anyone can push to.
+- With no token in CI, what the workspace allows by default decides (in the workspace settings); say which it is before proposing.
+- Name every place the token goes (CI variables per branch or deployment) and how to rotate it.
 
 ## 1. Connect the workspace
 
@@ -28,11 +38,11 @@ npx nx affected -t lint typecheck test build
 
 The base commit must be the last successful main-branch run, not the previous commit (on GitHub Actions, `nrwl/nx-set-shas` sets it). Order targets so cheap checks run first.
 
-**Bitbucket Pipelines.** The official example ([Bitbucket Pipelines](https://nx.dev/ci/monorepo-ci-bitbucket-pipelines), 2026-12-03) uses `clone: depth: full`, sets `export NX_BRANCH=$BITBUCKET_PR_ID` on PRs (or `$BITBUCKET_BRANCH` on main), starts workers with `npx nx-cloud start-workers` (step 3), and runs `nx affected --base=origin/main` on PRs and `--base=HEAD~1` on main. `HEAD~1` is the previous commit, not the last successful run, so a failed main build is not retried by the next one; say so when proposing it. `npx nx g @nx/workspace:ci-workflow --ci=bitbucket-pipelines` writes a starting file ([bring your own CI](https://nx.dev/docs/kb/bring-your-own-ci), 2026-12-10).
+**Bitbucket Pipelines.** Only a step that runs `nx-cloud start-workers` distributes tasks; the other steps run on the Bitbucket runner as usual. Set `NX_CI_EXECUTION_ENV` when several steps start runs for the same commit, so their runs do not collide. A `.gitignore` that ignores all of `.nx/` also hides `.nx/pipelines/ci.yaml`: ignore `.nx/cache` and `.nx/workspace-data` instead, and check `git ls-files .nx` after. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/bitbucket.mjs" baseline --branch <main branch>` gives the median and p90 seconds per step for the baseline table. The official example ([Bitbucket Pipelines](https://nx.dev/ci/monorepo-ci-bitbucket-pipelines), 2026-12-03) uses `clone: depth: full`, sets `export NX_BRANCH=$BITBUCKET_PR_ID` on PRs (or `$BITBUCKET_BRANCH` on main), starts workers with `npx nx-cloud start-workers` (step 3), and runs `nx affected --base=origin/main` on PRs and `--base=HEAD~1` on main. `HEAD~1` is the previous commit, not the last successful run, so a failed main build is not retried by the next one; say so when proposing it. `npx nx g @nx/workspace:ci-workflow --ci=bitbucket-pipelines` writes a starting file ([bring your own CI](https://nx.dev/docs/kb/bring-your-own-ci), 2026-12-10).
 
 ## 3. Distribute tasks
 
-Nx Cloud calls the machines that run distributed tasks "workers". The current form ([CI commands](https://nx.dev/docs/reference/nx-cloud/ci-commands), [migrate to ci config](https://nx.dev/docs/kb/migrate-to-ci-config), 2026-12-03):
+Nx Cloud calls the machines that run distributed tasks "workers". The current form ([CI commands](https://nx.dev/docs/reference/nx-cloud/ci-commands), [migrate from ci-config](https://nx.dev/docs/kb/migrate-from-ci-config), 2026-12-03; the older address `migrate-to-ci-config` answered 404 to a session on 2026-12-24, not re-checked here):
 
 ```bash
 npx nx-cloud start-workers
@@ -47,7 +57,7 @@ It reads `.nx/pipelines/ci.yaml` (fallback `.nx/workflows/ci.yaml`), where a `wo
 
 ## 4. Atomizer (split tests and e2e per file)
 
-Playwright and Cypress targets are split per file by default; Jest, Vitest and Gradle are split when `ciTargetName` is set in the plugin options. The split targets are `e2e-ci` and `e2e-ci--<file>`; run `e2e-ci` in CI instead of the whole suite, so each file becomes its own cached task. Per-file `@nx-depends-on` and `@nx-ignore-server-inputs` comments need Nx 24; `@nx-depends-on` with atomized Vitest needs 24.1. Spreading the files over machines needs Workers (step 3); without them the split still caches per file. See [split and cache e2e tests](https://nx.dev/docs/features/ci-features/split-and-cache-e2e-tests) (read 2026-12-23).
+Playwright and Cypress targets are split per file by default; Jest, Vitest and Gradle are split when `ciTargetName` is set in the plugin options. The split targets are `e2e-ci` and `e2e-ci--<file>`; run `e2e-ci` in CI instead of the whole suite, so each file becomes its own cached task. Per-file `@nx-depends-on` and `@nx-ignore-server-inputs` comments need Nx 24; `@nx-depends-on` with atomized Vitest needs 24.1. Spreading the files over machines needs Workers (step 3). Without them, Nx 24.2.1 stops a run of the atomized target with an error unless `NX_SKIP_ATOMIZER_VALIDATION=true` is set (a session read this in the Nx source on 2026-12-24; check the installed version): with that variable each file is still its own cached task. The split targets follow `ciTargetName`, so with `"ciTargetName": "test-e2e-ci"` they are `test-e2e-ci` and `test-e2e-ci--<file>`, and a `targetDefaults` glob must name that prefix (`"test-e2e-ci--**/**"`), not `e2e-ci--`. See [split and cache e2e tests](https://nx.dev/docs/features/ci-features/split-and-cache-e2e-tests) (read 2026-12-23).
 
 ## 5. Ultracache
 

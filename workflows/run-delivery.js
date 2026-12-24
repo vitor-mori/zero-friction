@@ -4,7 +4,7 @@ export const meta = {
   phases: [{ title: 'Implement' }, { title: 'Check' }, { title: 'Review' }, { title: 'Fix' }, { title: 'Finalize' }],
 };
 
-// args: { pluginRoot, delivery, deliveryDir (absolute folder of the plan), blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix) }
+// args: { pluginRoot, delivery, deliveryDir (absolute folder of the plan), blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only' | 'staged', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix) }
 const input = typeof args === 'string' ? JSON.parse(args) : (args || {});
 const { pluginRoot, delivery } = input;
 if (!pluginRoot || !delivery) throw new Error('run-delivery needs args.pluginRoot and args.delivery');
@@ -209,6 +209,16 @@ if (mode === 'pr') {
   ].join('\n'), { schema: FINAL_REPORT, label: 'open PR' });
   if (!fin || !fin.ok) { result.status = 'failed'; result.findings.push({ severity: 'blocker', problem: `could not open the PR: ${(fin && fin.note) || 'no report'}` }); return result; }
   result.pr = fin.pr || '';
+} else if (mode === 'staged') {
+  // The person asked for the work on the branch the session is on, staged, with no commit and no PR: the blocks
+  // still ran isolated, checked and reviewed; only the result lands as staged changes for them to test.
+  const fin = await agent([
+    `Bring delivery ${delivery} into the checkout this session works in${planDir ? ` (${planDir.replace(/[\\/]\.zero-friction[\\/]deliveries[\\/][^\\/]+[\\/]?$/, '')})` : ''} as staged changes, with no commit and no PR: the person asked for the work on the current branch.`,
+    `In that checkout run: git diff --binary ${base}...delivery/${delivery} | git apply --index --3way. On a conflict, stop and return ok=false with the files in note; do not resolve it.`,
+    'Do not commit, push or open a PR. Return the JSON: ok, note (one line when something failed).',
+  ].join('\n'), { schema: FINAL_REPORT, label: 'stage' });
+  if (!fin || !fin.ok) { result.status = 'failed'; result.findings.push({ severity: 'blocker', problem: `could not stage the delivery: ${(fin && fin.note) || 'no report'}` }); return result; }
+  result.staged = true;
 }
 log(`delivery ${delivery} ready on ${result.branch}${result.pr ? ` (${result.pr})` : ''}`);
 return result;

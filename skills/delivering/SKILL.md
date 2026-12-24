@@ -101,7 +101,7 @@ The OK marks the delivery delivered. First share the evidence, because closing t
 
 Then, for a delivery with a plan folder, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" <id> --json`. It refuses while items are open or decisions are pending; show what is open and use `--force` only on the person's word. On success it prints the History rows per spec and deletes the folder.
 
-Add each row to the History table at the end of its spec (`<paths.specs>/<area>/<subject>/spec.md` for each `area/subject` the plan lists), unless a row for this delivery is already there; fill the Issue column with the key. History text follows `languages.specs`. Commit on the delivery branch and push. The rows land in the same PR, so the base branch never gets a commit outside a PR.
+Add each row to the History table at the end of its spec (`<paths.specs>/<area>/<subject>/spec.md` for each `area/subject` the plan lists), unless a row for this delivery is already there (`close-plan.mjs` marks such a row `present: true` and says so); fill the Issue column with the key. History text follows `languages.specs`. Commit on the delivery branch and push. The rows land in the same PR, so the base branch never gets a commit outside a PR.
 
 Verify: `git diff origin/<base>...HEAD -- <specs path>` shows exactly one new row per spec listed in the plan, the evidence is attached or linked, and the delivery folder no longer exists.
 

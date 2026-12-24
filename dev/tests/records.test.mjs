@@ -84,3 +84,14 @@ test('records: a spec format kept as reference is named as such, not to be writt
   assert.equal(item.kind, 'spec (openspec, reference)');
   assert.match(item.why, /kept as reference/);
 });
+
+test('records: the exit gate names the missing ones once, after the checks pass, and only for the session', () => {
+  const root = workspace();
+  write(root, 'libs/hadrons/index.ts', 'export const a = 2;\n');
+  const input = { cwd: root, session_id: `rec-${Date.now()}`, hook_event_name: 'Stop' };
+  const first = run('hooks/exit-gate.mjs', { input });
+  assert.equal(first.json?.decision, 'block', first.stdout + first.stderr);
+  assert.match(first.json.reason, /owes records[\s\S]*spec: docs\/specs\/packages\/hadrons\/spec\.md/);
+  assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'shown once');
+  assert.equal(run('hooks/exit-gate.mjs', { input: { ...input, session_id: `rec-a-${Date.now()}`, agent_id: 'a1', hook_event_name: 'SubagentStop' } }).stdout, '', 'an implementer reports; the session writes the records');
+});
