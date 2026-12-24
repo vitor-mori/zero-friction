@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { tryGit, git as execGit } from './run.mjs';
 import { dropInstalls, alignInstalls, dropStaleInstalls, dropMisspelledInstalls } from './plugin-scope.mjs';
 import { pullBlocksFromWorktrees } from './delivery.mjs';
-import { linkedWorktrees, worktreesDir, worktreeDirs, isInside, mainCheckoutRoot } from './worktree-paths.mjs';
+import { linkedWorktrees, worktreesDir, worktreeDirs, isInside, mainCheckoutRoot, allCheckouts, samePath } from './worktree-paths.mjs';
 
 export { linkedWorktrees };
 
@@ -135,11 +135,17 @@ export function removeWorktree(wt) {
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
   const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], wt);
   const main = common ? path.dirname(path.resolve(common)) : path.resolve(wt, '..', '..', '..');
-  // Block files are gitignored, so git status calls the worktree clean while a finished or
-  // needs-decision block report sits in it. Copy them to the main checkout before removing.
+  // Plans live in the checkout the work happens in and are gitignored unless deliveriesInGit is on, so a worktree
+  // that holds an open plan (plan.md) git does not track keeps it: removing the folder would delete the plan with it.
   const deliveries = path.join(wt, '.zero-friction', 'deliveries');
-  if (fs.existsSync(deliveries)) for (const id of fs.readdirSync(deliveries)) {
-    try { pullBlocksFromWorktrees(main, path.join(main, '.zero-friction', 'deliveries', id)); } catch {}
+  const ids = fs.existsSync(deliveries) ? fs.readdirSync(deliveries) : [];
+  const plans = ids.filter((id) => fs.existsSync(path.join(deliveries, id, 'plan.md')) && !tryGit(['ls-files', '--', `.zero-friction/deliveries/${id}/plan.md`], wt));
+  if (plans.length) return { removed: false, reason: `kept ${wt}: it holds the open delivery plan(s) ${plans.join(', ')}. Close them (close-plan.mjs), or move each folder to the checkout that continues the work, then remove the worktree.` };
+  // Block files are gitignored, so git status calls the worktree clean while a finished or needs-decision block
+  // report sits in it. Copy them to the checkout that holds their plan before removing.
+  for (const id of ids) {
+    const home = allCheckouts(main).find((top) => !samePath(top, wt) && fs.existsSync(path.join(top, '.zero-friction', 'deliveries', id, 'plan.md')));
+    try { pullBlocksFromWorktrees(main, path.join(home || main, '.zero-friction', 'deliveries', id)); } catch {}
   }
   const daemon = stopCodegraph(wt);
   let gone = tryGit(['worktree', 'remove', '--force', wt], main) !== null;

@@ -177,7 +177,7 @@ test('wt.mjs setup prepares another tool\'s worktree without taking it over', as
   assert.equal(forced.code, 0, forced.stdout + forced.stderr);
 });
 
-test('a worktree made by hand and only adopted is not isolated; plans and evidence resolve to the main checkout from any worktree', async () => {
+test('a worktree made by hand and only adopted is not isolated; the main checkout is found from any worktree', async () => {
   const { root, dir } = outside();
   const hand = path.join(tmp('zf-hand-'), 'by-hand');
   git(root, 'worktree', 'add', '-q', '-b', 'by-hand', hand);
@@ -188,7 +188,7 @@ test('a worktree made by hand and only adopted is not isolated; plans and eviden
   assert.equal(guard({ cwd: made, tool_name: 'Edit', tool_input: { file_path: path.join(root, 'README.md') } }), 'deny');
   const { mainCheckoutRoot, deliveriesDir } = await import('../../scripts/lib/config.mjs');
   assert.equal(mainCheckoutRoot(path.join(made, 'src')), root);
-  assert.equal(deliveriesDir(made), path.join(root, '.zero-friction', 'deliveries'));
+  assert.equal(deliveriesDir(made), path.join(made, '.zero-friction', 'deliveries'), 'plans stay in the worktree the session works in');
   assert.equal(mainCheckoutRoot(path.join(dir, 'iso')), root);
 });
 
@@ -396,4 +396,74 @@ test('a duplicate record in another letter case is dropped on Windows, keeping t
   const left = JSON.parse(fs.readFileSync(file, 'utf8')).plugins['zero-friction@zero-friction'];
   assert.deepEqual(left.map((r) => `${r.scope} ${r.projectPath}`), ['local C:\\Dev\\mk-particles-lib', 'project C:\\dev\\mk-particles-lib'], 'a record with no correctly spelled twin stays');
   assert.deepEqual(dropMisspelledInstalls(['/a'], { file, platform: 'linux' }), []);
+});
+
+// A session working in an issue's worktree outside the repository (worktree.dir), the main checkout on the base branch.
+function issueWorktree() {
+  const { root, dir } = outside();
+  write(root, '.gitignore', '.env\n.zero-friction/deliveries/\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'ignore plans');
+  const issue = wt(root, 'create', 'DEV-1006').stdout.trim();
+  return { root, dir, issue };
+}
+
+test('a plan made in a worktree outside the repository stays in that worktree, and every delivery script finds it there', async () => {
+  const { root, issue } = issueWorktree();
+  const made = run('delivery/init-delivery.mjs', { args: ['ai-providers', 'AI providers', '--blocks', 'api,ui'], cwd: issue });
+  assert.equal(made.code, 0, made.stderr);
+  assert.equal(made.stdout.trim(), '.zero-friction/deliveries/ai-providers', 'relative to the worktree');
+  assert.ok(fs.existsSync(path.join(issue, '.zero-friction/deliveries/ai-providers/plan.md')), 'the plan is in the worktree');
+  assert.ok(!fs.existsSync(path.join(root, '.zero-friction/deliveries')), 'nothing in the main checkout');
+  // The block worktree an implementer runs in finds the plan of the checkout the run started from.
+  const { deliveryDir } = await import('../../scripts/lib/config.mjs');
+  const blk = wt(root, 'create', 'ai-providers-api').stdout.trim();
+  assert.equal(deliveryDir(blk, 'ai-providers'), path.join(issue, '.zero-friction/deliveries/ai-providers'));
+  assert.equal(guard({ cwd: blk, tool_name: 'Write', tool_input: { file_path: path.join(issue, '.zero-friction/deliveries/ai-providers/api.md') } }), 'allow', 'the shared state channel is the plan\'s checkout');
+  assert.equal(guard({ cwd: blk, tool_name: 'Edit', tool_input: { file_path: path.join(issue, 'README.md') } }), 'deny', 'nothing else in that checkout');
+  write(blk, '.zero-friction/deliveries/ai-providers/api.md', '# Block: api\n\nStatus: done\nSummary: API done.\nNext step: none\n');
+  const merged = run('delivery/merge-block-states.mjs', { args: ['ai-providers'], cwd: issue });
+  assert.equal(merged.code, 0, merged.stderr);
+  assert.match(fs.readFileSync(path.join(issue, '.zero-friction/deliveries/ai-providers/plan.md'), 'utf8'), /api \(done\): API done\./);
+  // Listed from the worktree as its own, and from the main checkout as the worktree's.
+  const here = run('delivery/status.mjs', { args: ['--json'], cwd: issue }).json;
+  assert.deepEqual(here.map((r) => [r.id, r.where, r.dir]), [['ai-providers', 'here', path.join(issue, '.zero-friction/deliveries/ai-providers')]]);
+  const fromMain = run('delivery/status.mjs', { args: ['--json'], cwd: root }).json;
+  assert.deepEqual(fromMain.map((r) => [r.id, r.where]), [['ai-providers', issue]]);
+  // A worktree that holds an open plan git does not track is never removed with it.
+  const kept = wt(root, 'remove', issue);
+  assert.ok(fs.existsSync(path.join(issue, '.zero-friction/deliveries/ai-providers/plan.md')), kept.stdout + kept.stderr);
+  // Closing from the worktree deletes the folder there.
+  const closed = run('delivery/close-plan.mjs', { args: ['ai-providers', '--force'], cwd: issue });
+  assert.equal(closed.code, 0, closed.stdout + closed.stderr);
+  assert.ok(!fs.existsSync(path.join(issue, '.zero-friction/deliveries/ai-providers')));
+});
+
+test('samePath ignores letter case only where the file system does', async () => {
+  const { samePath } = await import('../../scripts/lib/worktree-paths.mjs');
+  assert.equal(samePath('/w/App', '/w/app', 'win32'), true);
+  assert.equal(samePath('/w/App', '/w/app', 'linux'), false);
+  assert.equal(samePath('/w/app/', '/w/app', 'linux'), true);
+});
+
+test('a plan left in the main checkout is still found from a worktree, named at session start, and never duplicated', async () => {
+  const { root, issue } = issueWorktree();
+  assert.equal(run('delivery/init-delivery.mjs', { args: ['old-plan', 'Old'], cwd: root }).code, 0);
+  const { deliveryDir } = await import('../../scripts/lib/config.mjs');
+  assert.equal(deliveryDir(issue, 'old-plan'), path.join(root, '.zero-friction/deliveries/old-plan'));
+  const again = run('delivery/init-delivery.mjs', { args: ['old-plan', 'Old'], cwd: issue });
+  assert.equal(again.code, 1);
+  assert.match(again.stderr, /already exists in another checkout/);
+  const ctx = run('hooks/session-start.mjs', { input: { cwd: issue, source: 'startup' }, cwd: issue }).stdout;
+  assert.match(ctx, /Plans in the main checkout .*old-plan/);
+});
+
+test('with deliveriesInGit the plan made in a worktree is committed on its branch, and the pre-PR check sees it there', () => {
+  const { root } = outside();
+  const branch = wt(root, 'create', 'DEV-7').stdout.trim();
+  assert.equal(run('delivery/init-delivery.mjs', { args: ['DEV-7', 'Work'], cwd: branch }).code, 0);
+  git(branch, 'add', '-A'); git(branch, 'commit', '-q', '-m', 'plan');
+  assert.match(git(branch, 'ls-files', '.zero-friction/deliveries'), /DEV-7\/plan\.md/);
+  assert.equal(git(root, 'ls-files', '.zero-friction/deliveries'), '', 'the base branch never gets it');
+  assert.equal(run('delivery/close-plan.mjs', { args: ['--check'], cwd: branch }).code, 1);
+  assert.equal(run('delivery/close-plan.mjs', { args: ['--check'], cwd: root }).code, 0);
 });

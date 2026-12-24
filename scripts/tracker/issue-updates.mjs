@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, originOf, deliveriesDir } from '../lib/config.mjs';
+import { loadConfig, originOf, deliveryDir } from '../lib/config.mjs';
 
 export const EVENTS = ['start', 'planned', 'implemented', 'prOpened', 'merged'];
 export const MODES = ['off', 'ask', 'auto'];
@@ -73,7 +73,7 @@ export function issueKeyFrom(text, pattern) {
   return bare ? bare[0] : null;
 }
 
-const recordFile = (root, id) => path.join(deliveriesDir(root), id, 'issue-updates.json');
+const recordFile = (root, id) => path.join(deliveryDir(root, id), 'issue-updates.json');
 
 export function readRecord(root, id) {
   if (!id) return [];
@@ -81,7 +81,7 @@ export function readRecord(root, id) {
 }
 
 export function addRecord(root, id, entry) {
-  const dir = path.join(deliveriesDir(root), id);
+  const dir = deliveryDir(root, id);
   if (!fs.existsSync(dir)) throw new Error(`No delivery folder ${path.relative(root, dir)}.`);
   const list = readRecord(root, id);
   if (!list.some((d) => d.event === entry.event && d.action === entry.action && (d.block || '') === (entry.block || ''))) list.push({ ...entry, at: new Date().toISOString() });
@@ -91,7 +91,7 @@ export function addRecord(root, id, entry) {
 
 // Facts from the delivery plan: title, specs, done items (all, or one block's).
 export function planFacts(root, id, block) {
-  const file = id ? path.join(deliveriesDir(root), id, 'plan.md') : '';
+  const file = id ? path.join(deliveryDir(root, id), 'plan.md') : '';
   if (!file || !fs.existsSync(file)) return { title: '', specs: [], items: [], branch: id ? `delivery/${id}` : '' };
   const text = fs.readFileSync(file, 'utf8');
   const title = (text.match(/^#\s+\S+\s+(.*)$/m) || [])[1] || '';

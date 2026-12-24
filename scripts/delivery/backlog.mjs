@@ -12,12 +12,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir, mainCheckoutRoot, PLUGIN_ROOT } from '../lib/config.mjs';
+import { loadConfig, deliveryDir, checkoutRoot, PLUGIN_ROOT } from '../lib/config.mjs';
 import { validId } from '../lib/delivery.mjs';
 import { initDelivery } from './init-delivery.mjs';
 import { relPosix, tryGit } from '../lib/run.mjs';
 
-export const backlogDir = (root, config) => path.join(mainCheckoutRoot(root), config.paths?.backlog || 'docs/backlog');
+// Items are committed, so they are read and written in the checkout the session works in (its branch's copy).
+export const backlogDir = (root, config) => path.join(checkoutRoot(root), config.paths?.backlog || 'docs/backlog');
 const itemFile = (root, config, id) => path.join(backlogDir(root, config), `${id}.md`);
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -51,7 +52,7 @@ export function addItem(root, config, id, title, { issue = '', specs = [], reaso
   let body = '';
   let parkDir = '';
   if (from) {
-    const asDelivery = path.join(deliveriesDir(root, config), from);
+    const asDelivery = deliveryDir(root, from);
     const src = fs.existsSync(path.join(asDelivery, 'plan.md')) ? path.join(asDelivery, 'plan.md') : path.resolve(root, from);
     if (!fs.existsSync(src)) throw new Error(`Nothing to copy from: ${from} is neither an open delivery nor a file.`);
     if (src.endsWith('plan.md') && src.startsWith(asDelivery)) parkDir = asDelivery;
@@ -90,7 +91,7 @@ export function startItem(root, config, id, blocks = []) {
   const deliveryId = item.issue && validId(item.issue) ? item.issue : id;
   const dir = initDelivery(root, config, deliveryId, item.title, item.specs, blocks, item.reason);
   const plan = path.join(dir, 'plan.md');
-  const rel = relPosix(mainCheckoutRoot(root), file);
+  const rel = relPosix(checkoutRoot(root), file);
   fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace(/^(Reason:.*)$/m, `$1\nBacklog: ${rel}`));
   return { delivery: deliveryId, dir: relPosix(root, dir), item: rel };
 }

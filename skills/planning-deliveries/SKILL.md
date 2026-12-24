@@ -15,7 +15,7 @@ The id is the tracker issue key when the work has one (`PRT-123`), otherwise a s
 node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --blocks shared-border,select --reason "<why, in one line>"
 ```
 
-The script creates `plan.md` and one `<block>.md` per block from the templates and prints the folder path. `--reason` fills the plan's `Reason:` line: why the change is made, in the person's words and in `languages.specs`, with no plugin words (block, delivery, State). When the delivery closes it becomes the Reason column of the specs' History, so fill it before the plan is shown; edit the line later if the reason changes. If the folder already exists, the delivery is open: read it and continue it (see `handling-requests`) instead of planning again.
+The script creates `plan.md` and one `<block>.md` per block from the templates, in the checkout the session works in (a linked worktree, such as the issue's own, keeps its own plans; the main checkout keeps those made there), and prints the folder path relative to that checkout. Read and edit the plan there. `--reason` fills the plan's `Reason:` line: why the change is made, in the person's words and in `languages.specs`, with no plugin words (block, delivery, State). When the delivery closes it becomes the Reason column of the specs' History, so fill it before the plan is shown; edit the line later if the reason changes. If the folder already exists, the delivery is open: read it and continue it (see `handling-requests`) instead of planning again. If it exists in another checkout, the script names that folder: continue the work there, or, when this checkout is where the work goes on, ask the person before moving the folder here.
 
 ## 2. Cut the work into blocks
 
@@ -119,10 +119,11 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 2. Large: outline border for text field and select. → Blocks `shared-border` and `select`, with `select` depending on `shared-border` because both touch the field styles. Acceptance: no two blocks with overlapping Files run in parallel.
 3. Batch of three small requests that each edit code and a spec. → One delivery, three blocks with `Depends on: none` and disjoint Files. Acceptance: one plan, one PR at the end.
 4. Request "do PRT-130", an existing Jira issue. → Id `PRT-130`, no new issue; the plan's items go to PRT-130 only if `issueUpdates.on.planned` lists `checklist`. Acceptance: no create call to the tracker.
-5. "Record the date picker plan, we do it next quarter" during a migration. → `backlog.mjs add date-picker` with the specs, the reason and the old plan's items; no delivery folder, no branch, no issue. Acceptance: one file in the backlog folder, `status.mjs` lists no open delivery.
+5. Session in the worktree of issue DEV-1006 (`worktree.dir` outside the repository), main checkout on `master`, request "plan ai-providers". → `init-delivery.mjs ai-providers ...` prints `.zero-friction/deliveries/ai-providers`, inside the DEV-1006 worktree. Acceptance: `plan.md` reads from the worktree, nothing new in the main checkout, and with `deliveriesInGit: true` the plan is committed on the DEV-1006 branch.
+6. "Record the date picker plan, we do it next quarter" during a migration. → `backlog.mjs add date-picker` with the specs, the reason and the old plan's items; no delivery folder, no branch, no issue. Acceptance: one file in the backlog folder, `status.mjs` lists no open delivery.
 
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `scripts/delivery/templates/plan.md`, `scripts/delivery/templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
-- Date: 2026-12-13.
+- Date: 2026-12-13; plans in the checkout the session works in added 2026-12-24, after a plan made from an issue's worktree landed in the main checkout and could not be read from the worktree.
 - Known limits: file overlap is checked by reading globs, not by the script; an indirect coupling (dependency injection, a shared template) can still conflict, and `assemble-delivery.mjs` reports it at merge time.

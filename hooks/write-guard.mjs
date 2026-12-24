@@ -8,7 +8,7 @@ import { readInput, deny, agentName, bumpCounter } from '../scripts/lib/hookio.m
 import { loadConfig, generatorCreating } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
 import { isFrozen } from '../scripts/lib/gates.mjs';
-import { linkedWorktreeOf, mainCheckoutRoot } from '../scripts/lib/worktree-paths.mjs';
+import { linkedWorktreeOf, mainCheckoutRoot, checkoutOf } from '../scripts/lib/worktree-paths.mjs';
 
 const WRITE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const READ_ONLY = ['reviewer', 'researcher'];
@@ -84,10 +84,15 @@ function checkWrite(input, tool, cwd, agent, abs) {
   const wt = worktreeRoot(cwd);
   if (wt) {
     const rel = path.relative(wt, abs);
-    // The delivery folder of the main checkout is the shared state channel; block agents write their block file there.
+    // The delivery folders of the repository's checkouts are the shared state channel: the plan lives in the checkout
+    // the work happens in (the main checkout or a linked worktree, such as an issue's own), and block agents may write
+    // their block file there.
     const mainRoot = mainCheckoutRoot(wt);
-    const shared = path.relative(path.join(mainRoot, '.zero-friction', 'deliveries'), abs);
-    if (!shared.startsWith('..') && !path.isAbsolute(shared)) return;
+    const target = checkoutOf(abs);
+    if (target && path.resolve(target.main) === path.resolve(mainRoot)) {
+      const shared = path.relative(path.join(target.top, '.zero-friction', 'deliveries'), abs);
+      if (!shared.startsWith('..') && !path.isAbsolute(shared)) return;
+    }
     if (rel.startsWith('..') || path.isAbsolute(rel)) deny(`This session works in the worktree ${wt}. Writing to ${abs} would change another checkout; write inside the worktree.`);
     return;
   }

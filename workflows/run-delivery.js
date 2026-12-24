@@ -4,7 +4,7 @@ export const meta = {
   phases: [{ title: 'Implement' }, { title: 'Check' }, { title: 'Review' }, { title: 'Fix' }, { title: 'Finalize' }],
 };
 
-// args: { pluginRoot, delivery, blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix) }
+// args: { pluginRoot, delivery, deliveryDir (absolute folder of the plan), blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix) }
 const input = typeof args === 'string' ? JSON.parse(args) : (args || {});
 const { pluginRoot, delivery } = input;
 if (!pluginRoot || !delivery) throw new Error('run-delivery needs args.pluginRoot and args.delivery');
@@ -15,6 +15,8 @@ const mode = input.mode || 'branch-only';
 const MAX_PARALLEL = input.maxParallel >= 1 ? input.maxParallel | 0 : 4;
 const LENSES = input.lenses && input.lenses.length ? input.lenses : ['correctness', 'reuse', 'api-docs', 'project-rules'];
 const dir = `.zero-friction/deliveries/${delivery}`;
+// The plan lives in the checkout the run started from (the main checkout or a linked worktree), not in the block's.
+const planDir = input.deliveryDir || '';
 const script = (p) => `node "${pluginRoot}/scripts/${p}"`;
 // Each implementer runs with isolation: 'worktree' (the plugin's WorktreeCreate hook makes it), so Claude Code
 // names the branch; the implementer reports it and later waves and the assembly use the reported name.
@@ -80,7 +82,9 @@ function implementPrompt(b) {
     : '';
   return [
     `Implement block "${b.name}" of delivery ${delivery}. You already run in your own worktree. ${deps}`,
-    `The delivery folder ${dir}/ lives in the main checkout (the parent of .claude/worktrees): read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`,
+    planDir
+      ? `The delivery folder is ${planDir} (the checkout this run started from): read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`
+      : `The delivery folder ${dir}/ lives in the checkout this run started from, not in your worktree: ${script('delivery/status.mjs')} --json gives its absolute path in the "dir" field of ${delivery}. Read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`,
     'Before writing a new file, list the generators (reuse/list-generators.mjs) and run the one that creates that kind of file; answer the plan\'s "Reuse and generation" item for your block in the block file.',
     'Commit your changes on the worktree branch when the checks pass, with a message in the project\'s convention (skill writing-commit-messages; scripts/commits/commit-convention.mjs message and check).',
     'Return the JSON report: status, summary (2-3 sentences), pendingDecisions (each with your recommendation; empty when none), blockFile, branch (git branch --show-current), files, publicApiChanged.',

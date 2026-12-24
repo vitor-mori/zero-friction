@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { mainCheckoutRoot } from './worktree-paths.mjs';
+import { mainCheckoutRoot, checkoutRoot, allCheckouts, samePath } from './worktree-paths.mjs';
 
 // Resolved from this file, not from CLAUDE_PLUGIN_ROOT: a Bash call can inherit that variable from another plugin.
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -341,23 +341,41 @@ export function configFor(config, relFile, matches, root) {
 export const DELIVERIES = '.zero-friction/deliveries';
 
 // The main checkout of a path inside any of the repository's worktrees, or the path itself (worktree-paths.mjs).
-// Plans and evidence belong to the main checkout: a worktree's copy disappears with the worktree.
-export { mainCheckoutRoot };
+export { mainCheckoutRoot, checkoutRoot };
 
+// The deliveries folder of the checkout the session works in: a linked worktree keeps its own plans, so a plan made
+// in an issue's worktree sits on that branch (and goes into git with it when deliveriesInGit is on), and the main
+// checkout keeps the plans made there. New plans go here.
 export function deliveriesDir(root) {
-  return path.join(mainCheckoutRoot(root), DELIVERIES);
+  return path.join(checkoutRoot(root), DELIVERIES);
 }
 
-// Evidence lives in the delivery folder (deleted with the plan) unless paths.evidence points elsewhere.
+// The checkout that holds delivery <id>: this one when it has the plan, else the main checkout, else the first linked
+// worktree that has it; this one when none does (a new delivery). A block's worktree finds the plan of the checkout
+// that started the run, and a plan made in the main checkout before 0.26.0 is still found from a worktree.
+export function deliveryHome(root, id) {
+  const here = checkoutRoot(root);
+  const has = (top) => fs.existsSync(path.join(top, DELIVERIES, id, 'plan.md'));
+  if (!id || has(here)) return here;
+  for (const top of allCheckouts(here)) if (!samePath(top, here) && has(top)) return top;
+  return here;
+}
+
+export function deliveryDir(root, id) {
+  return path.join(deliveryHome(root, id), DELIVERIES, id);
+}
+
+// Evidence lives in the delivery folder (deleted with the plan) unless paths.evidence points elsewhere, in the
+// checkout that holds the delivery.
 export function evidenceDir(root, config, id) {
   const custom = config.paths?.evidence;
-  return custom ? path.join(mainCheckoutRoot(root), custom, id) : path.join(deliveriesDir(root), id, 'evidence');
+  return custom ? path.join(deliveryHome(root, id), custom, id) : path.join(deliveryDir(root, id), 'evidence');
 }
 
 // True when evidence outlives the delivery: paths.evidence is set and is not inside the deliveries folder.
 export function evidenceKept(root, config) {
   const custom = config.paths?.evidence;
   if (!custom) return false;
-  const rel = path.relative(deliveriesDir(root), path.join(mainCheckoutRoot(root), custom));
+  const rel = path.relative(deliveriesDir(root), path.join(checkoutRoot(root), custom));
   return rel.startsWith('..') || path.isAbsolute(rel);
 }

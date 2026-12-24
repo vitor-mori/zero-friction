@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir, mainCheckoutRoot, DELIVERIES } from '../lib/config.mjs';
+import { loadConfig, deliveryDir, DELIVERIES } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { clearBase } from '../lib/worktree-base.mjs';
@@ -29,7 +29,9 @@ export function historyRows(d, date, config) {
 }
 
 export function closePlan(root, config, id, { force = false, dryRun = false, date = new Date().toISOString().slice(0, 10) } = {}) {
-  const dir = path.join(deliveriesDir(root, config), id);
+  const dir = deliveryDir(root, id);
+  // The checkout that holds the plan: git and the backlog item are read there, not in another worktree.
+  const home = path.resolve(dir, '..', '..', '..');
   if (!fs.existsSync(path.join(dir, 'plan.md'))) throw new Error(`No delivery ${id} at ${dir}`);
   const d = readDelivery(dir);
   const problems = [];
@@ -41,17 +43,17 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   const rows = historyRows(d, date, config);
   // A delivery started from a backlog item deletes the item in the same PR.
   const backlogRel = (fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').match(/^Backlog:\s*(\S+)\s*$/m) || [])[1] || '';
-  const backlogFile = backlogRel ? path.join(mainCheckoutRoot(root), backlogRel) : '';
+  const backlogFile = backlogRel ? path.join(home, backlogRel) : '';
   const backlog = backlogFile && fs.existsSync(backlogFile) ? backlogRel : '';
   if (!dryRun) {
     clearBase(root, `delivery/${id}`);
-    const rel = path.relative(root, dir);
-    const tracked = tryGit(['ls-files', '--', rel], root);
-    if (tracked) tryGit(['rm', '-r', '-q', '--', rel], root);
+    const rel = path.relative(home, dir);
+    const tracked = tryGit(['ls-files', '--', rel], home);
+    if (tracked) tryGit(['rm', '-r', '-q', '--', rel], home);
     fs.rmSync(dir, { recursive: true, force: true });
     if (backlog) {
-      const brel = path.relative(root, backlogFile);
-      if (tryGit(['ls-files', '--', brel], root)) tryGit(['rm', '-q', '--', brel], root);
+      const brel = path.relative(home, backlogFile);
+      if (tryGit(['ls-files', '--', brel], home)) tryGit(['rm', '-q', '--', brel], home);
       fs.rmSync(backlogFile, { force: true });
     }
   }

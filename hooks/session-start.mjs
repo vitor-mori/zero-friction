@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../scripts/lib/args.mjs';
 import { readInput, out } from '../scripts/lib/hookio.mjs';
-import { loadConfig, deliveriesDir, PLUGIN_ROOT } from '../scripts/lib/config.mjs';
+import { loadConfig, deliveriesDir, checkoutRoot, mainCheckoutRoot, PLUGIN_ROOT } from '../scripts/lib/config.mjs';
+import { samePath } from '../scripts/lib/worktree-paths.mjs';
 import { listDeliveries, ageDays } from '../scripts/lib/delivery.mjs';
 import { detectDocs } from '../scripts/docs/detect-docs.mjs';
 import { sweepWorktrees, adoptWorktrees, syncWorktreePlugins } from '../scripts/lib/worktrees.mjs';
@@ -42,6 +43,14 @@ export function buildContext(cwd, now = Date.now(), env = process.env) {
         lines.push(`  - ${parts.join(' · ')}`);
       }
       if (deliveries.length > 15) lines.push(`  - …and ${deliveries.length - 15} more (status.mjs lists all)`);
+    }
+    // In a linked worktree, plans left in the main checkout (made there before 0.26.0, when every plan lived in the
+    // main checkout) are named once, so one that belongs to this worktree's work is moved here instead of recreated.
+    const here = checkoutRoot(root);
+    const main = path.resolve(mainCheckoutRoot(root));
+    if (!samePath(here, main)) {
+      const left = listDeliveries(path.join(main, '.zero-friction', 'deliveries'));
+      if (left.length) lines.push(`- Plans in the main checkout ${main}, not in this worktree: ${left.slice(0, 10).map((d) => d.id).join(', ')}${left.length > 10 ? ', …' : ''}. A plan lives in the checkout where its work happens; if one of these is this worktree's work, move its folder to .zero-friction/deliveries/ here (ask the person first).`);
     }
     const planned = listItems(root, config).length;
     if (planned) lines.push(`- ${planned} item(s) planned for later in ${config.paths?.backlog || 'docs/backlog'} (not open work; backlog.mjs list).`);

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveriesDir } from '../lib/config.mjs';
+import { loadConfig, deliveryDir } from '../lib/config.mjs';
 import { readDelivery, pullBlocksFromWorktrees } from '../lib/delivery.mjs';
 
 export function mergeStates(dir) {
@@ -33,7 +33,7 @@ if (isMain(import.meta.url)) {
   if (!_[0]) { console.error('Usage: merge-block-states.mjs <id>'); process.exit(2); }
   const { root, config } = loadConfig();
   try {
-    const dir = path.join(deliveriesDir(root, config), _[0]);
+    const dir = deliveryDir(root, _[0]);
     pullBlocksFromWorktrees(root, dir);
     const r = mergeStates(dir);
     console.log(flags.json ? JSON.stringify(r) : `State of ${r.id} updated from ${r.blocks} block(s); ${r.pendingDecisions} pending decision(s).`);
