@@ -19,16 +19,18 @@ SET statement_timeout = '15min';
 | Change | Unsafe form | Safe form |
 |---|---|---|
 | Add index | `CREATE INDEX ...` (blocks writes) | `CREATE INDEX CONCURRENTLY ...`, outside a transaction; on failure it leaves an INVALID index to drop and retry |
-| Add `NOT NULL` | `ALTER COLUMN ... SET NOT NULL` (scans under lock) | `ADD CONSTRAINT c CHECK (col IS NOT NULL) NOT VALID`; then `VALIDATE CONSTRAINT c`; then `SET NOT NULL` (Postgres 12+ uses the valid check and skips the scan); then drop the check |
+| Add `NOT NULL` | `ALTER COLUMN ... SET NOT NULL` (scans under lock) | Postgres 18+: `ADD CONSTRAINT c NOT NULL col NOT VALID`; then `VALIDATE CONSTRAINT c`. Postgres 12 to 17: `ADD CONSTRAINT c CHECK (col IS NOT NULL) NOT VALID`; then `VALIDATE CONSTRAINT c`; then `SET NOT NULL` (uses the valid check and skips the scan); then drop the check |
 | Add foreign key | `ADD FOREIGN KEY` (locks both tables while it checks) | `ADD CONSTRAINT ... FOREIGN KEY ... NOT VALID`; then `VALIDATE CONSTRAINT` |
 | Add column with default | volatile default such as `now()` or `gen_random_uuid()` rewrites the table | constant defaults are instant since Postgres 11; for volatile ones add nullable, backfill, then set the default |
 | Change column type | `ALTER COLUMN TYPE` rewrites most type changes | new column, dual write, backfill, switch reads, drop old (expand and contract); `varchar(n)` to larger `n` or to `text` is metadata-only |
 | Rename column or table | `RENAME` is instant but breaks running code | expand and contract, or a view with the old name during the transition |
 | Add enum value | fine (`ALTER TYPE ... ADD VALUE`), but cannot be used in the same transaction on older versions | separate migration; removing a value needs a new type |
 | Unique constraint | `ADD UNIQUE` builds an index under lock | `CREATE UNIQUE INDEX CONCURRENTLY`, then `ADD CONSTRAINT ... UNIQUE USING INDEX` |
+| Remove table bloat | `VACUUM FULL` or `CLUSTER` (ACCESS EXCLUSIVE lock for the whole rebuild) | Postgres 19+: `REPACK (CONCURRENTLY) t`, which rebuilds without that lock; before 19, `pg_repack` if the team runs it |
 
 ## MySQL (InnoDB)
 
+- The same rules hold in 8.4 LTS and 9.7 LTS; check the manual of the version in "This project".
 - Ask for online behavior explicitly, so the statement fails instead of silently locking: `ALTER TABLE t ADD INDEX i (c), ALGORITHM=INPLACE, LOCK=NONE;`. `ALGORITHM=INSTANT` covers adding columns (8.0.29+ at any position) and some renames.
 - Type changes and primary key changes copy the table; for large tables use `gh-ost` or `pt-online-schema-change`, which the team usually runs, not the migration.
 - Metadata locks: a long-running transaction blocks even an instant `ALTER`; set `lock_wait_timeout` low in the migration session.

@@ -2,6 +2,12 @@
 // for an eval. One process per run, so no state leaks between runs.
 import { spawn } from 'node:child_process';
 
+const MODERN = '2026-07-28';
+const LEGACY = '2025-11-25'; // the last revision with the initialize handshake
+const UNSUPPORTED_VERSION = -32022;
+const PROBE_MS = 10000;
+const CLIENT_INFO = { name: 'zero-friction-eval', version: '1' };
+
 export class McpClient {
   constructor({ command, args = [], cwd, env = {}, timeoutMs = 60000 }) {
     this.proc = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' });
@@ -19,7 +25,7 @@ export class McpClient {
         if (!line) continue;
         let msg; try { msg = JSON.parse(line); } catch { continue; }
         const p = msg.id !== undefined && this.pending.get(msg.id);
-        if (p) { this.pending.delete(msg.id); clearTimeout(p.timer); msg.error ? p.reject(Object.assign(new Error(msg.error.message || 'MCP error'), { code: msg.error.code })) : p.resolve(msg.result); }
+        if (p) { this.pending.delete(msg.id); clearTimeout(p.timer); msg.error ? p.reject(Object.assign(new Error(msg.error.message || 'MCP error'), { code: msg.error.code, data: msg.error.data })) : p.resolve(msg.result); }
       }
     });
     this.proc.stderr.on('data', (d) => { this.stderr = (this.stderr + d).slice(-4000); });
@@ -31,23 +37,51 @@ export class McpClient {
     this.proc.on('error', (e) => { for (const p of this.pending.values()) p.reject(e); this.pending.clear(); });
   }
 
-  request(method, params = {}) {
+  // A modern server (spec 2026-07-28 and later) reads the protocol version and client capabilities from each
+  // request's _meta; a legacy one gets them once, from the initialize handshake.
+  request(method, params = {}, { timeoutMs = this.timeoutMs } = {}) {
     const id = this.nextId++;
+    const body = this.version ? { ...params, _meta: { ...this.meta(this.version), ...(params._meta || {}) } } : params;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`MCP ${method} timed out after ${this.timeoutMs} ms`)); }, this.timeoutMs);
+      const timer = setTimeout(() => { this.pending.delete(id); reject(Object.assign(new Error(`MCP ${method} timed out after ${timeoutMs} ms`), { timedOut: true })); }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+      this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params: body }) + '\n');
     });
+  }
+
+  meta(version) {
+    return { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {}, 'io.modelcontextprotocol/clientInfo': CLIENT_INFO };
   }
 
   notify(method, params = {}) { this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n'); }
 
-  // Servers on a specification without the handshake answer "method not found"; the eval goes on without it.
+  // The stdio probe of spec 2026-07-28 (basic/transports/stdio, backward compatibility): server/discover first,
+  // with the version in _meta. A DiscoverResult, or UnsupportedProtocolVersion (-32022) that lists 2026-07-28,
+  // means a modern server, which then gets the version in every request. Any other error, no answer within
+  // PROBE_MS, or a server that lists only older versions means a legacy server, which gets the initialize
+  // handshake. this.era says which one it was.
   async init() {
+    let supported;
     try {
-      this.info = await this.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'zero-friction-eval', version: '1' } });
+      const r = await this.request('server/discover', { _meta: this.meta(MODERN) }, { timeoutMs: Math.min(this.timeoutMs, PROBE_MS) });
+      supported = r?.supportedVersions || [MODERN];
+      if (supported.includes(MODERN)) return this.modern(r);
+    } catch (e) {
+      if (this.proc.exitCode !== null) throw e;
+      supported = e.code === UNSUPPORTED_VERSION ? e.data?.supported || [] : null;
+      if (supported?.includes(MODERN)) return this.modern({});
+    }
+    if (supported && !supported.some((v) => v < MODERN)) throw new Error(`MCP server supports only ${supported.join(', ') || 'no listed version'}; this client speaks ${MODERN} and the initialize handshake`);
+    this.era = 'legacy';
+    try {
+      this.info = await this.request('initialize', { protocolVersion: LEGACY, capabilities: {}, clientInfo: CLIENT_INFO });
       this.notify('notifications/initialized');
     } catch (e) { if (e.code !== -32601) throw e; this.info = {}; }
+    return this.info;
+  }
+
+  modern(info) {
+    this.era = 'modern'; this.version = MODERN; this.info = info || {};
     return this.info;
   }
 

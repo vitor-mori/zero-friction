@@ -12,7 +12,7 @@
 - [Daemon, reset and sandboxes](#daemon-reset-and-sandboxes)
 - [Bridge to CI](#bridge-to-ci)
 
-Facts are from the Nx 24 docs, checked 2026-12-12. Each change here is one small PR measured against the numbers from "Measuring before and after".
+Facts are from the Nx 24 docs, checked 2026-12-12; the Ultracache line in "Bridge to CI" re-checked 2026-12-23. Each change here is one small PR measured against the numbers from "Measuring before and after".
 
 ## How a cache hit is decided
 
@@ -123,6 +123,6 @@ Pick one command that matters (for example `npx nx run-many -t build` or `npx nx
 What the local setup gives CI, and nothing more here; the CI detail lives in the core skill `tuning-pipelines`:
 
 - Correct `inputs`/`outputs` and `cache: true` are what a remote cache (Nx Cloud) shares; a false local hit becomes a false hit for the whole team.
-- Local runs always hash from declared `inputs`, even when Ultracache (Nx 24+, Nx Cloud, records the files a task actually reads in CI) is on, so local tuning stays worth doing. `ultracache.mode` on a target and `NX_CLOUD_ULTRACACHE_MODE` exist; their use is a CI decision.
+- Local runs always hash from declared `inputs`, even when Ultracache is on, so local tuning stays worth doing. Ultracache (Nx 24.0.0+) records the files a task actually reads, but only on Nx Cloud Workers: CI machines you run yourself (manual distribution included) record nothing and only reuse what Workers recorded. Its settings (`NX_CLOUD_ULTRACACHE_MODE`, `ultracache.mode` per target) are a CI decision in `tuning-pipelines`. Sources: [remote cache](https://nx.dev/docs/features/ci-features/remote-cache.md) (undated), [Ultracache and Nx versions](https://nx.dev/docs/kb/ultracache-nx-versions) (2026-11-26), read 2026-12-23.
 - `defaultBase` in `nx.json` is the local affected base; CI sets `NX_BASE`/`NX_HEAD` to the last successful main commit.
 - Split e2e targets (Atomizer, `e2e-ci--*`) and self-healing CI (`nx fix-ci`, `nx apply-locally <fix-id>`) are configured from `tuning-pipelines`.

@@ -95,7 +95,7 @@ Observation.createNotStarted("payment.authorize", registry)
     .observe(() -> client.authorize(order));
 ```
 
-`@Observed` needs `management.observations.annotations.enabled=true` and AspectJ (`spring-boot-starter-aspectj`); do not annotate code Spring already instruments (controllers, repositories), or each call is recorded twice. `management.observations.conventions=open-telemetry` switches to OpenTelemetry naming (4.2).
+`@Observed` needs `management.observations.annotations.enabled=true` and AspectJ (`spring-boot-starter-aspectj`); do not annotate code Spring already instruments (controllers, repositories), or each call is recorded twice. `management.observations.conventions=open-telemetry` switches to OpenTelemetry naming (4.2; not confirmed on 2026-12-23, so check the Boot observability page before relying on the property name).
 
 ## Virtual threads
 
@@ -123,4 +123,4 @@ Pool sizes (`server.tomcat.threads.max`, task executor pools) stop applying. Bef
 - Jackson 3 uses `tools.jackson` packages; define `JsonMapper` beans.
 - `spring-boot-starter-classic` restores the 3.x classpath as a temporary bridge during migration.
 
-Sources: the Boot reference pages and 4.0 migration guide linked from SKILL.md, checked 2026-12-12.
+Sources: the Boot reference pages and 4.0 migration guide linked from SKILL.md, checked 2026-12-12; Boot 4.2.0 facts (Java 17 to 27, Framework 7.1, `RestTemplate` deprecated) re-checked 2026-12-23.

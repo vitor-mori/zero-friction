@@ -28,7 +28,7 @@ If the usage skill does not exist yet, write the guide in the stories file and t
 
 ## 3. One complete story
 
-One story with everything switched on: the realistic example. Its play function tests the public flow in steps:
+One story with everything switched on: the realistic example. Its play function tests the public flow in steps. Keep the format the project's story files already use. On Storybook 11, write new files in CSF 4, as `export const X = meta.story({ ... })` with `meta` from `preview.meta()`, so args are typed against the component; CSF 3 (below) still works, and `play({ canvas, userEvent, step })` is the same in both:
 
 ```ts
 export const Complete: Story = {
@@ -73,6 +73,6 @@ Run the story tests for the touched files with the `commands.affectedTests` that
 
 ## Maintenance
 
-- Sources: plugin spec, section "Stories"; [Storybook naming and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy); [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon).
-- Written 2026-12-12.
-- Known limits: syntax shown is Storybook 9 era (`play` receives `canvas` and `userEvent`; viewport in `globals`); older Storybook versions use `within(canvasElement)` and `parameters.viewport`. Other workshops need the equivalent from the stack skill.
+- Sources: plugin spec, section "Stories"; [Storybook naming and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy); [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon); [Storybook 11 announcement](https://storybook.js.org/blog/storybook-11/) (CSF 4 with `preview.meta()` and `meta.story()` in the Storybook 11 docs, checked 2026-12-23).
+- Written 2026-12-12; Storybook syntax re-checked 2026-12-23 against Storybook 11.1.
+- Known limits: the example is CSF 3 (`play` receives `canvas` and `userEvent`; viewport in `globals`), which Storybook 9 to 11 run; Storybook 11 docs show CSF 4 for new files; older Storybook versions use `within(canvasElement)` and `parameters.viewport`. Storybook's own `write-stories` and `test-stories` skills overlap with this one when installed; this skill still decides which stories to write (`using-component-workshops`). Other workshops need the equivalent from the stack skill.

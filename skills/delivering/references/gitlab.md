@@ -4,12 +4,12 @@ On GitLab a pull request is a merge request (MR); the steps in SKILL.md are the 
 
 ## Connection options
 
-The spec does not list GitLab options, so setup researches them and records the choice in `gitHost.connection`. Common ones:
+The spec does not list GitLab options, so setup researches them and records the choice in `gitHost.connection`. Common ones (checked 2026-12-23):
 
 | Option | Notes |
 |---|---|
-| `glab` CLI | Check with `glab auth status`; `glab auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches scripts as `ZF_GIT_HOST_TOKEN` (`PRIVATE-TOKEN` header); it never goes into `config.json`. |
-| GitLab MCP server | Tool names vary by server; map each step below to the closest tool. |
+| `glab` CLI (latest v1.120.0) | Check with `glab auth status`; `glab auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches scripts as `ZF_GIT_HOST_TOKEN` (`PRIVATE-TOKEN` header); it never goes into `config.json`. |
+| GitLab MCP server (official) | GA since GitLab 19.5, on the Free tier since 19.2: `claude mcp add -s user --transport http GitLab https://gitlab.com/api/v4/mcp` (a self-managed instance uses its own host). The `merge_requests` and `ci` toolsets are on by default; map each step below to the closest tool ([docs](https://docs.gitlab.com/user/model_context_protocol/mcp_server/), read 2026-12-23). Community servers name tools differently. |
 | REST API (`/api/v4/projects/:id/merge_requests`, `/pipelines`, `/jobs/:id/trace`) | When neither of the above is available. |
 
 Claude Code's shortcut that creates a worktree from a PR works with GitLab.

@@ -5,7 +5,7 @@ description: Guides writing and reviewing Angular application and library code (
 
 # Working in Angular
 
-Angular ships a major every six months and the recommended pattern changes with it, so the first step on any change is reading `@angular/core` in `package.json`. v22 (June 2026, v22.3 in November) is current; v21 is in LTS until June 2027. Write what the project's version supports and what its files already do; offer newer patterns as suggestions with their cost (base rule 3), never as a silent migration.
+Angular ships a major every six months and the recommended pattern changes with it, so the first step on any change is reading `@angular/core` in `package.json`. v22 is current: `@angular/core` 22.3.4 (2026-12-17), `@angular/cli` and `@angular/build` 22.3.2; the next minor, 22.4, is expected around January 2027 and v23 around June 2027. v22 active support ends 2027-06 and its LTS 2028-06; v21 is in LTS until June 2027. Write what the project's version supports and what its files already do; offer newer patterns as suggestions with their cost (base rule 3), never as a silent migration.
 
 When the repository is an Nx workspace, `working-in-nx` owns the workspace commands (affected, cache, graph, generators); this skill owns the Angular code inside the projects.
 
@@ -26,8 +26,9 @@ Detail, code shapes and the version each rule needs are in [references/patterns.
 - **Templates stay simple.** `[class.x]` and `[style.x]` bindings instead of `ngClass`/`ngStyle`; the `host` object instead of `@HostBinding`/`@HostListener`; logic in `computed()` rather than in the template.
 - **Accessibility.** Native elements first (`<button>`, not a clickable `<div>`), Angular Aria (stable in v22) or CDK a11y for composite widgets, focus moved on route change, WCAG AA contrast, and angular-eslint's `templateAccessibility` rules on every template.
 - **Styling.** Emulated encapsulation (the default); a component's theming API is a set of CSS custom properties read with fallbacks, so consumers restyle it without `::ng-deep`, which the Angular team discourages for new code.
+- **Error boundaries.** `@boundary { … } @error (let err) { … }` (developer preview since v22.2) catches render errors in a block; several `@error … when` blocks pick by error, `$reset` retries. It does not catch errors from `<ng-content>`. Being a developer preview, offer it as a suggestion, not as the default.
 
-Library authoring (public API, entry points, peer dependencies, the v22.3 library builder versus ng-packagr) is in [references/libraries.md](references/libraries.md).
+Library authoring (public API, entry points, peer dependencies, the v22.3 library builder versus ng-packagr, and the Nx executors) is in [references/libraries.md](references/libraries.md).
 
 ## Fast builds
 
@@ -42,7 +43,7 @@ The CI side (cache restore between runs, affected-only, sharding) belongs to `tu
 ## Tests
 
 - **Runner.** Vitest is the default and stable since v21, through `@angular/build:unit-test` with jsdom (or happy-dom if installed). Karma still works with `runner: "karma"`. The experimental Jest and Web Test Runner builders were removed; a project on Jest uses a third-party builder, so keep it unless the person asks to move.
-- **Only related tests.** `ng test <project> --no-watch --include <path>`: a source file path includes its corresponding spec, a folder includes every spec inside it. `--filter <regex>` narrows by test name. A plain `vitest related` does not compile Angular templates, so the template default of the plugin does not apply here.
+- **Only related tests.** `ng test <project> --no-watch --include <path>`: a source file path includes its corresponding spec, a folder includes every spec inside it. `--include` is an array option: repeat it for each path (`--include a.ts --include b.ts`). `--filter <regex>` narrows by test name. A plain `vitest related` does not compile Angular templates, so the template default of the plugin does not apply here.
 - **Fast feedback.** `ng test` in watch mode reruns only affected specs. In tests, prefer `await fixture.whenStable()` over `fixture.detectChanges()` because TestBed is zoneless by default; `fakeAsync` needs the zone.js polyfill, so new tests use native `async` and Vitest fake timers.
 - **Component harnesses** (`@angular/cdk/testing`, `TestbedHarnessEnvironment.loader(fixture)`) for anything that uses Material, CDK or the project's own harnesses, so tests survive DOM changes.
 - Moving from Karma/Jasmine: `ng g @schematics/angular:refactor-jasmine-vitest` (experimental) rewrites specs; the builder switch and Karma file removal stay manual. Cost: one PR per project, review every `fakeAsync`.
@@ -66,11 +67,13 @@ Setup copies these into `.zero-friction/config.json` `commands` (or into one pro
 | Full check (`fullCheck`) | `[{ "name": "lint", "run": "npx ng lint" }, { "name": "test", "run": "npx ng test --no-watch" }, { "name": "build", "run": "npx ng build" }]` |
 | Library build | `npx ng build <library>` |
 
-`tsc --noEmit` alone misses template errors, which is why the check builds. Setup confirms with `checking-health` that `--include` accepts several paths in the project's CLI version; with only one, the hook runs one file per call.
+`tsc --noEmit` alone misses template errors, which is why the check builds. `--include` is an array option documented as repeated once per path; `{files}` expands to space-separated paths after one `--include`, so setup confirms with `checking-health` that the project's CLI version accepts that form, and otherwise the hook runs one file per call.
 
 ## Official MCP server
 
 The Angular CLI MCP server: `claude mcp add angular-cli -- npx -y @angular/cli mcp` (arguments from angular.dev; `--read-only` or `--local-only` restrict the tools). Tools: `get_best_practices`, `search_documentation` (angular.dev for the project's version), `list_projects`, `run_target`, `devserver_start` / `devserver_stop` / `devserver_wait_for_build`, `onpush_zoneless_migration`, `ai_tutor`. Use `search_documentation` before trusting memory for an API, and `onpush_zoneless_migration` to plan (not apply) that migration. Cost: a local Node process per session and the tool definitions in context; the docs tools need network.
+
+**Official agent skills (optional).** The Angular team publishes `angular-developer` and `angular-new-app` (`npx skills add https://github.com/angular/skills`, see [agent skills](https://angular.dev/ai/agent-skills)). They overlap with this pack and with the MCP's `get_best_practices`, so two sets of rules can disagree; read them before installing, offer them only when the person asks for vendor guidance, and record in "This project" which one wins. Cost: more skill text in context and a second source to keep in step.
 
 ## Suggestions from real projects
 
@@ -101,6 +104,7 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 
 ## Maintenance
 
-- Sources, checked 2026-12-12: [releases](https://angular.dev/reference/releases), [v22 announcement](https://blog.angular.dev/announcing-angular-v22-c52bb83a4664), [v21 announcement](https://blog.angular.dev/announcing-angular-v21-57946c34f14b), [best practices for AI](https://angular.dev/ai/develop-with-ai), [MCP server](https://angular.dev/ai/mcp), [zoneless](https://angular.dev/guide/zoneless), [ng cache](https://angular.dev/cli/cache), [build migration](https://angular.dev/tools/cli/build-system-migration), [ng test](https://angular.dev/cli/test), [testing](https://angular.dev/guide/testing), [Karma to Vitest](https://angular.dev/guide/testing/migrating-to-vitest), [CLI v22.3.0 release](https://github.com/angular/angular-cli/releases/tag/v22.3.0), [angular-eslint](https://github.com/angular-eslint/angular-eslint), [Oxc compatibility](https://oxc.rs/compatibility), [Prettier options](https://prettier.io/docs/options). Pattern and library sources are listed in each reference.
-- Known limits: the Claude Code form of the MCP command wraps the arguments angular.dev shows for other clients; whether `--include` takes several space-separated paths is not confirmed; `@boundary` was announced as a developer preview for Q3 2026 and its arrival is not confirmed; the cost of zoneless for third-party libraries that rely on zone.js varies per library.
-- On a new major (next: v23, around June 2027): re-check the supported-versions table, the defaults of `ng new` (change detection, test runner, builder), what moved from developer preview to stable, the MCP tool list, the angular-eslint major, and the migrations listed in references/patterns.md.
+- Re-checked 2026-12-23: versions from npm (`npm view @angular/core time`, `@angular/cli`, `@angular/build`), [releases](https://angular.dev/reference/releases) (read 2026-12-23), [@boundary](https://angular.dev/api/core/@boundary) (read 2026-12-23; compiler 22.2.0), [agent skills](https://angular.dev/ai/agent-skills) (read 2026-12-23). Confirmed current that day: `ChangeDetectionStrategy.Eager` equals the old `Default` and OnPush is the default, Vitest is the unit runner (`@angular/build` peers `vitest ^4.0.8 || ^5`), the MCP flags `--read-only` and `--local-only`, and `ng test --include` is an array option.
+- Other sources, checked 2026-12-12: [v22 announcement](https://blog.angular.dev/announcing-angular-v22-c52bb83a4664), [v21 announcement](https://blog.angular.dev/announcing-angular-v21-57946c34f14b) (old: more than six months), [best practices for AI](https://angular.dev/ai/develop-with-ai), [MCP server](https://angular.dev/ai/mcp), [zoneless](https://angular.dev/guide/zoneless), [ng cache](https://angular.dev/cli/cache), [build migration](https://angular.dev/tools/cli/build-system-migration), [ng test](https://angular.dev/cli/test), [testing](https://angular.dev/guide/testing), [Karma to Vitest](https://angular.dev/guide/testing/migrating-to-vitest), [CLI v22.3.0 release](https://github.com/angular/angular-cli/releases/tag/v22.3.0), [angular-eslint](https://github.com/angular-eslint/angular-eslint), [Oxc compatibility](https://oxc.rs/compatibility), [Prettier options](https://prettier.io/docs/options). Pattern and library sources are listed in each reference.
+- Known limits: the Claude Code form of the MCP command wraps the arguments angular.dev shows for other clients; whether one `--include` followed by several space-separated paths works (rather than one `--include` per path) is left to `checking-health`; the cost of zoneless for third-party libraries that rely on zone.js varies per library.
+- On a new minor or major (next: 22.4 around January 2027, v23 around June 2027): re-check the supported-versions table, the defaults of `ng new` (change detection, test runner, builder), what moved from developer preview to stable (`@boundary` among them), the MCP tool list, the angular-eslint major, and the migrations listed in references/patterns.md.

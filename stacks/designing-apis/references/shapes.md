@@ -45,15 +45,15 @@ POST /payments
 Idempotency-Key: 6f1c2f9e-3d4b-4b8e-9c1a-2a7f0c3e5d11
 ```
 
-- Store key, request fingerprint and response for a window (24 hours is common). Same key and same body: return the stored response. Same key and a different body: 422 (or 409) with a problem `type` that says the key was reused.
+- Store key, request fingerprint and response for a window (24 hours is common). Same key and same body: return the stored response. Same key and a different body: 422 with a problem `type` that says the key was reused. A repeat while the first request is still running: 409. A missing key on an endpoint that requires it: 400 (codes from draft -09).
 - Process the first request inside a lock or a unique constraint on the key, so two concurrent retries do not both run.
 
 ## Deprecation
 
 ```http
-Deprecation: @1767225600
-Sunset: Tue, 30 Jun 2026 23:59:59 GMT
+Deprecation: @1798761600
+Sunset: Wed, 30 Jun 2027 23:59:59 GMT
 Link: <https://api.example.com/docs/migrate-v2>; rel="deprecation"
 ```
 
-The `Deprecation` value is a Unix timestamp prefixed with `@` (RFC 9745); `Sunset` is an HTTP date (RFC 8594).
+The `Deprecation` value is a Unix timestamp prefixed with `@` (RFC 9745); `Sunset` is an HTTP date (RFC 8594). The dates above (2027-01-01 and 2027-06-30) are examples: replace them with the real ones, and keep `Sunset` after `Deprecation`.

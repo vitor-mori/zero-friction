@@ -13,9 +13,9 @@
 ## How the hooks call the tools
 
 - `commands.formatFile` and `commands.lintFile` are maps of glob → command. After each Edit or Write, the `lint-file` hook runs every matching `formatFile` command, then every matching `lintFile` command, with `{file}` replaced by the quoted path relative to the project root. A failing format command is ignored; a failing lint command blocks the edit and shows the last 2000 characters of output.
-- `commands.affectedChecks` is a list of commands. When the agent stops, the `exit-gate` hook replaces `{files}` with every changed file (`git diff --name-only HEAD` plus untracked files), each quoted, separated by spaces. That list includes deleted files, Markdown, Java and anything else that changed. A failing command blocks the stop, up to `maxGateAttempts`.
+- `commands.affectedChecks` is a list of commands. When the agent stops, the `exit-gate` hook replaces `{files}` with every changed file that still exists: committed since the branch left `gitHost.baseBranch` (`main` when unset; `HEAD` when that branch is not found), staged, unstaged and untracked, each quoted, separated by spaces. It leaves out deleted files, Markdown and files under `.zero-friction/` and `.claude/`; JSON, YAML, Java and any other file that changed stay in. In a monorepo each file runs its own project's `affectedChecks`. A failing command blocks the stop, up to `maxGateAttempts`.
 
-So a lint command has to pass on files it has nothing to say about, and its output should be short, because only the tail reaches the agent.
+So a lint command has to pass on files it has nothing to say about, and its output should be short, because only the tail reaches the agent. The hooks no longer pass a deleted path, but the same command run by hand or from another script can get one, so the flags below keep that case passing too.
 
 ## Per-file commands
 
@@ -69,7 +69,7 @@ Type-aware rules need the whole TypeScript program, so they cost seconds even fo
 | ESLint `--no-error-on-unmatched-pattern` | a deleted file stops ESLint with "No files matching the pattern", exit 2 |
 | Prettier `--ignore-unknown` | an unsupported extension is an error |
 
-Each row was run on 2026-12-12 against oxlint 1.97.0, oxfmt 0.82.0, ESLint 10.17.0 with typescript-eslint 8.75.0 and Prettier 3.10.2.
+Each row was run on 2026-12-12 against oxlint 1.97.0, oxfmt 0.82.0, ESLint 10.17.0 with typescript-eslint 8.75.0 and Prettier 3.10.2. Not re-run on the versions current on 2026-12-23 (oxlint 1.99.0, oxfmt 0.84.0, typescript-eslint 8.77.0, Prettier 3.10.3); re-run the four-path check below after an upgrade.
 
 ## Checking a command before it goes into the config
 

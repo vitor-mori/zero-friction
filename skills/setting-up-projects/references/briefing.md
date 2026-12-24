@@ -11,13 +11,15 @@
 
 One message, in the language the person writes in, with three parts:
 
-1. **What I found:** five to ten short facts from step 1 ("pnpm and Nx 21", "tests with Vitest", "remote on Bitbucket", "issue keys like PRT-123 in the commits"). A wrong fact is cheaper to fix here than after generation.
+1. **What I found:** five to ten short facts from step 1 ("pnpm and Nx 21", "tests with Vitest", "remote on Bitbucket", "issue keys like PRT-123 in the commits"). A wrong fact is cheaper to fix here than after generation. Facts from the web carry their source date ("Atlassian MCP v2, docs updated 2026-12-09"); one whose newest source is older than six months says "old source".
 2. **What I'll generate:** one line per file or folder, with the stack skills and domain skills by name.
 3. **Questions:** numbered, each ending with "Recommended: …" and the reason in half a sentence. Close with "Reply yes to accept all, or give the number and your answer."
 
 Plain words: "pull request", "delivery branch", "tracker" are fine; explain any plugin term the first time in half a sentence ("delivery plan, the temporary file that tracks one piece of work").
 
 ## Items
+
+A recommended answer that depends on a tool, endpoint or version outside the project (an MCP server, a CLI, a cloud plan) rests on step 2's research of today, not on the plugin's own text: when the two differ, the briefing follows the research and says so in half a sentence.
 
 Ask an item only when its answer changes what gets generated; skip it, or state it as a fact, when the code already answers it, or when the person's user file already holds the answer (`config.mjs list --origin` marks it `[user]`).
 

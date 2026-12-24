@@ -6,6 +6,7 @@ import { repo, write, run, tmp } from './helpers.mjs';
 import { median, passHatK, pairedBootstrap, verdict, compareRounds, movingAlias, formatComparison } from '../../scripts/evals/lib.mjs';
 import { freeChecks, loadSuite, runCase } from '../../scripts/evals/mcp-eval.mjs';
 import { anthropic, gemini, openai } from '../../scripts/evals/providers.mjs';
+import { McpClient } from '../../scripts/evals/mcp-client.mjs';
 
 // A tiny stdio MCP server: forms_add stores a field, forms_done returns them. VERSION=2 changes one answer.
 const SERVER = `
@@ -99,6 +100,46 @@ test('runCase drives a real stdio server with scripted turns and records calls, 
   assert.equal(t.calls[1].result, '{"fields":["email"]}');
   assert.equal(t.final, 'Done: email.');
   assert.equal(t.usage.input, 300);
+});
+
+// A stateless server on spec 2026-07-28: no initialize, server/discover, and the version in each request's _meta.
+const MODERN_SERVER = `
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+const ONLY = process.env.ONLY || '2026-07-28';
+rl.on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.id === undefined) return;
+  const v = m.params && m.params._meta && m.params._meta['io.modelcontextprotocol/protocolVersion'];
+  if (!v) return send({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'missing _meta protocolVersion' } });
+  if (v !== ONLY) return send({ jsonrpc: '2.0', id: m.id, error: { code: -32022, message: 'Unsupported protocol version', data: { supported: [ONLY], requested: v } } });
+  if (m.method === 'server/discover') return send({ jsonrpc: '2.0', id: m.id, result: { resultType: 'complete', supportedVersions: [ONLY], capabilities: { tools: {} }, instructions: 'modern server' } });
+  if (m.method === 'tools/list') return send({ jsonrpc: '2.0', id: m.id, result: { resultType: 'complete', tools: [{ name: 'ping', inputSchema: { type: 'object' } }] } });
+  if (m.method === 'tools/call') return send({ jsonrpc: '2.0', id: m.id, result: { resultType: 'complete', content: [{ type: 'text', text: 'pong ' + v }] } });
+  send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no such method' } });
+});`;
+
+test('the MCP client probes with server/discover and falls back to initialize on a legacy server', async () => {
+  const dir = tmp('zf-mcp-');
+  fs.writeFileSync(path.join(dir, 'modern.cjs'), MODERN_SERVER);
+  fs.writeFileSync(path.join(dir, 'legacy.cjs'), SERVER);
+  const modern = new McpClient({ command: process.execPath, args: [path.join(dir, 'modern.cjs')], cwd: dir, timeoutMs: 5000 });
+  try {
+    assert.equal((await modern.init()).instructions, 'modern server');
+    assert.equal(modern.era, 'modern');
+    assert.deepEqual((await modern.tools()).map((t) => t.name), ['ping']);
+    assert.equal((await modern.call('ping', {})).content, 'pong 2026-07-28', 'every request carries the version in _meta');
+  } finally { await modern.close(); }
+  const legacy = new McpClient({ command: process.execPath, args: [path.join(dir, 'legacy.cjs')], cwd: dir, timeoutMs: 5000 });
+  try {
+    assert.match((await legacy.init()).instructions, /forms_add/);
+    assert.equal(legacy.era, 'legacy');
+    assert.deepEqual((await legacy.tools()).map((t) => t.name), ['forms_add', 'forms_done']);
+  } finally { await legacy.close(); }
+  // A modern server that names only a version this client does not speak fails with a clear message.
+  const newer = new McpClient({ command: process.execPath, args: [path.join(dir, 'modern.cjs')], cwd: dir, env: { ONLY: '2099-01-01' }, timeoutMs: 5000 });
+  try { await assert.rejects(newer.init(), /supports only 2099-01-01/); } finally { await newer.close(); }
 });
 
 test('mcp-eval run, controls, replay and compare end to end with the scripted provider', () => {

@@ -6,7 +6,7 @@ Used for a `designSystem.sources` entry with `kind: "storybook"`, and its `url` 
 
 - `<ds-storybook-url>/index.json` lists every entry with `id`, `title`, `name`, `type` (story or docs) and `tags`. Fetch it once per check.
 - Each story renders alone at `<ds-storybook-url>/iframe.html?id=<id>&viewMode=story`, which `capture.mjs --url` can screenshot.
-- Args (properties) and their controls are in the docs page; with Storybook's MCP addon installed on that Storybook, read them through it instead of the page.
+- Args (properties) and their controls are in the docs page; with Storybook's MCP addon installed on that Storybook, read them through it instead of the page (`docs-list`, `docs-show`, `docs-show-story` in `@storybook/addon-mcp` 11.1; the addon answers only while that Storybook's dev server runs, so a published static build has no MCP).
 
 ## What to read
 

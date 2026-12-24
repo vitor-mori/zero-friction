@@ -3,7 +3,7 @@
 // Uses the project's own Playwright and axe-core (or @axe-core/playwright, which ships axe-core); installs nothing.
 // Automated rules catch only part of the problems (keyboard flow, focus order, meaning of names and announcements
 // still need a person or a keyboard walk), so a clean scan is a floor, not a pass.
-// Usage: a11y-scan.mjs (--story <id> | --url <url> | --playground <name>) [--tags wcag2a,wcag2aa,wcag21aa,wcag22aa] [--include <css>] [--width 1280] [--json]
+// Usage: a11y-scan.mjs (--story <id> | --url <url> | --playground <name>) [--tags wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa] [--include <css>] [--width 1280] [--json]
 // Exit codes: 0 no violations, 1 violations found, 2 usage, 3 Playwright or axe-core is not installed, or no browser starts.
 import fs from 'node:fs';
 import path from 'node:path';

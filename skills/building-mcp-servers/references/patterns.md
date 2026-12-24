@@ -39,4 +39,6 @@ Why: instructions are paid on every request; a resource is paid only when read.
 
 ## SDK for published servers
 
-Hand-written protocol handling was fine for early tests. The published server uses the TypeScript SDK v2, so protocol changes arrive through an upgrade and not through a rewrite.
+Hand-written protocol handling was fine for early tests. The published server uses the TypeScript SDK v2 (`@modelcontextprotocol/server`, 2.6.0 on 2026-12-17), so protocol changes arrive through an upgrade and not through a rewrite. v2 implements the stateless specification 2026-07-28 and replaces the v1 package `@modelcontextprotocol/sdk` (1.32.3): a hand-written or v1 server has to drop its `initialize` handling, answer `server/discover`, and read the protocol version from each request's `_meta`.
+
+Why: a client on the new specification probes with `server/discover` first; a server that only knows `initialize` is treated as legacy, and clients without a fallback fail against it. The plugin's own eval client (`mcp-eval.mjs`) probes and falls back, so it measures both kinds.

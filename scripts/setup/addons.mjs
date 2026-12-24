@@ -24,10 +24,13 @@
 //              context-mode off, and a machine without it would lose every hook and skill. Installed with project
 //              scope when missing (marketplace first); addons.plugins.skip names the ones a project does not want.
 //   atlassian  the Atlassian Rovo MCP server: a server on the v1 endpoints (mcp.atlassian.com/v1/sse, /v1/mcp, /v1/mcp/authv2),
-//              which Atlassian retires in March 2027, is moved to https://mcp.atlassian.com/v2/mcp in the same scope; a
-//              tracker or git host connected through the Atlassian MCP with no server gets one (user scope). v2 is a new
-//              OAuth resource: each moved server needs a new login (/mcp or `claude mcp login <name>`). Servers that send
-//              their own auth headers are left on v1 with a note, as Atlassian's own upgrade script does.
+//              which Atlassian switches to v2 on 2027-03-01, is moved now to https://mcp.atlassian.com/v2/mcp in the same
+//              scope; a tracker or git host connected through the Atlassian MCP with no server gets one (user scope). An
+//              OAuth server is removed and added again, and needs a new login (/mcp or `claude mcp login <name>`), since
+//              v2 is a new OAuth resource. A server that sends its own auth headers (API token as Basic, service account
+//              key as Bearer, both documented for v2) keeps them: moveAtlassianServer rewrites only its url and type in
+//              the JSON, so no secret goes through a command line or the plan's output. v2 takes API tokens only when an
+//              org admin turns API-token auth on; the delete_jira and manage_jira groups stay OAuth-only.
 // Exit codes: 0 done or nothing to do, 1 a step failed, 2 usage.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,6 +66,20 @@ export function atlassianServers(root, { home = os.homedir(), env = process.env 
     out.push({ name, scope, url, legacy: ATLASSIAN_V1.test(url), headers: !!(cfg.headers && Object.keys(cfg.headers).length) });
   }
   return out;
+}
+
+// Moves one Atlassian server to v2 in the file of its scope, keeping every other field (its headers among them).
+// Returns true when the file changed. Claude Code reads the change at its next start or /mcp reconnect.
+export function moveAtlassianServer(root, { name, scope }, { home = os.homedir(), env = process.env } = {}) {
+  const file = scope === 'project' ? path.join(root, '.mcp.json') : env.CLAUDE_CONFIG_DIR ? path.join(path.resolve(env.CLAUDE_CONFIG_DIR), '.claude.json') : path.join(home, '.claude.json');
+  const data = readJson(file);
+  if (!data) return false;
+  const servers = scope === 'local' ? (data.projects?.[root] || data.projects?.[root.replace(/\\/g, '/')])?.mcpServers : data.mcpServers;
+  const cfg = servers?.[name];
+  if (!cfg || !ATLASSIAN_V1.test(cfg.url || '')) return false;
+  servers[name] = { ...cfg, type: 'http', url: ATLASSIAN_V2 };
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+  return true;
 }
 const usesAtlassian = (config) => [config.tracker?.connection, config.gitHost?.connection].some((c) => /atlassian|rovo/i.test(String(c || '')))
   && [config.tracker?.kind, config.gitHost?.kind].some((k) => /jira|bitbucket|confluence/i.test(String(k || '')));
@@ -129,9 +146,11 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   const enabled = { ...(readJson(path.join(claudeHome, 'settings.json'))?.enabledPlugins || {}), ...(projectSettings.enabledPlugins || {}) };
   // Present: an MCP server of that name in .mcp.json or ~/.claude.json, the package an `npx <tool> add <pkg>` installs,
-  // or the plugin a `claude plugin install <name>@...` enables.
+  // the plugin a `claude plugin install <name>@...` enables, or a plugin in the pack's `providedBy` that bundles the
+  // same server (Nx 24.2+'s nx@nx-plugins carries the Nx MCP, so adding nx-mcp too would run it twice).
   const present = (m) => {
     if (mcp[m.name] || userMcpNames.has(m.name)) return true;
+    if ((m.providedBy || []).some((id) => enabled[id])) return true;
     const add = /npx \S+ add (\S+)/.exec(m.install || '');
     if (add && deps[add[1]]) return true;
     const plug = /claude plugin install (\S+)/.exec(m.install || '');
@@ -154,12 +173,12 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
   const packs = loadPacks().filter((p) => p.mcp?.name && Object.values(config.stackSkills || {}).flat().concat((config.projects || []).flatMap((x) => [].concat(x.stackSkills ? (Array.isArray(x.stackSkills) ? x.stackSkills : Object.values(x.stackSkills).flat()) : []))).includes(p.skill));
   return {
     rtk: { bin: rtkBin, real: !!rtkReal, version: rtkBin ? runOut(rtkBin, ['--version'], { env }).out.split('\n')[0] : null, rewrite: !!rtkRewrite, globalHook: /rtk/.test(globalSettings) || fs.existsSync(path.join(claudeHome, 'hooks', 'rtk-rewrite.sh')) },
-    codegraph: { bin: cgBin, version: cgBin ? runOut(cgBin, ['--version'], { env }).out.split('\n')[0] : null, mcp: !!mcp.codegraph, index: fs.existsSync(path.join(root, '.codegraph')), promptHook, telemetry: cgBin ? !/\b(off|disabled)\b/i.test(runOut(cgBin, ['telemetry', 'status'], { env }).out) : null },
+    codegraph: { bin: cgBin, version: cgBin ? runOut(cgBin, ['--version'], { env }).out.split('\n')[0] : null, mcp: !!mcp.codegraph, index: fs.existsSync(path.join(root, '.codegraph')), promptHook, telemetry: cgBin ? !/\b(off|disabled)\b/i.test(runOut(cgBin, ['telemetry'], { env }).out) : null },
     ffmpeg: { bin: ff.bin, source: ff.source, stale: ff.stale },
     atlassian: atlassianServers(root, { home, env }),
     plugins: companions,
     pluginScope,
-    mcp: packs.map((p) => ({ name: p.mcp.name, pack: p.skill, install: p.mcp.install, present: present({ name: p.mcp.name, install: p.mcp.install }) })),
+    mcp: packs.map((p) => ({ name: p.mcp.name, pack: p.skill, install: p.mcp.install, present: present({ name: p.mcp.name, install: p.mcp.install, providedBy: p.mcp.providedBy }) })),
     remote: env.CLAUDE_CODE_REMOTE === 'true',
   };
 }
@@ -246,8 +265,8 @@ export function plan(state, config, { only = [], platform = process.platform, en
   if (want('mcp') && a.mcp.enabled) {
     const servers = state.atlassian || [];
     for (const sv of servers.filter((x) => x.legacy)) {
-      if (sv.headers) steps.push({ addon: 'mcp', kind: 'note', why: `${sv.name} (${sv.scope} scope) uses the Atlassian MCP v1 endpoint, retired in March 2027, with its own auth headers: move it to ${ATLASSIAN_V2} by hand when Atlassian documents header auth for v2` });
-      else steps.push({ addon: 'mcp', kind: 'wire', run: `claude mcp remove ${q(sv.name)} --scope ${sv.scope} && claude mcp add --transport http --scope ${sv.scope} ${q(sv.name)} ${ATLASSIAN_V2}`, why: `${sv.name} (${sv.scope} scope) uses the Atlassian MCP v1 endpoint ${sv.url}, retired in March 2027; then log in again (/mcp or \`claude mcp login ${sv.name}\`), since v2 is a new OAuth resource` });
+      if (sv.headers) steps.push({ addon: 'mcp', kind: 'wire', fn: 'moveAtlassianServer', server: { name: sv.name, scope: sv.scope }, why: `${sv.name} (${sv.scope} scope) uses the Atlassian MCP v1 endpoint ${sv.url}, switched to v2 by Atlassian on 2027-03-01; move it now: its url becomes ${ATLASSIAN_V2} and its own auth headers stay as they are (no new login). An org admin must allow API-token auth for v2; then reconnect in /mcp` });
+      else steps.push({ addon: 'mcp', kind: 'wire', run: `claude mcp remove ${q(sv.name)} --scope ${sv.scope} && claude mcp add --transport http --scope ${sv.scope} ${q(sv.name)} ${ATLASSIAN_V2}`, why: `${sv.name} (${sv.scope} scope) uses the Atlassian MCP v1 endpoint ${sv.url}, switched to v2 by Atlassian on 2027-03-01; move it now, then log in again (/mcp or \`claude mcp login ${sv.name}\`), since v2 is a new OAuth resource` });
     }
     if (!servers.length && usesAtlassian(config)) steps.push({ addon: 'mcp', kind: 'wire', run: `claude mcp add --transport http --scope user atlassian ${ATLASSIAN_V2}`, why: 'the tracker or git host connects through the Atlassian MCP and no server is set up; then log in (/mcp or `claude mcp login atlassian`)' });
   }
@@ -275,6 +294,7 @@ export function apply(root, steps, { env = process.env, home = os.homedir() } = 
   for (const s of steps) {
     if (s.kind === 'note') { done.push({ ...s, ok: true }); continue; }
     if (s.fn === 'removePromptHook') { done.push({ ...s, ok: true, changed: removePromptHook(root) }); continue; }
+    if (s.fn === 'moveAtlassianServer') { const changed = moveAtlassianServer(root, s.server, { home, env }); done.push({ ...s, ok: changed, ...(changed ? { changed } : { output: `${s.server.name} not found on a v1 endpoint in its ${s.server.scope} scope file` }) }); continue; }
     const r = spawnSync(s.run, { cwd: root, shell: true, encoding: 'utf8', env: pathEnv, timeout: 600000 });
     done.push({ ...s, ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}`.trim().slice(-600) });
     if (r.status !== 0 && s.kind === 'install') break;
@@ -303,7 +323,7 @@ if (isMain(import.meta.url)) {
       `rtk: ${state.rtk.bin ? `${state.rtk.version || 'installed'}${state.rtk.real ? '' : ' (another tool named rtk)'}${state.rtk.rewrite ? ', has rewrite' : ''}` : 'not installed'}${state.rtk.globalHook ? ', global hook on' : ''}`,
       `codegraph: ${state.codegraph.bin ? state.codegraph.version || 'installed' : 'not installed'}; MCP for this project ${state.codegraph.mcp ? 'on' : 'off'}; index ${state.codegraph.index ? 'built' : 'missing'}${state.codegraph.promptHook ? '; prompt hook on' : ''}`,
       `ffmpeg: ${state.ffmpeg.bin ? `${state.ffmpeg.bin} (${state.ffmpeg.source})` : 'not found'}${wantsFfmpeg(config) ? '' : ', not needed here (no evidence videos)'}${state.ffmpeg.stale.map((x) => `; ${x.from} points to ${x.path}, which no longer exists`).join('')}`,
-      ...state.atlassian.map((x) => `${x.name} (Atlassian MCP, ${x.scope} scope): ${x.legacy ? `v1 endpoint ${x.url}, retired in March 2027; move to ${ATLASSIAN_V2}` : x.url}`),
+      ...state.atlassian.map((x) => `${x.name} (Atlassian MCP, ${x.scope} scope): ${x.legacy ? `v1 endpoint ${x.url}, switched to v2 by Atlassian on 2027-03-01; move it now to ${ATLASSIAN_V2}${x.headers ? ' (keeps its auth headers)' : ' (then log in again)'}` : x.url}`),
       ...state.plugins.map((c) => `${c.id}: ${c.installed ? (c.enabled ? 'installed' : 'installed, turned off') : 'not installed'}${addonsConfig(config).plugins.skip.includes(c.id) ? ' (skipped by addons.plugins.skip)' : ''}`),
       ...state.mcp.map((m) => `${m.name} (${m.pack}): ${m.present ? 'on' : 'missing'}`),
     ].join('\n'));

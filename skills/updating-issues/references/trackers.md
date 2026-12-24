@@ -6,16 +6,16 @@ Use the connection in `tracker.connection`. Tool names change between server ver
 
 ### Atlassian MCP (Rovo MCP server)
 
-Endpoint `https://mcp.atlassian.com/v2/mcp` (the v1 endpoints stop in March 2027; `addons.mjs plan` moves a v1 server). In v2 only the primary tools appear by name (`getJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createJiraIssue`, `searchJiraIssuesUsingJql`); the others are found with `discover` (describe the goal) and run with `executeRead` or `executeWrite` and the operation name. A server added with `?tools=all` lists them all by name.
+Endpoint `https://mcp.atlassian.com/v2/mcp` (Atlassian switches v1 connections to v2 on 2027-03-01, and OAuth users log in again; `addons.mjs plan` moves a v1 server now). Auth: OAuth 2.1, or a header documented for v2: `Authorization: Basic base64(email:api_token)` or `Authorization: Bearer <service account key>`, once an org admin turns on API-token auth; the `delete_jira` and `manage_jira` groups are OAuth-only. In v2 only the primary tools appear by name (`getJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `listJiraIssueComments`, `createJiraIssue`, `searchJiraIssuesUsingJql`); the others are found with `discover` (describe the goal) and run with `executeRead` or `executeWrite` (or `executeDestructive`) and the operation name. A server added with `?tools=all` lists them all by name.
 
 | Purpose | Operation (v2, 2026-12) |
 |---|---|
-| Read the issue | `getJiraIssue`, `listJiraIssueComments`, `listJiraIssueRemoteIssueLinks` |
+| Read the issue | `getJiraIssue`, `listJiraIssueComments`, `listJiraIssueRemoteIssueLinks`; `downloadJiraIssueAttachment` for a file the issue holds |
 | Comment | `addOrEditJiraIssueComment` |
 | Status | `listJiraIssueTransitions`, then `transitionJiraIssue` with the transition id |
 | Link the PR or spec | `createJiraIssueRemoteIssueLink` |
 | Assign to the person | `getJiraCurrentUser` for the account id, then `editJiraIssue` with the assignee field |
-| Attach a file | `uploadAttachmentToJiraIssue` (v2 only; how it takes the file was not checked: read its schema first) |
+| Attach a file | `uploadAttachmentToJiraIssue` in the `write_jira` group (v2 only; attaches a local file, but its schema was not confirmed: read it first, and keep REST as the tested path) |
 | Checklist | a comment with the items as a list (Jira has no native task list in comments) |
 
 A v1 server (`/v1/sse`, `/v1/mcp`) had these as plain tools and no upload. When a name is missing, `discover` it before falling back.
@@ -50,13 +50,13 @@ With the Jira app for Bitbucket or GitHub installed, a branch, commit or PR titl
 | Status | a label (`gh issue edit <n> --add-label "in progress"`), `gh issue close <n>`, or a GitHub Projects field when the project uses one (`gh project item-edit`, needs the project and field ids) | labels and `PATCH .../issues/{n}` with `state` |
 | Link | `Closes #<n>` (or `Fixes`, `Resolves`) in the PR description links the PR and closes the issue when it merges into the default branch; `Refs #<n>` links without closing | same |
 | Checklist | a comment with `- [ ]` items | same |
-| Files | `gh issue comment <n> --body-file <file> --attach <image or video>` (gh 2.99+; also `gh pr comment`; images and videos only, videos up to 10 MB on free plans and 100 MB on paid ones) | no upload endpoint |
+| Files | `gh issue comment <n> --body-file <file> --attach <image or video>` (gh 2.99.0+, also on `gh issue create` and `edit` and on `gh pr create`, `edit` and `comment`; images and GIFs up to 10 MB, videos up to 10 MB on free plans and 100 MB on paid ones; checked 2026-12-23) | no upload endpoint |
 
 Write comment bodies to a file and pass `--body-file`, so quotes and newlines survive the shell.
 
 ## Linear
 
-The official MCP server (`mcp.linear.app`) reads issues, comments and changes state; a branch name with the key links the PR when the GitHub integration is on.
+The official MCP server, `https://mcp.linear.app/mcp` (`/mcp/readonly` for reads only; the `/sse` endpoint is gone), reads issues, comments and changes state. Add it with `claude mcp add --transport http linear-server https://mcp.linear.app/mcp`; it logs in with OAuth 2.1, or takes `Authorization: Bearer <API key>`. A branch name with the key links the PR when the GitHub integration is on. Checked against [Linear MCP](https://linear.app/docs/mcp) on 2026-12-23.
 
 ## GitLab
 
