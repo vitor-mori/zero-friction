@@ -14,6 +14,7 @@ import { gateSingle } from '../commits/commit.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
 import { fullCheckItems, fullCheckStatus } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
+import { records } from './records.mjs';
 
 export function remoteName(branch, config) {
   const w = config.worktree || {};
@@ -49,6 +50,8 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   if (frozen.length) problems.push(`frozen files changed (paths.frozen): ${frozen.join(', ')}; restore them, they belong to a released version`);
   // The whole of commands.fullCheck passed on this tree, not a list of checks chosen by hand. A work-in-progress push
   // the person asked for (to continue on another machine) skips it with --skip-full-check, said in the report.
+  // A consumer-facing entry of the migration buffer the release summary does not have yet (records.mjs).
+  try { for (const i of records(root, config).items.filter((x) => x.kind === 'release summary' && x.status === 'missing')) problems.push(`${i.file}: ${i.why}`); } catch {}
   for (const g of reachedGates(root, config).filter((x) => !x.done)) problems.push(`gate ${describeGate(g)} is not done: run the step, ask the person, then checks/gates.mjs done ${g.name} --by "<who agreed>"`);
   if (!skipFullCheck && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) problems.push('the full check (commands.fullCheck) has not passed on this tree: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so');
   const mirror = mirrorDiff(root, config);

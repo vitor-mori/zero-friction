@@ -992,3 +992,9 @@ Revisão da sessão "Claude e GPT model integration" no particles (0.27.0 ativa 
 
 A regra base está a poucos caracteres do limite de 10 mil do SessionStart com 15 entregas listadas; a próxima adição precisa tirar texto de outro lugar.
 
+## Resumo de release junto com o CHANGES (25/12/2026, 0.29.0)
+
+Pergunta do Vitor no DEV-1006: o RELEASE-SUMMARY.md não acompanhou o CHANGES.md, e seis mudanças ficaram de fora (uma quebra no NavService, AM/PM no time-picker, leitor de tela no datetime, barra de rolagem, erro com "Tentar de novo" no ai-chat, texto literal no dumb-chat). O `writing-changelogs` dizia para escrever o resumo só no release.
+
+Agora o resumo é o da próxima versão e acompanha o buffer entrada por entrada: cada entrada nova do `CHANGES.md` que o consumidor vê ganha sua linha no resumo, nomeando a coisa de que trata, ou é marcada `<!-- internal -->`. `records.mjs` compara as entradas que a mudança adiciona com o resumo ao lado (cobre quando o resumo cita um nome de código da entrada, como `NavService` ou `time-picker`, ou duas palavras longas dela) e marca `missing` as que faltam; a trava de saída avisa uma vez, o revisor trata como blocker e o `push.mjs` recusa até cobrir ou marcar. A comparação por palavras é aproximada: um resumo que fala da mudança com outras palavras pode precisar citar o nome do componente.
+

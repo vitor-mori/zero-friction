@@ -2,7 +2,7 @@ import test from 'node:test';
 import { createRequire } from 'node:module';
 const require_ = createRequire(import.meta.url);
 import assert from 'node:assert/strict';
-import { repo, write, run, git } from './helpers.mjs';
+import { repo, write, run, git, tmp } from './helpers.mjs';
 
 const CFG = {
   gitHost: { baseBranch: 'main', kind: 'none', mode: 'branch-only' },
@@ -111,4 +111,24 @@ test('records: a Java package split that makes package-private types public in a
   assert.equal(v.status, 'missing');
   assert.match(v.file, /AiRelay/); assert.match(v.file, /findKey/);
   assert.doesNotMatch(v.file, /AiApi/, 'a type that was already public is not new');
+});
+
+test('records: each new consumer-facing CHANGES entry needs its line in the release summary, unless marked internal; push.mjs holds it', () => {
+  const root = workspace();
+  write(root, 'RELEASE-SUMMARY.md', '# Próxima versão\n\nO select ganhou busca.\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'summary');
+  write(root, 'CHANGES.md', '# Unreleased\n\n- Breaking: `NavService.go` now returns a promise\n- `time-picker` shows AM/PM in 12-hour locales\n- Faster internal build <!-- internal -->\n');
+  let r = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout);
+  let s = r.items.find((i) => i.kind === 'release summary');
+  assert.equal(s.status, 'missing', JSON.stringify(r.items));
+  assert.match(s.why, /2 of the 2 new CHANGES\.md entries/);
+  const bare = tmp('zf-origin-'); git(bare, 'init', '-q', '--bare', '-b', 'main');
+  git(root, 'remote', 'add', 'origin', bare);
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'entries');
+  const push = run('delivery/push.mjs', { cwd: root, args: ['--json', '--dry-run'] });
+  assert.equal(push.code, 1); assert.match(push.json.problems.join(' '), /RELEASE-SUMMARY\.md: 2 of the 2/);
+  write(root, 'RELEASE-SUMMARY.md', '# Próxima versão\n\nO select ganhou busca. O `NavService` agora devolve uma promessa (quebra). O time-picker mostra AM/PM.\n');
+  r = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout);
+  s = r.items.find((i) => i.kind === 'release summary');
+  assert.equal(s.status, 'present', s.why);
 });

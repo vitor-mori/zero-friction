@@ -86,6 +86,30 @@ export function publicJava(root, start, files) {
   return added.filter((a) => !removed.has(a.name));
 }
 
+// The consumer-facing entries a change adds to a migration buffer (CHANGES.md) that the release summary next to it
+// does not mention yet. An entry marked internal (`<!-- internal -->`, `(internal)` or `[internal]`) needs no summary
+// line. An entry counts as covered when the summary names one of its code names (`NavService`, `time-picker`) or two
+// of its longer words. Six entries once reached CHANGES.md and never the summary.
+const INTERNAL = /<!--\s*internal\s*-->|\(internal\)|\[internal\]/i;
+export function addedEntries(root, start, file) {
+  const others = new Set((tryGit(['ls-files', '--others', '--exclude-standard', '--', file], root) || '').split('\n').filter(Boolean));
+  const lines = others.has(file) ? (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8').split('\n') : [])
+    : (tryGit(['diff', '-U0', start || 'HEAD', '--', file], root) || '').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1));
+  return lines.map((l) => l.match(/^\s*[-*]\s+(.+)$/)?.[1]?.trim()).filter((t) => t && !INTERNAL.test(t));
+}
+export function summaryCovers(summary, entry) {
+  const text = summary.toLowerCase();
+  const codes = [...entry.matchAll(/`([^`]+)`/g)].map((m) => m[1]).concat(entry.match(/\b[A-Za-z]+(?:[A-Z][a-z]+|[-_][a-z]+)+\b/g) || []);
+  if (codes.some((c) => text.includes(c.toLowerCase()))) return true;
+  const words = [...new Set((entry.replace(/`[^`]*`/g, ' ').toLowerCase().match(/[\p{L}]{6,}/gu) || []))];
+  return words.filter((w) => text.includes(w)).length >= 2;
+}
+export function summaryGaps(root, start, buffer, summary) {
+  const entries = addedEntries(root, start, buffer);
+  const text = fs.existsSync(path.join(root, summary)) ? fs.readFileSync(path.join(root, summary), 'utf8') : '';
+  return { entries, missing: entries.filter((e) => !summaryCovers(text, e)) };
+}
+
 export function records(root, config, { base } = {}) {
   const start = base || ownBase(root, config);
   const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
@@ -112,6 +136,18 @@ export function records(root, config, { base } = {}) {
   let commits = null;
   try { commits = resolveCommits(root, config); } catch {}
   const buffers = (() => { try { return detectBuffer(root, config); } catch { return []; } })();
+
+  // The release summary follows the migration buffer entry by entry, not only at release.
+  for (const bf of buffers.filter((x) => x.buffer).map((x) => norm(x.file)).filter((f) => inDiff.has(f))) {
+    const dir = bf.includes('/') ? bf.split('/').slice(0, -1).join('/') : '';
+    const summary = [dir && `${dir}/RELEASE-SUMMARY.md`, 'RELEASE-SUMMARY.md'].filter(Boolean).find((f) => fs.existsSync(path.join(root, f)));
+    if (!summary) continue;
+    const { entries, missing } = summaryGaps(root, start, bf, summary);
+    if (!entries.length) continue;
+    const project = configFor(config, bf, matches, root).project?.name || '(workspace)';
+    push({ kind: 'release summary', project, file: summary, status: missing.length ? 'missing' : 'present',
+      why: missing.length ? `${missing.length} of the ${entries.length} new ${bf} entries are not in it: ${missing.slice(0, 3).map((e) => `"${e.slice(0, 60)}"`).join('; ')}${missing.length > 3 ? '; …' : ''}. Add each to the summary in words for people, or mark the entry <!-- internal --> when consumers do not see it (writing-changelogs)` : `covers the ${entries.length} new ${bf} entries` });
+  }
 
   for (const [name, g] of byProject) {
     const p = g.project;
@@ -163,7 +199,7 @@ export function records(root, config, { base } = {}) {
       if (widened.length) push({ kind: 'visibility', project: name, file: widened.slice(0, 4).map((w) => w.name).join(', ') + (widened.length > 4 ? `, +${widened.length - 4}` : ''), status: 'missing',
         why: `${widened.length} new public Java type(s) or method(s) in a published library (${widened.slice(0, 3).map((w) => w.file).join(', ')}): keep them package-private where they were, and ask the person before any becomes public; a split into folders must not widen visibility` });
       const summary = [p.path && `${p.path}/RELEASE-SUMMARY.md`, 'RELEASE-SUMMARY.md'].filter(Boolean).find((f) => fs.existsSync(path.join(root, f)));
-      if (summary) push({ kind: 'release summary', project: name, file: summary, status: 'later', why: 'written at release, from the entries above (writing-changelogs)' });
+      if (summary) push({ kind: 'release summary', project: name, file: summary, status: inDiff.has(summary) ? 'present' : 'later', why: inDiff.has(summary) ? 'updated' : 'follows each consumer-facing entry of the migration buffer, and is finished at release (writing-changelogs)' });
     }
   }
 

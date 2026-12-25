@@ -36,7 +36,7 @@ First, where the project's changelog comes from: `node "${CLAUDE_PLUGIN_ROOT}/sc
 A library often keeps three texts that look alike but serve different readers, and each is written on its own; never propose merging them:
 
 - **`CHANGELOG.md`:** the project's record, read in the repository; generated from commits or change files where the project does that.
-- **`RELEASE-SUMMARY.md`:** a short human summary, reused in Storybook, issue comments and announcements.
+- **`RELEASE-SUMMARY.md`:** a short human summary, reused in Storybook, issue comments and announcements. It follows the migration buffer entry by entry (section 5), not only at release.
 - **The migration buffer or guide** (such as `CHANGES.md`, frozen per version): the steps that consumers' agents follow to migrate, shipped where those agents read them, because consumers who install the package never see the repository's `CHANGELOG.md`.
 
 For a buffer, use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Add to the unreleased part and leave frozen version sections untouched, because users and tools link to them. Follow the file's existing headings and order.
@@ -66,7 +66,9 @@ In a library project, the consumer usage skill changes only when the way to use 
 
 ## 5. Release summary (library)
 
-At release time, write `RELEASE-SUMMARY.md` next to the released package's changelog, replacing the previous one: a few paragraphs in `languages.release` that say what is new, what breaks and where the migration steps are. It is for people who will not read the changelog.
+When the project keeps `RELEASE-SUMMARY.md`, it is the summary of the coming version, kept in step with the migration buffer: in the same change that adds a consumer-facing entry to `CHANGES.md` (or the Unreleased section), add that change to the summary in words for people, naming the thing it is about (`NavService`, the time picker) so a reader and `records.mjs` can find it. An entry consumers do not see (a build or test change) is marked `<!-- internal -->` at its end and needs no summary line. `records.mjs` reports each new entry the summary does not cover as `missing`, and `push.mjs` refuses the push until it is covered or marked; six entries of one delivery once reached `CHANGES.md` and never the summary.
+
+At release time, finish it next to the released package's changelog, replacing the previous one: a few paragraphs in `languages.release` that say what is new, what breaks and where the migration steps are. It is for people who will not read the changelog.
 
 It can become a tracker issue comment and a chat notification (for example Teams) through a pipeline step; `tuning-pipelines` sets that step up. Posting it by hand to a tracker is visible to others, so it waits for the person's yes.
 
@@ -76,6 +78,7 @@ It can become a tracker issue comment and a chat notification (for example Teams
 - Each breaking entry has migration steps, and its "after" code uses names that exist in the new public API (search for them).
 - Searching the repository for the old name finds only the changelog and the migration text, unless the person chose to keep usages.
 - No entry explains internal reasons; those lines are in the spec's History.
+- `records.mjs` shows no `release summary` item as `missing`: every new consumer-facing buffer entry has its summary line or the internal mark.
 
 ## Examples
 
