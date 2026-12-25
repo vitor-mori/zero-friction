@@ -973,3 +973,22 @@ Revisão das sessões ai-providers (DEV-1006, entrega pedida "no branch atual, e
 - **Contexto e linha de tamanho.** O mapeamento de um pedido grande vai para o `researcher`; a linha de tamanho é a primeira linha da primeira mensagem.
 - **Arquivo novo sem pasta própria** (pedido do Vitor). Componentes e arquivos novos no chat e no gravitons foram criados soltos, no mesmo nível das pastas dos irmãos. A regra base, o `implementing` e o implementer pedem seguir o layout dos irmãos (pasta própria por unidade, aninhada por contexto), e a lente de regras do revisor trata arquivo solto como blocker.
 
+## Falhas da sessão de integração dos modelos (25/12/2026, 0.28.0)
+
+Revisão da sessão "Claude e GPT model integration" no particles (0.27.0 ativa desde o meio dela). Doze falhas que a 0.27.0 ainda deixava passar, corrigidas de forma genérica:
+
+1. **Passo exigido por um registro de decisão.** O ADR 0038 pedia avaliação com o modelo antes de mudar texto que o modelo lê; a sessão leu, mudou o guia, fez commit e push, e só depois perguntou. Config `gates` (`name`, `paths`, `step`, `decision`), `config.mjs for` lista os de cada arquivo, `scripts/checks/gates.mjs list|check|done --by` registra o passo por branch no diretório comum do git, a trava de saída avisa uma vez e o `push.mjs` recusa enquanto um gate alcançado não está feito. O `handling-requests` lê a seção Related das specs tocadas e os registros ligados; o setup oferece os gates a partir dos ADRs.
+2. **Pedido de layout lido errado.** "Mesmo nível do anexo" virou mover os botões errados. O `handling-requests` ganhou "Um pedido novo no meio do trabalho": linha de tamanho, item no plano, uma frase dizendo o que move e o que fica, e foto antes e depois (`shoot.mjs`).
+3. **Visibilidade no Java.** A divisão em `ai/relay` e `ai/catalog` tornou públicas classes e métodos de uma lib publicada. Regra base: no Java pasta é pacote, a divisão não pode aumentar a visibilidade, e se só `public` resolve, perguntar. `records.mjs` marca `visibility` (missing) quando a mudança adiciona tipos ou métodos públicos em Java numa lib publicada; o revisor trata como blocker sem o OK.
+4. **Lint restrito fora da lista.** A sessão escolheu à mão as checagens antes do push e deixou de fora o lint restrito, e disse "já está no master" sem rodar lá. `scripts/checks/full-check.mjs` roda todo `commands.fullCheck` e grava a passagem para a árvore do HEAD; o `push.mjs` pede essa marca quando o arquivo do projeto lista `fullCheck` (`fullCheckBeforePush`, `--skip-full-check` para um push de trabalho em andamento pedido pela pessoa). `scripts/checks/on-base.mjs` roda um comando na base num worktree temporário e diz se a falha é do branch.
+5. **Mensagem de commit atrasada.** Sete minutos parados com testes verdes esperando o agente de mensagem. `writing-commit-messages`: começar junto das checagens finais; na emenda de uma linha, a sessão escreve e roda `check`.
+6. **Base da sessão perdida na emenda.** Com um commit por branch, o amend tirava o início da sessão do branch e a trava voltava ao merge-base. `sessionBase` aceita o início quando o pai dele está no branch.
+7. **Script que grava arquivos.** `node arquivo.mjs` escapava do write-guard. Escrever um script (`.mjs`, `.js`, `.ts`, `.py`) que grava arquivos fora do projeto, ou com nome de rascunho, é recusado uma vez por sessão.
+8. **Teste rodado dentro da lib** criou `libs/gluons/dist` e quebrou o build. Regra base: rodar pela raiz, pelo runner do workspace.
+9. **Portas.** Servidores deixados para a pessoa ocupavam as portas do teste de ponta a ponta, e reiniciar a API apagou as chaves digitadas. `ports.mjs` dá `testPorts` (porta + `worktree.testPortOffset`, padrão 1000); `checking-ui`: nunca parar nem reiniciar o servidor da pessoa, e rodar o e2e no estado final.
+10. **Pedidos novos sem caminho** (layout, pastas, máscaras): ver item 2.
+11. **Nota que não bloqueia de novo** fez a sessão reenviar o relatório e repetir a pergunta três vezes. A regra base e as notas da trava pedem uma linha, sem reenviar o relatório.
+12. **Pastas.** A regra "seguir os irmãos" deixava um arquivo novo solto quando os vizinhos estavam soltos. Agora toda unidade nova ganha pasta própria, aninhada por contexto, mesmo ao lado de arquivos soltos (regra base, `implementing`, implementer, revisor).
+
+A regra base está a poucos caracteres do limite de 10 mil do SessionStart com 15 entregas listadas; a próxima adição precisa tirar texto de outro lugar.
+

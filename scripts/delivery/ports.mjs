@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, gitRoot } from '../lib/config.mjs';
-import { portsOf, writeSlot, fillPorts, playgroundUrl } from '../lib/worktrees.mjs';
+import { portsOf, testPortsOf, writeSlot, fillPorts, playgroundUrl } from '../lib/worktrees.mjs';
 import { tryGit } from '../lib/run.mjs';
 
 // The slot comes from .zf-slot; its ports are computed again from the current config, so a service added to
@@ -34,9 +34,11 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const p = currentPorts();
   const urls = currentUrls(process.cwd(), p.ports);
-  if (flags.json) console.log(JSON.stringify({ ...p, urls }));
+  const testPorts = testPortsOf(p.slot, loadConfig().config);
+  if (flags.json) console.log(JSON.stringify({ ...p, urls, testPorts }));
   else {
     console.log(`slot ${p.slot}: ${Object.entries(p.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    console.log(`test runs: ${Object.entries(testPorts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     for (const [k, v] of Object.entries(urls)) console.log(`${k}: ${v}`);
   }
 }

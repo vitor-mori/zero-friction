@@ -26,7 +26,7 @@ Specs live one folder per subject, `<paths.specs>/<area>/<subject>/spec.md`. Sea
 - **By touched files:** Grep the specs folder for the touched file names, folder names and exported symbols.
 - **By glossary:** look up the request's terms in the index of `paths.glossary`, which maps each term to the subject glossaries that define it; the spec sits next to each one.
 
-Read each found spec's "Open questions" section: a question the request depends on joins this request's questions (it counts toward the size's limit), even on a request that would otherwise be small. One the request does not touch stays where it is.
+Read each found spec's "Related" section and the decision records it links: a step one of them requires before a change (an evaluation before changing text a model reads, a review by a team) is part of this request's path, named in the path line and done before the commit. `config.mjs for <file>` lists the ones the project already wrote as `gates`; one that is only in a record's text becomes a question to add it as a gate. Read each found spec's "Open questions" section: a question the request depends on joins this request's questions (it counts toward the size's limit), even on a request that would otherwise be small. One the request does not touch stays where it is.
 
 Record what you found: zero, one or several specs. Several subjects is a sizing signal (step 3). When the same rule now applies to two or more subjects, the spec step moves it to a shared spec (`writing-specs`, "Rules shared by several subjects") whatever the size. Creating or editing specs is `writing-specs`' job, not this skill's.
 
@@ -114,6 +114,10 @@ Arguments:
 ```
 
 `deliveryDir` is the `dir` field of the delivery in `status.mjs --json`: the folder in the checkout this session works in, so the implementers in their own worktrees read the right plan. `baseBranch` is what `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of delivery/<id>` prints: `gitHost.baseBranch` unless a base is set (`worktree-base.mjs set DEV-1006`) or the session sits on another branch, so a delivery built on an issue branch starts from it and goes back into it. Add `"branchPrefix"` with `worktree.branchPrefix` only when the config sets one. `mode` is `staged` when the person asked for the work on the current branch with no commit or PR (above). `blocks` and `dependsOn` come from the plan's "Depends on" lines; `parallelReview` is true only for large deliveries that change a public API; `maxParallel` caps how many implementers run at once.
+
+## A new ask in the middle of the work
+
+A request that arrives while a delivery runs ("put it at the level of the attachment", "split these into folders") is a request: give it its own path line, add it to the plan as an item or a block, and say in one sentence how you read it before touching anything: what moves and what stays ("the send and attach buttons stay; the model, tool and effort choices move to the attachment row"). A change to a screen gets a screenshot before and after (`capturing-evidence`, `shoot.mjs --label before|after`), so the person checks the reading in a glance.
 
 ## 6. Continue an open delivery
 

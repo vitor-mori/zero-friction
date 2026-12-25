@@ -31,6 +31,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit-convention.mjs" message --typ
 - **Issue key:** where `commits.issueKey` says (default: a `Refs: PRT-130` footer). Jira links commits and PRs that mention the key.
 - **Body:** why, when the subject does not say it; wrap at 72 columns.
 
+**Timing.** When the project has its own agent or skill that writes commit messages, start it together with the final checks, not after them: one session waited seven minutes with green tests for the message. When the commit only amends the branch's one commit (`commits.landing: "single"`) with one more change line, and the project lets the session write it, add the line yourself and run `check` instead of starting that agent again.
+
 Commit with the message file through the plugin's script, which checks the message, then runs the project's own commit script when `commits.command` is set, or else `git commit -F`; with `commits.landing: "single"` it amends the branch's one commit instead of adding a second:
 
 ```bash

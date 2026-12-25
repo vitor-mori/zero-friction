@@ -32,6 +32,15 @@ export function portsFor(slot, base = 6100, per = 10, services = DEFAULT_SERVICE
 }
 export const portsOf = (slot, config = {}) => portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot, servicesOf(config));
 
+// The ports a test run starts its own servers on, apart from the servers left running for the person (a playground
+// they are trying, an API with keys they typed): each service's port plus worktree.testPortOffset (default 1000).
+// An end-to-end run that took the person's ports failed three times, and restarting their API lost what they typed.
+export function testPortsOf(slot, config = {}) {
+  const off = Number.isInteger(config.worktree?.testPortOffset) ? config.worktree.testPortOffset : 1000;
+  const ports = portsOf(slot, config);
+  return Object.fromEntries(Object.entries(ports).filter(([k, v]) => k !== 'range' && Number.isInteger(v)).map(([k, v]) => [k, v + off]));
+}
+
 // Fills {port:<service>} and {port} (the given default service) in a URL or command with this slot's ports.
 // Throws on a service the slot does not have, so a typo never opens another worktree's server.
 export function fillPorts(text, ports, defaultService = 'app') {

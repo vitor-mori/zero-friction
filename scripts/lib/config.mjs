@@ -43,7 +43,7 @@ export function defaultConfig() {
 // Three layers, lowest first: the plugin's template, the person's user file, the project's file. A later layer wins;
 // objects merge key by key, lists and strings replace. Keys that describe the project itself are read only from the
 // project file, so one person's file never changes what the team's hooks run.
-export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror'];
+export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror'];
 export const LAYERS = ['default', 'user', 'project'];
 
 // The user file: ZF_CONFIG_HOME, else %APPDATA%\zero-friction on Windows, else $XDG_CONFIG_HOME/zero-friction or
@@ -334,7 +334,15 @@ export function configFor(config, relFile, matches, root) {
     specs: root ? specsFor(root, config, rel, matches) : [],
     glossary: config.paths?.glossary || 'docs/GLOSSARY.md',
     decisions: project?.decisions || config.paths?.decisions || 'docs/adr',
+    // Steps a decision record or a spec makes mandatory for this file (gates): checks/gates.mjs and push.mjs hold them.
+    gates: gatesFor(config, rel, matches).map((g) => ({ name: g.name, step: g.step, decision: g.decision || '' })),
   };
+}
+
+// gates: [{ name, paths: [globs], step, decision }]: a step a decision record or a spec requires before a change to
+// those paths is committed, such as running a model evaluation before changing text a model reads.
+export function gatesFor(config, rel, matches) {
+  return (Array.isArray(config.gates) ? config.gates : []).filter((g) => g && g.name && g.step && Array.isArray(g.paths) && g.paths.some((p) => matches(p, rel)));
 }
 
 // Plans always live here: the workflow, the agents, the hooks and AGENTS.md name this folder.

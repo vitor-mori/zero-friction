@@ -4,7 +4,7 @@
 // branch "DEV-1234" (or "worktree-DEV-1234") reaches the remote as "<remotePrefix>DEV-1234".
 // gitHost.push, when set, is the project's own push command and runs in place of git push
 // ({branch} the local branch, {remoteBranch} the name on the remote, {force} "--force" when asked).
-// Usage: push.mjs [--force] [--dry-run] [--json]
+// Usage: push.mjs [--force] [--dry-run] [--json] [--skip-full-check]
 // Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -12,6 +12,8 @@ import { tryGit, sh } from '../lib/run.mjs';
 import { trackedDeliveryFiles } from './close-plan.mjs';
 import { gateSingle } from '../commits/commit.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
+import { fullCheckItems, fullCheckStatus } from '../checks/full-check.mjs';
+import { reachedGates, describeGate } from '../checks/gates.mjs';
 
 export function remoteName(branch, config) {
   const w = config.worktree || {};
@@ -20,7 +22,16 @@ export function remoteName(branch, config) {
 }
 
 // Everything that stops a push, as plain sentences. Empty means the branch may go.
-export function pushProblems(root, config, branch) {
+// The full check is asked for when fullCheckBeforePush is true, or when it is unset and the project's own file lists
+// commands.fullCheck (the template's placeholder "npm test" does not count).
+export function wantsFullCheck(config, layers = []) {
+  if (config.fullCheckBeforePush === false) return false;
+  if (config.fullCheckBeforePush === true) return true;
+  const project = layers.find((l) => l.name === 'project')?.values || {};
+  return !!project.commands?.fullCheck || (project.projects || []).some((p) => p.commands?.fullCheck);
+}
+
+export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true } = {}) {
   const problems = [];
   const base = config.gitHost?.baseBranch || 'main';
   const def = (tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root) || '').replace(/^origin\//, '');
@@ -36,6 +47,10 @@ export function pushProblems(root, config, branch) {
   if (single) problems.push(single);
   const frozen = frozenChanges(root, config);
   if (frozen.length) problems.push(`frozen files changed (paths.frozen): ${frozen.join(', ')}; restore them, they belong to a released version`);
+  // The whole of commands.fullCheck passed on this tree, not a list of checks chosen by hand. A work-in-progress push
+  // the person asked for (to continue on another machine) skips it with --skip-full-check, said in the report.
+  for (const g of reachedGates(root, config).filter((x) => !x.done)) problems.push(`gate ${describeGate(g)} is not done: run the step, ask the person, then checks/gates.mjs done ${g.name} --by "<who agreed>"`);
+  if (!skipFullCheck && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) problems.push('the full check (commands.fullCheck) has not passed on this tree: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so');
   const mirror = mirrorDiff(root, config);
   if (mirror.length) problems.push(`${describeMirror(mirror)}; run mirror.mjs sync and commit`);
   return problems;
@@ -51,10 +66,10 @@ export function pushCommand(root, config, branch, force) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run']);
-  const { root, config } = loadConfig();
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check']);
+  const { root, config, layers } = loadConfig();
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
-  const problems = pushProblems(root, config, branch);
+  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck: wantsFullCheck(config, layers) });
   const command = pushCommand(root, config, branch, !!flags.force);
   const result = { branch, remoteBranch: remoteName(branch, config), command, problems };
   if (problems.length) {

@@ -565,3 +565,28 @@ test('write-guard turns away an in-place shell edit once per kind, then lets a s
   assert.equal(run('hooks/write-guard.mjs', { input }).json, null, 'the second try goes through');
   assert.equal(run('hooks/write-guard.mjs', { input: { ...input, cwd: repo(), session_id: `sh2-${Date.now()}` } }).json, null, 'not in a project that is not set up');
 });
+
+test('exit-gate keeps the session start after the branch\'s one commit is amended', async () => {
+  const { sessionBase, recordSessionStart } = await import('../../scripts/lib/session-work.mjs');
+  const root = project();
+  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  write(root, 'src/old.js', 'old\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'the branch\'s one commit');
+  const sid = `amend-${Date.now()}`;
+  const start = recordSessionStart(root, sid).head;
+  write(root, 'src/new.js', 'new\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '--amend', '--no-edit');
+  const own = git(root, 'merge-base', 'main', 'HEAD');
+  assert.equal(sessionBase(root, sid, own), start, 'the amended start still counts');
+});
+
+test('write-guard asks once before a helper script that writes files is written outside the project', async () => {
+  const { editScript } = await import('../../hooks/write-guard.mjs');
+  assert.equal(editScript('/tmp/split.mjs', "fs.writeFileSync('libs/a.ts', x)"), true);
+  assert.equal(editScript('/tmp/read.mjs', "fs.readFileSync('a')"), false);
+  assert.equal(editScript('/tmp/notes.md', 'writeFileSync'), false);
+  const root = project();
+  const input = { cwd: root, session_id: `scr-${Date.now()}`, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(tmp('zf-scr-'), 'split.mjs'), content: "import fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');" } };
+  assert.equal(run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.equal(run('hooks/write-guard.mjs', { input }).json, null, 'the second try goes through');
+  const inProject = { ...input, session_id: `scr2-${Date.now()}`, tool_input: { file_path: path.join(root, 'tools/gen.mjs'), content: input.tool_input.content } };
+  assert.equal(run('hooks/write-guard.mjs', { input: inProject }).json, null, 'a real script of the project is fine');
+});
