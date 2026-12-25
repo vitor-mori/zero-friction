@@ -334,6 +334,10 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.29.0 (release summary kept with CHANGES)
+
+`records.mjs` reports each new consumer-facing `CHANGES.md` entry that the `RELEASE-SUMMARY.md` beside it does not cover (unless marked `<!-- internal -->`), and `push.mjs` holds the push on it; `writing-changelogs` keeps the summary in step with the buffer instead of writing it only at release. Unit test in `records.test.mjs`. No EDD round (no signed-in CLI in this cloud session).
+
 ## 0.28.0 (fixes from the model integration session)
 
 Twelve fixes from a review of one real session on 0.27.0, listed in `dev/SPEC.md`. Unit tests: gates hold the push until done and `config.mjs for` lists them, the full check stamps a clean tree and `push.mjs` asks for it, `on-base.mjs` tells a branch's failure from the base's (`checks.test.mjs`); the session start survives an amend, a helper script that writes files is turned away once (`hooks.test.mjs`); a Java package split that makes types public is a `visibility` record (`records.test.mjs`); test ports apart from the person's (`delivery.test.mjs`). Skill texts: gates and Related records in `handling-requests`, a new ask in the middle of the work, full check and base runs in `delivering`, commit message timing, the person's servers and test ports in `checking-ui`, folders and Java visibility in `implementing`, the implementer and the reviewer. No EDD round in this cloud session; the routing and question changes need one locally. 324 tests pass.
