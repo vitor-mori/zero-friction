@@ -29,6 +29,8 @@ In a worktree, several story servers and apps may run at once. `node "${CLAUDE_P
 
 If the server is not running, start it with the project's own command (from `package.json` scripts or the stack skill) on the slot's port.
 
+A server left running for the person (a playground they are trying, an API with keys they typed in) is theirs: never stop or restart it, which loses what they typed. A test run starts its own servers on the slot's `testPorts` (`ports.mjs --json`), passed through the environment variables the project's e2e config reads; when it cannot be pointed at other ports, ask before taking the person's. Run the e2e tests again on the final state of the change before calling it done.
+
 ## 2. Capture
 
 For each width in `ui.viewports`:

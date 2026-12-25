@@ -32,6 +32,15 @@ const EDIT_SHELL = [
   [/\bnode\b[^|;&]*\s(-e|--eval|-p|-)(\s|$)[\s\S]*\b(writeFileSync|appendFileSync|writeFile|appendFile)\b/, 'node writing files'],
   [/\bpython3?\b[\s\S]*(\bopen\([^)]*['"][wa]\+?['"]|\.write_text\(|\.write_bytes\()/, 'python writing files'],
 ];
+// A script file written only to edit others (split-chat.mjs, java-packages.mjs): it runs with `node <file>`, which
+// the shell check above cannot see into, so the script itself is caught when it is written. True when the file is a
+// script whose text writes files.
+const SCRIPT_FILE = /\.(mjs|cjs|js|ts|py)$/i;
+const WRITES_FILES = /\b(writeFileSync|appendFileSync|writeFile|appendFile|renameSync|copyFileSync|write_text|write_bytes)\b|\bopen\([^)]*['"][wa]\+?['"]/;
+export function editScript(file, content) {
+  return SCRIPT_FILE.test(file || '') && WRITES_FILES.test(content || '');
+}
+
 export function editShell(cmd) {
   const hit = EDIT_SHELL.find(([rx]) => rx.test(cmd || ''));
   return hit ? hit[1] : null;
@@ -81,6 +90,17 @@ if (isMain(import.meta.url)) {
     // Asked once per kind and session: a second try goes through, for the rare edit the tools cannot make.
     if (kind && configured && bumpCounter('edit-shell', `${input.session_id || 'nosession'}-${input.agent_id || 'main'}-${kind}`) === 1) {
       deny(`Edit files with the Edit and Write tools, not with ${kind}: the format and lint hook checks only what those tools write (base rule 6). If the edit tools really cannot make this change (hundreds of files, a binary), run the command again and say why in your report, then run the project's lint on those files.`);
+    }
+  }
+  // A helper script that writes files, outside the project or in a scratch name inside it: asked once per session.
+  if (tool === 'Write' && editScript(input.tool_input?.file_path, input.tool_input?.content)) {
+    let root = null, configured = false;
+    try { ({ root, configured } = loadConfig(cwd)); } catch {}
+    const abs = path.resolve(cwd, input.tool_input.file_path);
+    const rel = root ? path.relative(root, abs) : '..';
+    const scratch = rel.startsWith('..') || path.isAbsolute(rel) || /(^|[\\/.-])(tmp|temp|scratch)([\\/.-]|$)/i.test(rel);
+    if (configured && scratch && bumpCounter('edit-script', `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`) === 1) {
+      deny(`This script writes files, and running it would edit the project where the format and lint hook never looks (base rule 6). Make the edits with the Edit and Write tools instead. If a script really is the way (hundreds of files, a generated set), write it again and say why in your report, then run the project's lint on every file it changed.`);
     }
   }
   if (!WRITE_TOOLS.includes(tool)) process.exit(0);

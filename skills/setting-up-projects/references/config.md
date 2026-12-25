@@ -20,6 +20,8 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `paths.evidence` | briefing item 3 | empty by default: evidence goes to `.zero-friction/deliveries/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
 | `evidence` (viewports, themes, format, crop, before/after, video, audio, maxUploadMB, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme; `attachTo` follows briefing item 3; `audio.music` stays `none` unless the person asks for music (`synth` or a file the project may use); there is no narration |
 | `deliveriesInGit` | briefing item 3 | `true` or `false` |
+| `fullCheckBeforePush` | template | leave unset: on when this file lists `commands.fullCheck`; `false` only when the person wants pushes without a full pass |
+| `gates` | decision records | `[{ "name": "model-eval", "paths": ["libs/ai/guide/**"], "step": "run the model evaluation before changing what the model reads", "decision": "docs/adr/0038-model-eval.md" }]`: one per step a record requires, offered after reading the records |
 | `staleDeliveryDays` | template | keep 3 unless the person said otherwise |
 | `sizing` | template | keep the three global criteria (open decisions, a public API that breaks or only gains, blocks deliverable separately, projects affected); EDD tunes them later. A project with different risk overrides keys in its own `sizing` |
 | `gitHost.kind` | `git remote -v` | `github`, `gitlab`, `bitbucket` or `none` |

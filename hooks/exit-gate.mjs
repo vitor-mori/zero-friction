@@ -14,6 +14,7 @@ import { sessionBase, agentWrites, markAgentStopped, runningAgentWrites } from '
 import { runChangedLines, describeFindings } from '../scripts/checks/changed-lines.mjs';
 import { classify, saveLastFailure } from '../scripts/checks/known-failures.mjs';
 import { records } from '../scripts/delivery/records.mjs';
+import { reachedGates, describeGate } from '../scripts/checks/gates.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
 const input = readInput();
@@ -60,7 +61,7 @@ function startNote() {
   try {
     const slot = JSON.parse(fs.readFileSync(path.join(root, '.zf-slot'), 'utf8'));
     if (!slot.note || bumpCounter('start-note', `${key}-${slot.note}`) > 1) return;
-    block(`This worktree did not start where the plugin wanted: ${slot.note}. Say it in your report in one line, so the person knows the branch may sit on an old base. Then finish as you would.`);
+    block(`This worktree did not start where the plugin wanted: ${slot.note}. Say it in your report in one line, so the person knows the branch may sit on an old base. Then end with one line about it; do not resend your report or repeat a question.`);
   } catch {}
 }
 
@@ -75,7 +76,7 @@ function reuseCheck() {
   const text = r.text && bumpCounter('reuse', `${key}-${pairId(r.text)}`) === 1 ? r.text : '';
   if (!hits.length && !text) return;
   r = { ...r, hits, text };
-  block(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then finish as you would.`);
+  block(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then end with one line about it; do not resend your report or repeat a question.`);
 }
 
 // The records a change owes (records.mjs), once the checks pass, for the session itself: a session that went
@@ -89,7 +90,17 @@ function recordsCheck() {
   if (!missing.length) return;
   const lines = missing.slice(0, 8).map((i) => `- ${i.kind}: ${i.file}${i.project && i.project !== '(workspace)' ? ` [${i.project}]` : ''}: ${i.why}`);
   if (missing.length > 8) lines.push(`- and ${missing.length - 8} more (records.mjs lists them)`);
-  block(`This change owes records it does not have yet (this note shows once and does not block again):\n${lines.join('\n')}\n\nWrite each one now (writing-specs, recording-decisions, writing-changelogs, authoring-skills), or say in your report, in one line each, why this change does not need it. A decision record nobody asked for waits for the person's yes. Then finish as you would.`);
+  block(`This change owes records it does not have yet (this note shows once and does not block again):\n${lines.join('\n')}\n\nWrite each one now (writing-specs, recording-decisions, writing-changelogs, authoring-skills), or say in your report, in one line each, why this change does not need it. A decision record nobody asked for waits for the person's yes. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
+// A step a decision record or spec requires for these paths (config gates), named before anything is committed or
+// pushed: once per gate and session, for the session itself; push.mjs then holds the push until it is done.
+function gatesCheck() {
+  if (agentId) return;
+  let open = [];
+  try { open = reachedGates(root, config, { base: gateBase }).filter((g) => !g.done && bumpCounter('gate-step', `${key}-${g.name}`) === 1); } catch { return; }
+  if (!open.length) return;
+  block(`This change reaches a step the project requires (this note shows once):\n${open.map((g) => `- ${describeGate(g)}`).join('\n')}\n\nDo the step, or ask the person before you commit or push; record it with \`node "${PLUGIN}/scripts/checks/gates.mjs" done <name> --by "<who agreed>"\` only after their yes. End with one line about it; do not resend your report.`);
 }
 
 const failures = [];
@@ -115,7 +126,7 @@ function knownNote() {
   const ids = [...new Set(accepted.map((a) => a.id))].sort();
   if (!ids.length || bumpCounter('known', `${key}-${ids.join('-')}`) > 1) return;
   const list = [...new Map(accepted.map((a) => [a.id, a])).values()].map((a) => `- ${a.id}: ${a.reason} (accepted ${a.since}${a.by ? ` by ${a.by}` : ''}, until ${a.expires})`).join('\n');
-  block(`The checks fail only with failures the person accepted as outside this work (this note shows once and does not block again):\n${list}\n\nSay in your report, in one line, that they still fail and are handled apart. Do not try to fix them here. Then finish as you would.`);
+  block(`The checks fail only with failures the person accepted as outside this work (this note shows once and does not block again):\n${list}\n\nSay in your report, in one line, that they still fail and are handled apart. Do not try to fix them here. Then end with one line about it; do not resend your report or repeat a question.`);
 }
 // Rules held only on the lines the work added or changed (commands.changedLines), after the full checks pass.
 if (!failures.length) {
@@ -124,7 +135,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); reuseCheck(); recordsCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); recordsCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;
@@ -137,4 +148,4 @@ if (attempt > max) {
 // checkout lacks a build output the main one has) is not a reason to edit another project: two sessions once removed
 // a tool's tsconfig reference to pass this gate. Name the projects the change touches, so the session can tell.
 const touched = [...new Set(files.map((f) => configFor(config, f, matches).project?.name || '(workspace)'))].sort();
-block(`Checks failed on the files you changed (attempt ${attempt} of ${max}). Fix the cause; do not disable the check.\n\nYour change touches: ${touched.join(', ')}. If a failure is in a project outside that list, find out first whether your change caused it (a shared config file you edited, a dependency) or it fails the same way without your change, for example only in this checkout (a build output or cache the main checkout has). Fix what your change caused. Do not edit a project you were not asked to change only to make the check pass: leave it, say in the report what fails and why, and ask the person; after ${max} attempts the gate lets the turn end. If the person then decides it stays out of this work, record their decision with \`node "${PLUGIN}/scripts/checks/known-failures.mjs" add --reason "<their reason>" --by "<who decided>"\` (only after their yes, never on your own): the gate then accepts exactly those error lines for 14 days and still blocks any new one.${lapsed.length ? `\n\nA known failure accepted earlier has expired: ${[...new Set(lapsed.map((l) => `${l.id} (${l.reason}, until ${l.expires})`))].join('; ')}. Ask the person whether to renew it or fix it.` : ''}\n\n${failures.join('\n\n')}`);
+block(`Checks failed on the files you changed (attempt ${attempt} of ${max}). Fix the cause; do not disable the check.\n\nYour change touches: ${touched.join(', ')}. If a failure is in a project outside that list, find out first whether your change caused it (a shared config file you edited, a dependency) or it fails the same way without your change (\`node "${PLUGIN}/scripts/checks/on-base.mjs" "<command>"\` runs it on the base; that the line also exists there is no proof), for example only in this checkout (a build output or cache the main checkout has). Fix what your change caused. Do not edit a project you were not asked to change only to make the check pass: leave it, say in the report what fails and why, and ask the person; after ${max} attempts the gate lets the turn end. If the person then decides it stays out of this work, record their decision with \`node "${PLUGIN}/scripts/checks/known-failures.mjs" add --reason "<their reason>" --by "<who decided>"\` (only after their yes, never on your own): the gate then accepts exactly those error lines for 14 days and still blocks any new one.${lapsed.length ? `\n\nA known failure accepted earlier has expired: ${[...new Set(lapsed.map((l) => `${l.id} (${l.reason}, until ${l.expires})`))].join('; ')}. Ask the person whether to renew it or fix it.` : ''}\n\n${failures.join('\n\n')}`);

@@ -95,3 +95,20 @@ test('records: the exit gate names the missing ones once, after the checks pass,
   assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'shown once');
   assert.equal(run('hooks/exit-gate.mjs', { input: { ...input, session_id: `rec-a-${Date.now()}`, agent_id: 'a1', hook_event_name: 'SubagentStop' } }).stdout, '', 'an implementer reports; the session writes the records');
 });
+
+test('records: a Java package split that makes package-private types public in a published library is a visibility question', () => {
+  const root = repo({ ...CFG, projects: [{ name: 'gravitons', path: 'libs/gravitons', type: 'library', tags: ['npm:public'] }] });
+  write(root, 'libs/gravitons/src/ai/AiRelay.java', 'package ai;\n\nclass AiRelay {\n  String findKey() { return ""; }\n}\n');
+  write(root, 'libs/gravitons/src/ai/AiApi.java', 'package ai;\n\npublic class AiApi {}\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'ai');
+  git(root, 'checkout', '-q', '-b', 'DEV-5');
+  git(root, 'rm', '-q', 'libs/gravitons/src/ai/AiRelay.java');
+  write(root, 'libs/gravitons/src/ai/relay/AiRelay.java', 'package ai.relay;\n\npublic class AiRelay {\n  public String findKey() { return ""; }\n}\n');
+  git(root, 'mv', 'libs/gravitons/src/ai/AiApi.java', 'libs/gravitons/src/ai/api.java');
+  const r = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout);
+  const v = r.items.find((i) => i.kind === 'visibility');
+  assert.ok(v, JSON.stringify(r.items));
+  assert.equal(v.status, 'missing');
+  assert.match(v.file, /AiRelay/); assert.match(v.file, /findKey/);
+  assert.doesNotMatch(v.file, /AiApi/, 'a type that was already public is not new');
+});

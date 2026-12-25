@@ -199,3 +199,12 @@ test('close-plan marks a History row already written in the spec, so it is not a
   write(root, 'docs/specs/components/select/spec.md', '# Select\n\n## History\n\n| Date | Change | Reason | Issue |\n|---|---|---|---|\n');
   assert.equal(run('delivery/close-plan.mjs', { args: ['DLV-2', '--dry-run', '--json'], cwd: root }).json.rows[0].present, undefined);
 });
+
+test('ports gives test runs their own ports, apart from the servers left running for the person', () => {
+  const root = repo({ worktree: { portBase: 6100, portsPerSlot: 10 } });
+  const r = run('delivery/ports.mjs', { args: ['--json'], cwd: root });
+  assert.equal(r.json.ports.app, 6101);
+  assert.equal(r.json.testPorts.app, 7101);
+  const off = run('delivery/ports.mjs', { args: ['--json'], cwd: repo({ worktree: { testPortOffset: 50 } }) });
+  assert.equal(off.json.testPorts.e2e, off.json.ports.e2e + 50);
+});

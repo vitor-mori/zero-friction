@@ -23,12 +23,15 @@ const isAncestor = (root, a, b) => tryGit(['merge-base', '--is-ancestor', a, b],
 
 // The commit the gate counts from: where this session started, when that is on the branch and after `ownBase` (the
 // branch's own start); else `ownBase`. Work left uncommitted from before the session still counts, since the diff
-// runs against the working tree.
+// runs against the working tree. A project that keeps one commit per branch amends it: the start commit is then no
+// longer on the branch, but its parent is, and diffing from the old commit still gives this session's changes.
 export function sessionBase(root, sessionId, ownBase) {
   const rec = readState('session-start', sid(sessionId));
   if (!rec?.head || path.resolve(rec.root || '') !== path.resolve(root)) return ownBase;
-  if (!isAncestor(root, rec.head, 'HEAD')) return ownBase;
-  if (ownBase && !isAncestor(root, ownBase, rec.head)) return ownBase;
+  const onBranch = isAncestor(root, rec.head, 'HEAD');
+  const parent = onBranch ? null : tryGit(['rev-parse', '--verify', '--quiet', `${rec.head}^`], root);
+  if (!onBranch && !(parent && isAncestor(root, parent, 'HEAD'))) return ownBase;
+  if (ownBase && !isAncestor(root, ownBase, onBranch ? rec.head : parent)) return ownBase;
   return rec.head;
 }
 

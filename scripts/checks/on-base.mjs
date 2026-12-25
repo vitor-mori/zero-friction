@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// Runs one command on the branch's base, in a temporary worktree, to tell whether a failure is this branch's or was
+// already there. One session said a failing lint was "already on master" because the line existed there, without
+// running it there; the file had changed on the branch.
+// The base is --base, else the branch's recorded start (worktree-base.mjs record), else gitHost.baseBranch. The current
+// checkout's node_modules is linked in, so the command runs without a new install.
+// Usage: on-base.mjs "<command>" [--base <ref>] [--json]
+// Exit: 0 passes on the base (the branch caused the failure), 1 fails there too, 2 usage or no base.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig } from '../lib/config.mjs';
+import { sh, tryGit } from '../lib/run.mjs';
+import { tail } from '../lib/hookio.mjs';
+import { readStart } from '../lib/branch-start.mjs';
+
+export function baseRef(root, config, given) {
+  return given || readStart(root)?.ref || config.gitHost?.baseBranch || 'main';
+}
+
+export function runOnBase(root, config, command, { base } = {}) {
+  const ref = baseRef(root, config, base);
+  const commit = tryGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], root);
+  if (!commit) throw new Error(`No commit for the base "${ref}"; pass --base <ref>.`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-on-base-'));
+  const wt = path.join(dir, 'base');
+  if (tryGit(['worktree', 'add', '--detach', '-q', wt, commit], root) === null) throw new Error(`Could not make a worktree at ${ref}.`);
+  try {
+    const nm = path.join(root, 'node_modules');
+    if (fs.existsSync(nm) && !fs.existsSync(path.join(wt, 'node_modules'))) fs.symlinkSync(nm, path.join(wt, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    const r = sh(command, wt, 1800e3);
+    return { base: ref, commit, ok: r.ok, code: r.code, output: tail(r.output, 3000) };
+  } finally {
+    tryGit(['worktree', 'remove', '--force', wt], root);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+if (isMain(import.meta.url)) {
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
+  if (!_[0]) { console.error('Usage: on-base.mjs "<command>" [--base <ref>] [--json]'); process.exit(2); }
+  const { root, config } = loadConfig();
+  try {
+    const r = runOnBase(root, config, _[0], { base: typeof flags.base === 'string' ? flags.base : undefined });
+    if (flags.json) console.log(JSON.stringify(r, null, 2));
+    else console.log(r.ok ? `Passes on ${r.base} (${r.commit.slice(0, 8)}): the failure comes from this branch.` : `Fails on ${r.base} (${r.commit.slice(0, 8)}) too:\n${r.output}`);
+    process.exit(r.ok ? 0 : 1);
+  } catch (e) { console.error(e.message); process.exit(2); }
+}
