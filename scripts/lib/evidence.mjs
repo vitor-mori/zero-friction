@@ -6,7 +6,11 @@ import { matches } from './glob.mjs';
 
 export const EVIDENCE_DEFAULTS = {
   viewports: [],                 // empty: ui.viewports
-  themes: ['light'],             // light | dark (prefers-color-scheme emulation)
+  themes: ['light'],             // light | dark
+  // How the page switches theme. media: prefers-color-scheme only. class: a class on `target` (values.<theme>, empty
+  // for none). attribute: `name` on `target` set to values.<theme>. query: `param` added to the URL, {theme} filled
+  // (Storybook globals: "globals=theme:{theme}"). The colour scheme is emulated in every mode.
+  themeSwitch: { by: 'media', target: 'html', name: 'data-theme', values: {}, param: '' },
   imageFormat: 'png',            // png | jpeg
   jpegQuality: 80,
   fullPage: false,
@@ -40,9 +44,44 @@ export function evidenceSettings(config) {
   if (!['content', 'viewport'].includes(s.crop)) s.crop = 'content';
   if (!['side-by-side', 'separate'].includes(s.beforeAfter)) s.beforeAfter = 'side-by-side';
   if (!['tracker', 'pr', 'both', 'none'].includes(s.attachTo)) s.attachTo = 'tracker';
+  s.themeSwitch = { ...EVIDENCE_DEFAULTS.themeSwitch, ...(own.themeSwitch || {}) };
+  if (!['media', 'class', 'attribute', 'query'].includes(s.themeSwitch.by)) s.themeSwitch.by = 'media';
   s.themes = (s.themes || ['light']).filter((t) => ['light', 'dark'].includes(t));
   if (!s.themes.length) s.themes = ['light'];
   return s;
+}
+
+// The value a theme takes in the project's switch: values.<theme>, else the theme's own name (no class for light).
+export function themeValue(theme, sw) {
+  if (sw.values && Object.prototype.hasOwnProperty.call(sw.values, theme)) return String(sw.values[theme] ?? '');
+  return sw.by === 'class' && theme === 'light' ? '' : theme;
+}
+
+// The URL to open for a theme: with by "query", the param added ({theme} replaced by its value).
+export function themeUrl(url, theme, sw) {
+  if (sw.by !== 'query' || !sw.param) return url;
+  const add = sw.param.replaceAll('{theme}', encodeURIComponent(themeValue(theme, sw)));
+  const [main, hash] = url.split('#');
+  return `${main}${main.includes('?') ? '&' : '?'}${add}${hash !== undefined ? `#${hash}` : ''}`;
+}
+
+// Applies a class or attribute theme in the page, after load. Every other theme value is taken off first, so a page
+// that starts dark still turns light.
+export async function applyTheme(page, theme, sw) {
+  if (!['class', 'attribute'].includes(sw.by)) return;
+  const all = [...new Set(['light', 'dark', ...Object.keys(sw.values || {})].map((t) => themeValue(t, sw)).filter(Boolean))];
+  await page.evaluate(({ by, target, name, value, all }) => {
+    for (const el of document.querySelectorAll(target || 'html')) {
+      if (by === 'class') { for (const c of all) el.classList.remove(...c.split(/\s+/)); if (value) el.classList.add(...value.split(/\s+/)); }
+      else if (value) el.setAttribute(name, value); else el.removeAttribute(name);
+    }
+  }, { by: sw.by, target: sw.target, name: sw.name, value: themeValue(theme, sw), all });
+  await page.waitForTimeout(150);
+}
+
+// True when two files hold the same bytes (two shots that cannot differ to a reviewer).
+export function sameBytes(a, b) {
+  try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; }
 }
 
 export const slug = (s) => String(s || 'page').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'page';

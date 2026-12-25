@@ -334,6 +334,10 @@ Local runner, one run each, graded by `run-local.mjs grade`; the judge grader by
 
 The commit run found that `message --changes` split a change at a `;` inside its text and that `check` let the broken line through; both fixed in this version, with a test. `cov-ui-hooks-reviewer-worktree` checks the new "Rules applied" section only with a trace (`claude plugin eval` or `run-local.mjs cli`), not run here.
 
+## 0.30.0 ("ready" is a script's word)
+
+Nine fixes from an independent review of a visual delivery on 0.29.0, listed in `dev/SPEC.md`: `evidence.themeSwitch` and exit 4 in `shoot.mjs`, `evidence/check.mjs`, `delivery/ready.mjs` (exit gate note, push hold, review recorded by run-delivery), `checks/new-units.mjs`, History rows checked in `records.mjs` and per spec in `close-plan.mjs`, specs and release summary suggestions. Unit tests in `ready.test.mjs` and updated hook, push, workflow and delivery tests. No EDD round (no signed-in CLI in this cloud session); the skill text changes in `capturing-evidence`, `handling-requests`, `planning-deliveries` and `delivering` need one locally.
+
 ## 0.29.0 (release summary kept with CHANGES)
 
 `records.mjs` reports each new consumer-facing `CHANGES.md` entry that the `RELEASE-SUMMARY.md` beside it does not cover (unless marked `<!-- internal -->`), and `push.mjs` holds the push on it; `writing-changelogs` keeps the summary in step with the buffer instead of writing it only at release. Unit test in `records.test.mjs`. No EDD round (no signed-in CLI in this cloud session).

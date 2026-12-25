@@ -75,7 +75,7 @@ test('reuse-scan counts only added lines of an edited file', () => {
 });
 
 test('exit-gate stops once with the repeated code, then lets the turn end', () => {
-  const root = repo({ commands: { affectedChecks: [] } });
+  const root = repo({ commands: { affectedChecks: [] }, files: { unitTests: false } });
   write(root, 'src/orders.service.ts', SERVICE('Order'));
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
   write(root, 'src/customers.service.ts', SERVICE('Customer'));

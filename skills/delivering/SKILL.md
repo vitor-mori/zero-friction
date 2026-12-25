@@ -29,6 +29,8 @@ If any block file or the session reported `Public API changed: yes`, confirm two
 
 Then the records the change owes: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/records.mjs"` lists, for the changed files, the subject spec's History (in zero-friction's format and in the spec formats the project already keeps, such as OpenSpec or Spec Kit), a decision record for a tool or workspace decision, the changelog the project uses, the consumers' migration buffer (`CHANGES.md`), a library's usage skill, the release summary (written at release, not now) and stack skills that name a changed file. Each `missing` item is written now (`writing-specs`, `recording-decisions`, `writing-changelogs`, `authoring-skills`) or gets one line in the report saying why this change does not need it; each `check` item is read and updated only when its text no longer holds. A decision record waits for the person's yes when nobody asked for it (`recording-decisions`, "Who records it, and when").
 
+For a delivery with a plan folder, `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ready.mjs" <id>` must exit 0 before the push: the plan's items done, decisions recorded, blocks done, the final review recorded, and the files and evidence complete. `push.mjs` holds a branch that carries a delivery that is not ready; `--wip` is only for a work-in-progress push the person asked for (to go on from another machine), said in the report.
+
 Verify: every command exits 0 on the current `HEAD`, and `records.mjs` shows no `missing` item without its line in the report.
 
 ## 2. Plan folder out of the branch

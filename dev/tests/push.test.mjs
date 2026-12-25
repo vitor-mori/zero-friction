@@ -108,7 +108,10 @@ test('write guard refuses an edit to a frozen file and lets a new one through', 
 test('push.mjs carries a committed plan when deliveriesInGit is on, and refuses it when off; the PR check still holds it', () => {
   const on = withOrigin({ deliveriesInGit: true }, 'DEV-8');
   commit(on.root, '.zero-friction/deliveries/DEV-8/plan.md', '# DEV-8 Work');
-  const pushed = run('delivery/push.mjs', { args: ['--json'], cwd: on.root });
+  const held = run('delivery/push.mjs', { args: ['--json'], cwd: on.root });
+  assert.equal(held.code, 1, 'an open delivery that is not ready does not go as is');
+  assert.match(held.json.problems.join(' '), /delivery DEV-8 not ready: review: no final review recorded/);
+  const pushed = run('delivery/push.mjs', { args: ['--json', '--wip'], cwd: on.root });
   assert.equal(pushed.code, 0, pushed.stdout + pushed.stderr);
   assert.ok(git(on.bare, 'ls-tree', '-r', '--name-only', 'DEV-8').includes('.zero-friction/deliveries/DEV-8/plan.md'), 'the plan reached the remote');
   assert.equal(run('delivery/close-plan.mjs', { args: ['--check'], cwd: on.root }).code, 1, 'the PR waits until the plan is out');

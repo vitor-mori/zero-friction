@@ -515,7 +515,7 @@ test('known failures: the record matches the same error from another worktree pa
 
 // ---- exit-gate: what one session and its agents wrote ----
 test('exit-gate counts from where the session started on a branch with no recorded start', () => {
-  const root = project();
+  const root = project({ files: { unitFolders: false } });
   git(root, 'checkout', '-q', '-b', 'DEV-1006');
   write(root, 'src/old.js', 'TYPEERR\n');
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'issue work from before the session');

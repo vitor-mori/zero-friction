@@ -102,6 +102,7 @@
     "mask": [],
     "disableAnimations": true
   },
+  "files": { "unitFolders": true, "unitTests": true, "exclude": [], "maxLines": {} },
   "addons": {
     "rtk": { "enabled": false, "mode": "auto" },
     "codegraph": { "enabled": true, "promptHook": false, "telemetry": false },
