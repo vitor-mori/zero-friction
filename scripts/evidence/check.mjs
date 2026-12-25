@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Checks that a delivery's evidence folder holds what the config's `evidence` settings ask for, before the delivery is
+// called ready: before and after of every story or page shot, at every viewport and theme; one side-by-side image per
+// pair (beforeAfter: side-by-side); the note; the video and contact sheet when a video script was written. It also
+// names shots that cannot show what their name says: light and dark the same image (the theme never reached the page)
+// and before and after the same image (the shot does not show the change). A delivery once went out with every "dark"
+// shot light, no before, no pair image, no note and no video.
+// Each item is `missing` (make it before saying ready) or `check` (look at it, or say in the report why it is fine).
+// Usage: check.mjs --id <delivery> [--visual] [--json]. --visual: the change is visual (visual-changes.mjs exit 0), so
+// an empty folder is missing. Exit 1 when an item is missing.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig, evidenceDir } from '../lib/config.mjs';
+import { evidenceSettings, parseShot, shotName, sameBytes } from '../lib/evidence.mjs';
+
+const VIDEO = /^(video|flow)--.+\.(mp4|webm|gif|mov|png)$/i;
+
+export function checkEvidence(dir, settings, { visual = false } = {}) {
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  const items = [];
+  const add = (status, what, fix) => items.push({ status, what, fix });
+  const shots = files.map((f) => ({ f, p: parseShot(f) })).filter((x) => x.p);
+  const has = new Set(files);
+  if (!shots.length) {
+    if (visual && !files.some((f) => VIDEO.test(f))) add('missing', 'no screenshots for a visual change', 'shoot.mjs --label before and --label after for each story or page the change touches');
+    return { dir, items, targets: [] };
+  }
+  const ext = settings.imageFormat;
+  const targets = [...new Set(shots.map((x) => x.p.target))].sort();
+  const anyBefore = shots.some((x) => x.p.label === 'before');
+  for (const t of targets) {
+    const own = shots.filter((x) => x.p.target === t);
+    const e = own[0].p.ext === 'jpg' ? 'jpeg' : own[0].p.ext || ext;
+    const want = (label) => settings.viewports.flatMap((w) => settings.themes.map((th) => ({ w, th, name: shotName(label, t, w, th, e) })));
+    const before = own.some((x) => x.p.label === 'before');
+    for (const label of ['before', 'after']) {
+      if (label === 'before' && !before) {
+        if (anyBefore) add('check', `${t}: no before shots`, 'a new story has none; otherwise shoot.mjs --label before from the base branch');
+        else add('missing', `${t}: no before shots (no story has any)`, 'shoot.mjs --label before --base <the base branch story server> for each story, so each after has its before');
+        continue;
+      }
+      const gaps = want(label).filter((x) => !has.has(x.name));
+      if (gaps.length) add('missing', `${t}: ${label} missing at ${gaps.map((x) => `${x.w} ${x.th}`).join(', ')}`, `shoot.mjs --label ${label} for ${t}: every viewport and theme in the settings`);
+    }
+    if (settings.beforeAfter === 'side-by-side' && before) {
+      const unpaired = want('after').filter((x) => has.has(x.name) && has.has(x.name.replace(/^after--/, 'before--')) && !has.has(x.name.replace(/^after--/, 'pair--')));
+      if (unpaired.length) add('missing', `${t}: ${unpaired.length} before/after pair(s) not composed`, 'compose.mjs --id <delivery>');
+    }
+  }
+  // Shots that cannot show what their name says.
+  const themed = shots.filter((x) => x.p.theme === 'light' && has.has(x.f.replace(/--light\.(\w+)$/, '--dark.$1')));
+  const sameTheme = themed.filter((x) => sameBytes(path.join(dir, x.f), path.join(dir, x.f.replace(/--light\.(\w+)$/, '--dark.$1'))));
+  if (sameTheme.length && sameTheme.length === themed.length) add('missing', `light and dark are the same image in all ${themed.length} shot(s)`, 'the theme never reached the page: set evidence.themeSwitch to how the project switches it (a class, an attribute, a story global) and shoot again');
+  else if (sameTheme.length) add('check', `light and dark are the same image: ${sameTheme.slice(0, 4).map((x) => x.f).join(', ')}${sameTheme.length > 4 ? ', …' : ''}`, 'say in the note that these look the same in both themes, or fix the theme switch');
+  const sameChange = shots.filter((x) => x.p.label === 'after' && has.has(x.f.replace(/^after--/, 'before--')) && sameBytes(path.join(dir, x.f), path.join(dir, x.f.replace(/^after--/, 'before--'))));
+  if (sameChange.length) add('check', `before and after are the same image: ${sameChange.slice(0, 4).map((x) => x.f).join(', ')}${sameChange.length > 4 ? ', …' : ''}`, 'open each one: it should show the change its name says; shoot the state that shows it (a story, an args value, the opened panel) or leave the pair out');
+  if (!has.has('note.md')) add('missing', 'no note', 'note.mjs --id <delivery> --summary "<what changed and where to look>"');
+  if (has.has('script.json') && settings.video.enabled) {
+    const videos = files.filter((f) => VIDEO.test(f));
+    if (!videos.length) add('missing', 'a video script was written but there is no video', 'record.mjs --id <delivery> --script <evidence folder>/script.json');
+    else if (settings.video.sheet && /^video--/.test(videos.join(' ')) && !files.some((f) => /^sheet--/.test(f))) add('check', 'video without a contact sheet', 'record it again with video.sheet on and read the sheet');
+  }
+  return { dir, items, targets };
+}
+
+export function describeEvidence(r) {
+  if (!r.items.length) return `Evidence complete (${r.targets.length} stor${r.targets.length === 1 ? 'y' : 'ies'} or pages).`;
+  return r.items.map((i) => `${i.status.padEnd(7)} ${i.what} → ${i.fix}`).join('\n');
+}
+
+if (isMain(import.meta.url)) {
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'visual']);
+  if (typeof flags.id !== 'string') { console.error('Usage: check.mjs --id <delivery> [--visual] [--json]'); process.exit(2); }
+  const { root, config } = loadConfig();
+  const dir = evidenceDir(root, config, flags.id);
+  const r = checkEvidence(dir, evidenceSettings(config), { visual: !!flags.visual });
+  const out = { ...r, dir: path.relative(root, dir).split(path.sep).join('/') };
+  console.log(flags.json ? JSON.stringify(out, null, 2) : describeEvidence(out));
+  process.exit(r.items.some((i) => i.status === 'missing') ? 1 : 0);
+}

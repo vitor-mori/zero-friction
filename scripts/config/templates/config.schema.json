@@ -261,6 +261,17 @@
         "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" }
       }
     },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Checks on the files a change adds (checks/new-units.mjs, the exit gate, ready.mjs)",
+      "properties": {
+        "unitFolders": { "type": "boolean", "description": "A new unit in a folder that already existed must sit in a folder of its own (default true; TypeScript, JavaScript, Vue, Svelte and Dart)" },
+        "unitTests": { "type": "boolean", "description": "A new file that exports code needs a test file named after it (default true)" },
+        "exclude": { "type": "array", "items": { "type": "string" }, "description": "Globs left out of both checks (generated code, fixtures)" },
+        "maxLines": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 }, "description": "glob -> the most lines a file may have, the limit a project skill states when no lint rule holds it" }
+      }
+    },
     "evidence": {
       "type": "object",
       "description": "How proof of a change is captured and attached. Every field is optional; skills/capturing-evidence/references/settings.md explains each",
@@ -268,6 +279,14 @@
       "properties": {
         "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Widths in px, one screenshot per width. Empty: ui.viewports, or 375 and 1280" },
         "themes": { "type": "array", "items": { "enum": ["light", "dark"] } },
+        "themeSwitch": { "type": "object", "additionalProperties": false, "description": "How the page switches theme for the light and dark shots. media (default): prefers-color-scheme only; class: a class on target; attribute: name on target; query: param added to the URL ({theme} filled). The colour scheme is emulated in every mode",
+          "properties": {
+            "by": { "enum": ["media", "class", "attribute", "query"] },
+            "target": { "type": "string", "description": "CSS selector of the element that carries the class or attribute (default html; body, or the story root)" },
+            "name": { "type": "string", "description": "Attribute name for by attribute (default data-theme)" },
+            "values": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The class or attribute value per theme, e.g. { \"dark\": \"dark-theme\" }; empty string for none. Default: the theme's name, and no class for light" },
+            "param": { "type": "string", "description": "For by query: what to add to the URL, e.g. globals=theme:{theme} for a Storybook theme global" }
+          } },
         "imageFormat": { "enum": ["png", "jpeg"] },
         "jpegQuality": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Used with imageFormat jpeg (default 80)" },
         "crop": { "enum": ["content", "viewport"] },

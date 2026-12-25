@@ -52,7 +52,8 @@ For a small request, the only edit is usually the History row. If the default co
 - Date of the change in `YYYY-MM-DD`.
 - Change: one line, what is different now.
 - Reason: one line, why. This is the part nobody can recover later from the diff. Take it from the request, the issue or the conversation; when none of them gives one, write what the change does for the people who use it ("darker default for better contrast" if contrast was mentioned, otherwise "requested default color change"). Never stop to ask only for a History reason: the person can edit the row when they review.
-- Issue: the tracker key (`tracker.issuePattern`) or `-`.
+- Issue: the tracker key (`tracker.issuePattern`), also when the delivery is named otherwise and its branch or start branch carries the key (a worktree made from DEV-1006); `-` only when no key exists.
+- Each subject's row says what changed in that subject: the same sentence copied into several specs tells nobody what changed where. `records.mjs` counts a spec as done only when its History table gains a row, and names a row without the issue key and rows repeated across specs.
 - Rows are appended at the bottom, oldest first. Past rows are never edited; a correction is a new row.
 - When the change follows an ADR, the Change cell links it: `lint moves to oxlint (decisions/0001-oxlint-instead-of-eslint.md)`.
 

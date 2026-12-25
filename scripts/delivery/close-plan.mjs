@@ -8,6 +8,7 @@ import { loadConfig, deliveryDir, DELIVERIES } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { clearBase } from '../lib/worktree-base.mjs';
+import { issueKeyOf } from './records.mjs';
 
 export function trackedDeliveryFiles(root, config) {
   const rel = DELIVERIES;
@@ -17,15 +18,27 @@ export function trackedDeliveryFiles(root, config) {
   return [...new Set([...head.split('\n'), ...staged.split('\n')].filter((f) => f && !deletedStaged.has(f)))];
 }
 
-export function historyRows(d, date, config) {
+// The Issue column: the delivery id when it is an issue key, else the plan's "Issue:" line, else the key in the
+// branch or the branch it started from (a worktree made from DEV-1006 works for DEV-1006), else the delivery id, so
+// a row always says which work wrote it.
+export function historyRows(d, date, config, { issueKey = '' } = {}) {
   let pattern = /^[A-Z][A-Z0-9]+-\d+$/;
   try { if (config?.tracker?.issuePattern) pattern = new RegExp(`^(?:${config.tracker.issuePattern})$`); } catch {}
-  const issue = pattern.test(d.id) ? d.id : '-';
-  // The plan's Reason line says why; without it, the State summary with the block prefixes taken out.
+  const issue = pattern.test(d.id) ? d.id : (d.issue || issueKey || d.id);
+  // The plan's Reason line says why; without it, the State summary with the block prefixes taken out. A spec of its
+  // own gets its own line ("Reason (components/select): ..."), so two specs do not get the same row.
   const summary = (d.state['Summary'] || '').split('\n')[0].replace(/(^|\s)[\w.-]+ \([\w-]+\):\s*/g, '$1').trim();
   const reason = d.reason || (summary && summary !== 'not started' ? summary : '') || '-';
   const specs = d.specs.length ? d.specs : ['<subject spec>'];
-  return specs.map((spec) => ({ spec, row: [date, d.title || d.id, reason, issue] }));
+  const rows = specs.map((spec) => ({ spec, row: [date, (d.specChanges || {})[spec] || d.title || d.id, (d.specReasons || {})[spec] || reason, issue] }));
+  if (rows.length > 1 && new Set(rows.map((r) => r.row.slice(1, 3).join('|'))).size < rows.length) for (const r of rows) r.same = true;
+  return rows;
+}
+
+// "Issue:", "Change (<spec>):" and "Reason (<spec>):" lines of a plan.
+export function planRowParts(plan) {
+  const per = (word) => Object.fromEntries([...plan.matchAll(new RegExp(`^${word} \\(([^)]+)\\):[ \\t]*(.+)$`, 'gm'))].map((m) => [m[1].trim(), m[2].trim()]));
+  return { issue: (plan.match(/^Issue:[ \t]*(\S+)/m) || [])[1] || '', specReasons: per('Reason'), specChanges: per('Change') };
 }
 
 // A History row for this delivery that is already in the spec (written during the work, as the small path does):
@@ -49,14 +62,16 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   // The checkout that holds the plan: git and the backlog item are read there, not in another worktree.
   const home = path.resolve(dir, '..', '..', '..');
   if (!fs.existsSync(path.join(dir, 'plan.md'))) throw new Error(`No delivery ${id} at ${dir}`);
-  const d = readDelivery(dir);
+  const d = { ...readDelivery(dir), ...planRowParts(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8')) };
+  let issueKey = '';
+  try { issueKey = issueKeyOf(home, config); } catch {}
   const problems = [];
   if (d.items.open) problems.push(`${d.items.open} item(s) still open`);
   if (d.pending.length) problems.push(`${d.pending.length} pending decision(s)`);
   const notDone = d.blocks.filter((b) => b.status !== 'done');
   if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
-  if (problems.length && !force) return { closed: false, problems, rows: markPresentRows(home, config, historyRows(d, date, config)) };
-  const rows = markPresentRows(home, config, historyRows(d, date, config));
+  if (problems.length && !force) return { closed: false, problems, rows: markPresentRows(home, config, historyRows(d, date, config, { issueKey })) };
+  const rows = markPresentRows(home, config, historyRows(d, date, config, { issueKey }));
   // A delivery started from a backlog item deletes the item in the same PR.
   const backlogRel = (fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').match(/^Backlog:\s*(\S+)\s*$/m) || [])[1] || '';
   const backlogFile = backlogRel ? path.join(home, backlogRel) : '';
@@ -92,6 +107,7 @@ if (isMain(import.meta.url)) {
       if (!r.closed && !r.dryRun) console.log(`Not closed: ${r.problems.join('; ')}. Use --force only if the person agreed.`);
       console.log(`${r.dryRun ? 'Would add' : r.closed ? 'Add' : 'Rows to add later'} these History rows:`);
       for (const x of r.rows) console.log(x.present ? `- ${x.spec}: already has a row for this delivery; do not add it again` : `- ${x.spec}: | ${x.row.join(' | ')} |`);
+      if (r.rows.some((x) => x.same && !x.present)) console.log('These rows say the same in every spec: write in each what changed in that subject (or put "Change (<spec>):" and "Reason (<spec>):" lines in the plan).');
       if (r.backlog) console.log(`${r.dryRun ? 'Would delete' : r.closed ? 'Deleted' : 'Will delete'} the backlog item ${r.backlog}; commit the deletion with the History rows.`);
     }
     process.exit(r.closed || r.dryRun ? 0 : 1);

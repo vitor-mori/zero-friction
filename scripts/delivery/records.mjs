@@ -16,7 +16,8 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, configFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { changedFiles, tryGit } from '../lib/run.mjs';
-import { ownBase } from '../lib/branch-start.mjs';
+import { ownBase, currentBranch, resolveStart } from '../lib/branch-start.mjs';
+import { evidenceSettings, visualFiles } from '../lib/evidence.mjs';
 import { detectDocs } from '../docs/detect-docs.mjs';
 import { resolve as resolveCommits, detectBuffer } from '../commits/commit-convention.mjs';
 
@@ -110,6 +111,46 @@ export function summaryGaps(root, start, buffer, summary) {
   return { entries, missing: entries.filter((e) => !summaryCovers(text, e)) };
 }
 
+// The History rows a change adds to a spec: table rows under its History heading (History, Histórico, Historial) that
+// the diff adds. A spec edited with no new row was once reported as "History updated".
+const HISTORY = /^#{1,6}\s*(history|hist[óo]rico|historial|changelog)\b/i;
+export function historyRowsAdded(root, start, file) {
+  if (!fs.existsSync(path.join(root, file))) return [];
+  const text = fs.readFileSync(path.join(root, file), 'utf8').split('\n');
+  const others = new Set((tryGit(['ls-files', '--others', '--exclude-standard', '--', file], root) || '').split('\n').filter(Boolean));
+  const fresh = others.has(file) ? new Set(text) : new Set(added(root, start, file));
+  const rows = [];
+  let inHistory = false;
+  for (const l of text) {
+    if (/^#{1,6}\s/.test(l)) { inHistory = HISTORY.test(l); continue; }
+    if (!inHistory || !l.trim().startsWith('|') || /^\|[\s:|-]+\|?\s*$/.test(l.trim())) continue;
+    if (fresh.has(l)) rows.push(l.trim());
+  }
+  // The header row of a new table is not a History entry.
+  return rows.filter((r, i) => !(i === 0 && others.has(file) && /\|\s*(date|data|fecha)\s*\|/i.test(r)));
+}
+
+// The issue key of the current work: the branch name, else the branch it started from (DEV-1006 for a worktree made
+// from it), matched against tracker.issuePattern (or KEY-123).
+export function issueKeyOf(root, config) {
+  let rx = /\b[A-Z][A-Z0-9]+-\d+\b/;
+  try { if (config?.tracker?.issuePattern) rx = new RegExp(config.tracker.issuePattern); } catch {}
+  for (const name of [currentBranch(root), resolveStart(root)?.ref]) { const m = name && String(name).match(rx); if (m) return m[0]; }
+  return '';
+}
+
+// Inputs and properties a component file adds (Angular @Input/@Output and signal input/output/model, Lit @property,
+// Vue defineProps keys, Svelte export let), for the check that the spec names each.
+const PROP_PATTERNS = [
+  /@(?:Input|Output)\([^)]*\)\s*(?:set\s+)?(\w+)/, /^\s*(?:readonly\s+)?(\w+)\s*=\s*(?:input|output|model)(?:\.required)?\s*[<(]/,
+  /@property\([^)]*\)\s*(?:declare\s+|accessor\s+)?(\w+)/, /^\s*export\s+let\s+(\w+)/,
+];
+export function addedProps(lines) {
+  const out = new Set();
+  for (const l of lines) for (const rx of PROP_PATTERNS) { const m = l.match(rx); if (m && m[1] && m[1].length > 2) out.add(m[1]); }
+  return [...out];
+}
+
 export function records(root, config, { base } = {}) {
   const start = base || ownBase(root, config);
   const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
@@ -123,6 +164,8 @@ export function records(root, config, { base } = {}) {
 
   // Per project the code touches.
   const byProject = new Map();
+  const key = issueKeyOf(root, config);
+  const historyBySpec = new Map();
   for (const f of code) {
     const c = configFor(config, f, matches, root);
     const key = c.project?.name || '(workspace)';
@@ -160,8 +203,38 @@ export function records(root, config, { base } = {}) {
       specs.push(...allSpecs.filter((s) => names.has(s.split('/').slice(-2, -1)[0])));
     }
     for (const s of specs) {
-      push({ kind: 'spec', project: name, file: s, status: inDiff.has(s) ? 'present' : 'missing',
-        why: inDiff.has(s) ? 'History updated' : `${g.files.length} file(s) of ${name} changed; a History row when behavior, API, build or a default changed (writing-specs)` });
+      const rows = inDiff.has(s) ? historyRowsAdded(root, start, s) : [];
+      const noKey = key && rows.length && !rows.some((r) => r.includes(key));
+      push({ kind: 'spec', project: name, file: s, status: !inDiff.has(s) || !rows.length ? 'missing' : noKey ? 'check' : 'present',
+        why: !inDiff.has(s) ? `${g.files.length} file(s) of ${name} changed; a History row when behavior, API, build or a default changed (writing-specs)`
+          : !rows.length ? 'the spec changed but its History table has no new row: add one (date, what changed in this subject, why, issue) (writing-specs)'
+          : noKey ? `${rows.length} new History row(s), none with the issue key ${key}: put it in the Issue column` : `${rows.length} new History row(s)` });
+      if (rows.length) historyBySpec.set(s, rows);
+    }
+    // A component changed with no spec at all: name it, so the person decides whether the subject gets one.
+    const ui = visualFiles(g.files, evidenceSettings(config)).filter((f) => !TEST.test(f) && !/\.(css|scss|sass|less|svg)$/.test(f));
+    if (!specs.length && ui.length) {
+      const subject = ui[0].split('/').slice(-2, -1)[0] || ui[0].split('/').pop().split('.')[0];
+      push({ kind: 'spec', project: name, file: `${specsDir}/<area>/${subject}/spec.md`, status: 'check',
+        why: `no spec found for ${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', …' : ''}: write one when the subject has behavior or API people rely on (writing-specs), or say in the report why it needs none` });
+    }
+    // Inputs or properties the change adds that the subject's spec does not name yet, per spec: the one whose subject
+    // folder names the changed file, else every spec of the project.
+    if (specs.length) {
+      const unnamedBySpec = new Map();
+      for (const f of g.files.filter((x) => /\.(ts|tsx|js|jsx|vue|svelte)$/.test(x) && !TEST.test(x))) {
+        const props = addedProps(added(root, start, f));
+        if (!props.length) continue;
+        const segs = new Set([...f.split('/').slice(0, -1), f.split('/').pop().split('.')[0]]);
+        const own = specs.filter((x) => segs.has(x.split('/').slice(-2, -1)[0]));
+        const list = own.length ? own : specs;
+        const text = list.map((x) => { try { return fs.readFileSync(path.join(root, x), 'utf8'); } catch { return ''; } }).join('\n');
+        for (const p of props.filter((x) => !text.includes(x))) { const k = list[0]; if (!unnamedBySpec.has(k)) unnamedBySpec.set(k, new Set()); unnamedBySpec.get(k).add(p); }
+      }
+      for (const [spec, set] of unnamedBySpec) {
+        const unnamed = [...set];
+        push({ kind: 'spec property', project: name, file: spec, status: 'check', why: `new input(s) or propert(ies) the spec does not name: ${unnamed.slice(0, 6).join(', ')}${unnamed.length > 6 ? ', …' : ''}: describe each in the spec's API section, or say why it is internal` });
+      }
     }
     // Spec formats the project already keeps (OpenSpec, Spec Kit, mattpocock, its own folders): candidates that name
     // the project, so a format kept beside zero-friction's is not left behind.
@@ -199,9 +272,20 @@ export function records(root, config, { base } = {}) {
       if (widened.length) push({ kind: 'visibility', project: name, file: widened.slice(0, 4).map((w) => w.name).join(', ') + (widened.length > 4 ? `, +${widened.length - 4}` : ''), status: 'missing',
         why: `${widened.length} new public Java type(s) or method(s) in a published library (${widened.slice(0, 3).map((w) => w.file).join(', ')}): keep them package-private where they were, and ask the person before any becomes public; a split into folders must not widen visibility` });
       const summary = [p.path && `${p.path}/RELEASE-SUMMARY.md`, 'RELEASE-SUMMARY.md'].filter(Boolean).find((f) => fs.existsSync(path.join(root, f)));
-      if (summary) push({ kind: 'release summary', project: name, file: summary, status: inDiff.has(summary) ? 'present' : 'later', why: inDiff.has(summary) ? 'updated' : 'follows each consumer-facing entry of the migration buffer, and is finished at release (writing-changelogs)' });
+      const seen = visualFiles(g.files, evidenceSettings(config)).filter((f) => !TEST.test(f));
+      if (summary) push({ kind: 'release summary', project: name, file: summary, status: inDiff.has(summary) ? 'present' : seen.length ? 'check' : 'later',
+        why: inDiff.has(summary) ? 'updated' : seen.length ? `people will see a change (${seen.slice(0, 3).join(', ')}${seen.length > 3 ? ', …' : ''}): the summary says what looks or behaves differently, in words for people, unless the change is invisible to consumers (writing-changelogs)` : 'follows each consumer-facing entry of the migration buffer, and is finished at release (writing-changelogs)' });
     }
   }
+
+  // The same History text in several specs: each subject's row says what changed in that subject.
+  const byText = new Map();
+  for (const [spec, rows] of historyBySpec) for (const r of rows) {
+    const t = r.split('|').map((c) => c.trim()).filter(Boolean).slice(1).join(' | ');
+    if (!byText.has(t)) byText.set(t, []);
+    byText.get(t).push(spec);
+  }
+  for (const [t, list] of byText) if (list.length > 1) push({ kind: 'history text', project: '(workspace)', file: list.join(', '), status: 'check', why: `the same History row in ${list.length} specs ("${t.slice(0, 70)}"): write in each what changed in that subject` });
 
   // A tool or workspace decision: workspace-wide files, or executors, builders and dependencies the change swaps.
   const ws = files.filter((f) => WORKSPACE.test(f));

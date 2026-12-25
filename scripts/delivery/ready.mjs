@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// What still stands between a delivery and the word "ready" (to test, to review, to merge), in one list: the plan's
+// open items, pending decisions and blocks not done; a breaking change without the person's OK recorded in the plan;
+// the final review not recorded, or older than the last change; the records the change owes (records.mjs); new files
+// without a folder or test of their own (checks/new-units.mjs); and the evidence the config asks for when the change is
+// visual (evidence/check.mjs). A delivery was once reported ready with 26 open items, decisions the person had already
+// taken still pending, a block not done, no final review and half of its evidence.
+//
+// Each item is `missing` (do it, or report the delivery as not ready and say what is open) or `check`.
+// Usage:
+//   ready.mjs <id> [--dir <delivery folder>] [--json]          exit 1 while an item is missing
+//   ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <delivery folder>]
+//     records the final review in the plan's State (run-delivery calls it after its review; the main session after
+//     its own reviewer agent)
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, isMain } from '../lib/args.mjs';
+import { loadConfig, deliveryDir, evidenceDir } from '../lib/config.mjs';
+import { readDelivery } from '../lib/delivery.mjs';
+import { changedFiles } from '../lib/run.mjs';
+import { ownBase } from '../lib/branch-start.mjs';
+import { evidenceSettings, visualFiles } from '../lib/evidence.mjs';
+import { records } from './records.mjs';
+import { newUnits } from '../checks/new-units.mjs';
+import { checkEvidence } from '../evidence/check.mjs';
+
+// A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
+const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
+const REVIEWED = /^Reviewed:[ \t]*(\S+)(.*)$/m;
+
+export function reviewedAt(plan) {
+  const m = plan.match(REVIEWED);
+  if (!m) return null;
+  const t = Date.parse(m[1]);
+  return Number.isNaN(t) ? null : { at: t, text: `${m[1]}${m[2]}`.trim() };
+}
+
+// Writes or replaces the plan's "Reviewed:" line in its State section.
+export function markReviewed(planFile, { by = 'reviewer', findings, now = new Date() } = {}) {
+  let text = fs.readFileSync(planFile, 'utf8');
+  const line = `Reviewed: ${now.toISOString().replace(/\.\d{3}Z$/, 'Z')} by ${by}${findings !== undefined && findings !== '' ? `, ${findings} finding(s)` : ''}`;
+  if (REVIEWED.test(text)) text = text.replace(REVIEWED, line);
+  else if (/^## State/m.test(text)) text = text.replace(/(^## State[^\n]*\n(?:(?!^## ).*\n?)*)/m, (s) => `${s.replace(/\n*$/, '\n')}${line}\n`);
+  else text = `${text.replace(/\n*$/, '\n')}\n## State (updated at every stop)\n\n${line}\n`;
+  fs.writeFileSync(planFile, text);
+  return line;
+}
+
+export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}) {
+  const planFile = path.join(dir, 'plan.md');
+  if (!fs.existsSync(planFile)) throw new Error(`No delivery ${id} at ${dir}`);
+  const plan = fs.readFileSync(planFile, 'utf8');
+  const d = readDelivery(dir);
+  const items = [];
+  const add = (status, kind, what, fix) => items.push({ status, kind, what, fix });
+  if (d.items.open) add('missing', 'plan', `${d.items.open} of ${d.items.total} item(s) still open`, 'tick each item done with its check, or move what is left out to a "Left out" line the person agreed to');
+  if (d.pending.length) add('missing', 'plan', `${d.pending.length} pending decision(s): ${d.pending.map((p) => p.text.split('\n')[0]).join('; ').slice(0, 200)}`, 'ask them, or, when the person already answered, write "Decided: <question> → <answer> (date)" and clear the pending line');
+  const notDone = d.blocks.filter((b) => b.status !== 'done');
+  if (notDone.length) add('missing', 'plan', `block(s) not done: ${notDone.map((b) => `${b.name} (${b.status})`).join(', ')}`, 'finish them, or report the delivery as not ready with what is left');
+  if (d.blocks.some((b) => b.publicApiChanged) && !BREAK_OK.test(plan)) add('missing', 'decision', 'a block changed the public API and the plan has no "Decided:" line with the person\'s OK for the break', 'ask for the OK (base rule 4), then write "Decided: <what breaks> → OK (<who>, date)" in the plan');
+  const rev = reviewedAt(plan);
+  const start = ownBase(root, config);
+  const files = changedFiles(root, null, start || undefined).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  if (!rev) add('missing', 'review', 'no final review recorded', `run the reviewer on the whole change (reviewing), fix its blockers, then ready.mjs reviewed ${id}`);
+  else {
+    const later = files.filter((f) => { try { return fs.statSync(path.join(root, f)).mtimeMs > rev.at + 1000; } catch { return false; } });
+    if (later.length) add('check', 'review', `${later.length} file(s) changed after the review of ${rev.text.split(' ')[0]}: ${later.slice(0, 3).join(', ')}${later.length > 3 ? ', …' : ''}`, 'review again when more than records changed, then ready.mjs reviewed');
+  }
+  try { for (const r of records(root, config).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
+  try { for (const u of newUnits(root, config).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
+  const settings = evidenceSettings(config);
+  const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
+  const edir = evidenceDir(root, config, id);
+  const visual = visualFiles(files, settings).length > 0;
+  if (ui && (visual || fs.existsSync(edir))) {
+    for (const e of checkEvidence(edir, settings, { visual }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
+  }
+  return { id, dir, ready: !items.some((i) => i.status === 'missing'), items };
+}
+
+export function describeReadiness(r) {
+  if (!r.items.length) return `${r.id} is ready: plan closed out, review recorded, records, files and evidence complete.`;
+  const head = r.ready ? `${r.id} is ready; look at these:` : `${r.id} is not ready. Do these, or report it as not ready with what is open:`;
+  return [head, ...[...r.items].sort((a, b) => (a.status === b.status ? 0 : a.status === 'missing' ? -1 : 1)).map((i) => `- ${i.status} ${i.kind}: ${i.what} → ${i.fix}`)].join('\n');
+}
+
+if (isMain(import.meta.url)) {
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
+  const { root, config } = loadConfig();
+  const reviewed = _[0] === 'reviewed';
+  const id = reviewed ? _[1] : _[0];
+  if (!id) { console.error('Usage: ready.mjs <id> [--dir <folder>] [--json] | ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <folder>]'); process.exit(2); }
+  const dir = typeof flags.dir === 'string' ? path.resolve(flags.dir) : deliveryDir(root, id);
+  try {
+    if (reviewed) {
+      const line = markReviewed(path.join(dir, 'plan.md'), { by: typeof flags.by === 'string' ? flags.by : 'reviewer', findings: flags.findings !== undefined ? String(flags.findings) : undefined });
+      console.log(flags.json ? JSON.stringify({ id, line }) : line);
+      process.exit(0);
+    }
+    const r = readiness(root, config, id, { dir });
+    console.log(flags.json ? JSON.stringify(r, null, 2) : describeReadiness(r));
+    process.exit(r.ready ? 0 : 1);
+  } catch (e) { console.error(e.message); process.exit(1); }
+}

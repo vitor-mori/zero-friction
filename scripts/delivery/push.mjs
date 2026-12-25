@@ -4,7 +4,10 @@
 // branch "DEV-1234" (or "worktree-DEV-1234") reaches the remote as "<remotePrefix>DEV-1234".
 // gitHost.push, when set, is the project's own push command and runs in place of git push
 // ({branch} the local branch, {remoteBranch} the name on the remote, {force} "--force" when asked).
-// Usage: push.mjs [--force] [--dry-run] [--json] [--skip-full-check]
+// A branch that carries an open delivery (delivery/<id>, <id> or <branchPrefix><id>) goes only once ready.mjs finds
+// nothing missing; a work-in-progress push the person asked for (to go on from another machine) passes --wip, which
+// also skips the full check.
+// Usage: push.mjs [--force] [--dry-run] [--json] [--skip-full-check] [--wip]
 // Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -15,6 +18,10 @@ import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
 import { fullCheckItems, fullCheckStatus } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
 import { records } from './records.mjs';
+import { readiness } from './ready.mjs';
+import { listDeliveries } from '../lib/delivery.mjs';
+import { DELIVERIES } from '../lib/config.mjs';
+import path from 'node:path';
 
 export function remoteName(branch, config) {
   const w = config.worktree || {};
@@ -32,7 +39,14 @@ export function wantsFullCheck(config, layers = []) {
   return !!project.commands?.fullCheck || (project.projects || []).some((p) => p.commands?.fullCheck);
 }
 
-export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true } = {}) {
+// The open deliveries of this checkout that the branch carries.
+export function branchDeliveries(root, config, branch) {
+  const bare = String(branch || '').replace(/^delivery\//, '');
+  const prefix = config.worktree?.branchPrefix || '';
+  try { return listDeliveries(path.join(root, DELIVERIES)).filter((d) => [d.id, `${prefix}${d.id}`].includes(bare)); } catch { return []; }
+}
+
+export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false } = {}) {
   const problems = [];
   const base = config.gitHost?.baseBranch || 'main';
   const def = (tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root) || '').replace(/^origin\//, '');
@@ -53,7 +67,10 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   // A consumer-facing entry of the migration buffer the release summary does not have yet (records.mjs).
   try { for (const i of records(root, config).items.filter((x) => x.kind === 'release summary' && x.status === 'missing')) problems.push(`${i.file}: ${i.why}`); } catch {}
   for (const g of reachedGates(root, config).filter((x) => !x.done)) problems.push(`gate ${describeGate(g)} is not done: run the step, ask the person, then checks/gates.mjs done ${g.name} --by "<who agreed>"`);
-  if (!skipFullCheck && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) problems.push('the full check (commands.fullCheck) has not passed on this tree: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so');
+  if (!wip) for (const d of branchDeliveries(root, config, branch)) {
+    try { const r = readiness(root, config, d.id, { dir: d.dir }); for (const i of r.items.filter((x) => x.status === 'missing')) problems.push(`delivery ${d.id} not ready: ${i.kind}: ${i.what} (ready.mjs ${d.id}; --wip for a work-in-progress push the person asked for)`); } catch {}
+  }
+  if (!skipFullCheck && !wip && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) problems.push('the full check (commands.fullCheck) has not passed on this tree: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so');
   const mirror = mirrorDiff(root, config);
   if (mirror.length) problems.push(`${describeMirror(mirror)}; run mirror.mjs sync and commit`);
   return problems;
@@ -69,10 +86,10 @@ export function pushCommand(root, config, branch, force) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check']);
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check', 'wip']);
   const { root, config, layers } = loadConfig();
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
-  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck: wantsFullCheck(config, layers) });
+  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck: wantsFullCheck(config, layers), wip: !!flags.wip });
   const command = pushCommand(root, config, branch, !!flags.force);
   const result = { branch, remoteBranch: remoteName(branch, config), command, problems };
   if (problems.length) {

@@ -15,6 +15,10 @@ import { runChangedLines, describeFindings } from '../scripts/checks/changed-lin
 import { classify, saveLastFailure } from '../scripts/checks/known-failures.mjs';
 import { records } from '../scripts/delivery/records.mjs';
 import { reachedGates, describeGate } from '../scripts/checks/gates.mjs';
+import { newUnits } from '../scripts/checks/new-units.mjs';
+import { readiness, describeReadiness } from '../scripts/delivery/ready.mjs';
+import { listDeliveries } from '../scripts/lib/delivery.mjs';
+import { DELIVERIES } from '../scripts/lib/config.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
 const input = readInput();
@@ -93,6 +97,30 @@ function recordsCheck() {
   block(`This change owes records it does not have yet (this note shows once and does not block again):\n${lines.join('\n')}\n\nWrite each one now (writing-specs, recording-decisions, writing-changelogs, authoring-skills), or say in your report, in one line each, why this change does not need it. A decision record nobody asked for waits for the person's yes. Then end with one line about it; do not resend your report or repeat a question.`);
 }
 
+// New files without a folder or test of their own, or over the project's line limit (checks/new-units.mjs): once per
+// file and session, for the session and for the agent that wrote them.
+function unitsCheck() {
+  let r;
+  try { r = newUnits(root, config, { base: gateBase }); } catch { return; }
+  const mine = r.items.filter((i) => i.status === 'missing' && files.includes(i.file) && bumpCounter('units', `${key}-${i.kind}-${i.file}`) === 1);
+  if (!mine.length) return;
+  block(`New files that break the base rule "every new unit gets a folder of its own", or have no test, or pass the line limit (this note shows once per file):\n${mine.slice(0, 8).map((i) => `- ${i.kind}: ${i.file}: ${i.why}`).join('\n')}\n\nFix them now, or say in your report, in one line each, why one stays. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
+// An open delivery in this checkout that is not ready (delivery/ready.mjs): named once per delivery and session, so
+// a report never calls it ready while its plan, review, records or evidence say otherwise.
+function readyCheck() {
+  if (agentId) return;
+  let open = [];
+  try { open = listDeliveries(path.join(root, DELIVERIES)); } catch { return; }
+  for (const d of open) {
+    let r;
+    try { r = readiness(root, config, d.id, { dir: d.dir }); } catch { continue; }
+    if (r.ready || bumpCounter('ready', `${key}-${d.id}`) > 1) continue;
+    block(`Delivery ${d.id} is not ready yet (this note shows once per delivery):\n${describeReadiness(r).split('\n').slice(1, 12).join('\n')}\n\nIf your report says it is ready (to test, to review, to merge), do these first and run \`node "${PLUGIN}/scripts/delivery/ready.mjs" ${d.id}\` until it exits 0, or report it as not ready with what is still open. Then end with one line about it; do not resend your report or repeat a question.`);
+  }
+}
+
 // A step a decision record or spec requires for these paths (config gates), named before anything is committed or
 // pushed: once per gate and session, for the session itself; push.mjs then holds the push until it is done.
 function gatesCheck() {
@@ -135,7 +163,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); recordsCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); readyCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

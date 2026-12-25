@@ -197,6 +197,13 @@ if (!check.passed || blockers.length) {
   result.findings = result.findings.filter((f) => f.severity !== 'blocker');
 }
 
+// The final review is recorded in the plan, so ready.mjs and push.mjs know it ran (a delivery was once called ready
+// with no review of the whole).
+await agent([
+  `Run: ${script('delivery/ready.mjs')} reviewed ${delivery} --by run-delivery --findings ${result.findings.length}${planDir ? ` --dir "${planDir}"` : ''}`,
+  'Run it from the checkout that holds the plan. Change nothing else. Return the JSON: ok, note (one line when it failed).',
+].join('\n'), { schema: STEP_REPORT, label: 'record review' });
+
 // ---- Finalize ----
 phase('Finalize');
 result.branch = `delivery/${delivery}`;

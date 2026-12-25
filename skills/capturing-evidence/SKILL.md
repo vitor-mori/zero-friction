@@ -30,12 +30,14 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/shoot.mjs" --id <delivery-id> --lab
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/shoot.mjs" --id <delivery-id> --label after --story <story-id> --note "<what changed, for people>"
 ```
 
-One file per viewport × theme in the settings, named so before and after pair one to one, cropped to the component (`crop: content`), animations frozen and `mask` selectors painted over, saved straight into the delivery's evidence folder and listed in its `index.md`. Use `--playground <name>` for a playground page (its URL with this worktree's port), or `--url <page> --name <short name>` for any other page; `{port:<service>}` in a URL is filled with this worktree's port.
+One file per viewport × theme in the settings, the theme switched as `evidence.themeSwitch` says (the colour scheme by default; a class or attribute on an element, or a URL param such as a Storybook theme global, when the project switches it that way: look at how its stories or app change theme before the first dark shot), named so before and after pair one to one, cropped to the component (`crop: content`), animations frozen and `mask` selectors painted over, saved straight into the delivery's evidence folder and listed in its `index.md`. Use `--playground <name>` for a playground page (its URL with this worktree's port), or `--url <page> --name <short name>` for any other page; `{port:<service>}` in a URL is filled with this worktree's port.
 
 - **After:** from the worktree that holds the change, on its own port (`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json`).
 - **Before:** from the base branch. The main checkout (slot 0) usually runs it; otherwise start the story server on the base branch in a temporary worktree and pass its address in `--base`.
 - **Shots taken earlier** (by `checking-ui`, or by the person with the same naming `<before|after>--<story>--<width>--<theme>.png`): collect every one of them with `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/collect.mjs" <delivery-id> <files...> --note "..."` instead of copying by hand, and keep every viewport and theme the settings ask for, even when two images look the same: the same look in both themes is itself what the reviewer checks.
+- Exit 4: light and dark came out the same image. Usually the theme never reached the page: set `evidence.themeSwitch` (on a yes, in the project config) and shoot again; when the component really looks the same in both, say so in the note.
 - Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/compose.mjs" --id <delivery-id>`: with `beforeAfter: side-by-side` (default) it puts each pair in one labelled image; with `separate` it does nothing.
+- **Look at each image before the note.** Read every after shot and pair image with the Read tool: it must show what its name says (the story, the state that shows the change, the theme). A dark shot that is light, a panel that is closed when the change is inside it, or a before equal to its after shows nothing to the reviewer: shoot the state that shows the change (a story, args, an opened panel through the play steps) or leave that shot out and say why.
 
 ## 2. Video
 
@@ -57,7 +59,9 @@ Each scene opens with a card (title and description), each step rings its target
 
 When nothing can record video (exit 1 from `check-recorder.mjs`), the steps become numbered frames in one image (`flow--<name>.png`); say how to install the recorder and install it only with the person's yes.
 
-## 3. The note and the review page
+## 3. Complete, then the note and the review page
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check.mjs" --id <delivery-id> --visual` lists what the settings still ask for: the before and after of every story shot at every viewport and theme, the side-by-side images, the note, the video and contact sheet when a script was written, and the shots that cannot show what their name says (light equal to dark, before equal to after). Make each `missing` one; `ready.mjs` runs the same check before the delivery is called ready.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/note.mjs" --id <delivery-id> --summary "<one paragraph: what changed and what to look at>"
@@ -87,6 +91,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 
 | Missing | Do |
 |---|---|
+| Dark shots look light (exit 4, `check.mjs`: light and dark the same image) | find how the project switches theme (a class on `body`, a `data-theme` attribute, a Storybook global) and set `evidence.themeSwitch` on a yes; shoot again |
 | Playwright (exit 3) | give the story's direct link so the person can see it, and offer to install Playwright; never install it without a yes |
 | Before server not running | start it on the base branch in a temporary worktree; if that is not possible, take only the after shots and say the before is missing |
 | A recorder (`check-recorder.mjs` exit 1: Playwright older than 1.59 and no ffmpeg build) | numbered frames in one image; offer `npx playwright install ffmpeg` or a Playwright update, run only on a yes |
@@ -95,6 +100,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 
 ## How to verify
 
+- `check.mjs --id <delivery-id> --visual` exits 0, and every image was read and shows what its name says.
 - `index.md` lists every file with its note; with `side-by-side`, one pair image per story × viewport × theme.
 - Files match the settings: viewports, themes, format; no video when `video.enabled` is false.
 - The video's steps are the play function's or the e2e test's, and every frame of the contact sheet shows what its caption says.
@@ -112,4 +118,5 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 
 - Sources: plugin spec, section "Evidências"; table "Cada etapa só roda quando".
 - Written 2026-12-12. Video scenes, sound, contact sheet, review page and attach.mjs added 2026-12-22, after the particles video evidence (fewer steps to approve, kept inside the delivery, sent with the issue's closing).
+- 2026-12-25: `themeSwitch` (dark shots once came out light where the theme is a class on the page), exit 4 for same light and dark, `check.mjs` for the pairs, pair images, note and video the settings ask for, and reading every image, after a delivery review found them missing.
 - Known limits: recording needs Playwright 1.59+ or Playwright's ffmpeg build (without either, frames in one image); joining scenes, fixed captions, mp4, gif and music need ffmpeg; narration was removed in 0.12.0 at the person's request (voices overlapped and read badly); attachment size limits vary by tracker and git host.

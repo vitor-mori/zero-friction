@@ -171,7 +171,9 @@ test('close-plan uses the configured issue pattern for the Issue column', async 
   const { historyRows } = await import('../../scripts/delivery/close-plan.mjs');
   const d = { id: 'zero-12', title: 't', state: { Summary: 's' }, specs: ['a/b'] };
   assert.equal(historyRows(d, '2026-01-01', { tracker: { issuePattern: 'zero-\\d+' } })[0].row[3], 'zero-12');
-  assert.equal(historyRows(d, '2026-01-01', {})[0].row[3], '-');
+  assert.equal(historyRows({ ...d, id: 'editor-visual' }, '2026-01-01', {})[0].row[3], 'editor-visual', 'no key: the delivery id, so the row says which work wrote it');
+  assert.equal(historyRows({ ...d, id: 'editor-visual' }, '2026-01-01', {}, { issueKey: 'DEV-1006' })[0].row[3], 'DEV-1006', 'the key of the branch or the branch it started from');
+  assert.equal(historyRows({ ...d, id: 'editor-visual', issue: 'DEV-7' }, '2026-01-01', {}, { issueKey: 'DEV-1006' })[0].row[3], 'DEV-7', 'the plan\'s Issue line wins');
   assert.equal(historyRows({ ...d, id: 'ABC-1' }, '2026-01-01', { tracker: { issuePattern: '(' } })[0].row[3], 'ABC-1');
 });
 

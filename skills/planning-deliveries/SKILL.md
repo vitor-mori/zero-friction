@@ -58,7 +58,7 @@ Then decide where the blocks run, from `orchestration` (`config.mjs get orchestr
 
 ## 4. Record what the person already decided
 
-Write in the plan, under the block it concerns, every answer the person gave during questions and every breaking-change OK:
+Write in the plan, under the block it concerns, every answer the person gave during questions and every breaking-change OK, and keep doing it while the work runs: a choice they make later in the conversation ("keep the old input", "OK to break it") gets its line in the same turn, and the pending line it answers is cleared. `ready.mjs` refuses a delivery whose block changed the public API with no `Decided:` line for the break, or with pending decisions still listed:
 
 ```markdown
 Decided: border radius 4 px (2026-12-12)
@@ -66,6 +66,8 @@ Decided: breaking change approved: `border` input removed, no alias (2026-12-12)
 ```
 
 The implementer stops on any breaking change the plan does not record as approved, so a missing line here costs a needless round trip.
+
+When the plan lists several specs, give each its own History text, so the rows say what changed in that subject and not the same sentence everywhere: `Change (components/select): placement input` and `Reason (components/select): ...` lines below `Reason:`. An `Issue: DEV-1006` line names the issue when the delivery id is not its key (a worktree made from an issue branch); without it, `close-plan.mjs` takes the key from the branch or the branch it started from.
 
 ## 5. Fill the State section
 

@@ -5,7 +5,8 @@ All live under `evidence` in `.zero-friction/config.json`. A missing field takes
 | Field | Default | What it does |
 |---|---|---|
 | `viewports` | `[]` → `ui.viewports` (or 375 and 1280) | widths in px, one screenshot per width |
-| `themes` | `["light"]` | `light`, `dark` or both: the page's `prefers-color-scheme` |
+| `themes` | `["light"]` | `light`, `dark` or both |
+| `themeSwitch` | `{ "by": "media" }` | how the page changes theme: `media` (the page's `prefers-color-scheme`), `class` (a class on `target`, default `html`; `values` per theme, e.g. `{ "dark": "dark-theme" }`, no class for light unless given), `attribute` (`name` on `target`, default `data-theme`, set to `values.<theme>` or the theme's name), `query` (`param` added to the URL, `{theme}` filled: `globals=theme:{theme}` for a Storybook theme global). The colour scheme is emulated in every mode. `shoot.mjs` exits 4 when light and dark come out the same image |
 | `imageFormat` | `png` | `png` or `jpeg` (`jpegQuality`, default 80): jpeg for large pages and tight attachment limits |
 | `crop` | `content` | `content`: the rendered component plus a margin; `viewport`: the whole window |
 | `fullPage` | `false` | with `crop: viewport`, the whole scrolled page |

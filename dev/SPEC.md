@@ -998,3 +998,19 @@ Pergunta do Vitor no DEV-1006: o RELEASE-SUMMARY.md não acompanhou o CHANGES.md
 
 Agora o resumo é o da próxima versão e acompanha o buffer entrada por entrada: cada entrada nova do `CHANGES.md` que o consumidor vê ganha sua linha no resumo, nomeando a coisa de que trata, ou é marcada `<!-- internal -->`. `records.mjs` compara as entradas que a mudança adiciona com o resumo ao lado (cobre quando o resumo cita um nome de código da entrada, como `NavService` ou `time-picker`, ou duas palavras longas dela) e marca `missing` as que faltam; a trava de saída avisa uma vez, o revisor trata como blocker e o `push.mjs` recusa até cobrir ou marcar. A comparação por palavras é aproximada: um resumo que fala da mudança com outras palavras pode precisar citar o nome do componente.
 
+
+## "Pronto" dito por script (25/12/2026, 0.30.0)
+
+Revisão independente de uma entrega visual feita com a 0.29.0. Para cada falha: lacuna do plugin ou regra que existia e não foi seguida.
+
+1. **Prints "escuros" claros** (lacuna). `shoot.mjs` só emulava `prefers-color-scheme`, e o projeto troca o tema com uma classe no `body`. `evidence.themeSwitch` diz como trocar (`media`, `class`, `attribute` ou `query`, este para um global do Storybook); o script sai com 4 quando claro e escuro dão a mesma imagem.
+2. **Sem par antes e depois, composição, nota e vídeo** (lacuna). `evidence/check.mjs` confere o que a configuração pede: antes e depois de cada story em cada largura e tema, a imagem lado a lado, a nota e o vídeo quando há roteiro.
+3. **Plano desatualizado ao "terminar"** (lacuna: `close-plan.mjs` só conferia no fechamento). `delivery/ready.mjs` lista itens abertos, decisões pendentes, blocos não concluídos, revisão, registros, arquivos e evidências; a trava de saída avisa uma vez por entrega e sessão, e o `push.mjs` segura o branch (`--wip` para o push de trabalho em andamento que a pessoa pediu).
+4. **Arquivos novos soltos e helpers sem teste** (regra existente, não seguida). `checks/new-units.mjs` confere pasta própria e teste com o nome do arquivo; a trava de saída avisa uma vez por arquivo e o revisor roda o script.
+5. **Revisão final pulada** (regra existente, não seguida). A revisão fica registrada no plano (`Reviewed:`, via `ready.mjs reviewed`, chamado pelo run-delivery); sem ela o `ready.mjs` recusa.
+6. **Print que não mostra o que o nome diz** (lacuna: a skill só mandava conferir o vídeo). `capturing-evidence` manda ler cada imagem; `check.mjs` acusa claro igual a escuro e antes igual a depois.
+7. **Decisões da pessoa fora do plano, inclusive o OK de quebra** (regra existente para as respostas das perguntas; faltava a das decisões dadas durante o trabalho). `planning-deliveries` cobre as duas; `ready.mjs` recusa API pública mudada sem linha `Decided:` da quebra.
+8. **`records.mjs` dizia "History updated" sem olhar a tabela; linhas iguais e sem id** (lacuna). A spec só conta quando a tabela History ganha linha; linha sem a chave do branch (ou do branch de origem) e linha repetida em várias specs viram `check`. `close-plan.mjs` usa `Issue:`, a chave do branch ou o id da entrega, e linhas `Change (<spec>):`/`Reason (<spec>):` por spec.
+9. **Sugestões** (lacunas). `records.mjs` avisa componente mudado sem spec, entrada ou propriedade nova que a spec não cita, e RELEASE-SUMMARY de biblioteca quando a mudança é visível. `files.maxLines` guarda o limite de linhas que uma skill do projeto cita, sem lint que o cubra.
+
+Nada foi para a regra base, que está perto do limite de 10 mil caracteres do SessionStart: tudo ficou em scripts e nas skills específicas.
