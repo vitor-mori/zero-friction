@@ -10,7 +10,7 @@ import { relPosix } from '../lib/run.mjs';
 const readTemplate = (name) => fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'delivery', 'templates', name), 'utf8').replace(/\r\n/g, '\n');
 
 // templates/plan.md with its placeholders emptied and its one block section repeated per block.
-export function renderPlan(tpl, id, title, specs, blocks, reason = '') {
+export function renderPlan(tpl, id, title, specs, blocks, reason = '', decisions = []) {
   const start = tpl.indexOf('### {{block-name}}');
   const end = tpl.search(/^## State/m);
   const section = tpl.slice(start, end).trimEnd();
@@ -19,11 +19,11 @@ export function renderPlan(tpl, id, title, specs, blocks, reason = '') {
     .replace('{{other block or none}}', 'none').replace(/\{\{[^}]*\}\}/g, '').replace(/ \(check: \)$/m, '');
   return (tpl.slice(0, start) + blocks.map(fill).join('\n\n') + '\n\n' + tpl.slice(end))
     .replace('{{ID}}', id).replace('{{Title}}', title).replace('{{area/subject, area/subject}}', specs.join(', '))
-    .replace(/^Reason: \{\{[^}]*\}\}$/m, `Reason: ${reason}`)
+    .replace(/^Reason: \{\{[^}]*\}\}$/m, `Reason: ${reason}`).replace(/^Decisions: \{\{[^}]*\}\}$/m, `Decisions: ${decisions.length ? decisions.join(', ') : 'none'}`)
     .replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'implement the blocks');
 }
 
-export function initDelivery(root, config, id, title, specs = [], blocks = [], reason = '') {
+export function initDelivery(root, config, id, title, specs = [], blocks = [], reason = '', decisions = []) {
   if (!validId(id)) throw new Error(`Invalid delivery id "${id}": use letters, digits, dot, dash or underscore.`);
   // The plan goes in the checkout the session works in (a linked worktree keeps its own), never in another one.
   const dir = path.join(deliveriesDir(root), id);
@@ -32,7 +32,7 @@ export function initDelivery(root, config, id, title, specs = [], blocks = [], r
   fs.mkdirSync(dir, { recursive: true });
   const names = blocks.length ? blocks : ['main'];
   for (const b of names) if (!validId(b)) throw new Error(`Invalid block name "${b}".`);
-  fs.writeFileSync(path.join(dir, 'plan.md'), renderPlan(readTemplate('plan.md'), id, title, specs, names, reason));
+  fs.writeFileSync(path.join(dir, 'plan.md'), renderPlan(readTemplate('plan.md'), id, title, specs, names, reason, decisions));
   const tpl = readTemplate('block.md');
   for (const b of names) {
     fs.writeFileSync(path.join(dir, `${b}.md`), tpl.replace('{{block-name}}', b).replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'start the block').replace('{{comma-separated paths}}', 'none').replace('{{what was reused or generated, or why nothing was}}', 'not yet'));
@@ -46,6 +46,6 @@ if (isMain(import.meta.url)) {
   if (!id) { console.error('Usage: init-delivery.mjs <id> "<title>" [--specs a,b] [--blocks x,y] [--reason "why"]'); process.exit(2); }
   try {
     const { root, config } = loadConfig();
-    console.log(relPosix(root, initDelivery(root, config, id, title, list(flags.specs), list(flags.blocks), typeof flags.reason === 'string' ? flags.reason : '')));
+    console.log(relPosix(root, initDelivery(root, config, id, title, list(flags.specs), list(flags.blocks), typeof flags.reason === 'string' ? flags.reason : '', list(flags.decisions))));
   } catch (e) { console.error(e.message); process.exit(1); }
 }

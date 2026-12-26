@@ -592,3 +592,76 @@ test('a change that only undoes something its base added has not landed, even if
   assert.equal(r.json.find((x) => x.branch === 'undo').done, 'kept');
   assert.ok(fs.existsSync(w));
 });
+
+test('worktrees created at the same time all keep their plugin install records', async () => {
+  const { root } = outside();
+  const cache = tmp('zf-cache-'); const file = path.join(cache, 'installed_plugins.json');
+  const copy = tmp('zf-copy-');
+  const installed = { version: 2, plugins: { 'zero-friction@zero-friction': [{ scope: 'local', projectPath: root, installPath: copy, version: '0.32.0' }] } };
+  fs.writeFileSync(file, JSON.stringify(installed));
+  const wts = Array.from({ length: 8 }, (_, i) => path.join(tmp('zf-par-'), `w${i}`));
+  wts.forEach((w) => fs.mkdirSync(w));
+  const script = path.join(tmp('zf-s-'), 'add.mjs');
+  fs.writeFileSync(script, `import { repeatInstalls } from ${JSON.stringify(path.join(PLUGIN, 'scripts/lib/plugin-scope.mjs'))};\nconst [root, wt, file] = process.argv.slice(2);\nconst installed = JSON.parse(process.env.INST);\nfor (let i = 0; i < 20; i++) repeatInstalls(root, wt + '-' + i, { installed, file, log: () => {} });\n`);
+  const { spawn } = await import('node:child_process');
+  await Promise.all(wts.map((w) => new Promise((ok) => spawn(process.execPath, [script, root, w, file], { env: { ...process.env, INST: JSON.stringify(installed) }, stdio: 'ignore' }).on('exit', ok))));
+  const recs = JSON.parse(fs.readFileSync(file, 'utf8')).plugins['zero-friction@zero-friction'];
+  assert.equal(recs.length, 1 + 8 * 20, 'no record lost to another writer');
+  assert.ok(!fs.existsSync(`${file}.zf-lock`));
+});
+
+test('wt.mjs plugins --update runs the update from the main checkout, then aligns the worktrees', async () => {
+  const { updateFromMain } = await import('../../scripts/lib/plugin-scope.mjs');
+  const root = '/r';
+  const installed = { plugins: { 'zero-friction@zero-friction': [{ scope: 'project', projectPath: root }, { scope: 'local', projectPath: '/r-wt' }], 'other@x': [{ scope: 'user' }] } };
+  const calls = [];
+  const r = updateFromMain(root, { installed, run: (id, scope, cwd) => { calls.push([id, scope, cwd]); return { ok: true, output: 'updated' }; } });
+  assert.deepEqual(calls, [['zero-friction@zero-friction', 'project', '/r']]);
+  assert.equal(r[0].ok, true);
+  assert.deepEqual(updateFromMain(root, { installed, ids: ['context-mode'], run: () => ({ ok: true }) }), []);
+});
+
+test('wt.mjs remove --discard throws away staged work, and a folder left with only links goes too', async () => {
+  const { removeLinkOnly } = await import('../../scripts/lib/worktrees.mjs');
+  const { root } = outside();
+  const w = wt(root, 'create', 'staged').stdout.trim();
+  write(w, 'a.txt', 'a\n'); git(w, 'add', 'a.txt');
+  const kept = wt(root, 'remove', 'staged');
+  assert.equal(kept.code, 1); assert.match(kept.stdout + kept.stderr, /a\.txt[\s\S]*--discard/);
+  const r = wt(root, 'remove', 'staged', '--discard', '--json');
+  assert.equal(r.code, 0, r.stderr); assert.deepEqual(r.json.discarded, ['a.txt']);
+  assert.ok(!fs.existsSync(w));
+  const left = tmp('zf-left-'); const target = tmp('zf-target-');
+  write(target, 'keep.txt', 'keep');
+  fs.mkdirSync(path.join(left, 'sub'));
+  fs.symlinkSync(target, path.join(left, 'node_modules'), 'dir');
+  fs.symlinkSync(path.join(target, 'keep.txt'), path.join(left, 'sub', 'link.txt'));
+  assert.equal(removeLinkOnly(left), 'removed');
+  assert.ok(!fs.existsSync(left)); assert.ok(fs.existsSync(path.join(target, 'keep.txt')), 'a link is never followed');
+  const real = tmp('zf-real-'); write(real, 'x/file.txt', 'x');
+  assert.match(removeLinkOnly(real), /file\.txt$/); assert.ok(fs.existsSync(real));
+});
+
+test('an implementer cannot return with its block not committed', () => {
+  const { root } = outside();
+  write(root, '.zero-friction/config.json', JSON.stringify({ worktree: { dir: '../worktrees/{repo}' }, commands: { affectedChecks: [] }, files: { unitFolders: false, unitTests: false } }));
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'no checks');
+  const w = wt(root, 'create', 'blk').stdout.trim();
+  write(w, 'b.txt', 'b\n');
+  const input = { cwd: w, session_id: `ic-${Date.now()}`, agent_id: 'a1', agent_type: 'zero-friction:implementer', hook_event_name: 'SubagentStop' };
+  const a = run('hooks/exit-gate.mjs', { input });
+  assert.equal(a.json?.decision, 'block', a.stderr); assert.match(a.json.reason, /not committed \(b\.txt\)/);
+  git(w, 'add', '-A'); git(w, 'commit', '-q', '-m', 'block');
+  const after = run('hooks/exit-gate.mjs', { input });
+  assert.doesNotMatch(after.json?.reason || '', /not committed/);
+});
+
+test('a lock whose holder is gone is taken over at once, and a live one is waited for only briefly', async () => {
+  const { lockInstalled } = await import('../../scripts/lib/plugin-scope.mjs');
+  const file = path.join(tmp('zf-lock-'), 'installed_plugins.json');
+  fs.mkdirSync(`${file}.zf-lock`); fs.writeFileSync(path.join(`${file}.zf-lock`, 'pid'), '999999');
+  const t = Date.now(); const release = lockInstalled(file);
+  assert.ok(release && Date.now() - t < 1000, 'a dead holder\'s lock is taken over');
+  const t2 = Date.now(); assert.equal(lockInstalled(file, { waitMs: 300 }), null); assert.ok(Date.now() - t2 < 2000);
+  release(); assert.ok(!fs.existsSync(`${file}.zf-lock`));
+});
