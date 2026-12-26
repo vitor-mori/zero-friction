@@ -187,3 +187,12 @@ test('ready: open items, a break without its recorded OK, no review; then ready 
   markReviewed(path.join(root, dir, 'plan.md'), { by: 'me' });
   assert.equal((fs.readFileSync(path.join(root, dir, 'plan.md'), 'utf8').match(/^Reviewed:/gm) || []).length, 1, 'replaced, not added twice');
 });
+
+test('ready.mjs names a spec or a decision record the change edits that the plan does not list', async () => {
+  const { unlisted } = await import('../../scripts/delivery/ready.mjs');
+  const cfg = { paths: { specs: 'docs/specs', decisions: 'docs/adr' } };
+  const files = ['docs/specs/components/select/spec.md', 'docs/specs/components/chip/spec.md', 'docs/adr/0012-shared-border.md', 'docs/adr/README.md', 'libs/a.ts'];
+  const u = unlisted(cfg, files, 'Specs: components/select\nDecisions: none\n', ['components/select']);
+  assert.deepEqual(u.map((x) => x.what.split(',')[0]), ['the change edits the spec components/chip', 'the change edits the decision record docs/adr/0012-shared-border.md']);
+  assert.deepEqual(unlisted(cfg, files, 'Specs: components/select, components/chip\nDecisions: 0012-shared-border.md\n', ['components/select', 'components/chip']), []);
+});

@@ -137,11 +137,13 @@ export function stopCodegraph(wt, { wait = 5000, home = os.homedir(), platform =
 }
 
 // Removes a worktree with no uncommitted changes; deletes its branch only when it has no unmerged commits. Stops the
-// worktree's codegraph daemon first and drops the plugin install records of the folder after.
-export function removeWorktree(wt) {
+// worktree's codegraph daemon first and drops the plugin install records of the folder after. `discard` (the person
+// said to throw the changes away) removes it with its uncommitted, staged and untracked files, and says which.
+export function removeWorktree(wt, { discard = false } = {}) {
   const status = tryGit(['status', '--porcelain'], wt);
   if (status === null) return { removed: false, reason: `${wt} is not a git worktree; left as is.` };
-  if (status) return { removed: false, reason: `kept ${wt}: it has uncommitted changes. Commit or discard them, then run git worktree remove.` };
+  const loose = status ? status.split('\n').filter(Boolean).map(porcelainPath) : [];
+  if (loose.length && !discard) return { removed: false, reason: `kept ${wt}: it has uncommitted, staged or untracked files (${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ', …' : ''}). Commit them; only when the person said to throw them away, wt.mjs remove ${path.basename(wt)} --discard (--force does not do that: it only takes another tool's worktree).` };
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
   const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], wt);
   const main = common ? path.dirname(path.resolve(common)) : path.resolve(wt, '..', '..', '..');
@@ -164,10 +166,16 @@ export function removeWorktree(wt) {
     try { execGit(['worktree', 'remove', '--force', wt], main); } catch (e) { msg = String(e.stderr || e.message || '').trim().split('\n').pop(); }
     return { removed: false, reason: `git worktree remove failed for ${wt}${msg ? `: ${msg}` : ''}${daemon !== 'none' && daemon !== 'stopped' ? ` (${daemon})` : ''}. A program with a file open in it (an editor, a dev server, a terminal) keeps it; close it and run wt.mjs remove again.` };
   }
+  // git leaves the folder when it cannot delete links in it (Windows junctions for node_modules, linked files): a
+  // folder that holds only links and empty folders goes too; one with a real file stays and is named.
+  const leftover = fs.existsSync(wt) ? removeLinkOnly(wt) : null;
   const plugins = dropInstalls(wt);
   const branchKept = branch && branch !== 'HEAD' && !dropBranch(main, branch);
-  return { removed: true, branch, plugins, ...(daemon === 'stopped' ? { codegraph: 'stopped' } : {}), ...(branchKept ? { reason: `kept branch ${branch}: it has commits that no other branch or remote has. Push or merge them, or delete it with git branch -D ${branch}.` } : {}) };
+  return { removed: true, branch, plugins, ...(loose.length ? { discarded: loose } : {}), ...(leftover && leftover !== 'removed' ? { leftover } : {}), ...(daemon === 'stopped' ? { codegraph: 'stopped' } : {}), ...(branchKept ? { reason: `kept branch ${branch}: it has commits that no other branch or remote has. Push or merge them, or delete it with git branch -D ${branch}.` } : {}) };
 }
+
+// The path of a `git status --porcelain` line, also the first one, which git()'s trim took the leading space off.
+export const porcelainPath = (l) => l.replace(/^[ MADRCUT?!]{1,2}\s+/, '');
 
 // The delivery folders a worktree holds, and the open plans among them that git does not track (they would go with
 // the folder).
@@ -195,7 +203,7 @@ export function worktreeWork(root, wt, config = {}, { locked = false } = {}) {
   const status = tryGit(['status', '--porcelain'], wt);
   if (status === null) return { path: wt, kind: 'open', safe: false, landed: false, reasons: ['not a git worktree'] };
   const reasons = [];
-  if (status) reasons.push(`uncommitted or untracked files: ${status.split('\n').slice(0, 5).map((l) => l.slice(3)).join(', ')}${status.split('\n').length > 5 ? ', …' : ''}`);
+  if (status) reasons.push(`uncommitted or untracked files: ${status.split('\n').slice(0, 5).map(porcelainPath).join(', ')}${status.split('\n').length > 5 ? ', …' : ''}`);
   const { plans } = openPlans(wt);
   if (plans.length) reasons.push(`open delivery plan(s) ${plans.join(', ')}`);
   if (locked) reasons.push('locked (a running agent or background session)');
@@ -268,6 +276,35 @@ export function finishWorktree(root, wt, config = {}, { current = process.cwd(),
   let branchDeleted = !w.branch || !tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${w.branch}`], main);
   if (!branchDeleted) branchDeleted = tryGit(['branch', '-D', w.branch], main) !== null;
   return { ...base, done: 'removed', branchDeleted, ...(branchDeleted ? {} : { reason: `branch ${w.branch} could not be deleted` }) };
+}
+
+// Removes a folder git left behind when it holds only links (symbolic links, Windows junctions) and empty folders. A
+// link is removed itself, never followed. Returns 'removed', or the first real file found (the folder then stays).
+export function removeLinkOnly(dir) {
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d)) {
+      const p = path.join(d, e);
+      const st = fs.lstatSync(p);
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) { const r = walk(p); if (r) return r; continue; }
+      return p;
+    }
+    return null;
+  };
+  try {
+    const real = walk(dir);
+    if (real) return real;
+    const drop = (d) => {
+      for (const e of fs.readdirSync(d)) {
+        const p = path.join(d, e);
+        const st = fs.lstatSync(p);
+        if (st.isSymbolicLink()) { try { fs.unlinkSync(p); } catch { fs.rmdirSync(p); } } else drop(p);
+      }
+      fs.rmdirSync(d);
+    };
+    drop(dir);
+    return 'removed';
+  } catch (e) { return `${dir} (${e.code || e.message})`; }
 }
 
 // Deletes a removed worktree's branch when every commit on it is also on another branch or a remote: a branch that

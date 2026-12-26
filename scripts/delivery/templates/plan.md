@@ -1,6 +1,7 @@
 # {{ID}} {{Title}}
 
 Specs: {{area/subject, area/subject}}
+Decisions: {{decision records this delivery adds or changes (file names in paths.decisions), or none}}
 Reason: {{why the change is made, in one line in the specs' language; it becomes the History row's Reason}}
 
 ## Blocks

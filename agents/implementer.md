@@ -27,6 +27,8 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 The Stop hook runs the project's checks on the files you changed and sends failures back to you. Fix them; do not disable a check. A failure in a project your block does not touch is not a reason to edit that project: find out whether your change caused it (a shared config you edited) or it fails without it (only in this worktree, say); fix the first, record the second as a pending decision (the main session records the person's answer with `known-failures.mjs`, never you). When they pass it also scans your change for code that repeats code elsewhere and shows you where, once: reuse or extract it when the copies change for the same reason, otherwise write in the `Reuse:` line why they stay apart.
 
+When the checks pass, commit the block on your worktree's branch, in the project's convention (`writing-commit-messages`), before you return: blocks that depend on yours start from your branch's commits, and work left uncommitted reaches them only as patches copied by hand. The Stop hook holds your stop while the block is not committed.
+
 Write your block file inside your own worktree, at the same relative path (`.zero-friction/deliveries/<id>/<block>.md`). An isolated agent may write only inside its worktree; `merge-block-states.mjs` copies the file into the checkout that holds the plan. Do not ask for permission to write outside the worktree. Use this exact shape (the workflow and the next session read it):
 
 ```markdown

@@ -12,10 +12,12 @@ One plan per delivery, not one file per ticket. The plan lists what will be done
 The id is the tracker issue key when the work has one (`PRT-123`), otherwise a short kebab-case name of the change (`outline-border`). It names the folder and the branch `delivery/<id>`.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --blocks shared-border,select --reason "<why, in one line>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --decisions 0012-shared-border.md --blocks shared-border,select --reason "<why, in one line>"
 ```
 
 The script creates `plan.md` and one `<block>.md` per block from the templates, in the checkout the session works in (a linked worktree, such as the issue's own, keeps its own plans; the main checkout keeps those made there), and prints the folder path relative to that checkout. Read and edit the plan there. `--reason` fills the plan's `Reason:` line: why the change is made, in the person's words and in `languages.specs`, with no plugin words (block, delivery, State). When the delivery closes it becomes the Reason column of the specs' History, so fill it before the plan is shown; edit the line later if the reason changes. If the folder already exists, the delivery is open: read it and continue it (see `handling-requests`) instead of planning again. If it exists in another checkout, the script names that folder: continue the work there, or, when this checkout is where the work goes on, ask the person before moving the folder here.
+
+`--specs` and `--decisions` list every spec subject and decision record the work will change, not only the one the request names: search `paths.specs` and `paths.decisions` for the projects, components, files and tools the blocks touch (`grep -rl <name> <folder>`), and add each one whose text the change makes untrue. `ready.mjs` refuses a delivery whose change edits a spec or a decision record the plan does not list.
 
 ## 2. Cut the work into blocks
 

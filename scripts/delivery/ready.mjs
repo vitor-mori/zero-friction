@@ -48,6 +48,26 @@ export function markReviewed(planFile, { by = 'reviewer', findings, now = new Da
   return line;
 }
 
+// Spec subjects and decision records the change edits that the plan does not name: [{ what, fix }].
+export function unlisted(config, files, plan, specs = []) {
+  const out = [];
+  const specsDir = String(config.paths?.specs || 'docs/specs').replace(/\/+$/, '');
+  const decisionsDir = String(config.paths?.decisions || 'docs/adr').replace(/\/+$/, '');
+  const subjects = new Set();
+  for (const f of files) {
+    if (!f.startsWith(`${specsDir}/`)) continue;
+    const parts = f.slice(specsDir.length + 1).split('/');
+    if (parts.length >= 3) subjects.add(`${parts[0]}/${parts[1]}`);
+  }
+  for (const s of subjects) if (!specs.includes(s)) out.push({ what: `the change edits the spec ${s}, which the plan's Specs line does not list`, fix: `add ${s} to the Specs line (its History row comes from there)` });
+  for (const f of files) {
+    if (!f.startsWith(`${decisionsDir}/`) || !/\.md$/i.test(f) || /(^|\/)(readme|index|template)\.md$/i.test(f)) continue;
+    const base = f.split('/').pop();
+    if (!plan.includes(base) && !plan.includes(base.replace(/\.md$/i, ''))) out.push({ what: `the change edits the decision record ${f}, which the plan does not name`, fix: `add it to the plan's Decisions line, with what the delivery decides or changes in it` });
+  }
+  return out;
+}
+
 export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}) {
   const planFile = path.join(dir, 'plan.md');
   if (!fs.existsSync(planFile)) throw new Error(`No delivery ${id} at ${dir}`);
@@ -69,6 +89,9 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
     if (later.length) add('check', 'review', `${later.length} file(s) changed after the review of ${rev.text.split(' ')[0]}: ${later.slice(0, 3).join(', ')}${later.length > 3 ? ', …' : ''}`, 'review again when more than records changed, then ready.mjs reviewed');
   }
   try { for (const r of records(root, config).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
+  // The specs and decision records the change edits are named in the plan, so the History rows, the review and the
+  // next session see them (a plan once left out an ADR and a spec the work changed, and went stale).
+  for (const u of unlisted(config, files, plan, d.specs)) add('missing', 'plan', u.what, u.fix);
   try { for (const u of newUnits(root, config).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
   const settings = evidenceSettings(config);
   const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
@@ -82,7 +105,7 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   if (fullCheckItems(config).length) {
     try {
       const s = fullCheckStatus(root);
-      const dirty = (tryGit(['status', '--porcelain'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^\S{0,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l));
+      const dirty = (tryGit(['status', '--porcelain'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^[ MADRCUT?!]{1,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l));
       if (!s.stamped) add(dirty ? 'check' : 'missing', 'full check', dirty ? 'commands.fullCheck cannot be recorded while changes are not committed' : 'commands.fullCheck has not passed on this tree', 'run full-check.mjs and report each item by name' + (dirty ? '; say in the report that it ran on uncommitted changes' : ''));
     } catch {}
   }

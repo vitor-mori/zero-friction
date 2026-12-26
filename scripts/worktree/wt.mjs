@@ -9,7 +9,10 @@
 //                                 starts it from a branch or commit named on purpose instead of the usual order
 //   wt.mjs path <name>            prints the path of an existing worktree (by folder name or branch)
 //   wt.mjs list [--json]          the repository's worktrees: name, branch, slot and ports, changes, who made it
-//   wt.mjs remove <name|path>     removes a worktree with no uncommitted changes; keeps a branch with commits no other branch or remote has
+//   wt.mjs remove <name|path> [--discard] [--force]
+//                                 removes a worktree with no uncommitted changes; keeps a branch with commits no other
+//                                 branch or remote has. --discard throws away its uncommitted and staged changes
+//                                 (listed first); --force only takes another tool's worktree
 //   wt.mjs finish [<name|path>] [--all] [--dry-run]
 //                                 removes a finished worktree and its local branch once nothing would be lost (clean,
 //                                 no open plan, its work in its base, on another branch or on a remote); the one this
@@ -18,8 +21,11 @@
 //   wt.mjs move <name|path> [--to <folder>]
 //                                 moves a worktree into worktree.dir (or --to), then installs the per-folder plugins
 //                                 again, rebuilds the code graph there and carries Claude Code's trust of the folder
-//   wt.mjs plugins                gives every worktree the main checkout's plugin versions and drops the install
-//                                 records of worktrees that are gone (session start does it too)
+//   wt.mjs plugins [--update [<id,...>]]
+//                                 gives every worktree the main checkout's plugin versions and drops the install
+//                                 records of worktrees that are gone (session start does it too); --update first runs
+//                                 claude plugin update from the main checkout, from any checkout, since the CLI run in
+//                                 a worktree updates only the main checkout's record
 //   wt.mjs setup [path] [--tool codex|gemini|...]
 //                                 prepares a worktree another tool made (ports, .worktreeinclude, install, plugins,
 //                                 code graph) without taking it over: the plugin never sweeps it
@@ -31,7 +37,7 @@ import { git, tryGit } from '../lib/run.mjs';
 import { createWorktree, prepareWorktree, wantsIndex, buildIndex } from '../lib/worktree-create.mjs';
 import { removeWorktree, readSlot, portsOf, writeSlot, syncWorktreePlugins, finishWorktree, lockedWorktrees } from '../lib/worktrees.mjs';
 import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, samePath, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
-import { canonicalPath, repeatInstalls, dropInstalls } from '../lib/plugin-scope.mjs';
+import { canonicalPath, repeatInstalls, dropInstalls, updateFromMain } from '../lib/plugin-scope.mjs';
 import { moveTrust } from '../lib/claude-trust.mjs';
 
 function context(cwd) {
@@ -74,11 +80,11 @@ export function findWorktree(cwd, ref) {
   return hits[0];
 }
 
-export function removeByRef(cwd, ref, { force = false } = {}) {
+export function removeByRef(cwd, ref, { force = false, discard = false } = {}) {
   const w = findWorktree(cwd, ref);
   if (w.made.startsWith('external') && !force) throw new Error(`${w.path} belongs to ${w.made.slice(10, -1)}; remove it there, or pass --force`);
   if (w.locked) throw new Error(`${w.path} is locked (Claude Code locks the worktree of a running agent or background session); when that work is done: git worktree unlock "${w.path}"`);
-  return { path: w.path, ...removeWorktree(w.path) };
+  return { path: w.path, ...removeWorktree(w.path, { discard }) };
 }
 
 // Finishes one worktree (named, or the one cwd is in) or, with all, every worktree whose work landed in its base.
@@ -143,7 +149,7 @@ export function setupWorktree(cwd, ref, { tool = 'other' } = {}) {
 function print(flags, obj, text) { console.log(flags.json ? JSON.stringify(obj) : text); }
 
 if (isMain(import.meta.url)) {
-  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'all', 'dry-run']);
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'all', 'dry-run', 'discard']);
   const [cmd, ref] = _;
   const cwd = process.cwd();
   try {
@@ -158,8 +164,8 @@ if (isMain(import.meta.url)) {
       const where = `Worktree folder: ${worktreesDir(main, config)}${config.worktree?.dir ? '' : ` (default ${DEFAULT_DIR}; set worktree.dir to move it)`}`;
       print(flags, { dir: worktreesDir(main, config), worktrees: all }, [where, ...all.map((w) => `${w.name}  ${w.branch || '(detached)'}  ${w.slot != null ? `slot ${w.slot}` : 'no slot'}  ${w.made}${w.locked ? '  locked' : ''}${w.inDir ? '' : '  (outside the folder)'}\n  ${w.path}`)].join('\n'));
     } else if (cmd === 'remove' && ref) {
-      const r = removeByRef(cwd, ref, { force: !!flags.force });
-      print(flags, r, r.removed ? `Removed ${r.path}.${r.reason ? ` ${r.reason}` : ''}` : r.reason);
+      const r = removeByRef(cwd, ref, { force: !!flags.force, discard: !!flags.discard });
+      print(flags, r, r.removed ? `Removed ${r.path}.${r.discarded ? ` Threw away: ${r.discarded.join(', ')}.` : ''}${r.leftover ? ` Its folder stays: ${/ \(\w+\)$/.test(r.leftover) ? `could not delete ${r.leftover}` : `${r.leftover} is a real file, not a link`}.` : ''}${r.reason ? ` ${r.reason}` : ''}` : r.reason);
       if (!r.removed) process.exit(1);
     } else if (cmd === 'finish') {
       const rs = finishByRef(cwd, ref, { all: !!flags.all, dryRun: !!flags['dry-run'], force: !!flags.force });
@@ -170,8 +176,10 @@ if (isMain(import.meta.url)) {
       print(flags, r, r.moved ? `Moved ${r.from} to ${r.to}.${r.plugins.length ? ` Plugins installed again: ${r.plugins.map((p) => `${p.id}${p.ok ? '' : ' (failed)'}`).join(', ')}.` : ''}${r.indexed === false ? ' The code graph could not be rebuilt.' : ''}${r.cleared?.length ? ` Records of the old folder dropped: ${r.cleared.join(', ')}.` : ''}${r.trust === 'moved' ? ' Claude Code\'s trust moved with it.' : r.trust === 'not trusted' ? ' The old folder was not trusted in Claude Code, so the new one is not either; open it once in Claude Code to trust it.' : String(r.trust).startsWith('not moved') ? ` Claude Code's trust ${r.trust}.` : ''} Open sessions there from the new folder.` : `${r.from} is already there.`);
     } else if (cmd === 'plugins') {
       const { main, config } = context(cwd);
-      const r = syncWorktreePlugins(main, config);
+      const updated = flags.update ? updateFromMain(main, { ids: typeof flags.update === 'string' ? flags.update.split(',').map((x) => x.trim()).filter(Boolean) : [] }) : [];
+      const r = { updated, ...syncWorktreePlugins(main, config) };
       print(flags, r, [
+        ...updated.map((u) => `updated ${u.id} (${u.scope}) from ${main}: ${u.ok ? (u.output.split('\n').pop() || 'done') : `failed: ${u.output.split('\n').pop()}`}`),
         ...r.aligned.map((a) => `${a.id} (${a.scope}) in ${a.wt}: ${a.from || 'missing'} -> ${a.to}`),
         ...r.dropped.map((d) => `dropped ${d.id} for ${d.path} (folder gone)`),
       ].join('\n') || 'Every worktree has the main checkout\'s plugin versions.');
@@ -179,7 +187,7 @@ if (isMain(import.meta.url)) {
       const r = setupWorktree(cwd, ref, { tool: typeof flags.tool === 'string' ? flags.tool : 'other' });
       print(flags, r, `Prepared ${r.path}: slot ${r.slot} (${Object.entries(r.ports).filter(([k]) => k !== 'range').map(([k, v]) => `${k} ${v}`).join(', ')}).`);
     } else {
-      console.error('Usage: wt.mjs create <name> [--base <ref>] | path <name> | list [--json] | remove <name|path> [--force] | finish [<name|path>] [--all] [--dry-run] | move <name|path> [--to <folder>] | plugins | setup [path] [--tool <name>]');
+      console.error('Usage: wt.mjs create <name> [--base <ref>] | path <name> | list [--json] | remove <name|path> [--force] | finish [<name|path>] [--all] [--dry-run] | move <name|path> [--to <folder>] | plugins [--update [<id,...>]] | setup [path] [--tool <name>]');
       process.exit(2);
     }
   } catch (e) { console.error(`zero-friction: ${e.message}`); process.exit(1); }

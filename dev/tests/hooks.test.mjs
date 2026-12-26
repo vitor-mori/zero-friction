@@ -550,7 +550,7 @@ test('exit-gate holds a subagent to the files it wrote, and the session leaves o
   assert.equal(main.json?.decision, 'block', 'once a2 stopped, its file is the session\'s too');
 });
 
-test('write-guard turns away an in-place shell edit once per kind, then lets a second try through', async () => {
+test('write-guard turns away an in-place shell edit every time until the command says why', async () => {
   const { editShell } = await import('../../hooks/write-guard.mjs');
   assert.equal(editShell("sed -i 's/a/b/' src/a.ts"), 'sed -i');
   assert.equal(editShell("node -e \"require('fs').writeFileSync('a.ts','x')\""), 'node writing files');
@@ -562,8 +562,18 @@ test('write-guard turns away an in-place shell edit once per kind, then lets a s
   const first = run('hooks/write-guard.mjs', { input });
   assert.equal(first.json?.hookSpecificOutput?.permissionDecision, 'deny');
   assert.match(first.json.hookSpecificOutput.permissionDecisionReason, /Edit and Write tools/);
-  assert.equal(run('hooks/write-guard.mjs', { input }).json, null, 'the second try goes through');
+  assert.equal(run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision, 'deny', 'a second try with no reason is the same edit');
+  const why = { ...input, tool_input: { command: `ZF_EDIT_REASON="400 generated files" sed -i 's/a/b/' src/a.js` } };
+  assert.equal(run('hooks/write-guard.mjs', { input: why }).json, null, 'with its reason it goes through');
   assert.equal(run('hooks/write-guard.mjs', { input: { ...input, cwd: repo(), session_id: `sh2-${Date.now()}` } }).json, null, 'not in a project that is not set up');
+  // A script written elsewhere and then run with node <file>.
+  const dir = tmp('zf-run-');
+  write(dir, 'split.mjs', "import fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');\n");
+  const runIt = { ...input, tool_input: { command: `node ${path.join(dir, 'split.mjs')}` } };
+  assert.equal(run('hooks/write-guard.mjs', { input: runIt }).json?.hookSpecificOutput?.permissionDecision, 'deny');
+  write(dir, 'split.mjs', "// zf-edit-reason: moves 300 Java packages\nimport fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');\n");
+  assert.equal(run('hooks/write-guard.mjs', { input: runIt }).json, null);
+  assert.equal(run('hooks/write-guard.mjs', { input: { ...input, tool_input: { command: `node "${path.join(PLUGIN, 'scripts', 'worktree', 'wt.mjs')}" list` } } }).json, null, 'the plugin\'s own scripts');
 });
 
 test('exit-gate keeps the session start after the branch\'s one commit is amended', async () => {
@@ -578,7 +588,7 @@ test('exit-gate keeps the session start after the branch\'s one commit is amende
   assert.equal(sessionBase(root, sid, own), start, 'the amended start still counts');
 });
 
-test('write-guard asks once before a helper script that writes files is written outside the project', async () => {
+test('write-guard turns away a helper script that writes files outside the project until it says why', async () => {
   const { editScript } = await import('../../hooks/write-guard.mjs');
   assert.equal(editScript('/tmp/split.mjs', "fs.writeFileSync('libs/a.ts', x)"), true);
   assert.equal(editScript('/tmp/read.mjs', "fs.readFileSync('a')"), false);
@@ -586,7 +596,23 @@ test('write-guard asks once before a helper script that writes files is written 
   const root = project();
   const input = { cwd: root, session_id: `scr-${Date.now()}`, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(tmp('zf-scr-'), 'split.mjs'), content: "import fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');" } };
   assert.equal(run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision, 'deny');
-  assert.equal(run('hooks/write-guard.mjs', { input }).json, null, 'the second try goes through');
+  assert.equal(run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision, 'deny', 'again with no reason');
+  const why = { ...input, tool_input: { ...input.tool_input, content: `// zf-edit-reason: renames 200 files\n${input.tool_input.content}` } };
+  assert.equal(run('hooks/write-guard.mjs', { input: why }).json, null);
   const inProject = { ...input, session_id: `scr2-${Date.now()}`, tool_input: { file_path: path.join(root, 'tools/gen.mjs'), content: input.tool_input.content } };
   assert.equal(run('hooks/write-guard.mjs', { input: inProject }).json, null, 'a real script of the project is fine');
+});
+
+test('write-guard leaves the project\'s own code and later commands alone', async () => {
+  const { editShell, isScratch } = await import('../../hooks/write-guard.mjs');
+  assert.equal(editShell('node -p 1; grep -rn writeFileSync src'), null);
+  assert.equal(editShell("git commit -m 'guard: deny node -e with writeFileSync'"), null);
+  assert.equal(editShell("node - <<'EOF'\nfs.writeFileSync('a')\nEOF"), 'node writing files');
+  const root = '/r/app'; const sib = '/r/worktrees/app/X';
+  assert.equal(isScratch('/r/app/scripts/clean-tmp.mjs', [root, sib]), false);
+  assert.equal(isScratch('/r/app/src/temp-files.ts', [root, sib]), false);
+  assert.equal(isScratch('/r/worktrees/app/X/src/store.ts', [root, sib]), false, 'a sibling worktree is the project');
+  assert.equal(isScratch('/r/app/tmp/split.mjs', [root]), true);
+  assert.equal(isScratch('/elsewhere/split.mjs', [root]), true);
+  assert.equal(isScratch('/plugins/zf/scripts/wt.mjs', [root], ['/plugins/zf']), false);
 });

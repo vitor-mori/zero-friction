@@ -64,7 +64,7 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   // worktree is removed after.
   const source = worktreeOfBranch(root, branch);
   const loose = source ? tryGit(['status', '--porcelain'], source) : '';
-  if (loose) throw new Error(`Uncommitted or untracked files in ${source}, where ${branch} is checked out: commit or discard them first (${loose.split('\n').slice(0, 5).map((l) => l.slice(3)).join(', ')}).`);
+  if (loose) throw new Error(`Uncommitted or untracked files in ${source}, where ${branch} is checked out: commit or discard them first (${loose.split('\n').slice(0, 5).map((l) => l.replace(/^[ MADRCUT?!]{1,2}\s+/, '')).join(', ')}).`);
   // The base changes where it is checked out; a base checked out nowhere is checked out in the main checkout.
   // The main checkout, never the checkout this runs in: run from the branch's own worktree, that would put the base
   // in the folder that is removed next.

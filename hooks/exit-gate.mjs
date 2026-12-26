@@ -70,7 +70,7 @@ function finishedCheck() {
   block(`Worktrees whose work is already in their base are still on the disk (this note shows once per worktree):\n${lines.join('\n')}\n\nRemove each with \`node "${PLUGIN}/scripts/worktree/wt.mjs" finish <name>\` (it checks that nothing would be lost and deletes the local branch), or say in your report in one line why one stays. Then end with one line about it; do not resend your report or repeat a question.`);
 }
 
-if (!files.length) { fullCheckNote(); finishedCheck(); process.exit(0); }
+if (!files.length) { commitCheck(); fullCheckNote(); finishedCheck(); process.exit(0); }
 
 // Each changed file runs the affected checks of its project (a project's own list, or the top-level one).
 // The same command for several projects runs once with all their files.
@@ -168,7 +168,7 @@ function reinventedCheck() {
 function fullCheckNote() {
   if (agentId || !fullCheckItems(config).length) return;
   // Tracked changes mean work under way; untracked files (scratch, plans) do not, as for full-check.mjs's own record.
-  if ((tryGit(['status', '--porcelain', '--untracked-files=no'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^\S{0,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l))) return;
+  if ((tryGit(['status', '--porcelain', '--untracked-files=no'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^[ MADRCUT?!]{1,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l))) return;
   if (!gateBase || !Number(tryGit(['rev-list', '--count', `${gateBase}..HEAD`], root) || 0)) return;
   // An open delivery here is named by readyCheck, which lists the full check too.
   try { if (listDeliveries(path.join(root, DELIVERIES)).length) return; } catch {}
@@ -177,6 +177,16 @@ function fullCheckNote() {
   // Once per session and branch: a test-first commit and its implementation are two trees of the same work.
   if (s.stamped || bumpCounter('full-check-note', `${key}-${s.branch}`) > 1) return;
   block(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\nBefore your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name. If you stop before it, say in the report that the full check has not run. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
+// An implementer that returns with its block not committed leaves the blocks that depend on it with no base (they
+// start from its branch's commits): a session once copied patches between worktrees by hand. Once the checks pass,
+// its stop is held until the work is committed, up to three times.
+function commitCheck() {
+  if (!agentId || agentName(input) !== 'implementer' || !linkedWorktreeOf(root)) return;
+  const loose = (tryGit(['status', '--porcelain'], root) ?? '').split('\n').filter(Boolean).filter((l) => !/^[ MADRCUT?!]{1,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l));
+  if (!loose.length || bumpCounter('block-commit', key) > 3) return;
+  block(`Your block's work is not committed (${loose.slice(0, 5).map((l) => l.replace(/^[ MADRCUT?!]{1,2}\s+/, '')).join(', ')}${loose.length > 5 ? ', …' : ''}). Blocks that depend on yours start from your branch's commits, so commit it now on your worktree's branch, in the project's convention (writing-commit-messages), then return your report. Leave out only files that are not part of the block, and name them in the report.`);
 }
 
 const failures = [];
@@ -211,7 +221,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); reinventedCheck(); readyCheck(); fullCheckNote(); finishedCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); commitCheck(); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); reinventedCheck(); readyCheck(); fullCheckNote(); finishedCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

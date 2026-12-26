@@ -53,18 +53,83 @@ function claudeInstall(id, scope, cwd) {
   return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}` };
 }
 
+function claudeUpdate(id, scope, cwd) {
+  const r = spawnSync('claude', ['plugin', 'update', id, '--scope', scope], { cwd, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+  return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}`.trim() };
+}
+
+// Updates, from the main checkout, each plugin it has with project or local scope (or only `ids`): `claude plugin
+// update` run inside a worktree updates the main checkout's record and leaves the worktree's at the old version, so
+// the update runs where the CLI looks, and the caller aligns the worktrees after. Returns [{ id, scope, ok, output }].
+export function updateFromMain(root, { ids = [], installed = readInstalled(), run = claudeUpdate, platform = process.platform } = {}) {
+  const out = [];
+  for (const [id, entry] of Object.entries(installed?.plugins || {})) {
+    if (ids.length && !ids.some((x) => id === x || id.split('@')[0] === x)) continue;
+    for (const scope of ['project', 'local']) {
+      if (!records(entry).some((r) => r.scope === scope && samePath(r.projectPath, root, platform))) continue;
+      out.push({ id, scope, ...run(id, scope, root) });
+    }
+  }
+  return out;
+}
+
 const installedFile = () => path.join(pluginsRoot(), 'installed_plugins.json');
 
-// Rewrites Claude Code's install record with `change` applied to a fresh read, through a temporary file, so a
-// record written meanwhile is kept and a reader never sees half a file. Returns false when there is no record.
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// A lock beside the record (a folder: mkdir is atomic everywhere), so worktrees created at the same time (a workflow
+// starting several implementers) do not read the record together and each write back without the others' change.
+// The holder writes its pid in the lock: a lock whose process is gone, or older than 10 seconds, is taken over. The
+// wait is short (3 seconds) because session start writes the record several times inside its own time limit; after it
+// the write goes on without the lock. Returns the release function, or null.
+const alivePid = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+export function lockInstalled(file, { waitMs = 3000, staleMs = 10000 } = {}) {
+  const lock = `${file}.zf-lock`;
+  const end = Date.now() + waitMs;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      try { fs.writeFileSync(path.join(lock, 'pid'), String(process.pid)); } catch {}
+      return () => { try { fs.rmSync(lock, { recursive: true, force: true }); } catch {} };
+    } catch (e) {
+      if (e.code !== 'EEXIST') return null;
+      try {
+        const pid = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8'));
+        const old = Date.now() - fs.statSync(lock).mtimeMs > staleMs;
+        if (old || (pid && pid !== process.pid && !alivePid(pid))) {
+          // Taken over by renaming first, so two processes that both see it stale do not both end up holding it.
+          const gone = `${lock}-gone-${process.pid}-${Date.now()}`;
+          try { fs.renameSync(lock, gone); fs.rmSync(gone, { recursive: true, force: true }); } catch {}
+          continue;
+        }
+      } catch {}
+      if (Date.now() > end) return null;
+      pause(25 + Math.floor(Math.random() * 50));
+    }
+  }
+}
+
+// Rewrites Claude Code's install record with `change` applied to a fresh read, under the lock and through a temporary
+// file, so a record written meanwhile is kept and a reader never sees half a file. Windows refuses a rename while
+// another process has the file open, so the rename is tried again for a few seconds. Never throws: a failure leaves the
+// record as it was and returns false (the caller reports what it could not do), instead of failing the hook that
+// creates the worktree and with it the agent.
 function editInstalled(file, change) {
-  let data;
-  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
-  if (!change(data)) return false;
-  const tmp = `${file}.zf-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
-  fs.renameSync(tmp, file);
-  return true;
+  const release = lockInstalled(file);
+  const tmp = `${file}.zf-${process.pid}-${Date.now()}`;
+  try {
+    let data;
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+    if (!change(data)) return false;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(tmp, file); return true; } catch (e) {
+        if (i >= 40 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+        pause(50 + Math.floor(Math.random() * 50));
+      }
+    }
+  } catch { try { fs.rmSync(tmp, { force: true }); } catch {} return false; }
+  finally { if (release) release(); }
 }
 
 // The main checkout's record of a plugin for one scope, when its installed copy is still on disk.
