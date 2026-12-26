@@ -1064,3 +1064,9 @@ A sessão do Aura que implementa a revisão do DEV-1006 listou seis falhas do pl
 Do projeto, não do plugin: o `AGENTS.md` do particles pede `typecheck` no hadrons, que não tem esse alvo.
 
 Uma revisão independente antes do merge achou a trava de script barrando código do projeto (nome com `tmp`, outro worktree, palavra num commit), o aviso de commit do implementer pulado em mudança só de Markdown, a mensagem do `remove` convidando a descartar sem a condição, o primeiro arquivo da lista com a letra cortada e a trava do registro capaz de estourar o tempo do início da sessão; todos corrigidos, com testes.
+
+
+## Bloco que não pode commitar (26/12/2026, 0.33.1)
+
+A trava da 0.33.0 que segurava o implementer até commitar prendeu um agente de bloco cuja tarefa dizia para nunca commitar e cujas permissões negavam `git commit`: ele reenviou o relatório até a trava ceder depois de três tentativas. Agora a trava pede o commit uma vez só, diz que, se a tarefa proíbe ou o commit é negado, o bloco põe o trabalho em stage (ou deixa como está, se até isso for negado) e diz no relatório onde ele está, e deixa passar na hora o bloco cujo trabalho está todo em stage.
+
