@@ -642,7 +642,7 @@ test('wt.mjs remove --discard throws away staged work, and a folder left with on
   assert.match(removeLinkOnly(real), /file\.txt$/); assert.ok(fs.existsSync(real));
 });
 
-test('an implementer cannot return with its block not committed', () => {
+test('an implementer is asked once to commit its block, and a staged hand-over goes through', () => {
   const { root } = outside();
   write(root, '.zero-friction/config.json', JSON.stringify({ worktree: { dir: '../worktrees/{repo}' }, commands: { affectedChecks: [] }, files: { unitFolders: false, unitTests: false } }));
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'no checks');
@@ -651,8 +651,14 @@ test('an implementer cannot return with its block not committed', () => {
   const input = { cwd: w, session_id: `ic-${Date.now()}`, agent_id: 'a1', agent_type: 'zero-friction:implementer', hook_event_name: 'SubagentStop' };
   const a = run('hooks/exit-gate.mjs', { input });
   assert.equal(a.json?.decision, 'block', a.stderr); assert.match(a.json.reason, /not committed \(b\.txt\)/);
-  git(w, 'add', '-A'); git(w, 'commit', '-q', '-m', 'block');
-  const after = run('hooks/exit-gate.mjs', { input });
+  assert.match(a.json.reason, /If your task says not to commit, or the commit is denied/);
+  assert.doesNotMatch(run('hooks/exit-gate.mjs', { input }).json?.reason || '', /not committed/, 'asked once: an agent that may not commit does not loop');
+  // A block handed over staged (a delivery with no commit) goes through for another agent at once.
+  write(w, 'c.txt', 'c\n'); git(w, 'add', '-A');
+  const staged = run('hooks/exit-gate.mjs', { input: { ...input, agent_id: 'a2', session_id: `ic2-${Date.now()}` } });
+  assert.doesNotMatch(staged.json?.reason || '', /not committed/);
+  git(w, 'commit', '-q', '-m', 'block');
+  const after = run('hooks/exit-gate.mjs', { input: { ...input, agent_id: 'a3' } });
   assert.doesNotMatch(after.json?.reason || '', /not committed/);
 });
 
