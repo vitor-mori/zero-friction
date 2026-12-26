@@ -29,6 +29,10 @@ The same idea per framework:
 
 Cost: changing an existing component's API is a breaking change for its callers; offer a migration (keep the old props working for one release, or change all callers in the same delivery) and let the person choose (base rule 4).
 
+## Data the component draws: inputs, not projected markup
+
+Composition is for free regions (a header, a footer, a body). When the component renders a set of items with its own parts (the options of a select, the tools and models of a chat's pickers, the chips of a filter bar), the items come in as data (an array input) and the component draws them with the library's components. Projected markup there lets each caller draw the items by hand, so they drift from the library's look and miss its states. A wrapper that adds behavior (an AI chat on top of a plain chat) passes the same data through, typed for its case.
+
 ## State ownership
 
 - Start uncontrolled (the component keeps its state). When a parent needs to read or set it, accept `value` and emit `valueChange` (Angular `model()`, React `value`/`onChange`, Vue `v-model`) with the same names the rest of the library uses.

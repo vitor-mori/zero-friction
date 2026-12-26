@@ -24,7 +24,7 @@ Look for the component's stories file next to it or in the workshop folder. Edit
 
 The first page of each component (or package with no screen) is a guide: how to use it, built from the package's usage skill when the component's project is a library (`project.type` from `config.mjs for <file>`), so one Markdown file serves the consumers and the workshop. In Storybook that is a docs page placed first through `parameters.options.storySort` in `.storybook/preview.*`. The guide also shows the spec's "DS divergences" table, so readers see what differs from the design on purpose.
 
-If the usage skill does not exist yet, write the guide in the stories file and tell `authoring-skills` the usage text is missing.
+If the usage skill does not exist yet, write the guide in the stories file and tell `authoring-skills` the usage text is missing. A guide for something with no usage text of its own (a package's services, tokens, utilities) is built from the files that already say it (the spec, the usage skill), imported or linked rather than copied, so one text changes in one place.
 
 ## 3. One complete story
 
@@ -42,6 +42,8 @@ export const Complete: Story = {
 ```
 
 This replaces a story per variant: one flow tested in steps proves more than many static pictures. New component behavior is tested here, through the public contract, rather than in a separate unit test of internals.
+
+Each story targets one component: the one its file is named for. Other components appear only as the context it needs. A second behavior of the same component is another step or another play test in that story, or a state story when the look differs, never a copy of the story with one arg changed. A story that shows nothing the complete story and the guide do not already show is deleted.
 
 ## 4. State stories only when the look changes
 
