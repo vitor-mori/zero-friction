@@ -13,7 +13,7 @@
 //   wt.mjs finish [<name|path>] [--all] [--dry-run]
 //                                 removes a finished worktree and its local branch once nothing would be lost (clean,
 //                                 no open plan, its work in its base, on another branch or on a remote); the one this
-//                                 runs in is marked and goes at the next session start. --all: every worktree whose
+//                                 runs in is marked and goes at a session start an hour or more later. --all: every worktree whose
 //                                 work already landed in its base; --dry-run says what would go and why the rest stays
 //   wt.mjs move <name|path> [--to <folder>]
 //                                 moves a worktree into worktree.dir (or --to), then installs the per-folder plugins

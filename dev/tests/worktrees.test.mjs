@@ -510,16 +510,18 @@ test('a finished worktree a session runs in is marked, and the next session star
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.json[0].done, 'marked');
   assert.ok(JSON.parse(fs.readFileSync(path.join(done, '.zf-slot'), 'utf8')).finished);
-  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: done }), [], 'never the checkout the session runs in');
-  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: root }), ['done'], 'marked: no six-hour wait');
+  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: root }), [], 'the session that marked it may still be open: an hour first');
+  const later = Date.now() + 2 * 3600e3;
+  assert.deepEqual(sweepWorktrees(root, later, 6, cfg, { current: done }), [], 'never the checkout the session runs in');
+  assert.deepEqual(sweepWorktrees(root, later, 6, cfg, { current: root }), ['done'], 'marked: no six-hour wait');
   assert.equal(git(root, 'branch', '--list', 'done'), '');
   // Picked up again after the mark: the mark goes and the worktree stays.
   const again = wt(root, 'create', 'again').stdout.trim();
   run('worktree/wt.mjs', { args: ['finish'], cwd: again });
   const slot = path.join(again, '.zf-slot');
-  const s = JSON.parse(fs.readFileSync(slot, 'utf8')); s.finished = '2000-01-01T00:00:00Z'; fs.writeFileSync(slot, JSON.stringify(s));
+  assert.ok(JSON.parse(fs.readFileSync(slot, 'utf8')).finished);
   write(again, 'more.txt', 'more\n'); git(again, 'add', '-A'); git(again, 'commit', '-q', '-m', 'more');
-  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: root }), []);
+  assert.deepEqual(sweepWorktrees(root, later, 6, cfg, { current: root }), []);
   assert.ok(fs.existsSync(again)); assert.equal(JSON.parse(fs.readFileSync(slot, 'utf8')).finished, undefined);
 });
 
@@ -560,4 +562,33 @@ test('the exit gate names a worktree whose work is already in its base, once', (
   assert.match(a.json.reason, /done \(done\): its work is in main/);
   assert.doesNotMatch(a.json.reason, /open \(open\)/);
   assert.equal(run('hooks/exit-gate.mjs', { input, cwd: root }).json, null, 'once');
+});
+
+test('integrate run inside the branch\'s worktree never puts the base there, and a base reset after the mark keeps the branch', async () => {
+  const { sweepWorktrees } = await import('../../scripts/lib/worktrees.mjs');
+  const { root } = outside();
+  const cfg = { worktree: { dir: '../worktrees/{repo}' } };
+  git(root, 'branch', 'DEV');
+  const w = wt(root, 'create', 'feat', '--base', 'DEV').stdout.trim();
+  write(w, 'f.txt', 'f\n'); git(w, 'add', '-A'); git(w, 'commit', '-q', '-m', 'f');
+  const r = run('delivery/integrate.mjs', { args: ['feat', '--base', 'DEV', '--confirm', '--json'], cwd: w });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.at, root, 'the base is checked out in the main checkout');
+  assert.equal(git(w, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feat');
+  assert.equal(r.json.worktree, 'marked');
+  // The integration is undone before the sweep: the mark no longer vouches for the work, so the branch stays.
+  git(root, 'reset', '-q', '--hard', 'HEAD~1');
+  assert.deepEqual(sweepWorktrees(root, Date.now() + 2 * 3600e3, 6, cfg, { current: root }), []);
+  assert.ok(fs.existsSync(w)); assert.notEqual(git(root, 'branch', '--list', 'feat'), '');
+  assert.notEqual(git(root, 'branch', '--list', 'DEV'), '');
+});
+
+test('a change that only undoes something its base added has not landed, even if the default branch looks the same', () => {
+  const { root } = outside();
+  git(root, 'checkout', '-q', '-b', 'DEV'); write(root, 'a.txt', 'dev\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'dev'); git(root, 'checkout', '-q', 'main');
+  const w = wt(root, 'create', 'undo', '--base', 'DEV').stdout.trim();
+  fs.rmSync(path.join(w, 'a.txt')); git(w, 'add', '-A'); git(w, 'commit', '-q', '-m', 'undo');
+  const r = wt(root, 'finish', '--all', '--json');
+  assert.equal(r.json.find((x) => x.branch === 'undo').done, 'kept');
+  assert.ok(fs.existsSync(w));
 });

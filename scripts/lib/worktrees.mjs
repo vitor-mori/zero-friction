@@ -182,7 +182,7 @@ const refExists = (root, ref) => !!tryGit(['rev-parse', '--verify', '--quiet', `
 // What is left of a worktree's work, so a finished one is removed and not left on the disk (a person found a dozen
 // on their machine, integrated days before). { path, branch, base, kind, safe, landed, reasons, own, files }:
 //   landed     the branch has commits of its own and every file they changed is the same in its base (the branch it
-//              started from, then gitHost.baseBranch, local or on origin): integrated, squash-merged, folded into the
+//              started from, else gitHost.baseBranch, local or on origin): integrated, squash-merged, folded into the
 //              base's one commit. Compared by content, because integrate and squash merges leave other commits.
 //   contained  every commit of its own is also on another local branch
 //   pushed     every commit of its own is on a remote branch (the work is safe, but may still be under way)
@@ -206,10 +206,12 @@ export function worktreeWork(root, wt, config = {}, { locked = false } = {}) {
   const base = branch ? integrationBase(main, config, branch).ref : baseBranch;
   const start = (branch && resolveStart(main, branch, branch)?.commit) || [base, `origin/${base}`].filter((r) => refExists(main, r)).map((r) => tryGit(['merge-base', r, tip], main)).find(Boolean) || null;
   const own = start ? Number(tryGit(['rev-list', '--count', `${start}..${tip}`], main) || 0) : null;
-  const files = start ? (tryGit(['diff', '--name-only', start, tip], main) || '').split('\n').filter(Boolean) : [];
+  const files = start ? (tryGit(['diff', '--name-only', '--no-renames', start, tip], main) || '').split('\n').filter(Boolean) : [];
   const remoteName = (n) => `origin/${config.worktree?.remotePrefix || ''}${n.replace(new RegExp(`^${(config.worktree?.branchPrefix || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '')}`;
-  const candidates = [...new Set([base, `origin/${base}`, remoteName(base), baseBranch, `origin/${baseBranch}`])].filter((r) => r !== branch && refExists(main, r));
-  const landedIn = own && files.length ? candidates.find((r) => tryGit(['diff', '--name-only', r, tip, '--', ...files], main) === '') : null;
+  // Only the branch's own base: a change that undoes something the base added would match gitHost.baseBranch file
+  // for file while it is in no branch. integrationBase already falls back to gitHost.baseBranch when the base is gone.
+  const candidates = [...new Set([base, `origin/${base}`, remoteName(base)])].filter((r) => r !== branch && refExists(main, r));
+  const landedIn = own && files.length ? candidates.find((r) => tryGit(['diff', '--name-only', '--no-renames', r, tip, '--', ...files], main) === '') : null;
   const excl = branch ? [`--exclude=${branch}`] : [];
   const elsewhere = tryGit(['rev-list', '-n', '1', tip, '--not', ...excl, '--branches', '--remotes'], main) === '';
   const onRemote = tryGit(['rev-list', '-n', '1', tip, '--not', '--remotes'], main) === '';
@@ -220,25 +222,36 @@ export function worktreeWork(root, wt, config = {}, { locked = false } = {}) {
 
 // Marks a worktree as finished in its .zf-slot: session start in any checkout of the repository removes it and its
 // branch, for the worktree a session runs in (Windows does not delete the folder a running program is in).
-// `integrated` names the base integrate.mjs put the work in, so the removal does not depend on comparing files with
-// a base that moved since.
-export function markFinished(wt, { integrated = '' } = {}) {
+// The mark records the branch and its tip, so a worktree picked up again (a new commit, another branch checked out)
+// loses it; `integrated` ({ base, commit }) is integrate.mjs naming the base and the commit it made there.
+export function markFinished(wt, { integrated = null } = {}) {
   const f = path.join(wt, '.zf-slot');
   let slot = {};
   try { slot = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
-  fs.writeFileSync(f, JSON.stringify({ ...slot, finished: new Date().toISOString(), ...(integrated ? { integrated } : {}) }, null, 2) + '\n');
+  const b = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
+  const mark = { finished: new Date().toISOString(), branch: b && b !== 'HEAD' ? b : null, tip: tryGit(['rev-parse', 'HEAD'], wt) };
+  const { integrated: _old, ...rest } = slot;
+  fs.writeFileSync(f, JSON.stringify({ ...rest, ...mark, ...(integrated?.base && integrated?.commit ? { integrated } : {}) }, null, 2) + '\n');
+}
+
+// Whether integrate.mjs's word still holds: the commit it made is still in the base, local or on origin. A base
+// reset or amended since then drops it, and the normal checks decide.
+function integrationHolds(root, integrated) {
+  if (!integrated?.base || !integrated?.commit || !refExists(root, integrated.commit)) return false;
+  return [integrated.base, `origin/${integrated.base}`].some((r) => refExists(root, r) && tryGit(['merge-base', '--is-ancestor', integrated.commit, r], root) !== null);
 }
 
 // Removes a finished worktree and its local branch, after worktreeWork says nothing would be lost. `current` is the
 // checkout the caller runs in: that one is only marked. `allow` lists the kinds that count as finished (a pushed or
 // empty worktree only when the person or session names it). Returns { path, branch, kind, done: 'removed' | 'marked'
-// | 'kept', reason, branchDeleted }. `integrated` (a base name) is integrate.mjs saying the work is in that base: the
-// files are not compared, because the base may also have changed them; uncommitted files, plans and locks still keep it.
-export function finishWorktree(root, wt, config = {}, { current = process.cwd(), allow = ['landed', 'contained', 'pushed', 'empty'], locked = false, dryRun = false, integrated = '' } = {}) {
+// | 'kept', reason, branchDeleted }. `integrated` ({ base, commit }) is integrate.mjs saying the work is in that base
+// as that commit: the files are not compared, because the base may also have changed them, but only while the commit
+// is still in the base; uncommitted files, plans and locks still keep it.
+export function finishWorktree(root, wt, config = {}, { current = process.cwd(), allow = ['landed', 'contained', 'pushed', 'empty'], locked = false, dryRun = false, integrated = null } = {}) {
   let w = worktreeWork(root, wt, config, { locked });
-  if (integrated && w.kind === 'open') {
+  if (w.kind === 'open' && integrationHolds(mainCheckoutRoot(root), integrated)) {
     const reasons = w.reasons.filter((r) => !/found on no other branch or remote|no start found/.test(r));
-    w = { ...w, kind: 'landed', base: integrated, landedIn: integrated, reasons, safe: !reasons.length, landed: !reasons.length };
+    w = { ...w, kind: 'landed', base: integrated.base, landedIn: integrated.base, reasons, safe: !reasons.length, landed: !reasons.length };
   }
   const base = { path: wt, branch: w.branch, kind: w.kind, base: w.base };
   if (!w.safe) return { ...base, done: 'kept', reason: w.reasons.join('; ') };
@@ -246,7 +259,7 @@ export function finishWorktree(root, wt, config = {}, { current = process.cwd(),
   const here = linkedWorktreeOf(path.resolve(current));
   if (here && samePath(here, wt)) {
     if (!dryRun) markFinished(wt, { integrated });
-    return { ...base, done: dryRun ? 'would mark' : 'marked', reason: 'this session runs in it: the next session start removes it and its branch' };
+    return { ...base, done: dryRun ? 'would mark' : 'marked', reason: 'this session runs in it: a session start an hour or more later removes it and its branch' };
   }
   if (dryRun) return { ...base, done: 'would remove' };
   const r = removeWorktree(wt);
@@ -285,7 +298,10 @@ export function lockedWorktrees(root) {
   return new Set(blocks.filter((b) => b.split('\n').some((l) => l.startsWith('locked'))).map((b) => path.resolve(b.split('\n')[0].replace(/^worktree /, ''))));
 }
 
-// Session start: removes the worktrees marked finished (wt.mjs finish, integrate.mjs) at once, wherever they are and
+const MARK_WAIT_MS = 3600e3;
+
+// Session start: removes the worktrees marked finished (wt.mjs finish, integrate.mjs) an hour after the mark (the
+// session that marked it may still be open in it, and git locks only agents' and background sessions'), wherever they are and
 // whoever made them, after checking again that nothing would be lost, with their branch; and clean worktrees the
 // plugin made (they hold .zf-slot, not marked adopted or external) in the worktree folder or the old default,
 // untouched for minAgeHours, with their branch when its work landed in its base. Worktrees anywhere else, or another
@@ -300,10 +316,15 @@ export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6, config =
     if (here && samePath(here, wt)) continue;
     const own = readSlot(wt);
     if (own?.finished) {
-      // Work committed after the mark means the worktree was picked up again: the mark goes, the worktree stays.
-      const last = Date.parse(tryGit(['log', '-1', '--format=%cI'], wt) || '');
-      if (last > Date.parse(own.finished)) { const { finished, ...rest } = own; fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify(rest, null, 2) + '\n'); continue; }
-      const r = finishWorktree(main, wt, config, { current: main, locked: locked.has(wt), integrated: own.integrated || '' });
+      // Picked up again after the mark (a new commit, another branch checked out): the mark goes, the worktree stays.
+      const b = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
+      if ((own.branch ?? null) !== (b && b !== 'HEAD' ? b : null) || (own.tip && own.tip !== tryGit(['rev-parse', 'HEAD'], wt))) {
+        const { finished, branch, tip, integrated, ...rest } = own;
+        fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify(rest, null, 2) + '\n');
+        continue;
+      }
+      if (now - Date.parse(own.finished) < MARK_WAIT_MS) continue;
+      const r = finishWorktree(main, wt, config, { current: main, locked: locked.has(wt), integrated: own.integrated || null });
       if (r.done === 'removed') removed.push(path.basename(wt));
       continue;
     }

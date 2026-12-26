@@ -17,6 +17,7 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
 import { worktreeOfBranch, finishWorktree } from '../lib/worktrees.mjs';
+import { mainCheckoutRoot, samePath } from '../lib/worktree-paths.mjs';
 import { resolve as commitSettings } from '../commits/commit-convention.mjs';
 import { ownBaseOf, resolveStart, integrationBase } from '../lib/branch-start.mjs';
 import { defaultBranch, localBase } from '../lib/worktree-create.mjs';
@@ -65,11 +66,14 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   const loose = source ? tryGit(['status', '--porcelain'], source) : '';
   if (loose) throw new Error(`Uncommitted or untracked files in ${source}, where ${branch} is checked out: commit or discard them first (${loose.split('\n').slice(0, 5).map((l) => l.slice(3)).join(', ')}).`);
   // The base changes where it is checked out; a base checked out nowhere is checked out in the main checkout.
+  // The main checkout, never the checkout this runs in: run from the branch's own worktree, that would put the base
+  // in the folder that is removed next.
+  const main = mainCheckoutRoot(root);
   const at = worktreeOfBranch(root, base);
-  const where = at || root;
+  const where = at || main;
   if (tryGit(['status', '--porcelain', '--untracked-files=no'], where)) throw new Error(`Uncommitted changes in ${where}, where ${base} is checked out.`);
-  const original = at ? null : tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root);
-  if (!at) git(['checkout', '-q', base], root);
+  const original = at ? null : tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], main);
+  if (!at) git(['checkout', '-q', base], main);
   // The delivery's own work as one commit on top of its start, then picked onto the base: the change since the start,
   // three-way merged with the base as it is now.
   const squashed = git(['commit-tree', `${branch}^{tree}`, '-p', start, '-m', `zero-friction: ${branch} as one change`], root);
@@ -81,15 +85,15 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   } catch (e) {
     tryGit(['cherry-pick', '--abort'], where);
     tryGit(['reset', '-q', '--merge'], where);
-    if (original && original !== base) tryGit(['checkout', '-q', original], root);
+    if (original && original !== base) tryGit(['checkout', '-q', original], main);
     throw new Error(`Integration failed (rebase ${branch} on ${base} first): ${String(e.stderr || e.message).trim().split('\n')[0]}`);
   }
   // The branch's worktree goes with the branch, now that its work is in the base (finishWorktree checks again that
-  // nothing would be lost). The worktree this runs in is marked instead, and the next session start removes it.
+  // nothing would be lost). The worktree this runs in is marked instead, and a session start an hour or more later removes it.
   let worktree = 'none';
   let worktreeNote = '';
-  if (source) {
-    const f = finishWorktree(root, source, config, { current, integrated: base });
+  if (source && !samePath(source, main)) {
+    const f = finishWorktree(root, source, config, { current, integrated: { base, commit: git(['rev-parse', base], root) } });
     worktree = f.done;
     if (f.done === 'kept') worktreeNote = f.reason;
   }
@@ -107,7 +111,7 @@ if (isMain(import.meta.url)) {
     const r = integrate(root, _[0], base, typeof flags.message === 'string' ? flags.message : '', !!flags.confirm, config);
     const how = r.action === 'amend' ? `fold ${r.branch} into ${r.base}'s one commit (commits.landing single)` : `squash ${r.branch} into ${r.base} as one new commit`;
     if (flags.json) console.log(JSON.stringify(r));
-    else if (r.done) console.log(`${r.action === 'amend' ? 'Folded' : 'Squash-merged'} ${r.branch} into ${r.base} as ${r.commit} (in ${r.at}).${r.worktree === 'removed' ? ` Removed its worktree ${r.worktreePath}.` : r.worktree === 'marked' ? ` This session runs in its worktree ${r.worktreePath}: marked finished, the next session start removes it and the branch. Say so in the report.` : r.worktree === 'kept' ? ` Kept its worktree ${r.worktreePath}: ${r.worktreeNote}; then run wt.mjs finish ${path.basename(r.worktreePath)}.` : ''}${r.branchDeleted || r.worktree === 'marked' ? '' : ` ${r.branch} was not deleted; delete it by hand.`}${r.notes.length ? `\nNote: ${r.notes.join('; ')}.` : ''}`);
+    else if (r.done) console.log(`${r.action === 'amend' ? 'Folded' : 'Squash-merged'} ${r.branch} into ${r.base} as ${r.commit} (in ${r.at}).${r.worktree === 'removed' ? ` Removed its worktree ${r.worktreePath}.` : r.worktree === 'marked' ? ` This session runs in its worktree ${r.worktreePath}: marked finished, a session start an hour or more later removes it and the branch. Say so in the report.` : r.worktree === 'kept' ? ` Kept its worktree ${r.worktreePath}: ${r.worktreeNote}; then run wt.mjs finish ${path.basename(r.worktreePath)}.` : ''}${r.branchDeleted || r.worktree === 'marked' ? '' : ` ${r.branch} was not deleted; delete it by hand.`}${r.notes.length ? `\nNote: ${r.notes.join('; ')}.` : ''}`);
     else console.log(`Would ${how}: ${r.ahead} commit(s), ${r.files.length} file(s)${r.behind ? `, ${r.behind} commit(s) behind the base` : ''}.${r.notes.length ? ` Note: ${r.notes.join('; ')}.` : ''} Run again with --confirm after the person's OK.`);
   } catch (e) { console.error(e.message); process.exit(1); }
 }
