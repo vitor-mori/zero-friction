@@ -60,6 +60,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `designSystem.sources` | briefing item 7; tokens file, Figma links, MCP config | list of `{ kind, url?, file?, role }`: `kind` `figma`, `claude-artifact`, `storybook` or `tokens`; `role` `design-reference` (where the design comes from) or `component-check` (where built components are checked, such as a public Storybook). Empty when there is none. The tokens comparison uses the first `tokens` entry's `file`. An older `source` with `tokensFile` still works |
 | `designSystem.styleGlobs` | where styles live | globs |
 | `designSystem.sweep` | briefing item 7 | `none`, or frequency and where it runs |
+| `designSystem.componentPrefixes` | the tag prefix of the project's component library (`mk` in `mk-chip`) | leave unset when the prefix is shared by five or more components; list it when the library is smaller, for `checks/reinvented.mjs` |
 
 Tokens and passwords go into the plugin's options (`/plugin configure`), which Claude Code keeps in its credential store, never into `config.json`, because the config is committed. Only a REST connection needs one; [Tokens](../SKILL.md#tokens) says how to guide the person.
 

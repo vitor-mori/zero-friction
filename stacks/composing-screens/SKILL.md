@@ -13,7 +13,12 @@ The project's own design system and patterns win over everything here. Read "Thi
 
 1. **Look before writing.** Search the project's component library, the design system sources and similar screens for the pieces you need (`researching`, code first). A new button, card or modal next to an existing one is the most common drift, and `checking-design-system` will flag it later anyway.
 2. **Tokens, not values.** Colors, spacing, radius, type sizes and shadows come from the tokens or CSS custom properties the project defines. A raw `#3b82f6` or `13px` is a finding unless the spec's "DS divergences" table lists it.
-3. **When a piece is missing,** build it the way the library builds its components (same folder shape, same API style, a story) and say in the reply that it may belong in the design system.
+3. **A component that almost fits is grown, not copied.** Chips, menus, pickers and lists drawn by hand next to the library's own are the drift reviews find most. Where the component lives decides the next step:
+   - **Same workspace:** use it. When it lacks what the screen needs, ask the person in one question whether it should grow (a new input, a variant), with your recommendation, and do not draw a copy meanwhile.
+   - **Another repository of the same organization:** use it as it is, draft an issue there for what is missing, and record the gap in a decision record (`recording-decisions`) until it lands.
+   - **An outside package:** a small workaround in the project's own code, named as one, and an issue drafted for its maintainers.
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/reinvented.mjs"` names classes in the change that read like one of the project's components (`model-chip` next to `mk-chip`) in files that do not use it; the exit gate shows each once.
+4. **When a piece is missing,** build it the way the library builds its components (same folder shape, same API style, a story) and say in the reply that it may belong in the design system.
 
 ## Every state
 
@@ -33,7 +38,9 @@ For each view that loads or changes data, decide what each state shows before wr
 - **Long and translated text:** labels 30 to 50 percent longer in German or Portuguese than in English; names with 60 characters; numbers in the locale's format. Wrap by default; truncate only where the full text is reachable (tooltip that is also focusable, details view).
 - **Responsive from content:** stack on narrow screens, use the space on wide ones; container queries for components that live in columns of different widths. Test at the project's viewports (`ui.viewports`) and at 320px.
 - **One primary action per view,** visually distinct; secondary actions quieter; destructive actions apart from the primary one.
-- **Alignment and rhythm** from the spacing scale; related things closer than unrelated things.
+- **Alignment and rhythm** from the spacing scale; related things closer than unrelated things. Spacing grows with the level of grouping (items in a row < rows in a group < groups in a section), and inside one container its padding and the gap between its rows are the same step. Edges line up where they can; nothing is stretched to fill space it does not need. Details in [references/spacing-and-scroll.md](references/spacing-and-scroll.md).
+- **Stable size:** a control that appears on hover, focus or a state (a remove button, a badge) takes space that was already reserved, so the header or row around it does not change size.
+- **One scroll area per screen,** the content region under the fixed chrome; cards and panels inside it grow with their content instead of scrolling on their own (a long timeline is the usual exception), and nothing scrolls sideways.
 
 ## Component APIs
 

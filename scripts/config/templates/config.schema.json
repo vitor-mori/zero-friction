@@ -258,7 +258,8 @@
         "sweep": { "type": "string" },
         "source": { "type": "string", "description": "Older field; use sources" },
         "tokensFile": { "type": "string", "description": "Older field; use sources[].file" },
-        "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" }
+        "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" },
+        "componentPrefixes": { "type": "array", "items": { "type": "string" }, "description": "Tag prefixes of the project's own component library (mk for mk-chip), for checks/reinvented.mjs. Empty: every prefix five or more components share" }
       }
     },
     "files": {

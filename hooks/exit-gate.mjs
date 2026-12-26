@@ -20,6 +20,8 @@ import { readiness, describeReadiness } from '../scripts/delivery/ready.mjs';
 import { listDeliveries } from '../scripts/lib/delivery.mjs';
 import { DELIVERIES } from '../scripts/lib/config.mjs';
 import { finishedWorktrees } from '../scripts/lib/worktrees.mjs';
+import { reinvented } from '../scripts/checks/reinvented.mjs';
+import { fullCheckItems, fullCheckStatus } from '../scripts/checks/full-check.mjs';
 import { linkedWorktreeOf, samePath } from '../scripts/lib/worktree-paths.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
@@ -68,7 +70,7 @@ function finishedCheck() {
   block(`Worktrees whose work is already in their base are still on the disk (this note shows once per worktree):\n${lines.join('\n')}\n\nRemove each with \`node "${PLUGIN}/scripts/worktree/wt.mjs" finish <name>\` (it checks that nothing would be lost and deletes the local branch), or say in your report in one line why one stays. Then end with one line about it; do not resend your report or repeat a question.`);
 }
 
-if (!files.length) { finishedCheck(); process.exit(0); }
+if (!files.length) { fullCheckNote(); finishedCheck(); process.exit(0); }
 
 // Each changed file runs the affected checks of its project (a project's own list, or the top-level one).
 // The same command for several projects runs once with all their files.
@@ -150,6 +152,33 @@ function gatesCheck() {
   block(`This change reaches a step the project requires (this note shows once):\n${open.map((g) => `- ${describeGate(g)}`).join('\n')}\n\nDo the step, or ask the person before you commit or push; record it with \`node "${PLUGIN}/scripts/checks/gates.mjs" done <name> --by "<who agreed>"\` only after their yes. End with one line about it; do not resend your report.`);
 }
 
+// Classes named like one of the project's own components in a file that does not use it (checks/reinvented.mjs):
+// once per file and component per session, for the session and for the agent that wrote them.
+function reinventedCheck() {
+  let r;
+  try { r = reinvented(root, config, { base: gateBase, only: files }); } catch { return; }
+  const mine = r.items.filter((i) => bumpCounter('reinvented', `${key}-${i.file}-${i.component}`) === 1);
+  if (!mine.length) return;
+  block(`What you added looks like a hand-made copy of a component the project already has (this note shows once per file and component):\n${mine.slice(0, 8).map((i) => `- ${i.file}:${i.line}: class "${i.token}" next to <${i.component}> (${i.declaredIn}), which this file does not use`).join('\n')}\n\nUse the component. When it does not cover what is needed, ask the person whether it should grow (a new input or variant), and do not copy it; a component from another repository of the same organization is an issue there (and a decision record here), an outside one a workaround and an issue. If the name only looks alike, say so in your report in one line. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
+// Everything committed, commits made since the session (or the branch) started, and commands.fullCheck never passed on this tree: the work looks
+// finished, so a report that calls it done, ready or with nothing pending has not run the full check (a session once
+// said "nothing pending" and pushed without it). Once per tree and session, for the session itself.
+function fullCheckNote() {
+  if (agentId || !fullCheckItems(config).length) return;
+  // Tracked changes mean work under way; untracked files (scratch, plans) do not, as for full-check.mjs's own record.
+  if ((tryGit(['status', '--porcelain', '--untracked-files=no'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^\S{0,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l))) return;
+  if (!gateBase || !Number(tryGit(['rev-list', '--count', `${gateBase}..HEAD`], root) || 0)) return;
+  // An open delivery here is named by readyCheck, which lists the full check too.
+  try { if (listDeliveries(path.join(root, DELIVERIES)).length) return; } catch {}
+  let s;
+  try { s = fullCheckStatus(root); } catch { return; }
+  // Once per session and branch: a test-first commit and its implementation are two trees of the same work.
+  if (s.stamped || bumpCounter('full-check-note', `${key}-${s.branch}`) > 1) return;
+  block(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\nBefore your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name. If you stop before it, say in the report that the full check has not run. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
 const failures = [];
 const raw = [];
 const accepted = [];
@@ -182,7 +211,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); readyCheck(); finishedCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); reinventedCheck(); readyCheck(); fullCheckNote(); finishedCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

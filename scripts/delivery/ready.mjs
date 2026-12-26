@@ -3,7 +3,7 @@
 // open items, pending decisions and blocks not done; a breaking change without the person's OK recorded in the plan;
 // the final review not recorded, or older than the last change; the records the change owes (records.mjs); new files
 // without a folder or test of their own (checks/new-units.mjs); and the evidence the config asks for when the change is
-// visual (evidence/check.mjs). A delivery was once reported ready with 26 open items, decisions the person had already
+// visual (evidence/check.mjs); and the full check (commands.fullCheck) on the tree. A delivery was once reported ready with 26 open items, decisions the person had already
 // taken still pending, a block not done, no final review and half of its evidence.
 //
 // Each item is `missing` (do it, or report the delivery as not ready and say what is open) or `check`.
@@ -23,6 +23,8 @@ import { evidenceSettings, visualFiles } from '../lib/evidence.mjs';
 import { records } from './records.mjs';
 import { newUnits } from '../checks/new-units.mjs';
 import { checkEvidence } from '../evidence/check.mjs';
+import { fullCheckItems, fullCheckStatus } from '../checks/full-check.mjs';
+import { tryGit } from '../lib/run.mjs';
 
 // A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
 const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
@@ -74,6 +76,15 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   const visual = visualFiles(files, settings).length > 0;
   if (ui && (visual || fs.existsSync(edir))) {
     for (const e of checkEvidence(edir, settings, { visual }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
+  }
+  // The full check on the tree that would be reported: missing on a committed tree it never passed on; a check while
+  // changes are not committed (staged deliveries), where the pass cannot be recorded.
+  if (fullCheckItems(config).length) {
+    try {
+      const s = fullCheckStatus(root);
+      const dirty = (tryGit(['status', '--porcelain'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^\S{0,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l));
+      if (!s.stamped) add(dirty ? 'check' : 'missing', 'full check', dirty ? 'commands.fullCheck cannot be recorded while changes are not committed' : 'commands.fullCheck has not passed on this tree', 'run full-check.mjs and report each item by name' + (dirty ? '; say in the report that it ran on uncommitted changes' : ''));
+    } catch {}
   }
   return { id, dir, ready: !items.some((i) => i.status === 'missing'), items };
 }

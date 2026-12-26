@@ -63,3 +63,67 @@ test('a gate a decision record sets holds the push until the step is recorded as
   const forFile = run('config/config.mjs', { args: ['for', 'libs/ai/guide/form.md', '--json'], cwd: root });
   assert.equal(forFile.json?.gates?.[0]?.name, 'model-eval', forFile.stdout);
 });
+
+// ---- reinvented components ----
+function library() {
+  const root = repo({ commands: { affectedChecks: [] }, files: { unitFolders: false, unitTests: false } });
+  for (const n of ['chip', 'options-list', 'button', 'select', 'icon']) write(root, `libs/ui/${n}/${n}.component.ts`, `@Component({ selector: 'mk-${n}', template: '' })\nexport class X {}\n`);
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'library');
+  git(root, 'checkout', '-q', '-b', 'chat');
+  return root;
+}
+
+test('reinvented.mjs names a class drawn like a library component in a file that does not use it', async () => {
+  const { reinvented, namesComponent, libraryComponents } = await import('../../scripts/checks/reinvented.mjs');
+  const root = library();
+  assert.equal(libraryComponents(root, {}).length, 5);
+  assert.deepEqual(libraryComponents(root, { designSystem: { componentPrefixes: ['zz'] } }), []);
+  write(root, 'apps/chat/tools/tools.component.html', '<div class="toolbar">\n  <span class="model-chip">GPT</span>\n</div>\n');
+  write(root, 'apps/chat/tools/tools.component.scss', '.model-chip { padding: 4px; }\n');
+  write(root, 'apps/chat/files/files.component.html', '<mk-chip class="file-chip">a.pdf</mk-chip>\n');
+  write(root, 'libs/ui/chip/chip.component.scss', '.chip { padding: 4px; }\n');
+  const r = reinvented(root, {});
+  assert.deepEqual(r.items.map((i) => `${i.file}:${i.component}`), ['apps/chat/tools/tools.component.html:mk-chip', 'apps/chat/tools/tools.component.scss:mk-chip'], 'not the file that uses mk-chip, not the component\'s own folder');
+  assert.ok(namesComponent('chips', { word: 'chip', prefix: 'mk' }));
+  assert.ok(!namesComponent('chipper', { word: 'chip', prefix: 'mk' }));
+  assert.ok(!namesComponent('mk-chip__label', { word: 'chip', prefix: 'mk' }));
+  const cli = run('checks/reinvented.mjs', { cwd: root });
+  assert.equal(cli.code, 1); assert.match(cli.stdout, /class "model-chip" looks like <mk-chip>/);
+  const gate = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `re-${Date.now()}`, hook_event_name: 'Stop' } });
+  assert.match(gate.json?.reason || '', /hand-made copy of a component[\s\S]*model-chip/);
+});
+
+test('reinvented.mjs leaves utility classes, an app\'s own prefix, compound components and script code alone', async () => {
+  const { reinvented } = await import('../../scripts/checks/reinvented.mjs');
+  const root = library();
+  for (const n of ['card', 'page', 'nav', 'menu', 'shell']) write(root, `apps/web/${n}/${n}.component.ts`, `@Component({ selector: 'app-${n}', template: '' })\nexport class X {}\n`);
+  write(root, 'libs/ui/chip-list/chip-list.component.ts', "@Component({ selector: 'mk-chip-list', template: '' })\nexport class X {}\n");
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'more');
+  write(root, 'apps/web/home/home.component.html', '<div class="items-center text-sm card-header page-header material-icons select-none options-list-wrapper"></div>\n');
+  write(root, 'libs/ui/chip-list/chip-list.component.scss', '.chip-list { gap: 4px; }\n');
+  write(root, 'apps/web/store/store.ts', '  .select((state) => state.options.filter((o) => {\n');
+  assert.deepEqual(reinvented(root, {}).items, []);
+});
+
+test('a committed tree the full check never passed on is named before the work is called done, and ready.mjs counts it', () => {
+  const root = repo({ commands: { affectedChecks: [], fullCheck: [{ name: 'all', run: 'node -e "0"' }] }, files: { unitFolders: false, unitTests: false } });
+  git(root, 'checkout', '-q', '-b', 'work');
+  write(root, '.gitignore', '.zero-friction/deliveries/\n');
+  write(root, 'src/a.js', 'export const a = 1;\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'a');
+  const input = { cwd: root, session_id: `fc-${Date.now()}`, hook_event_name: 'Stop' };
+  const a = run('hooks/exit-gate.mjs', { input });
+  assert.match(a.json?.reason || '', /full check \(commands\.fullCheck\) has not passed on this tree/);
+  write(root, 'src/b.js', 'export const b = 1;\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'b');
+  write(root, 'scratch.txt', 'notes');
+  assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'once per branch and session, not again for the next commit');
+  const other = run('hooks/exit-gate.mjs', { input: { ...input, session_id: `fc-other-${Date.now()}` } });
+  assert.match(other.json?.reason || '', /full check/, 'an untracked scratch file does not hide it');
+  fs.rmSync(path.join(root, 'scratch.txt'));
+  write(root, '.zero-friction/deliveries/d1/plan.md', '# d1 D\n\nSpecs: x\nReason: r\n\n## State\n\nReviewed: 2999-01-01T00:00:00Z by me\n');
+  let r = run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] });
+  assert.ok(r.json.items.some((i) => i.kind === 'full check' && i.status === 'missing'), JSON.stringify(r.json.items));
+  assert.equal(run('checks/full-check.mjs', { cwd: root }).code, 0);
+  r = run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] });
+  assert.ok(!r.json.items.some((i) => i.kind === 'full check'));
+  assert.equal(run('hooks/exit-gate.mjs', { input: { ...input, session_id: `fc2-${Date.now()}` } }).stdout, '', 'stamped: no note');
+});
