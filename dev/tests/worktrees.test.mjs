@@ -467,3 +467,97 @@ test('with deliveriesInGit the plan made in a worktree is committed on its branc
   assert.equal(run('delivery/close-plan.mjs', { args: ['--check'], cwd: branch }).code, 1);
   assert.equal(run('delivery/close-plan.mjs', { args: ['--check'], cwd: root }).code, 0);
 });
+
+// A finished worktree goes with its branch: a person found a dozen on their machine, days after the work was
+// integrated, because the removal ran from inside the worktree and failed without a word.
+function landedSetup() {
+  const { root, dir } = outside();
+  const done = wt(root, 'create', 'done').stdout.trim();
+  write(done, 'done.txt', 'done\n'); git(done, 'add', '-A'); git(done, 'commit', '-q', '-m', 'done');
+  // Integrated as one change on main, which also moved on: the commits differ, the files are the same.
+  write(root, 'other.txt', 'other\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'other');
+  write(root, 'done.txt', 'done\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'done, squashed');
+  const open = wt(root, 'create', 'open').stdout.trim();
+  write(open, 'open.txt', 'open\n'); git(open, 'add', '-A'); git(open, 'commit', '-q', '-m', 'open');
+  const dirty = wt(root, 'create', 'dirty').stdout.trim();
+  write(dirty, 'dirty.txt', 'x\n'); git(dirty, 'add', '-A'); git(dirty, 'commit', '-q', '-m', 'dirty');
+  git(root, 'merge', '-q', '--no-edit', 'dirty');
+  write(dirty, 'loose.txt', 'not committed\n');
+  return { root, dir, done, open, dirty };
+}
+
+test('wt.mjs finish --all removes worktrees whose work landed in their base, with their branch, and says why the rest stay', () => {
+  const { root, done, open, dirty } = landedSetup();
+  const dry = wt(root, 'finish', '--all', '--dry-run', '--json');
+  assert.equal(dry.code, 0, dry.stderr);
+  const by = Object.fromEntries(dry.json.map((r) => [path.basename(r.path), r]));
+  assert.equal(by.done.done, 'would remove'); assert.equal(by.done.kind, 'landed');
+  assert.equal(by.open.done, 'kept'); assert.match(by.open.reason, /no other branch or remote/);
+  assert.equal(by.dirty.done, 'kept'); assert.match(by.dirty.reason, /loose\.txt/);
+  assert.ok(fs.existsSync(done), '--dry-run removes nothing');
+  const r = wt(root, 'finish', '--all', '--json');
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!fs.existsSync(done)); assert.equal(git(root, 'branch', '--list', 'done'), '', 'its branch goes too, though its commit is only on it');
+  assert.ok(fs.existsSync(open)); assert.ok(fs.existsSync(dirty));
+  assert.notEqual(git(root, 'branch', '--list', 'open'), '');
+});
+
+test('a finished worktree a session runs in is marked, and the next session start removes it unless work came after', async () => {
+  const { sweepWorktrees } = await import('../../scripts/lib/worktrees.mjs');
+  const { root, done } = landedSetup();
+  const cfg = { worktree: { dir: '../worktrees/{repo}' } };
+  const r = wt(done, 'finish', '--json');
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json[0].done, 'marked');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(done, '.zf-slot'), 'utf8')).finished);
+  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: done }), [], 'never the checkout the session runs in');
+  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: root }), ['done'], 'marked: no six-hour wait');
+  assert.equal(git(root, 'branch', '--list', 'done'), '');
+  // Picked up again after the mark: the mark goes and the worktree stays.
+  const again = wt(root, 'create', 'again').stdout.trim();
+  run('worktree/wt.mjs', { args: ['finish'], cwd: again });
+  const slot = path.join(again, '.zf-slot');
+  const s = JSON.parse(fs.readFileSync(slot, 'utf8')); s.finished = '2000-01-01T00:00:00Z'; fs.writeFileSync(slot, JSON.stringify(s));
+  write(again, 'more.txt', 'more\n'); git(again, 'add', '-A'); git(again, 'commit', '-q', '-m', 'more');
+  assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg, { current: root }), []);
+  assert.ok(fs.existsSync(again)); assert.equal(JSON.parse(fs.readFileSync(slot, 'utf8')).finished, undefined);
+});
+
+test('finish takes a named pushed worktree, --all leaves it, and another tool\'s worktree needs --force', () => {
+  const { root } = outside();
+  const bare = path.join(tmp('zf-remote-'), 'r.git');
+  git(root, 'init', '-q', '--bare', bare); git(root, 'remote', 'add', 'origin', bare); git(root, 'push', '-q', 'origin', 'main');
+  const p = wt(root, 'create', 'pushed').stdout.trim();
+  write(p, 'p.txt', 'p\n'); git(p, 'add', '-A'); git(p, 'commit', '-q', '-m', 'p'); git(p, 'push', '-q', 'origin', 'pushed');
+  assert.equal(wt(root, 'finish', '--all', '--json').json.find((r) => r.branch === 'pushed').done, 'kept');
+  const r = wt(root, 'finish', 'pushed', '--json');
+  assert.equal(r.json[0].done, 'removed', r.stderr); assert.equal(r.json[0].kind, 'pushed');
+  assert.equal(git(root, 'branch', '--list', 'pushed'), '');
+  assert.match(git(root, 'branch', '-r'), /origin\/pushed/, 'the remote branch stays');
+});
+
+test('integrate refuses work left uncommitted in the branch\'s worktree and marks the worktree it runs in', () => {
+  const { root } = outside();
+  const w = wt(root, 'create', 'feat').stdout.trim();
+  write(w, 'f.txt', 'f\n'); git(w, 'add', '-A'); git(w, 'commit', '-q', '-m', 'f');
+  write(w, 'loose.txt', 'x\n');
+  const refused = run('delivery/integrate.mjs', { args: ['feat', '--base', 'main', '--confirm', '--json'], cwd: root });
+  assert.equal(refused.code, 1); assert.match(refused.stderr, /loose\.txt/);
+  fs.rmSync(path.join(w, 'loose.txt'));
+  const r = run('delivery/integrate.mjs', { args: ['feat', '--base', 'main', '--confirm', '--json'], cwd: w });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.worktree, 'marked');
+  assert.equal(git(root, 'show', 'main:f.txt'), 'f');
+  const out = run('delivery/integrate.mjs', { args: ['feat', '--base', 'main', '--confirm'], cwd: w });
+  assert.notEqual(out.code, 0, 'nothing left to integrate');
+});
+
+test('the exit gate names a worktree whose work is already in its base, once', () => {
+  const { root } = landedSetup();
+  const input = { session_id: `fin-${Date.now()}`, cwd: root, hook_event_name: 'Stop' };
+  const a = run('hooks/exit-gate.mjs', { input, cwd: root });
+  assert.equal(a.json?.decision, 'block', a.stderr);
+  assert.match(a.json.reason, /done \(done\): its work is in main/);
+  assert.doesNotMatch(a.json.reason, /open \(open\)/);
+  assert.equal(run('hooks/exit-gate.mjs', { input, cwd: root }).json, null, 'once');
+});

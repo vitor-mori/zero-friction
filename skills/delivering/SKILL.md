@@ -117,7 +117,9 @@ Verify: the host shows the PR as merged and `git log origin/<base> -1` is the de
 
 ## 9. Clean up
 
-Remove this delivery's worktrees (`node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree/wt.mjs" list`, then `wt.mjs remove <name>` for those that belong to its blocks, wherever `worktree.dir` put them) and delete the local branches. Then the `merged` event of `updating-issues`: what the person said yes to in step 6, or what the project's mode auto lists; closing the issue when the merge did not close it counts as one of these. No record call, because the plan is closed. Then one line to the person: merged, with the link, and what was done on the issue.
+The work is not done while its worktrees are on the disk. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree/wt.mjs" finish <name>` for each worktree of this delivery (its blocks, its delivery branch, the one the session worked in), wherever `worktree.dir` put them: it removes the worktree and deletes its local branch once nothing would be lost (no uncommitted or untracked file, no open plan, the work in its base, on another branch or on a remote), and says what keeps one. The one the session runs in is marked instead and goes at the next session start; say so in the report. `wt.mjs finish --all --dry-run` lists every worktree whose work already landed. Then the `merged` event of `updating-issues`: what the person said yes to in step 6, or what the project's mode auto lists; closing the issue when the merge did not close it counts as one of these. No record call, because the plan is closed. Then one line to the person: merged, with the link, and what was done on the issue.
+
+Verify: `wt.mjs finish --all --dry-run` names none of this delivery's worktrees as `would remove`, and each one it keeps has its reason in the report.
 
 ## Examples
 
@@ -128,5 +130,5 @@ Remove this delivery's worktrees (`node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree/
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "PR por entrega (`delivering`)" and "Plano e estado da entrega"; [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket) (2026-03-27) and its [Claude Code plugin](https://claude.com/plugins/atlassian-twg-cli); [Rovo MCP supported tools](https://developer.atlassian.com/cloud/rovo-mcp/guides/supported-tools/) (updated 2026-12-11) and Bitbucket's OpenAPI description, read 2026-12-23; [GitLab MCP server](https://docs.gitlab.com/user/model_context_protocol/mcp_server/) (read 2026-12-23); [gh media in issues and PRs](https://github.blog/changelog/2026-09-01-github-cli-media-in-issues-pull-requests-and-comments) (gh 2.99.0); [Nx self-healing CI](https://nx.dev/docs/features/ci-features/self-healing-ci); [Nx MCP](https://nx.dev/docs/reference/nx-mcp).
-- Date: 2026-12-12; Atlassian MCP v2, TWG CLI, GitLab MCP and gh facts re-checked 2026-12-23.
+- Date: 2026-12-12; Atlassian MCP v2, TWG CLI, GitLab MCP and gh facts re-checked 2026-12-23; step 9 with `wt.mjs finish` added 2026-12-26, after a dozen integrated worktrees were found left on a machine.
 - Known limits: the History rows are committed after the OK, which starts the pipeline once more before the merge. The Bitbucket REST endpoints and whether the Nx MCP works with Bitbucket are not confirmed.

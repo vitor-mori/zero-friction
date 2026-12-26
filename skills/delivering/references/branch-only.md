@@ -32,7 +32,7 @@ After the OK:
 
 1. SKILL.md step 7 on `delivery/<id>`: evidence attached (to the tracker issue; with no tracker there is no PR, so say in one line that the local evidence goes away with the plan unless `paths.evidence` keeps it), `close-plan.mjs <id> --json`, History rows into the specs, commit.
 2. If the base moved, rebase `delivery/<id>` on it and run step 2 again.
-3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`.
+3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`. It refuses while the branch's worktree has uncommitted or untracked files, then removes that worktree and the branch; when the session runs inside it, it marks it finished instead (the next session start removes it). A worktree it keeps is named with the reason: fix that, then `wt.mjs finish <name>`.
 4. integrate.mjs never pushes. Push the base only when the OK covered pushing (ask in step 4 when unsure).
 
 Verify: `git log <base> -1` is one squash commit with the message, or, after an `amend`, the base still has one commit of its own (`commit.mjs count` from its checkout); `git branch --list delivery/<id>` prints nothing. An amended base that was published needs `push.mjs --force` from its checkout, only when the OK covered pushing.

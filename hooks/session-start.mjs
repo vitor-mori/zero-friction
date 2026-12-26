@@ -9,7 +9,7 @@ import { samePath } from '../scripts/lib/worktree-paths.mjs';
 import { recordSessionStart } from '../scripts/lib/session-work.mjs';
 import { listDeliveries, ageDays } from '../scripts/lib/delivery.mjs';
 import { detectDocs } from '../scripts/docs/detect-docs.mjs';
-import { sweepWorktrees, adoptWorktrees, syncWorktreePlugins } from '../scripts/lib/worktrees.mjs';
+import { sweepWorktrees, adoptWorktrees, syncWorktreePlugins, finishedWorktrees } from '../scripts/lib/worktrees.mjs';
 import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 import { listItems } from '../scripts/delivery/backlog.mjs';
@@ -104,8 +104,12 @@ if (isMain(import.meta.url)) {
   let swept = [];
   let adopted = [];
   let plugins = { aligned: [], dropped: [] };
-  try { const { root, configured, config } = loadConfig(cwd); if (configured) { recordSessionStart(root, input.session_id); swept = sweepWorktrees(root, Date.now(), 6, config); adopted = adoptWorktrees(root, config); plugins = syncWorktreePlugins(root, config); } } catch {}
-  let note = swept.length ? `\n- Removed ${swept.length} leftover clean worktree(s): ${swept.join(', ')}.` : '';
+  let finished = [];
+  try { const { root, configured, config } = loadConfig(cwd); if (configured) { recordSessionStart(root, input.session_id); swept = sweepWorktrees(root, Date.now(), 6, config, { current: cwd }); adopted = adoptWorktrees(root, config); plugins = syncWorktreePlugins(root, config); try { finished = finishedWorktrees(root, config); } catch {} } } catch {}
+  let note = swept.length ? `\n- Removed ${swept.length} finished or leftover clean worktree(s): ${swept.join(', ')}.` : '';
+  // Worktrees whose work is already in their base but are still on the disk (made by hand, adopted, recent, or the
+  // one this session runs in): the work is not done until they go.
+  if (finished.length) note += `\n- Worktrees whose work is already in their base, still on the disk: ${finished.slice(0, 8).map((w) => `${path.basename(w.path)} (in ${w.landedIn || w.base}${w.marked ? ', marked finished' : ''})`).join(', ')}${finished.length > 8 ? ', …' : ''}. Remove them with \`wt.mjs finish <name>\` (or \`--all\`), from another checkout for the one this session runs in, or tell the person why one stays.`;
   if (plugins.aligned.length) note += `\n- Set the plugins of ${[...new Set(plugins.aligned.map((a) => path.basename(a.wt)))].join(', ')} to the main checkout's versions (${[...new Set(plugins.aligned.map((a) => `${a.id.split('@')[0]} ${a.to}`))].join(', ')}). A session already open there loads them when it restarts.`;
   if (adopted.length) note += `\n- Reserved ports for ${adopted.length} worktree(s) made outside the plugin: ${adopted.map((a) => `${path.basename(a.path)} (slot ${a.slot})`).join(', ')}. They are never removed automatically.`;
   // Tokens from /plugin configure reach Bash only through CLAUDE_ENV_FILE. Names only, never values.

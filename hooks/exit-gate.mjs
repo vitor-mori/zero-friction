@@ -4,11 +4,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readInput, block, tail, agentName, bumpCounter, resetCounter } from '../scripts/lib/hookio.mjs';
+import { readInput, block, tail, agentName, bumpCounter, resetCounter, readState, writeState } from '../scripts/lib/hookio.mjs';
 import { scan, describe } from '../scripts/reuse/reuse-scan.mjs';
 import { loadConfig, configFor, PLUGIN_ROOT as PLUGIN } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
-import { sh, changedFiles, shellQuote } from '../scripts/lib/run.mjs';
+import { sh, changedFiles, shellQuote, tryGit } from '../scripts/lib/run.mjs';
 import { ownBase } from '../scripts/lib/branch-start.mjs';
 import { sessionBase, agentWrites, markAgentStopped, runningAgentWrites } from '../scripts/lib/session-work.mjs';
 import { runChangedLines, describeFindings } from '../scripts/checks/changed-lines.mjs';
@@ -19,6 +19,8 @@ import { newUnits } from '../scripts/checks/new-units.mjs';
 import { readiness, describeReadiness } from '../scripts/delivery/ready.mjs';
 import { listDeliveries } from '../scripts/lib/delivery.mjs';
 import { DELIVERIES } from '../scripts/lib/config.mjs';
+import { finishedWorktrees } from '../scripts/lib/worktrees.mjs';
+import { linkedWorktreeOf, samePath } from '../scripts/lib/worktree-paths.mjs';
 
 const READ_ONLY = ['reviewer', 'researcher', 'Explore', 'Plan'];
 const input = readInput();
@@ -34,6 +36,7 @@ if (!configured) process.exit(0);
 // recorded start (an issue branch made by hand) does not bring in everything since the default branch.
 const sessionId = input.session_id;
 const agentId = input.agent_id || null;
+const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
 const gateBase = sessionBase(root, sessionId, ownBase(root, config));
 let files = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBase).filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
 // Deleted files are left out: checks like eslint or tsc fail on a path that is gone.
@@ -48,7 +51,24 @@ if (agentId) {
   const held = new Set(runningAgentWrites(sessionId).flatMap((a) => [...a.files]));
   if (held.size) files = files.filter((f) => !held.has(path.resolve(root, f)));
 }
-if (!files.length) process.exit(0);
+// Worktrees whose work already landed in their base (integrated, merged, folded into its commit) and that nothing
+// keeps: named once per worktree and session, so the session does not call the work done and leave them on the disk.
+function finishedCheck() {
+  if (agentId) return;
+  // Reading every worktree takes a few git calls each, so only when a branch or the worktree list changed since the
+  // last stop of this session.
+  const refs = crypto.createHash('sha1').update(`${tryGit(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/remotes'], root)}|${tryGit(['worktree', 'list', '--porcelain'], root)}`).digest('hex');
+  if (readState('finished-wt-refs', key, '') === refs) return;
+  writeState('finished-wt-refs', key, refs);
+  let done = [];
+  try { done = finishedWorktrees(root, config).filter((w) => !w.marked && bumpCounter('finished-wt', `${key}-${w.path}`) === 1); } catch { return; }
+  if (!done.length) return;
+  const here = linkedWorktreeOf(cwd);
+  const lines = done.slice(0, 8).map((w) => `- ${path.basename(w.path)}${w.branch ? ` (${w.branch})` : ''}: its work is in ${w.landedIn || w.base}${here && samePath(here, w.path) ? '; this session runs in it, so finish marks it and the next session start removes it' : ''}`);
+  block(`Worktrees whose work is already in their base are still on the disk (this note shows once per worktree):\n${lines.join('\n')}\n\nRemove each with \`node "${PLUGIN}/scripts/worktree/wt.mjs" finish <name>\` (it checks that nothing would be lost and deletes the local branch), or say in your report in one line why one stays. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
+if (!files.length) { finishedCheck(); process.exit(0); }
 
 // Each changed file runs the affected checks of its project (a project's own list, or the top-level one).
 // The same command for several projects runs once with all their files.
@@ -57,7 +77,6 @@ for (const f of files) for (const cmd of configFor(config, f, matches).commands.
   if (!groups.has(cmd)) groups.set(cmd, []);
   groups.get(cmd).push(f);
 }
-const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
 
 // A worktree that could not start from the remote (no network, an SSH key refused) says so once: the agent's
 // report then tells the person the work may sit on an old base.
@@ -163,7 +182,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); readyCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); readyCheck(); finishedCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;

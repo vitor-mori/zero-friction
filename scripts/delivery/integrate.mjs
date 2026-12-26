@@ -16,7 +16,7 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
-import { worktreeOfBranch } from '../lib/worktrees.mjs';
+import { worktreeOfBranch, finishWorktree } from '../lib/worktrees.mjs';
 import { resolve as commitSettings } from '../commits/commit-convention.mjs';
 import { ownBaseOf, resolveStart, integrationBase } from '../lib/branch-start.mjs';
 import { defaultBranch, localBase } from '../lib/worktree-create.mjs';
@@ -39,7 +39,7 @@ function foldPlan(root, config, base, landing) {
   return { fold: own >= 1, baseCommits: own };
 }
 
-export function integrate(root, branch, base, message, confirm, config = {}) {
+export function integrate(root, branch, base, message, confirm, config = {}, { current = process.cwd() } = {}) {
   if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root)) throw new Error(`Branch ${branch} not found`);
   if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${base}`], root)) throw new Error(`Base branch ${base} not found`);
   // Where the delivery's own work starts: its recorded start, else the merge-base with the base (as before records).
@@ -59,6 +59,11 @@ export function integrate(root, branch, base, message, confirm, config = {}) {
   planned.notes = notes;
   if (!confirm) return { ...planned, done: false };
   if (!ahead || !files.length) throw new Error(`${branch} has nothing that ${base} lacks.`);
+  // Only committed work is integrated: what is not committed in the branch's worktree would stay behind, and the
+  // worktree is removed after.
+  const source = worktreeOfBranch(root, branch);
+  const loose = source ? tryGit(['status', '--porcelain'], source) : '';
+  if (loose) throw new Error(`Uncommitted or untracked files in ${source}, where ${branch} is checked out: commit or discard them first (${loose.split('\n').slice(0, 5).map((l) => l.slice(3)).join(', ')}).`);
   // The base changes where it is checked out; a base checked out nowhere is checked out in the main checkout.
   const at = worktreeOfBranch(root, base);
   const where = at || root;
@@ -79,13 +84,18 @@ export function integrate(root, branch, base, message, confirm, config = {}) {
     if (original && original !== base) tryGit(['checkout', '-q', original], root);
     throw new Error(`Integration failed (rebase ${branch} on ${base} first): ${String(e.stderr || e.message).trim().split('\n')[0]}`);
   }
-  // assemble-delivery leaves the branch checked out in its worktree, which blocks deleting it.
-  const id = branch.replace(/^delivery\//, '');
-  const wt = worktreeOfBranch(root, branch) || path.join(root, '.claude', 'worktrees', `delivery-${id}`);
-  tryGit(['worktree', 'remove', '--force', wt], root);
-  tryGit(['branch', '-D', branch], root);
+  // The branch's worktree goes with the branch, now that its work is in the base (finishWorktree checks again that
+  // nothing would be lost). The worktree this runs in is marked instead, and the next session start removes it.
+  let worktree = 'none';
+  let worktreeNote = '';
+  if (source) {
+    const f = finishWorktree(root, source, config, { current, integrated: base });
+    worktree = f.done;
+    if (f.done === 'kept') worktreeNote = f.reason;
+  }
+  if (!worktreeOfBranch(root, branch)) tryGit(['branch', '-D', branch], root);
   const branchDeleted = !tryGit(['branch', '--list', branch], root);
-  return { ...planned, done: true, at: where, commit: git(['rev-parse', '--short', base], root), branchDeleted };
+  return { ...planned, done: true, at: where, commit: git(['rev-parse', '--short', base], root), branchDeleted, worktree, ...(source ? { worktreePath: source } : {}), ...(worktreeNote ? { worktreeNote } : {}) };
 }
 
 if (isMain(import.meta.url)) {
@@ -97,7 +107,7 @@ if (isMain(import.meta.url)) {
     const r = integrate(root, _[0], base, typeof flags.message === 'string' ? flags.message : '', !!flags.confirm, config);
     const how = r.action === 'amend' ? `fold ${r.branch} into ${r.base}'s one commit (commits.landing single)` : `squash ${r.branch} into ${r.base} as one new commit`;
     if (flags.json) console.log(JSON.stringify(r));
-    else if (r.done) console.log(`${r.action === 'amend' ? 'Folded' : 'Squash-merged'} ${r.branch} into ${r.base} as ${r.commit} (in ${r.at}).${r.branchDeleted ? '' : ` ${r.branch} was not deleted; delete it by hand.`}${r.notes.length ? `\nNote: ${r.notes.join('; ')}.` : ''}`);
+    else if (r.done) console.log(`${r.action === 'amend' ? 'Folded' : 'Squash-merged'} ${r.branch} into ${r.base} as ${r.commit} (in ${r.at}).${r.worktree === 'removed' ? ` Removed its worktree ${r.worktreePath}.` : r.worktree === 'marked' ? ` This session runs in its worktree ${r.worktreePath}: marked finished, the next session start removes it and the branch. Say so in the report.` : r.worktree === 'kept' ? ` Kept its worktree ${r.worktreePath}: ${r.worktreeNote}; then run wt.mjs finish ${path.basename(r.worktreePath)}.` : ''}${r.branchDeleted || r.worktree === 'marked' ? '' : ` ${r.branch} was not deleted; delete it by hand.`}${r.notes.length ? `\nNote: ${r.notes.join('; ')}.` : ''}`);
     else console.log(`Would ${how}: ${r.ahead} commit(s), ${r.files.length} file(s)${r.behind ? `, ${r.behind} commit(s) behind the base` : ''}.${r.notes.length ? ` Note: ${r.notes.join('; ')}.` : ''} Run again with --confirm after the person's OK.`);
   } catch (e) { console.error(e.message); process.exit(1); }
 }
