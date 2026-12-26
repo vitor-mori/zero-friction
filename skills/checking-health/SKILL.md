@@ -30,7 +30,7 @@ Commands can differ per project. For each project, pick one tracked file inside 
 | `affectedChecks` | with `{files}` = that one file | exit 0 |
 | `affectedTests` | with `{files}` = one source file that has tests | exit 0 and at least one test ran |
 | `worktree.install` | do not run; check the binary resolves (`command -v <first word>`) | found |
-| worktrees (`git worktree list`) | each linked worktree has `.zf-slot`; session start reserves a slot for one made outside the plugin (marked `adopted`, never removed automatically); report any still missing | every worktree has its own ports |
+| worktrees (`git worktree list`) | each linked worktree has `.zf-slot`; session start reserves a slot for one made outside the plugin (marked `adopted`, never removed automatically); report any still missing; `wt.mjs finish --all --dry-run` names worktrees whose work already landed (remove them) | every worktree has its own ports |
 | `fullCheck` | do not run any item; it is the slow suite. Check that each item's binary resolves | each item found, reported by its `name` |
 
 An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
