@@ -1,6 +1,7 @@
 // A small MCP client over stdio (newline-delimited JSON-RPC), enough to list and call tools and read resources
 // for an eval. One process per run, so no state leaks between runs.
 import { spawn } from 'node:child_process';
+import { commandFor } from '../lib/run.mjs';
 
 const MODERN = '2026-07-28';
 const LEGACY = '2025-11-25'; // the last revision with the initialize handshake
@@ -10,7 +11,11 @@ const CLIENT_INFO = { name: 'zero-friction-eval', version: '1' };
 
 export class McpClient {
   constructor({ command, args = [], cwd, env = {}, timeoutMs = 60000 }) {
-    this.proc = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+    // No shell in between, so arguments with spaces or & | > reach the server as written (an npm .cmd shim on
+    // Windows goes through cmd.exe with each argument quoted: run.mjs commandFor).
+    const fullEnv = { ...process.env, ...env };
+    const c = commandFor(command, args, { env: fullEnv });
+    this.proc = spawn(c.command, c.args, { cwd, env: fullEnv, stdio: ['pipe', 'pipe', 'pipe'], ...c.options });
     this.timeoutMs = timeoutMs;
     this.nextId = 1;
     this.pending = new Map();

@@ -10,6 +10,12 @@ import { removeWorktree } from '../scripts/lib/worktrees.mjs';
 const input = readInput();
 const wt = input.worktree_path;
 if (!wt || !fs.existsSync(wt)) process.exit(0);
-const r = removeWorktree(wt);
-if (r.reason) process.stderr.write(`zero-friction: ${r.reason}\n`);
-process.exit(r.removed ? 0 : 1);
+try {
+  const r = removeWorktree(wt);
+  if (r.reason) process.stderr.write(`zero-friction: ${r.reason}\n`);
+  process.exit(r.removed ? 0 : 1);
+} catch (e) {
+  // An error (git missing, a locked file on Windows) keeps the worktree and says why, as worktree-create.mjs does.
+  process.stderr.write(`zero-friction: ${e.message}\n`);
+  process.exit(1);
+}

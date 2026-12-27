@@ -74,7 +74,7 @@
   },
   "stackSkills": {},
   "protectMainCheckout": false,
-  "worktree": { "portBase": 6100, "portsPerSlot": 10, "install": "" },
+  "worktree": { "dir": "", "portBase": 6100, "portsPerSlot": 10, "testPortOffset": 1000, "install": "", "base": "remote", "plugins": true },
   "ui": {
     "storybookUrl": "",
     "playgrounds": [],
@@ -89,7 +89,9 @@
   "evidence": {
     "viewports": [],
     "themes": ["light"],
+    "themeSwitch": { "by": "media", "target": "html", "name": "data-theme", "values": {}, "param": "" },
     "imageFormat": "png",
+    "jpegQuality": 80,
     "fullPage": false,
     "crop": "content",
     "deviceScaleFactor": 1,
@@ -108,6 +110,7 @@
   "addons": {
     "rtk": { "enabled": false, "mode": "auto" },
     "codegraph": { "enabled": true, "promptHook": false, "telemetry": false },
+    "ffmpeg": { "enabled": "auto" },
     "mcp": { "enabled": true },
     "plugins": { "enabled": true, "skip": [] },
     "cloud": { "install": [] }

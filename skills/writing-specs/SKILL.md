@@ -1,6 +1,6 @@
 ---
 name: writing-specs
-description: Creates or edits the one living spec of a subject (a component, a package or entrypoint, a shared style such as overlay or typography, or a project preference) in its own folder under docs/specs (spec.md, plus glossary.md when the subject has its own terms), adds the dated History row for each change, records design system divergences, and moves a rule shared by several subjects into shared/<thing>/spec.md. Use when a change alters a subject's behavior, public API or visual default, when a small change needs its History line, or when the person asks to write or update a spec. Not for cross-subject decisions (use recording-decisions), delivery plans or task lists (use planning-deliveries), or the library changelog (use writing-changelogs).
+description: Creates or edits the one living spec of a subject (a component, a package or entrypoint, a shared style such as overlay or typography, or a project preference) in its own folder under docs/specs (spec.md, plus glossary.md when the subject has its own terms), adds the dated History row for each change, records design system divergences, and moves a rule shared by several subjects into shared/[thing]/spec.md. Use when a change alters a subject's behavior, public API or visual default, when a small change needs its History line, or when the person asks to write or update a spec. Not for cross-subject decisions (use recording-decisions), delivery plans or task lists (use planning-deliveries), or the library changelog (use writing-changelogs).
 ---
 
 # Writing specs
@@ -37,7 +37,7 @@ For another language, translate the titles once and reuse the same words in ever
 ## Editing an existing spec
 
 1. Change only the sections the request affects. Behavior holds the current rules, one per line; replace a rule that changed instead of adding "now X instead of Y".
-2. Add one row at the end of the History table (format below). For a small change, add it now. For a medium or large delivery, the row comes from the plan's summary when the delivery closes (`delivering` runs `close-plan.mjs`, which prints the rows), so while planning edit only the sections and do not write a row that would be duplicated.
+2. Add one row at the end of the History table (format below) with the change, before the push, whatever the size: `records.mjs` reports the spec as `missing` until its History gains a row, and `ready.mjs` holds the push of a planned delivery while a record is missing (`delivering` step 1). While planning, before any code, edit only the sections. When a planned delivery closes, `close-plan.mjs` finds the row already written (by the issue key, or by the reason when there is no key), marks it `present` and prints a row only for a spec that still has none, so nothing is written twice.
 3. A change that touches two subjects edits both specs, each with its own History row.
 4. When the change answers a bullet of "Open questions", write the answer as a rule in Behavior or Public API and remove the bullet; remove the section when it is empty. The question's History row is the change's row.
 
@@ -93,7 +93,7 @@ When a rule that lived in one spec now applies to more subjects (the outline bor
 
 1. Create or edit `<paths.specs>/shared/<thing>/spec.md` (for example `shared/form-field/spec.md`) with the same template, holding the rule.
 2. Remove the rule from each subject spec and add a line in their "Related" section pointing to the shared spec.
-3. The shared spec and each subject spec get a History row (when the delivery closes, as above).
+3. The shared spec and each subject spec get a History row (with the change, as above).
 
 This is not an ADR: it is one rule moving to a shared place. An ADR is for a decision that changes how several subjects are built (see `recording-decisions`).
 

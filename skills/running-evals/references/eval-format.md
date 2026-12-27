@@ -13,8 +13,10 @@ The field names below were checked against the [docs](https://code.claude.com/do
 
 ## Case folder
 
+In this plugin the cases live in `dev/evals/cases/`.
+
 ```text
-evals/cases/<case-name>/
+dev/evals/cases/<case-name>/
 ├── prompt.md          # the request, with run settings in frontmatter
 ├── graders/
 │   ├── <check>.md     # one file per check
@@ -74,11 +76,11 @@ Use a scaffold script to create the project state the case needs (an existing sp
 
 - Run from the plugin folder: `claude plugin eval . --eval-dir <cases folder>`. Each case runs in two arms, with the plugin and without it, and reports `Δ`; `--ablation none` runs only the plugin arm (cheaper while tuning graders), `--ablation with-without` forces both. The `baseline` grader is something else: a judge against a saved transcript.
 - `--max-cost-usd <n>` stops the run when the budget is reached; pass the budget agreed in SKILL.md step 2.
-- Record each run in the run log: date, model id, commit, local changes, results per arm.
+- Record each run as one row of the summary (`dev/evals/RESULTS.md`): date, model id, commit, local changes, results per arm. The run itself stays in the work folder.
 
 ## Example: small request stays small
 
-`evals/cases/small-default-color/prompt.md`:
+`dev/evals/cases/small-default-color/prompt.md`:
 
 ```markdown
 ---

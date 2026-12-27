@@ -16,15 +16,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, deliveryDir, evidenceDir } from '../lib/config.mjs';
-import { readDelivery } from '../lib/delivery.mjs';
+import { readDelivery, lf } from '../lib/delivery.mjs';
 import { changedFiles } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
 import { evidenceSettings, visualFiles } from '../lib/evidence.mjs';
 import { records } from './records.mjs';
 import { newUnits } from '../checks/new-units.mjs';
 import { checkEvidence } from '../evidence/check.mjs';
-import { fullCheckItems, fullCheckStatus } from '../checks/full-check.mjs';
-import { tryGit } from '../lib/run.mjs';
+import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 
 // A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
 const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
@@ -39,12 +38,15 @@ export function reviewedAt(plan) {
 
 // Writes or replaces the plan's "Reviewed:" line in its State section.
 export function markReviewed(planFile, { by = 'reviewer', findings, now = new Date() } = {}) {
-  let text = fs.readFileSync(planFile, 'utf8');
+  const raw = fs.readFileSync(planFile, 'utf8');
+  const crlf = raw.includes('\r\n');
+  let text = lf(raw);
   const line = `Reviewed: ${now.toISOString().replace(/\.\d{3}Z$/, 'Z')} by ${by}${findings !== undefined && findings !== '' ? `, ${findings} finding(s)` : ''}`;
   if (REVIEWED.test(text)) text = text.replace(REVIEWED, line);
   else if (/^## State/m.test(text)) text = text.replace(/(^## State[^\n]*\n(?:(?!^## ).*\n?)*)/m, (s) => `${s.replace(/\n*$/, '\n')}${line}\n${/\n\n$/.test(s) ? '\n' : ''}`);
   else text = `${text.replace(/\n*$/, '\n')}\n## State (updated at every stop)\n\n${line}\n`;
-  fs.writeFileSync(planFile, text);
+  // A plan checked out with Windows line ends is written back with them.
+  fs.writeFileSync(planFile, crlf ? text.replace(/\n/g, '\r\n') : text);
   return line;
 }
 
@@ -101,7 +103,9 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   try { for (const u of newUnits(root, config).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
   const settings = evidenceSettings(config);
   const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
-  const edir = evidenceDir(root, config, id);
+  // The evidence sits beside the plan (or under paths.evidence of the plan's checkout), also when this runs in the
+  // delivery worktree with --dir pointing at the plan.
+  const edir = evidenceDir(path.resolve(dir, '..', '..', '..'), config, id);
   const visual = visualFiles(files, settings).length > 0;
   // A visible change reaches the person with its servers running and a test script, before they are asked to validate
   // or commit (a session once asked for the commit and left both to the person).
@@ -114,8 +118,10 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   if (fullCheckItems(config).length) {
     try {
       const s = fullCheckStatus(root);
-      const dirty = (tryGit(['status', '--porcelain'], root) ?? 'x').split('\n').filter(Boolean).some((l) => !/^[ MADRCUT?!]{1,2}\s+(\.zero-friction\/|\.zf-slot$)/.test(l));
-      if (!s.stamped) add(dirty ? 'check' : 'missing', 'full check', dirty ? 'commands.fullCheck cannot be recorded while changes are not committed' : 'commands.fullCheck has not passed on this tree', 'run full-check.mjs and report each item by name' + (dirty ? '; say in the report that it ran on uncommitted changes' : ''));
+      const changes = workingChanges(root);
+      const dirty = changes === null || changes.length > 0;
+      const untracked = untrackedNote(untrackedFiles(changes));
+      if (!s.stamped) add(dirty ? 'check' : 'missing', 'full check', dirty ? `commands.fullCheck cannot be recorded while changes are not committed${untracked ? ` (${untracked})` : ''}` : 'commands.fullCheck has not passed on this tree', 'run full-check.mjs and report each item by name' + (dirty ? '; say in the report that it ran on uncommitted changes' : ''));
     } catch {}
   }
   return { id, dir, ready: !items.some((i) => i.status === 'missing'), items };

@@ -12,7 +12,7 @@
 
 ## How the hooks call the tools
 
-- `commands.formatFile` and `commands.lintFile` are maps of glob → command. After each Edit or Write, the `lint-file` hook runs every matching `formatFile` command, then every matching `lintFile` command, with `{file}` replaced by the quoted path relative to the project root. A failing format command is ignored; a failing lint command blocks the edit and shows the last 2000 characters of output.
+- `commands.formatFile` and `commands.lintFile` are maps of glob → command. After each Edit or Write, the `lint-file` hook runs every matching `formatFile` command, then every matching `lintFile` command, with `{file}` replaced by the quoted path relative to the project root. A failing format or lint command blocks the edit and shows the last 2000 characters of output, so a format command needs the same care for files it has nothing to say about. All commands for one edit share about 110 seconds; one that would start with less than 3 seconds left is skipped and named in a note.
 - `commands.affectedChecks` is a list of commands. When the agent stops, the `exit-gate` hook replaces `{files}` with every changed file that still exists: committed since the branch left `gitHost.baseBranch` (`main` when unset; `HEAD` when that branch is not found), staged, unstaged and untracked, each quoted, separated by spaces. It leaves out deleted files, Markdown and files under `.zero-friction/` and `.claude/`; JSON, YAML, Java and any other file that changed stay in. In a monorepo each file runs its own project's `affectedChecks`. A failing command blocks the stop, up to `maxGateAttempts`.
 
 So a lint command has to pass on files it has nothing to say about, and its output should be short, because only the tail reaches the agent. The hooks no longer pass a deleted path, but the same command run by hand or from another script can get one, so the flags below keep that case passing too.
@@ -27,6 +27,7 @@ Default glob for every row: `**/*.{js,jsx,ts,tsx,mjs,cjs,json}`. Add `mts,cts` w
 | Oxlint + Prettier | `npx prettier --write --ignore-unknown {file}` | `npx oxlint --no-error-on-unmatched-pattern --deny-warnings {file}` |
 | Oxlint + ESLint + Prettier or Oxfmt | Prettier or Oxfmt row above | `npx oxlint --no-error-on-unmatched-pattern --deny-warnings {file} && npx eslint --no-warn-ignored --max-warnings 0 {file}` |
 | ESLint + Prettier | `npx prettier --write --ignore-unknown {file}` | `npx eslint --no-warn-ignored --max-warnings 0 {file}` |
+| Biome | `npx biome format --write --no-errors-on-unmatched --files-ignore-unknown=true {file}`, or empty when `lintFile` is `biome check --write` | `npx biome lint --no-errors-on-unmatched --files-ignore-unknown=true --error-on-warnings {file}`, or `npx biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {file}` for both in one call |
 
 Notes:
 
@@ -42,6 +43,7 @@ Notes:
 | ESLint | `npx eslint --no-warn-ignored --no-error-on-unmatched-pattern --max-warnings 0 {files}` |
 | Oxfmt check | `npx oxfmt --check --no-error-on-unmatched-pattern {files}` |
 | Prettier check | `npx prettier --check --ignore-unknown --no-error-on-unmatched-pattern {files}` |
+| Biome (format, lint and import order, read-only) | `npx biome check --no-errors-on-unmatched --files-ignore-unknown=true --error-on-warnings {files}` (run on 2026-12-27 with Biome 2.6.12 on `.ts`, `.json`, `.scss` and `.java` together: exit 0) |
 
 The format checks are cheap but mostly redundant with `formatFile`; suggest them when files also change through Bash commands (code generators, `sed`) that the edit hook does not see.
 
@@ -68,6 +70,8 @@ Type-aware rules need the whole TypeScript program, so they cost seconds even fo
 | ESLint `--no-warn-ignored` | a file with no matching config block (JSON without `@eslint/json`) prints a warning, which `--max-warnings 0` turns into a failure |
 | ESLint `--no-error-on-unmatched-pattern` | a deleted file stops ESLint with "No files matching the pattern", exit 2 |
 | Prettier `--ignore-unknown` | an unsupported extension is an error |
+| Biome `--files-ignore-unknown=true` | a file type Biome does not handle (`.java`) is a diagnostic |
+| Biome `--no-errors-on-unmatched` | a run where every path is ignored or unknown exits with an error; a path that does not exist still exits 1 |
 
 Each row was run on 2026-12-12 against oxlint 1.97.0, oxfmt 0.82.0, ESLint 10.17.0 with typescript-eslint 8.75.0 and Prettier 3.10.2. Not re-run on the versions current on 2026-12-23 (oxlint 1.99.0, oxfmt 0.84.0, typescript-eslint 8.77.0, Prettier 3.10.3); re-run the four-path check below after an upgrade.
 

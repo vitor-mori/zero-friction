@@ -25,7 +25,7 @@ Replace `<pr>` with the PR number or URL. Check flags with `gh <command> --help`
 | 5. Comments | `gh pr view <pr> --json reviews,comments` for the conversation; `gh api repos/{owner}/{repo}/pulls/<number>/comments` for comments on lines |
 | 8. Mergeability | `gh pr view <pr> --json mergeable,mergeStateStatus` (`BEHIND` → rebase; `DIRTY` → conflicts) |
 | 8. Allowed methods | `gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` |
-| 8. Merge | `gh pr merge <pr> --squash --delete-branch` (swap `--squash` for the allowed method) |
+| 8. Merge | `gh pr merge <pr> <method> --delete-branch`; `<method>` follows `commits.landing`: `--squash` for squash, `--merge` (a merge commit) for single or merge. When the repository does not allow that method, stop and ask instead of picking another |
 
 ## Notes
 

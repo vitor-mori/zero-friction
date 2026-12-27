@@ -13,7 +13,7 @@ Think of the open decisions as a tree: some answers decide which other questions
 
 Run `researching` before writing any question. A fact the code, a spec or the web can answer is never a question; put the fact in the plan or spec instead. Also read the open delivery files, if any: a decision already recorded there is not asked again.
 
-Read the conversation and the plan's `Limits:` line too. Something the person said they cannot do (test with a provider whose key ran out, reach a device, sign in somewhere) is never asked for again: do the closest check yourself (another model or provider they have, a mock, a recorded run), say in the report what stays unchecked, and write it as `Limits: <what> → <what was done instead> (date)` in the plan, so the next session does not ask either. A technical classification you can make from the code (which changelog section an entry goes under, which version bump it needs, which spec it belongs to) is not a question either: decide it and say so in the report. Making a breaking change is not a classification: a break the plan has no `Decided:` OK for is still asked before the code changes (base rule 4).
+Read the conversation and the plan's `Limits:` line too. Something the person said they cannot do (test with a provider whose key ran out, reach a device, sign in somewhere) is never asked for again: do the closest check yourself (another model or provider they have, a mock, a recorded run), say in the report what stays unchecked, and write it as `Limits: <what> → <what was done instead> (date)` in the plan, so the next session does not ask either. A technical classification you can make from the code (which changelog section an entry goes under, which version bump it needs, which spec it belongs to) is not a question either: decide it and say so in the report. Making a breaking change is not a classification: it is asked as `handling-requests` section 4 says.
 
 When the person points at something in the work as wrong, take it as a request: fix it, or ask in one line whether they want it fixed. When part of it was not this session's work (an earlier session, another person), say so in a few words at most and ask whether to include the fix; never a defense of the earlier choice.
 
@@ -23,7 +23,7 @@ For each candidate, ask: if the person answered the other way, would the code, t
 
 | Size | How many |
 |---|---|
-| Small | None, unless a breaking change needs the OK |
+| Small | None, except a breaking change's OK, a choice of cost, access or security (base rules), and a spec Open question the request depends on |
 | Medium | Short: the one or two open decisions, three at most. Implementation details (accessibility wiring, names, file layout) follow the specs and conventions: decide them and mention them in the plan, never as a question. Before sending, count: more than three means either some are details, or the request is large and is re-sized |
 | Large | Complete, in rounds: scope, behavior, public API and breaking changes, visual choices, what is left out. The first round holds the decisions the rest depend on |
 | Docs review (migration, a spec someone asks to check) | The open questions that change a rule, at most seven per round; the rest stay in the spec's "Open questions" section (see below) |
@@ -34,7 +34,7 @@ If nothing survives the filter, ask nothing and say nothing about it (base rule 
 A tool or build migration always leaves some of these open; check each against the code before dropping it:
 
 - scope: one project per PR, or every project that uses the old tool, and whether the old tool leaves the repository once the last one moves;
-- the path: the orchestrator's executor and converter (found in the installed plugin, as `handling-requests` step 1.7 says) or the tool's own builder, and the official migration or hand edits; recommend the one the installed packages offer;
+- the path: the orchestrator's executor and converter (found in the installed plugin, as `handling-requests` step 1.8 says) or the tool's own builder, and the official migration or hand edits; recommend the one the installed packages offer;
 - what consumers get: each difference the before and after package comparison shows (a dependency gone, new manifest fields, a changed file layout), asked as whether it may ship without a changelog entry;
 - shared files another checkout on the same base also changes (`status.mjs`): who owns them.
 

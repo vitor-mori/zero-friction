@@ -21,7 +21,13 @@ export function cloudAddons(cwd, env = process.env, home = os.homedir()) {
   const cfg = { ...config, addons: { ...config.addons, ...Object.fromEntries(tools.map((t) => [t, { ...(config.addons?.[t] || {}), enabled: true }])) } };
   const steps = plan(check(root, cfg, env, home), cfg, { only: tools, platform: 'linux', env });
   const done = steps.length ? apply(root, steps, { env, home }) : [];
-  if (env.CLAUDE_ENV_FILE) fs.appendFileSync(env.CLAUDE_ENV_FILE, `export PATH="${path.join(home, '.local', 'bin')}:$PATH"\n`);
+  // Once per env file: a resume runs this hook again, and each line ran before every Bash command.
+  if (env.CLAUDE_ENV_FILE) {
+    const line = `export PATH="${path.join(home, '.local', 'bin')}:$PATH"`;
+    let have = '';
+    try { have = fs.readFileSync(env.CLAUDE_ENV_FILE, 'utf8'); } catch {}
+    if (!have.split(/\r?\n/).includes(line)) fs.appendFileSync(env.CLAUDE_ENV_FILE, `${line}\n`);
+  }
   const failed = done.filter((s) => !s.ok);
   return failed.length ? `- Cloud add-ons: ${failed.map((s) => `${s.addon} ${s.kind} failed`).join(', ')}. The environment's network may block the download; checking-health says how to fix it.` : done.length ? `- Cloud add-ons ready for this session: ${[...new Set(done.map((s) => s.addon))].join(', ')}.` : null;
 }

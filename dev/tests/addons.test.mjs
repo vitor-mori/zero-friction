@@ -159,7 +159,7 @@ test('under Codex the Bash hook rewrites nothing: Codex needs allow for updatedI
   const bin = tmp('zf-bin-'); fakeTools(bin);
   const on = repo({ addons: { rtk: { enabled: true } } });
   const env = { PATH: [bin, NODE_DIR].join(path.delimiter) };
-  const r = run('../hooks/rtk-rewrite.mjs', { input: { tool_name: 'Bash', cwd: on, tool_input: { command: 'git status' } }, env: { ...env, PLUGIN_ROOT: PLUGIN } });
+  const r = run('../hooks/rtk-rewrite.mjs', { input: { tool_name: 'Bash', cwd: on, tool_input: { command: 'git status' } }, env: { ...env, PLUGIN_ROOT: PLUGIN, PLUGIN_DATA: bin } });
   assert.equal(r.json, null);
   assert.equal(answer({ command: 'rtk ls' }, 'codex'), null);
   assert.equal(answer({ command: 'rtk ls' }, 'claude').hookSpecificOutput.permissionDecision, undefined);

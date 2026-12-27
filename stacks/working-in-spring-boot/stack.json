@@ -20,7 +20,7 @@
   ],
   "mcp": {
     "name": "spring-tools",
-    "install": "claude plugin marketplace add https://cdn.spring.io/spring-tools/release/claude-plugins/marketplace.json && claude plugin install spring-tools@spring-tools-marketplace",
+    "install": "claude plugin marketplace add https://cdn.spring.io/spring-tools/release/claude-plugins/marketplace.json --scope project && claude plugin install spring-tools@spring-tools-marketplace --scope project",
     "docs": "https://github.com/spring-projects/spring-tools/tree/main/claude-plugins/spring-tools"
   }
 }

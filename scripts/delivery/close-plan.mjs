@@ -1,14 +1,18 @@
 #!/usr/bin/env node
-// Closes a delivery: prints History rows for its specs and deletes the folder.
+// Closes a delivery: prints History rows for its specs and deletes the folder. It refuses (unless --force) while
+// items, decisions or blocks are open, or while evidence in the folder was never attached.
 // --check: exit 1 if any delivery folder is committed or staged (run before opening a PR).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, deliveryDir, DELIVERIES } from '../lib/config.mjs';
+import { loadConfig, deliveryDir, DELIVERIES, evidenceDir, evidenceKept } from '../lib/config.mjs';
 import { readDelivery } from '../lib/delivery.mjs';
+import { evidenceSettings } from '../lib/evidence.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { clearBase } from '../lib/worktree-base.mjs';
 import { issueKeyOf } from './records.mjs';
+import { readRecord } from '../tracker/issue-updates.mjs';
+import { attachTargets } from '../evidence/note.mjs';
 
 export function trackedDeliveryFiles(root, config) {
   const rel = DELIVERIES;
@@ -57,6 +61,17 @@ export function markPresentRows(home, config, rows) {
   });
 }
 
+// The evidence folder that closing would delete unsent, or null: evidence kept inside the delivery folder (not
+// paths.evidence elsewhere), with at least one file, no record that attach.mjs sent it (issue-updates.json, event
+// merged, action evidence) and somewhere to send it (evidence.attachTo and a tracker or git host: attachTargets).
+export function unsentEvidence(root, config, id) {
+  if (evidenceKept(root, config) || !attachTargets(config, evidenceSettings(config)).length) return null;
+  const dir = evidenceDir(root, config, id);
+  const hasFiles = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).some((e) => (e.isDirectory() ? hasFiles(path.join(d, e.name)) : true)); } catch { return false; } };
+  if (!hasFiles(dir)) return null;
+  return readRecord(root, id).some((r) => r.event === 'merged' && r.action === 'evidence') ? null : dir;
+}
+
 export function closePlan(root, config, id, { force = false, dryRun = false, date = new Date().toISOString().slice(0, 10) } = {}) {
   const dir = deliveryDir(root, id);
   // The checkout that holds the plan: git and the backlog item are read there, not in another worktree.
@@ -70,6 +85,8 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   if (d.pending.length) problems.push(`${d.pending.length} pending decision(s)`);
   const notDone = d.blocks.filter((b) => b.status !== 'done');
   if (notDone.length) problems.push(`block(s) not done: ${notDone.map((b) => b.name).join(', ')}`);
+  const evidence = unsentEvidence(root, config, id);
+  if (evidence) problems.push(`the evidence in ${path.relative(home, evidence).split(path.sep).join('/')} was never attached and goes with the folder: send it first (evidence/attach.mjs --id ${id}, after the person's yes) or close with --force when they agree to lose it`);
   if (problems.length && !force) return { closed: false, problems, rows: markPresentRows(home, config, historyRows(d, date, config, { issueKey })) };
   const rows = markPresentRows(home, config, historyRows(d, date, config, { issueKey }));
   // A delivery started from a backlog item deletes the item in the same PR.

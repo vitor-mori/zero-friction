@@ -1,6 +1,6 @@
 {
   "skill": "linting-and-formatting",
-  "label": "JavaScript and TypeScript linting and formatting (Oxlint, Oxfmt, ESLint, Prettier)",
+  "label": "JavaScript and TypeScript linting and formatting (Oxlint, Oxfmt, ESLint, Prettier, Biome)",
   "detect": {
     "files": [
       ".oxlintrc.json",
@@ -12,13 +12,16 @@
       "eslint.config.*",
       ".eslintrc*",
       ".prettierrc*",
-      "prettier.config.*"
+      "prettier.config.*",
+      "biome.json",
+      "biome.jsonc"
     ],
     "packageDeps": [
       "oxlint",
       "oxfmt",
       "eslint",
-      "prettier"
+      "prettier",
+      "@biomejs/biome"
     ],
     "contains": [
       {

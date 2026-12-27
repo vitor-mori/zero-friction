@@ -58,7 +58,7 @@ A migration is the moment each subject's rules get read together, so it is also 
 4. Put the questions that survive in the same message as the mapping, numbered, each with its recommendation, grouped by subject, at most seven; one "yes" then accepts the mapping and every recommendation. More than seven: ask the seven that change the most rules and say how many more stay in the specs' "Open questions" sections, to be asked when a request touches that subject.
 5. If nothing survives, the message has the mapping only and no line about questions.
 
-On `--apply`, each answered question becomes a rule: write it into the spec's Behavior or Public API (through `writing-specs`) and remove its `question` entry before applying, or delete the bullet afterwards. Unanswered ones stay as bullets in "Open questions", and a question about an open change lands in its delivery plan, where the delivery asks it when it resumes.
+On `--apply`, each answered question becomes a rule: write it into the spec's Behavior or Public API (through `writing-specs`) and remove its `question` entry before applying, or delete the bullet afterwards. Unanswered ones stay as bullets in "Open questions", and a question about an open change lands in its backlog item (or its delivery plan, when it starts now), where the work asks it when it resumes.
 
 ## Applying it
 

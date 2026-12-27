@@ -12,11 +12,11 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, gatesFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
-import { tryGit, changedFiles } from '../lib/run.mjs';
+import { tryGit, changedFiles, gitCommonDir } from '../lib/run.mjs';
 import { ownBase, currentBranch } from '../lib/branch-start.mjs';
 
 const file = (root) => {
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
+  const common = gitCommonDir(root);
   return common ? path.join(common, 'zero-friction', 'gates.json') : null;
 };
 const readAll = (root) => { try { return JSON.parse(fs.readFileSync(file(root), 'utf8')); } catch { return {}; } };

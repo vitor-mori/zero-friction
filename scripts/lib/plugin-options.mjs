@@ -27,7 +27,11 @@ export function exportOptions(env = process.env, envFile = env.CLAUDE_ENV_FILE) 
     lines.push(`export ${o.env}='${v}'`);
     exported.push(o.key);
   }
-  if (envFile && lines.length) fs.appendFileSync(envFile, `${lines.join('\n')}\n`);
+  // A line already in the file (a resume, or the second SessionStart hook of the session) is not written again.
+  let have = '';
+  try { have = envFile ? fs.readFileSync(envFile, 'utf8') : ''; } catch {}
+  const fresh = lines.filter((l) => !have.split(/\r?\n/).includes(l));
+  if (envFile && fresh.length) fs.appendFileSync(envFile, `${fresh.join('\n')}\n`);
   return { exported: envFile ? exported : [], skipped };
 }
 

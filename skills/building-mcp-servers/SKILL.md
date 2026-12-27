@@ -16,7 +16,7 @@ An MCP server gives models operations with defined input and output. It is worth
 | Script | a step with clear input and output, run by one client |
 | MCP server | an operation with defined input and output that several clients use, or that needs a running process (an index, a live document) |
 
-If a script or skill covers it, say so and stop. Library usage and migration belong in the library's own MCP, not in this plugin.
+If a script or skill covers it, say so and stop. An MCP server for a library's usage or migration ships with that library, not with zero-friction.
 
 ## 1. Research and plan
 

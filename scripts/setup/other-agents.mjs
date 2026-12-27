@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { mirrors, syncMirror } from '../lib/gates.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
 import { buildExtension, linkExtension, DEFAULT_DIR } from './gemini-extension.mjs';
 
 export const AGENTS = ['codex', 'gemini'];
@@ -27,7 +28,6 @@ const SKILLS_TO = '.agents/skills';
 const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/\/+$/, '');
 
 const onPath = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { stdio: 'ignore' }).status === 0;
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const skillDirs = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'SKILL.md'))).map((e) => e.name); } catch { return []; } };
 
 // Whether Gemini CLI reads AGENTS.md in this project (context.fileName in .gemini/settings.json).

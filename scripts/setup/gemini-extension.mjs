@@ -13,8 +13,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
+import { spawnCmd } from '../lib/run.mjs';
 import { PLUGIN_ROOT } from '../lib/config.mjs';
 
 export const DEFAULT_DIR = path.join(os.homedir(), '.zero-friction', 'gemini', 'zero-friction');
@@ -54,7 +54,7 @@ export function buildExtension(dir = DEFAULT_DIR, root = PLUGIN_ROOT) {
   return { dir, version: plugin.version, skills: fs.readdirSync(path.join(dir, 'skills')).length };
 }
 
-export function linkExtension(dir, run = (args) => spawnSync('gemini', args, { encoding: 'utf8', input: 'y\n', timeout: 60000, shell: process.platform === 'win32' })) {
+export function linkExtension(dir, run = (args) => spawnCmd('gemini', args, { encoding: 'utf8', input: 'y\n', timeout: 60000 })) {
   const r = run(['extensions', 'link', dir, '--consent']);
   const output = `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}`.trim();
   return { ok: r.status === 0 || /already (installed|linked)/i.test(output), output };

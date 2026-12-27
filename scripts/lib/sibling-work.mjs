@@ -6,20 +6,12 @@
 // from this branch, or is that base itself. What it changed counts from its own start: commits, staged and unstaged
 // edits and untracked files, so work that is only staged still shows.
 import path from 'node:path';
-import { tryGit, changedFiles } from './run.mjs';
+import { changedFiles } from './run.mjs';
 import { readStart, ownBaseOf, currentBranch } from './branch-start.mjs';
+import { listWorktreeEntries, samePath } from './worktree-paths.mjs';
 
 const bare = (ref) => (ref ? String(ref).replace(/^refs\/heads\//, '').replace(/^origin\//, '') : null);
 const SKIP = (f) => f.startsWith('.zero-friction/') || f === '.zf-slot';
-
-function worktrees(root) {
-  const out = tryGit(['worktree', 'list', '--porcelain'], root) || '';
-  return out.split('\n\n').filter(Boolean).map((b) => {
-    const wt = (b.match(/^worktree (.+)$/m) || [])[1];
-    const branch = (b.match(/^branch refs\/heads\/(.+)$/m) || [])[1] || null;
-    return wt ? { path: path.resolve(wt), branch } : null;
-  }).filter(Boolean);
-}
 
 // The base this checkout works on: its recorded start, else gitHost.baseBranch.
 export function baseOf(root, config = {}, branch = currentBranch(root)) {
@@ -35,9 +27,9 @@ export function siblingWork(root, config = {}, { max = 8 } = {}) {
   const start = ownBaseOf(root, config, branch || 'HEAD');
   const mine = new Set(changedFiles(root, null, start || undefined).filter((f) => !SKIP(f)));
   const rows = [];
-  for (const wt of worktrees(root)) {
+  for (const wt of listWorktreeEntries(root)) {
     if (rows.length >= max) break;
-    if (wt.path === here || !wt.branch || wt.branch === branch) continue;
+    if (samePath(wt.path, here) || !wt.branch || wt.branch === branch) continue;
     const theirBase = baseOf(root, config, wt.branch);
     const related = theirBase === base || theirBase === branch || wt.branch === base;
     if (!related) continue;

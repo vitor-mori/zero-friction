@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Checks that every skill named in .zero-friction/config.json stackSkills is really installed:
-// .claude/skills/<name>/SKILL.md exists and has no "This project" placeholder left. Also reports
-// empty skill folders (left by a write that was blocked). Prints, for each gap, the exact command that fixes it.
+// Checks that every stack skill the config names (top-level stackSkills, each project's and its tag rules') is really
+// installed: <skills folder>/<name>/SKILL.md exists and has no "This project" placeholder left. The skills folder is
+// .claude/skills, or the mirror source it copies (.agents/skills). Also reports empty skill folders (left by a write
+// that was blocked). Prints, for each gap, the exact command that fixes it.
 // Usage: check-stack-skills.mjs [--root <dir>] [--json]
 // Exit codes: 0 all installed, 1 at least one pending, 2 no config.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { findProjectRoot } from '../lib/config.mjs';
+import { findProjectRoot, loadConfig, allStackSkills } from '../lib/config.mjs';
 import { loadPacks, STACKS_DIR } from './detect-stacks.mjs';
-import { hasSkill, PLACEHOLDER, outdatedPacks } from './install-stack-skills.mjs';
+import { hasSkill, PLACEHOLDER, outdatedPacks, skillsHome } from './install-stack-skills.mjs';
 
 const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), 'install-stack-skills.mjs');
 export const DRAFTS = '.zero-friction/stack-skills';
@@ -18,10 +19,11 @@ export const DRAFTS = '.zero-friction/stack-skills';
 export function checkStackSkills(root, { stacksDir = STACKS_DIR } = {}) {
   const file = path.join(root, '.zero-friction', 'config.json');
   if (!fs.existsSync(file)) return { root, error: 'no .zero-friction/config.json' };
-  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const names = [...new Set(Object.values(cfg.stackSkills || {}).flat())].sort();
+  const { config } = loadConfig(root);
+  const names = allStackSkills(config);
   const packs = new Set(loadPacks(stacksDir).map((p) => p.skill));
-  const skillsDir = path.join(root, '.claude', 'skills');
+  const home = skillsHome(root, config);
+  const skillsDir = path.join(root, home);
   const draftsDir = path.join(root, DRAFTS);
   const fillFile = path.join(draftsDir, 'fill.json');
   const node = (args) => `node "${INSTALL}" ${args}`;
@@ -45,10 +47,10 @@ export function checkStackSkills(root, { stacksDir = STACKS_DIR } = {}) {
     ok.push(name);
   }
   const empty = fs.existsSync(skillsDir)
-    ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !names.includes(e.name) && fs.readdirSync(path.join(skillsDir, e.name)).length === 0).map((e) => `.claude/skills/${e.name}`)
+    ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !names.includes(e.name) && fs.readdirSync(path.join(skillsDir, e.name)).length === 0).map((e) => `${home}/${e.name}`)
     : [];
   // Pack skills older than the plugin's pack: not a failure, the skill still works; --update refreshes the generic part.
-  const outdated = outdatedPacks(root, { stacksDir }).map((o) => ({ ...o, fix: node(`--update --skills ${o.skill}`) }));
+  const outdated = outdatedPacks(root, { stacksDir, config }).map((o) => ({ ...o, fix: node(`--update --skills ${o.skill}`) }));
   return { root, ok, pending, empty, outdated };
 }
 

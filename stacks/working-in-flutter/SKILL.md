@@ -19,7 +19,7 @@ Flutter 3.50 with Dart 3.14 is the current stable line (released 2026-11-11; pat
 - **`const` constructors and `const` instances** wherever inputs are compile-time constant, so Flutter skips rebuilding those subtrees. The `prefer_const_constructors` family in `flutter_lints` points them out.
 - **Keys only where identity matters:** `ValueKey(item.id)` on items of a list that reorders, inserts or removes, so state follows the item, not the slot. A `GlobalKey` is expensive and couples widgets; reach for it last.
 - **Keep `build()` cheap and `setState` low.** No I/O, parsing or object graphs in `build()`; lazy `ListView.builder` for long lists; pass static subtrees as `child` to `AnimatedBuilder`; avoid `Opacity`, clipping and `saveLayer` in animations; do not override `operator ==` on widgets.
-- **Accessibility:** tap targets of at least 48x48, text contrast of at least 4.5:1, a `Semantics` label (or `tooltip`) on every icon-only control, layouts that survive large text scaling. Guideline matchers in widget tests catch regressions: see [references/testing.md](references/testing.md).
+- **Accessibility** (the rules and levels are owned by `making-uis-accessible`). In Flutter: a `Semantics` label (or `tooltip`) on every icon-only control, layouts that survive large text scaling, and tap targets of 48x48 logical pixels, which is the Android and Material guideline that `androidTapTargetGuideline` checks (iOS asks for 44x44); WCAG 2.2's floor is lower, 24x24 (success criterion 2.5.8), so 48 is the platform target, not the legal minimum. Guideline matchers in widget tests catch regressions: see [references/testing.md](references/testing.md).
 - **Theming with tokens:** colours from `ColorScheme` (often `ColorScheme.fromSeed`) and text from `TextTheme`; brand tokens that do not fit there (semantic colours, spacing, radii) go in a `ThemeExtension<T>` subclass with `copyWith` and `lerp`, registered in `ThemeData(extensions: [...])` and read with `Theme.of(context).extension<AppTokens>()!`. Widgets then never hard-code a colour, and light/dark switches animate. When tokens come from a design tool, generate the extension from the tokens file instead of editing it by hand.
 
 ## Fast builds
@@ -51,8 +51,10 @@ Measuring, the flags that matter for `flutter build`, and the Gradle/Xcode detai
 | Analyze one file | `dart analyze {file}` (`lintFile`) |
 | Analyze the package | `dart analyze --fatal-infos` (`affectedChecks`) |
 | Formatting is clean | `dart format --output=none --set-exit-if-changed .` (`affectedChecks`) |
-| Tests for the change | `flutter test {files}` (`affectedTests`; pass changed `_test.dart` files) |
+| Tests for the change | `flutter test` (`affectedTests`; runs the package's `test/` folder, see below) |
 | Everything (`fullCheck`, one named item each; run every item and report each by `name`) | `format`: `dart format --output=none --set-exit-if-changed .`; `analyze`: `dart analyze --fatal-infos`; `test`: `flutter test` |
+
+`affectedTests` gets every changed file in `{files}`: `lib/` sources, `pubspec.yaml`, assets. `flutter test` loads each path it is given as a test, so `flutter test {files}` fails on a source file. Run the package's `test/` folder instead (no `{files}`). When that is too slow, the agent runs the matching tests by hand: `lib/src/booking/booking_view_model.dart` maps to `test/src/booking/booking_view_model_test.dart` when the project mirrors `lib/` under `test/` (check two files first), plus every changed `_test.dart` file.
 
 In a workspace, run analyze and test from the package that changed (or `melos exec --diff=<base>` when Melos is set up). Drop `--fatal-infos` if the project's CI does not use it.
 
@@ -86,7 +88,7 @@ Two options; keep the one the project has. **Widget Previewer** (official, stabl
   - [Architecture guide](https://docs.flutter.dev/app-architecture/guide), [recommendations](https://docs.flutter.dev/app-architecture/recommendations), [command pattern](https://docs.flutter.dev/app-architecture/design-patterns/command), [case study](https://docs.flutter.dev/app-architecture/case-study)
   - [State management options](https://docs.flutter.dev/data-and-backend/state-mgmt/options)
   - [Performance best practices](https://docs.flutter.dev/perf/best-practices), [DevTools performance view](https://docs.flutter.dev/tools/devtools/performance)
-  - [Accessibility](https://docs.flutter.dev/ui/accessibility), [meetsGuideline](https://api.flutter.dev/flutter/flutter_test/meetsGuideline.html)
+  - [Accessibility](https://docs.flutter.dev/ui/accessibility), [WCAG 2.2 target size minimum (2.5.8)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [meetsGuideline](https://api.flutter.dev/flutter/flutter_test/meetsGuideline.html)
   - [Themes](https://docs.flutter.dev/cookbook/design/themes), [ThemeExtension](https://api.flutter.dev/flutter/material/ThemeExtension-class.html)
   - [Hot reload](https://docs.flutter.dev/tools/hot-reload), [build modes](https://docs.flutter.dev/testing/build-modes)
   - [dart format](https://dart.dev/tools/dart-format), [analysis options](https://dart.dev/tools/analysis), [dart analyze](https://dart.dev/tools/dart-analyze), [dart fix](https://dart.dev/tools/dart-fix), [flutter_lints](https://pub.dev/packages/flutter_lints)

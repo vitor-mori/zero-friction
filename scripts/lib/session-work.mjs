@@ -2,9 +2,10 @@
 // wrote with the edit tools. On a branch with no recorded start (an issue branch such as DEV-1006, made by hand), the
 // gate otherwise counted everything since the merge-base with the default branch, 22 projects that this session never
 // touched; and several agents in one checkout each got blocked by the others' files.
+import fs from 'node:fs';
 import path from 'node:path';
 import { tryGit } from './run.mjs';
-import { readState, writeState } from './hookio.mjs';
+import { readState, writeState, stateFile, stateDir, keyHash, pathKey } from './hookio.mjs';
 
 const RUNNING_FOR_MS = 30 * 60e3; // an agent that wrote nothing for this long is not counted as running
 const sid = (s) => s || 'nosession';
@@ -27,7 +28,7 @@ const isAncestor = (root, a, b) => tryGit(['merge-base', '--is-ancestor', a, b],
 // longer on the branch, but its parent is, and diffing from the old commit still gives this session's changes.
 export function sessionBase(root, sessionId, ownBase) {
   const rec = readState('session-start', sid(sessionId));
-  if (!rec?.head || path.resolve(rec.root || '') !== path.resolve(root)) return ownBase;
+  if (!rec?.head || pathKey(rec.root || '') !== pathKey(root)) return ownBase;
   const onBranch = isAncestor(root, rec.head, 'HEAD');
   const parent = onBranch ? null : tryGit(['rev-parse', '--verify', '--quiet', `${rec.head}^`], root);
   if (!onBranch && !(parent && isAncestor(root, parent, 'HEAD'))) return ownBase;
@@ -35,34 +36,47 @@ export function sessionBase(root, sessionId, ownBase) {
   return rec.head;
 }
 
-// Called after each edit tool call: the absolute files an agent ("main" for the session itself) wrote.
+// Parallel agents of one session (implementers of one wave) and parallel edit calls of one agent write these records at
+// the same moment, so nothing here reads, changes and writes back a shared file: each agent has a file of its own,
+// found by listing the folder, and the files an agent wrote are lines appended to its own list.
+const writesFile = (sessionId, who) => stateFile('writes', `${sid(sessionId)}-${who}`, '.jsonl');
+const agentsPrefix = (sessionId) => `agents-${keyHash(sid(sessionId))}`;
+
+// Called after each edit tool call: the absolute files an agent ("main" for the session itself) wrote. Kept as
+// pathKey, so C:\Dev and c:\dev count as one file on Windows.
 export function recordWrite(sessionId, agentId, files) {
   const who = agentId || 'main';
-  const list = new Set(readState('writes', `${sid(sessionId)}-${who}`, []));
-  for (const f of files) list.add(path.resolve(f));
-  writeState('writes', `${sid(sessionId)}-${who}`, [...list]);
-  if (agentId) {
-    const agents = readState('agents', sid(sessionId), {});
-    agents[agentId] = { running: true, at: Date.now() };
-    writeState('agents', sid(sessionId), agents);
-  }
+  const lines = files.map((f) => JSON.stringify(pathKey(f))).join('\n');
+  if (lines) { try { fs.appendFileSync(writesFile(sessionId, who), `${lines}\n`); } catch {} }
+  if (agentId) writeState(agentsPrefix(sessionId), agentId, { agent: agentId, running: true, at: Date.now() });
 }
 
+// The files an agent wrote, as pathKey values (compare with pathKey).
 export function agentWrites(sessionId, agentId) {
-  return new Set(readState('writes', `${sid(sessionId)}-${agentId || 'main'}`, []));
+  let text = '';
+  try { text = fs.readFileSync(writesFile(sessionId, agentId || 'main'), 'utf8'); } catch {}
+  const out = new Set();
+  for (const line of text.split('\n')) { if (!line) continue; try { out.add(JSON.parse(line)); } catch {} }
+  return out;
 }
 
 export function markAgentStopped(sessionId, agentId) {
   if (!agentId) return;
-  const agents = readState('agents', sid(sessionId), {});
-  if (!agents[agentId]) return;
-  agents[agentId] = { ...agents[agentId], running: false };
-  writeState('agents', sid(sessionId), agents);
+  const rec = readState(agentsPrefix(sessionId), agentId);
+  if (!rec) return;
+  writeState(agentsPrefix(sessionId), agentId, { ...rec, running: false });
 }
 
 // The files written by this session's agents that are still running: [{ agent, files: Set }].
 export function runningAgentWrites(sessionId, now = Date.now()) {
-  const agents = readState('agents', sid(sessionId), {});
-  return Object.entries(agents).filter(([, a]) => a.running && now - a.at < RUNNING_FOR_MS)
-    .map(([agent]) => ({ agent, files: agentWrites(sessionId, agent) }));
+  const prefix = `${agentsPrefix(sessionId)}-`;
+  let names = [];
+  try { names = fs.readdirSync(stateDir()).filter((f) => f.startsWith(prefix) && f.endsWith('.json')); } catch {}
+  const out = [];
+  for (const f of names) {
+    let a;
+    try { a = JSON.parse(fs.readFileSync(path.join(stateDir(), f), 'utf8')); } catch { continue; }
+    if (a?.agent && a.running && now - a.at < RUNNING_FOR_MS) out.push({ agent: a.agent, files: agentWrites(sessionId, a.agent) });
+  }
+  return out;
 }

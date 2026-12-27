@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, PLUGIN_ROOT } from '../lib/config.mjs';
-import { tryGit } from '../lib/run.mjs';
+import { tryGit, gitCommonDir } from '../lib/run.mjs';
 import { detectTools } from './commit-convention.mjs';
 
 const MARK = '# zero-friction commit-msg';
@@ -22,7 +22,7 @@ export function hookScript(pluginRoot = PLUGIN_ROOT) {
 
 export function hookState(root) {
   const custom = tryGit(['config', '--get', 'core.hooksPath'], root);
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
+  const common = gitCommonDir(root);
   const managers = detectTools(root).hooks.filter((h) => h.hook === 'commit-msg');
   const dir = custom ? path.resolve(root, custom) : common ? path.join(common, 'hooks') : null;
   const file = dir ? path.join(dir, 'commit-msg') : null;

@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
+import { spawnCmd } from '../lib/run.mjs';
 
 export const DEFAULT_REPO = 'vitor-mori/zero-friction';
 const HEADER = '# Friction feedback\n\nImprovements made to this project\'s flow. Generalizable items can be sent to the plugin\'s repository with `send-feedback.mjs` after the person approves the agnostic text.\n';
@@ -51,7 +52,7 @@ function gh(args) {
   const bin = process.env.ZF_GH || 'gh';
   const r = /\.(mjs|js)$/.test(bin)
     ? spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' })
-    : spawnSync(bin, args, { encoding: 'utf8', shell: process.platform === 'win32' });
+    : spawnCmd(bin, args, { encoding: 'utf8' });
   return { ok: r.status === 0, out: (r.stdout || '').trim(), err: (r.stderr || r.error?.message || '').trim() };
 }
 

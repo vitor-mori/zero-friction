@@ -1,29 +1,33 @@
 {
-  "description": "zero-friction quality gates: base rules at session start, per-file lint, write guards, exit checks, report format and worktree setup.",
+  "description": "zero-friction quality gates: base rules at session and subagent start, per-file lint, write guards, exit checks, report format and worktree setup.",
   "hooks": {
     "SessionStart": [
       { "matcher": "startup|resume|clear|compact|fork", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"", "timeout": 15 }] },
-      { "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-addons.mjs\"", "timeout": 300 }] }
+      { "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-addons.mjs\"", "timeout": 300, "statusMessage": "zero-friction: setting up the cloud add-ons" }] }
+    ],
+    "SubagentStart": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-start.mjs\"", "timeout": 10 }] }
     ],
     "PreToolUse": [
       { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/write-guard.mjs\"", "timeout": 10 }] },
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/rtk-rewrite.mjs\"", "timeout": 5 }] },
-      { "matcher": "SubagentHandback", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/report-format.mjs\"", "timeout": 10 }] }
+      { "matcher": "SubagentHandback", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/report-format.mjs\"", "timeout": 10 }] },
+      { "matcher": "StructuredOutput", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600, "statusMessage": "zero-friction: checking the block before its report" }] }
     ],
     "PostToolUse": [
-      { "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120 }] }
+      { "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120, "statusMessage": "zero-friction: formatting and linting the file" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600 }] }
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600, "statusMessage": "zero-friction: running the checks for what changed" }] }
     ],
     "SubagentStop": [
       { "hooks": [
         { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/report-format.mjs\"", "timeout": 10 },
-        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600 }
+        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600, "statusMessage": "zero-friction: running the checks for what the agent changed" }
       ] }
     ],
     "WorktreeCreate": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-create.mjs\"", "timeout": 900 }] }
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-create.mjs\"", "timeout": 900, "statusMessage": "zero-friction: creating and setting up the worktree" }] }
     ],
     "WorktreeRemove": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-remove.mjs\"", "timeout": 60 }] }

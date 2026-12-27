@@ -204,7 +204,7 @@ readonly loginForm = form(this.login, (p) => {
 
 - Triggers: `on idle` (default), `viewport`, `interaction`, `hover`, `immediate`, `timer(…)`, `when <condition>`; several separated by `;` act as OR.
 - The deferred component must be standalone and not used outside `@defer` in the same file; otherwise it is bundled eagerly and nothing is saved.
-- SSR renders `@placeholder` by default. With hydration, `provideClientHydration()` enables incremental hydration; add `hydrate on interaction` (or `viewport`, `idle`, `never`, `when`) so the server renders the main content and the client hydrates it later.
+- SSR renders `@placeholder` by default. With hydration, `provideClientHydration()` enables incremental hydration by default since v22 (`withNoIncrementalHydration()` turns it off); add `hydrate on interaction` (or `viewport`, `idle`, `never`, `when`) so the server renders the main content and the client hydrates it later.
 - Server-safe code: no `window`, `document` or `localStorage` at construction; use `afterNextRender` for browser-only work and `PendingTasks` for async work the server must wait for.
 
 ## Accessibility
@@ -230,7 +230,7 @@ readonly loginForm = form(this.login, (p) => {
 ```
 
 - Set a value from the component with a style binding: `[style.--app-button-bg]="color()"`.
-- `provideCssVarNamespacing` (current docs) prefixes custom properties with `APP_ID` when an app needs isolation; style bindings are namespaced for you.
+- `provideCssVarNamespacing(namespace?)` (stable in the v22.3 API docs, read 2026-12-27) puts the app's CSS variables under a namespace when several apps share a page; `CssVarNamespacer` namespaces a name by hand at runtime. Not confirmed: which namespace applies when none is given (an `APP_ID` default is not on the page) and whether style bindings are namespaced for you.
 - `::ng-deep` exists only for backwards compatibility; prefer custom properties or a documented `class` input.
 - `ViewEncapsulation.ShadowDom` also changes event propagation and slots; choose it deliberately. `ExperimentalIsolatedShadowDom` blocks global styles entirely.
 - Sass: `@use` with namespaces instead of `@import`, which Sass is phasing out and which repeats work on every import.

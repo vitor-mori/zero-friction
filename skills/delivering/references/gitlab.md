@@ -25,7 +25,7 @@ Flags differ between `glab` versions; check with `glab <command> --help` when on
 | 4. Failed log | `glab ci view --branch <branch>` to find the job, then `glab ci trace <job-id>` |
 | 4. Retry a job | `glab ci retry <job-id>` |
 | 5. Comments | `glab mr view <iid> --comments` |
-| 8. Merge | `glab mr merge <iid> --squash --remove-source-branch --yes` |
+| 8. Merge | `glab mr merge <iid> --squash --remove-source-branch --yes` when `commits.landing` is squash; for single or merge, leave out `--squash` (a merge commit) |
 
 ## Notes
 

@@ -16,11 +16,11 @@ import { loadConfig, deliveryDir, checkoutRoot, PLUGIN_ROOT } from '../lib/confi
 import { validId } from '../lib/delivery.mjs';
 import { initDelivery } from './init-delivery.mjs';
 import { relPosix, tryGit } from '../lib/run.mjs';
+import { today } from '../lib/files.mjs';
 
 // Items are committed, so they are read and written in the checkout the session works in (its branch's copy).
 export const backlogDir = (root, config) => path.join(checkoutRoot(root), config.paths?.backlog || 'docs/backlog');
 const itemFile = (root, config, id) => path.join(backlogDir(root, config), `${id}.md`);
-const today = () => new Date().toISOString().slice(0, 10);
 
 export function parseItem(text, file = '') {
   const line = (k) => (text.match(new RegExp(`^${k}:\\s*(.*)$`, 'm')) || [])[1]?.trim() || '';

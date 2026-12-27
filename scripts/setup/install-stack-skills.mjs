@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Writes the project's stack skills into .claude/skills/ and prints the suggested stackSkills map.
+// Writes the project's stack skills into .claude/skills/ (or into the mirror source that .claude/skills copies, such
+// as .agents/skills, and then syncs the copy) and prints the suggested stackSkills map.
 // Setup runs this through Bash because Claude Code asks for approval before its own Write and Edit
 // tools change files under .claude/, and with nobody there to approve (claude -p) those writes fail.
 //
@@ -58,10 +59,22 @@ export function packHash(dir) {
 const writeMarker = (dir, pack) => fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ pack: pack.skill, hash: packHash(pack.dir) }, null, 2) + '\n');
 export function readMarker(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8')); } catch { return null; } }
 
+const normDir = (p) => String(p).replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '');
+const CLAUDE_SKILLS = '.claude/skills';
+const configOf = (root) => { try { return loadConfig(root).config; } catch { return {}; } };
+
+// The folder stack skills are written to, relative to the root: .claude/skills, or, when .claude/skills is itself a
+// mirror's copy (mirror { from: ".agents/skills", to: ".claude/skills" }), that mirror's source; a skill written
+// straight into the copy would be an extra there, which push.mjs refuses and mirror.mjs sync deletes.
+export function skillsHome(root, config = configOf(root)) {
+  const m = mirrors(config).find((x) => normDir(x.to) === CLAUDE_SKILLS);
+  return m ? normDir(m.from) : CLAUDE_SKILLS;
+}
+
 // Installed skills that came from a pack (marker, or a folder named like a pack with a "This project" section) and
-// whose generic text differs from the pack now: [{ skill, pack }].
-export function outdatedPacks(root, { stacksDir = STACKS_DIR } = {}) {
-  const skillsDir = path.join(root, '.claude', 'skills');
+// whose generic text differs from the pack now: [{ skill, pack }]. Read in skillsHome.
+export function outdatedPacks(root, { stacksDir = STACKS_DIR, config } = {}) {
+  const skillsDir = path.join(root, skillsHome(root, config || configOf(root)));
   if (!fs.existsSync(skillsDir)) return [];
   const packs = loadPacks(stacksDir);
   const out = [];
@@ -79,13 +92,14 @@ export function outdatedPacks(root, { stacksDir = STACKS_DIR } = {}) {
 
 // Refreshes installed pack skills: the pack's files replace the generic ones; the project's "This project" body
 // and the files the project added stay. Returns [{ skill, pack, changed }].
-export function updateStackSkills(root, { skills = [], dryRun = false, stacksDir = STACKS_DIR } = {}) {
+export function updateStackSkills(root, { skills = [], dryRun = false, stacksDir = STACKS_DIR, config = configOf(root) } = {}) {
   const packs = new Map(loadPacks(stacksDir).map((p) => [p.skill, p]));
-  const targets = outdatedPacks(root, { stacksDir }).filter((o) => !skills.length || skills.includes(o.skill) || skills.includes(o.pack));
+  const targets = outdatedPacks(root, { stacksDir, config }).filter((o) => !skills.length || skills.includes(o.skill) || skills.includes(o.pack));
+  const home = skillsHome(root, config);
   const done = [];
   for (const { skill, pack: packName } of targets) {
     const pack = packs.get(packName);
-    const dir = path.join(root, '.claude', 'skills', skill);
+    const dir = path.join(root, home, skill);
     const own = thisProject(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')) || '';
     const extra = packFiles(dir).filter((rel) => !packFiles(pack.dir).includes(rel));
     if (!dryRun) placeDir((d) => {
@@ -153,9 +167,9 @@ export function placeDir(fill, target, { rename = fs.renameSync } = {}) {
   } finally { fs.rmSync(staging, { recursive: true, force: true }); }
 }
 
-export function installStackSkills(root, skills, { force = false, dryRun = false, stacksDir = STACKS_DIR, fill = {}, drafts } = {}) {
+export function installStackSkills(root, skills, { force = false, dryRun = false, stacksDir = STACKS_DIR, fill = {}, drafts, config = configOf(root) } = {}) {
   const packs = new Map(loadPacks(stacksDir).map((p) => [p.skill, p]));
-  const skillsDir = path.join(root, '.claude', 'skills');
+  const skillsDir = path.join(root, skillsHome(root, config));
   const unknown = skills.filter((s) => !packs.has(s));
   const installed = []; const skipped = []; const filled = []; const unfilled = []; const errors = []; const stackSkills = {};
   const draftNames = drafts && fs.existsSync(drafts)
@@ -203,12 +217,14 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
   return { root, installed, skipped, unknown, filled, unfilled, errors, stackSkills, dryRun };
 }
 
-// A project that mirrors .claude/skills for Codex and Gemini CLI (.agents/skills) gets the copy refreshed at once,
-// so the mirror check in push.mjs never finds it behind.
+// The mirrors whose source is the folder the skills were written to get their copies refreshed at once, so the
+// mirror check in push.mjs never finds them behind: .claude/skills -> .agents/skills (for Codex and Gemini CLI), or
+// .agents/skills -> .claude/skills when the project writes its skills in .agents/skills.
 export function mirrorSkills(root) {
   try {
     const { config } = loadConfig(root);
-    const own = mirrors(config).filter((m) => String(m.from).replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '') === '.claude/skills');
+    const home = skillsHome(root, config);
+    const own = mirrors(config).filter((m) => normDir(m.from) === home);
     return own.length ? syncMirror(root, { ...config, mirror: own }) : [];
   } catch { return []; }
 }

@@ -26,7 +26,7 @@ Claude Code's shortcut that creates a worktree from a PR does not work with Bitb
 | 4. Rerun | `rerun --branch <branch>` (a new pipeline with a new uuid) | `POST /pipelines` with `target` of type `pipeline_ref_target` |
 | 5. Comments | `comments <id>` (inline ones carry file and line) | `GET /pullrequests/{id}/comments` |
 | 7. Evidence | `attach.mjs` posts the note as a comment (no files: the API has none on comments) | `POST /pullrequests/{id}/comments` with `content.raw` |
-| 8. Merge | `merge <id> --strategy squash --close-source` (after the person's OK) | `POST /pullrequests/{id}/merge` with `merge_strategy` and `close_source_branch` |
+| 8. Merge | `merge <id> --strategy <s> --close-source` (after the person's OK); `<s>` follows `commits.landing`: `squash` for squash, `merge_commit` for single or merge | `POST /pullrequests/{id}/merge` with `merge_strategy` and `close_source_branch` |
 
 ## Notes
 

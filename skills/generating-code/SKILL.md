@@ -51,4 +51,4 @@ A new script (a check, a codegen, a report) goes where the project runs scripts,
 
 - Sources: `dev/SPEC.md` section "Generators e reuso"; research doc of 2026-12-12 (Nx moved generators to skills plus CLI in 2026 and removed built-in executors in favor of inferred targets); [Nx generate code](https://nx.dev/docs/features/generate-code); [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 - Date: 2026-12-13.
-- Known limits: `list.mjs` finds Gradle tasks and package scripts by name only; a generator with another name has to be in the config registry. The write hook stops only paths listed in a registry entry's `creates`.
+- Known limits: `list-generators.mjs` finds Gradle tasks and package scripts by name only; a generator with another name has to be in the config registry. The write hook stops only paths listed in a registry entry's `creates`.

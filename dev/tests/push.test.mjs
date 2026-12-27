@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, git, tmp } from './helpers.mjs';
-import { remoteName, pushCommand } from '../../scripts/delivery/push.mjs';
+import { remoteName, pushCommand, branchDeliveries } from '../../scripts/delivery/push.mjs';
+import { shellQuote } from '../../scripts/lib/run.mjs';
 
 // A repo with a bare origin, the base branch published and a work branch checked out.
 function withOrigin(config, branch = 'DEV-1') {
@@ -120,4 +121,48 @@ test('push.mjs carries a committed plan when deliveriesInGit is on, and refuses 
   const refused = run('delivery/push.mjs', { args: ['--json'], cwd: off.root });
   assert.equal(refused.code, 1);
   assert.match(refused.json.problems.join(' '), /delivery plans are in git/);
+});
+
+test('gitHost.push leaves a plain branch name unquoted, quotes others, and refuses one that needs quotes inside a quoted word', () => {
+  const root = repo({});
+  const cmd = (push, branch) => pushCommand(root, { gitHost: { push } }, branch, false);
+  assert.equal(cmd('git push origin {branch}', 'feat/x'), 'git push origin feat/x', 'bare, plain');
+  assert.equal(cmd('git push origin "{branch}"', 'feat/x'), 'git push origin feat/x', 'alone in quotes, plain');
+  assert.equal(cmd('git push origin "{branch}:refs/heads/{remoteBranch}"', 'feat/x'), 'git push origin "feat/x:refs/heads/feat/x"', 'inside a quoted word, plain: no nested quotes');
+  const odd = 'a b';
+  assert.equal(cmd('git push origin {branch}', odd), `git push origin ${shellQuote(odd)}`);
+  assert.equal(cmd("git push origin '{branch}'", odd), `git push origin ${shellQuote(odd)}`);
+  assert.throws(() => cmd('git push origin "{branch}:refs/heads/{remoteBranch}"', odd), /inside a longer quoted word/);
+  const { root: r2 } = withOrigin({ gitHost: { push: 'echo "{branch}:refs/heads/{remoteBranch}"' } }, 'a$b');
+  const refused = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: r2 });
+  assert.equal(refused.code, 1);
+  assert.match(refused.json.problems.join(' '), /inside a longer quoted word/);
+});
+
+test('push.mjs holds delivery/<id> in its delivery worktree, whose plan lives in the checkout the run started from', () => {
+  const { root } = withOrigin({}, 'DEV-5');
+  write(root, '.git/info/exclude', '.zero-friction/deliveries/\n');
+  write(root, '.zero-friction/deliveries/D5/plan.md', '# D5 Work\n\n- [ ] open item\n');
+  const wt = path.join(tmp('zf-dwt-'), 'delivery-D5');
+  git(root, 'worktree', 'add', '-q', '-b', 'delivery/D5', wt, 'DEV-5');
+  commit(wt, 'w.txt', 'work');
+  const found = branchDeliveries(wt, {}, 'delivery/D5');
+  assert.equal(found.length, 1);
+  assert.equal(fs.realpathSync(found[0].dir), fs.realpathSync(path.join(root, '.zero-friction/deliveries/D5')));
+  const held = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: wt });
+  assert.equal(held.code, 1, held.stdout);
+  assert.match(held.json.problems.join(' '), /delivery D5 not ready: plan: 1 of 1 item\(s\) still open/);
+  assert.deepEqual(branchDeliveries(wt, {}, 'other'), [], 'only a delivery/<id> branch looks in other checkouts');
+});
+
+test('push.mjs and full-check.mjs name the untracked files that keep the full check from being recorded', () => {
+  const { root } = withOrigin({ commands: { fullCheck: [{ name: 'ok', run: 'node -e "0"' }] }, fullCheckBeforePush: true }, 'DEV-6');
+  commit(root, 'a.txt', 'work');
+  write(root, 'stray.log', 'x\n');
+  const fc = run('checks/full-check.mjs', { cwd: root });
+  assert.equal(fc.code, 0);
+  assert.match(fc.stdout, /untracked files stray\.log block the record: commit, ignore or remove them/);
+  const p = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
+  assert.equal(p.code, 1);
+  assert.match(p.json.problems.join(' '), /has not passed on this tree \(untracked files stray\.log block the record/);
 });

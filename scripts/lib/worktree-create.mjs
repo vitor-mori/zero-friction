@@ -14,24 +14,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, loadConfigFromRef, gitRoot, projectConfigFile } from './config.mjs';
-import { spawnSync } from 'node:child_process';
-import { git, tryGit, sh } from './run.mjs';
+import { git, tryGit, gitNet, sh, zList, excludeLocally } from './run.mjs';
 import { matches } from './glob.mjs';
 import { portsFor, nextSlot, writeSlot } from './worktrees.mjs';
 import { addonsConfig } from '../setup/addons.mjs';
 import { readBase, staleBase } from './worktree-base.mjs';
 import { canonicalPath, repeatInstalls } from './plugin-scope.mjs';
-import { worktreesDir, worktreeDirs, mainCheckoutRoot, isInside } from './worktree-paths.mjs';
+import { worktreesDir, worktreeDirs, mainCheckoutRoot, isInside, listWorktreeEntries } from './worktree-paths.mjs';
 import { recordStart, currentBranch } from './branch-start.mjs';
 import { copyTrust } from './claude-trust.mjs';
 
 export { portsFor, nextSlot };
-
-// git with a time limit, for the network calls (a slow or absent network must not hang the hook).
-function gitNet(args, cwd, timeout = 60000) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });
-  return r.status === 0 ? (r.stdout || '').trim() : null;
-}
 
 // The remote's default branch: origin/HEAD when git knows it, else gitHost.baseBranch, else main.
 export function defaultBranch(root, config) {
@@ -67,7 +60,13 @@ export function startPoint(root, name, config, net = gitNet) {
   const found = candidates.find((c) => published.split('\n').some((l) => l.endsWith(`refs/heads/${c}`)));
   if (!found && local) return { ref: local.ref, from: local.why };
   const target = found || defaultBranch(root, config);
-  if (net(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`], root) === null) return { ref: 'HEAD', note: `could not fetch origin/${target}; started from HEAD` };
+  if (net(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`], root) === null) {
+    // The last fetch's copy of the branch is closer to it than HEAD (resuming an issue from HEAD would fork it).
+    const known = tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${target}^{commit}`], root);
+    if (!known) return { ref: 'HEAD', note: `could not fetch origin/${target}; started from HEAD` };
+    const note = `could not fetch origin/${target}; started from the copy of the last fetch, which may be behind the remote`;
+    return found ? { ref: `origin/${found}`, upstream: `origin/${found}`, resume: true, note } : { ref: `origin/${target}`, note };
+  }
   if (found) return { ref: `origin/${found}`, upstream: `origin/${found}`, resume: true };
   // Local commits the remote does not have stay out of the worktree: say so, since the person may expect them.
   const ahead = Number(tryGit(['rev-list', '--count', `origin/${target}..HEAD`], root) || 0);
@@ -102,13 +101,30 @@ export function worktreeExcludes(root, config = {}) {
   return worktreeDirs(root, config).filter((d) => isInside(d, root)).map((d) => path.relative(root, d).split(path.sep).join('/'));
 }
 
-// Files git ignores (the only ones a new worktree lacks), listed by git itself so large ignored folders cost no
-// JavaScript walk. node_modules and other worktrees are left out. Falls back to a walk when git cannot list them.
-function ignoredFiles(root, config = {}) {
+// Files git ignores (the only ones a new worktree lacks) under the pathspecs `specs`, listed by git itself so large
+// ignored folders cost no JavaScript walk. node_modules and other worktrees are left out. Falls back to a walk when
+// git cannot list them.
+function ignoredFiles(root, config = {}, specs = ['.']) {
   const ex = worktreeExcludes(root, config);
-  const out = tryGit(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', '.', ':(exclude,glob)**/node_modules/**', ...ex.map((d) => `:(exclude)${d}`)], root);
+  const out = tryGit(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...specs, ':(exclude,glob)**/node_modules/**', ...ex.map((d) => `:(exclude)${d}`)], root);
   if (out == null) { const all = []; walk(root, root, all, ex.map((d) => path.join(root, d))); return all; }
-  return out.split('\0').filter(Boolean);
+  return zList(out);
+}
+
+// git pathspecs that hold at least every file a .worktreeinclude pattern names, so git lists only those and not
+// every ignored file of the repository (dist, .nx/cache: hundreds of thousands in a monorepo). The pattern itself
+// still decides which of them are copied. A pattern with no slash but a trailing one matches at any depth, as in
+// .gitignore; one with a slash is relative to the repository. A pattern git's globs cannot say ({a,b}, a backslash)
+// asks for everything.
+export function includePathspecs(patterns) {
+  const out = [];
+  for (const p of patterns) {
+    const q = p.replace(/^!/, '').replace(/^\//, '').replace(/\/+$/, '');
+    if (!q || /[{}\\]/.test(q)) return ['.'];
+    const at = p.replace(/^!/, '').startsWith('/') || q.includes('/') ? q : `**/${q}`;
+    out.push(`:(glob)${at}`, `:(glob)${at}/**`);
+  }
+  return [...new Set(out)];
 }
 
 // The files named in .worktreeinclude (gitignore-style patterns) that git ignores, as Claude Code's own
@@ -116,7 +132,7 @@ function ignoredFiles(root, config = {}) {
 export function includedFiles(root, config = {}) {
   const f = path.join(root, '.worktreeinclude');
   if (!fs.existsSync(f)) return [];
-  const patterns = fs.readFileSync(f, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  const patterns = fs.readFileSync(f, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   if (!patterns.length) return [];
   const hit = (rel, p) => {
     const anchored = p.startsWith('/'); const q = p.replace(/^\//, '').replace(/\/$/, '');
@@ -124,19 +140,13 @@ export function includedFiles(root, config = {}) {
     if (matches(q, rel)) return true;
     return !anchored && !q.includes('/') && (matches(`**/${q}`, rel) || rel.split('/').slice(0, -1).includes(q));
   };
-  return ignoredFiles(root, config).filter((rel) => patterns.some((p) => hit(rel, p)));
+  return ignoredFiles(root, config, includePathspecs(patterns)).filter((rel) => patterns.some((p) => hit(rel, p)));
 }
 
 // Keeps a worktree folder inside the repository out of git status, as Claude Code's .claude/worktrees is.
 function excludeDir(main, dir) {
   if (!isInside(dir, main)) return;
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], main);
-  if (!common) return;
-  const line = `/${path.relative(main, dir).split(path.sep).join('/')}/`;
-  const exclude = path.join(common, 'info', 'exclude');
-  fs.mkdirSync(path.dirname(exclude), { recursive: true });
-  const cur = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-  if (!cur.split('\n').includes(line)) fs.appendFileSync(exclude, `${cur && !cur.endsWith('\n') ? '\n' : ''}${line}\n`);
+  excludeLocally(main, `/${path.relative(main, dir).split(path.sep).join('/')}/`);
 }
 
 // The worktree folder for a name: in worktree.dir, next to the main checkout's other worktrees (a worktree made
@@ -201,9 +211,9 @@ export function createWorktree(name, cwd, { base } = {}) {
   const branch = `${config.worktree?.branchPrefix || ''}${name}`;
   const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root);
   if (exists) {
-    const elsewhere = (tryGit(['worktree', 'list', '--porcelain'], root) || '').split('\n\n').find((b) => b.includes(`branch refs/heads/${branch}\n`) || b.endsWith(`branch refs/heads/${branch}`));
+    const elsewhere = listWorktreeEntries(root).find((e) => e.branch === branch);
     if (elsewhere) {
-      const at = elsewhere.split('\n')[0].replace(/^worktree /, '');
+      const at = elsewhere.path;
       throw new Error(`branch ${branch} is already checked out in ${at}; ${path.basename(at) === name ? `move it with wt.mjs move ${name}, or ` : ''}pick another worktree name`);
     }
     git(['worktree', 'add', wt, branch], root);
