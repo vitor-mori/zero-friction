@@ -157,3 +157,74 @@ test('component-home.mjs says whether a component is the workspace\'s, the organ
   assert.equal(matchesOrg('git+ssh://git@bitbucket.org/acme/x.git', ['bitbucket.org/acme']), true);
   assert.equal(matchesOrg('https://github.com/acme/x', ['github.com/acme']), true);
 });
+
+test('new-units.mjs names a second story file beside a component and a style file no component owns', async () => {
+  const { newUnits } = await import('../../scripts/checks/new-units.mjs');
+  const root = repo({ commands: { affectedChecks: [] }, files: { unitTests: false } });
+  write(root, 'libs/ui/nav/nav.component.ts', 'export class Nav {}\n');
+  write(root, 'libs/ui/nav/nav.component.scss', '.nav {}\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'nav'); git(root, 'checkout', '-q', '-b', 'w');
+  write(root, 'libs/ui/nav/nav.stories.ts', 'export default {};\n');
+  write(root, 'libs/ui/nav/nav-states.stories.ts', 'export default {};\n');
+  write(root, 'libs/ui/nav/stories/composition/nav-shell.stories.ts', 'export default {};\n');
+  write(root, 'libs/ui/shared/_chips.scss', '.chip {}\n');
+  write(root, 'libs/photons/mixins/_surface.scss', '@mixin surface {}\n');
+  write(root, 'libs/ui/card/card.component.scss', '.card {}\n'); write(root, 'libs/ui/card/card.component.ts', 'export class Card {}\n');
+  const r = newUnits(root, { files: { unitTests: false }, designSystem: { stylesHome: 'libs/photons' } });
+  const kinds = r.items.map((i) => `${i.kind}: ${i.file}`);
+  assert.ok(kinds.some((k) => /^stories: libs\/ui\/nav\/nav(-states)?\.stories\.ts$/.test(k)), kinds.join('\n'));
+  assert.ok(kinds.includes('shared style: libs/ui/shared/_chips.scss'), kinds.join('\n'));
+  assert.ok(!kinds.some((k) => /photons|card\.component\.scss|stories\/composition/.test(k)), kinds.join('\n'));
+  assert.match(r.items.find((i) => i.kind === 'shared style').why, /libs\/photons as a mixin or class/);
+});
+
+test('reinvented.mjs lists a component the change adds, with the ones to compare it against', async () => {
+  const { newComponents } = await import('../../scripts/checks/reinvented.mjs');
+  const root = library();
+  write(root, 'libs/ui/observation/observation.component.ts', "@Component({ selector: 'mk-observation', template: '' })\nexport class O {}\n");
+  const r = newComponents(root, {});
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].component, 'mk-observation');
+  assert.ok(r.items[0].compare.includes('mk-chip') && !r.items[0].compare.includes('mk-observation'));
+  const gate = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `nc-${Date.now()}`, hook_event_name: 'Stop' } });
+  assert.match(gate.json?.reason || '', /adds a component[\s\S]*mk-observation[\s\S]*mk-chip/);
+});
+
+test('new-units.mjs leaves a flat folder of components, folder components, global styles and moved files alone', async () => {
+  const { newUnits } = await import('../../scripts/checks/new-units.mjs');
+  const { newComponents } = await import('../../scripts/checks/reinvented.mjs');
+  const root = library();
+  write(root, 'libs/react/src/lib/Button.tsx', 'export const Button = () => null;\n'); write(root, 'libs/react/src/lib/Button.stories.tsx', 'export default {};\n');
+  write(root, 'libs/ui/old/observation.component.ts', "@Component({ selector: 'mk-observation', template: '' })\nexport class O {}\n");
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'more');
+  write(root, 'libs/react/src/lib/Input.tsx', 'export const Input = () => null;\n'); write(root, 'libs/react/src/lib/Input.stories.tsx', 'export default {};\n');
+  write(root, 'src/components/Card/index.tsx', 'export default () => null;\n'); write(root, 'src/components/Card/styles.module.css', '.a {}\n');
+  write(root, 'apps/admin/src/styles.scss', 'body {}\n'); write(root, 'apps/admin/src/main.ts', 'boot();\n');
+  write(root, 'libs/ui/shared/_tokens-ish.scss', '.x {}\n');
+  fs.mkdirSync(path.join(root, 'libs/ui/observation'));
+  fs.renameSync(path.join(root, 'libs/ui/old/observation.component.ts'), path.join(root, 'libs/ui/observation/observation.component.ts'));
+  const items = newUnits(root, { files: { unitTests: false, unitFolders: false }, designSystem: { stylesHome: './libs/photons' } }).items.map((i) => `${i.kind}: ${i.file}`);
+  assert.deepEqual(items, ['shared style: libs/ui/shared/_tokens-ish.scss']);
+  assert.deepEqual(newComponents(root, {}, { base: 'HEAD' }).items, [], 'a moved component is not new');
+  const app = repo({ commands: { affectedChecks: [] } });
+  write(app, 'src/app/settings/settings.component.ts', "@Component({ selector: 'app-settings' })\nexport class S {}\n");
+  assert.deepEqual(newComponents(app, {}).items, [], 'no library to compare against');
+});
+
+test('new-units.mjs flags another component look beside a component and a library styles folder, not a workshop folder or a docs page', async () => {
+  const { newUnits } = await import('../../scripts/checks/new-units.mjs');
+  const root = repo({ commands: { affectedChecks: [] }, files: { unitTests: false } });
+  write(root, 'libs/ui/expansion/expansion.component.ts', 'export class Expansion {}\n');
+  write(root, 'libs/ui/expansion/index.ts', "export * from './expansion.component';\n");
+  write(root, 'apps/storybook/src/Card.stories.ts', 'export default {};\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base'); git(root, 'checkout', '-q', '-b', 'w');
+  write(root, 'libs/ui/expansion/_card-frame.scss', '.frame {}\n');
+  write(root, 'libs/ui/expansion/expansion.scss', '.e {}\n');
+  write(root, 'libs/ui/src/lib/styles/_shared.scss', '.s {}\n');
+  write(root, 'libs/ui/src/styles/_foundation.scss', '.f {}\n');
+  write(root, 'apps/storybook/src/Button.stories.ts', 'export default {};\n');
+  write(root, 'libs/ui/expansion/expansion.stories.ts', 'export default {};\n');
+  write(root, 'libs/ui/expansion/expansion.stories.mdx', '# Expansion\n');
+  const kinds = newUnits(root, { files: { unitTests: false, unitFolders: false } }).items.map((i) => `${i.kind}: ${i.file}`).sort();
+  assert.deepEqual(kinds, ['shared style: libs/ui/expansion/_card-frame.scss', 'shared style: libs/ui/src/lib/styles/_shared.scss']);
+});

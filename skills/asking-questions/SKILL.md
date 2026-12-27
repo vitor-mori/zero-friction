@@ -15,6 +15,8 @@ Run `researching` before writing any question. A fact the code, a spec or the we
 
 Read the conversation and the plan's `Limits:` line too. Something the person said they cannot do (test with a provider whose key ran out, reach a device, sign in somewhere) is never asked for again: do the closest check yourself (another model or provider they have, a mock, a recorded run), say in the report what stays unchecked, and write it as `Limits: <what> → <what was done instead> (date)` in the plan, so the next session does not ask either. A technical classification you can make from the code (which changelog section an entry goes under, which version bump it needs, which spec it belongs to) is not a question either: decide it and say so in the report. Making a breaking change is not a classification: a break the plan has no `Decided:` OK for is still asked before the code changes (base rule 4).
 
+When the person points at something in the work as wrong, take it as a request: fix it, or ask in one line whether they want it fixed. When part of it was not this session's work (an earlier session, another person), say so in a few words at most and ask whether to include the fix; never a defense of the earlier choice.
+
 ## 2. Keep only questions that change the result
 
 For each candidate, ask: if the person answered the other way, would the code, the spec or the plan be different? If not, drop it. Also drop questions about details any reasonable choice handles; pick one and mention it in the plan.
