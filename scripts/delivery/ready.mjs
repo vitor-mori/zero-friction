@@ -42,10 +42,16 @@ export function markReviewed(planFile, { by = 'reviewer', findings, now = new Da
   let text = fs.readFileSync(planFile, 'utf8');
   const line = `Reviewed: ${now.toISOString().replace(/\.\d{3}Z$/, 'Z')} by ${by}${findings !== undefined && findings !== '' ? `, ${findings} finding(s)` : ''}`;
   if (REVIEWED.test(text)) text = text.replace(REVIEWED, line);
-  else if (/^## State/m.test(text)) text = text.replace(/(^## State[^\n]*\n(?:(?!^## ).*\n?)*)/m, (s) => `${s.replace(/\n*$/, '\n')}${line}\n`);
+  else if (/^## State/m.test(text)) text = text.replace(/(^## State[^\n]*\n(?:(?!^## ).*\n?)*)/m, (s) => `${s.replace(/\n*$/, '\n')}${line}\n${/\n\n$/.test(s) ? '\n' : ''}`);
   else text = `${text.replace(/\n*$/, '\n')}\n## State (updated at every stop)\n\n${line}\n`;
   fs.writeFileSync(planFile, text);
   return line;
+}
+
+// The numbered or bulleted lines of the plan's "Manual test" section.
+export function manualTest(plan) {
+  const m = plan.match(/^## Manual test[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  return m ? m[1].split('\n').filter((l) => /^\s*(\d+[.)]|[-*])\s+\S/.test(l)) : [];
 }
 
 // Spec subjects and decision records the change edits that the plan does not name: [{ what, fix }].
@@ -97,6 +103,9 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
   const edir = evidenceDir(root, config, id);
   const visual = visualFiles(files, settings).length > 0;
+  // A visible change reaches the person with its servers running and a test script, before they are asked to validate
+  // or commit (a session once asked for the commit and left both to the person).
+  if (ui && visual && !manualTest(plan).length) add('missing', 'manual test', 'the change is visible and the plan has no "## Manual test" list', 'start Storybook and the playgrounds that show it on this checkout\'s ports (ports.mjs), then add a "## Manual test" section at the end of plan.md (plans made before 0.34.0 lack it) with one numbered line per change: where to open it, what to do, what to see');
   if (ui && (visual || fs.existsSync(edir))) {
     for (const e of checkEvidence(edir, settings, { visual }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
   }

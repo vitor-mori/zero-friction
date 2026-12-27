@@ -13,6 +13,8 @@ Think of the open decisions as a tree: some answers decide which other questions
 
 Run `researching` before writing any question. A fact the code, a spec or the web can answer is never a question; put the fact in the plan or spec instead. Also read the open delivery files, if any: a decision already recorded there is not asked again.
 
+Read the conversation and the plan's `Limits:` line too. Something the person said they cannot do (test with a provider whose key ran out, reach a device, sign in somewhere) is never asked for again: do the closest check yourself (another model or provider they have, a mock, a recorded run), say in the report what stays unchecked, and write it as `Limits: <what> → <what was done instead> (date)` in the plan, so the next session does not ask either. A technical classification you can make from the code (which changelog section an entry goes under, which version bump it needs, which spec it belongs to) is not a question either: decide it and say so in the report. Making a breaking change is not a classification: a break the plan has no `Decided:` OK for is still asked before the code changes (base rule 4).
+
 ## 2. Keep only questions that change the result
 
 For each candidate, ask: if the person answered the other way, would the code, the spec or the plan be different? If not, drop it. Also drop questions about details any reasonable choice handles; pick one and mention it in the plan.

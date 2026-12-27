@@ -1070,3 +1070,13 @@ Uma revisão independente antes do merge achou a trava de script barrando códig
 
 A trava da 0.33.0 que segurava o implementer até commitar prendeu um agente de bloco cuja tarefa dizia para nunca commitar e cujas permissões negavam `git commit`: ele reenviou o relatório até a trava ceder depois de três tentativas. Agora a trava pede o commit uma vez só, diz que, se a tarefa proíbe ou o commit é negado, o bloco põe o trabalho em stage (ou deixa como está, se até isso for negado) e diz no relatório onde ele está, e deixa passar na hora o bloco cujo trabalho está todo em stage.
 
+
+## Perguntas que não eram para a pessoa e o roteiro de teste (27/12/2026, 0.34.0)
+
+Três falhas vistas na sessão do DEV-1006. O OK para commit, push e para quebrar a API pública continua com a pessoa; isto é só sobre perguntas desnecessárias e o que entregar antes do OK.
+
+1. **Perguntou se mudanças eram breaking no changelog** (lacuna). `writing-changelogs`: classificar é decisão técnica do agente, pelo que o código do consumidor atingiria e pelo `published.mjs`, dita numa linha do relatório. Um tipo que só a biblioteca monta e lê (um pedaço de stream que o consumidor nunca constrói) não quebra nada. O OK da regra base 4 é para fazer a quebra, antes do código, e não se pede de novo para registrar a entrada. `asking-questions` também tira da lista de perguntas toda classificação técnica que o código responde.
+2. **Pediu de novo um teste que a pessoa disse várias vezes não conseguir fazer** (lacuna). `asking-questions`: o que a pessoa disse não conseguir fazer não é pedido de novo; o agente faz a checagem mais próxima (outro modelo ou provedor disponível, um mock), diz o que ficou sem checar e registra no plano em `Limits:`, linha nova do estado (lida como campo próprio, e mantida quando `merge-block-states.mjs` refaz o estado, como a linha `Reviewed:`), para a próxima sessão também não pedir.
+3. **Pediu o commit sem subir o ambiente visual nem listar o que testar** (lacuna). O plano ganhou a seção "Manual test"; para mudança visível, `handling-requests` (inclusive no modo staged, antes de perguntar sobre o commit) e `delivering` sobem o Storybook e os playgrounds nas portas do checkout e mandam a lista numerada (onde abrir, o que fazer, o que ver). O `ready.mjs` recusa a entrega visível com a seção vazia, em projeto com Storybook ou playground configurado (planos de antes da 0.34.0 ganham a seção no fim).
+
+Uma revisão independente antes do merge achou a linha `Limits:` lida como continuação das decisões pendentes, a linha perdida ao refazer o estado, uma frase que podia ser lida como dispensa do OK para quebrar a API e a trava do roteiro valendo em projeto sem servidor de interface; todos corrigidos, com testes.

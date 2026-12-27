@@ -20,7 +20,8 @@ export function renderPlan(tpl, id, title, specs, blocks, reason = '', decisions
   return (tpl.slice(0, start) + blocks.map(fill).join('\n\n') + '\n\n' + tpl.slice(end))
     .replace('{{ID}}', id).replace('{{Title}}', title).replace('{{area/subject, area/subject}}', specs.join(', '))
     .replace(/^Reason: \{\{[^}]*\}\}$/m, `Reason: ${reason}`).replace(/^Decisions: \{\{[^}]*\}\}$/m, `Decisions: ${decisions.length ? decisions.join(', ') : 'none'}`)
-    .replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'implement the blocks');
+    .replace('{{2-3 sentences}}', 'not started').replace('{{one line}}', 'implement the blocks')
+    .replace(/^Limits: \{\{[^}]*\}\}$/m, 'Limits: none').replace(/^\{\{for a visible change[^}]*\}\}$/m, '');
 }
 
 export function initDelivery(root, config, id, title, specs = [], blocks = [], reason = '', decisions = []) {

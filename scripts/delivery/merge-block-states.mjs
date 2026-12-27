@@ -12,7 +12,7 @@ export function mergeStates(dir) {
   const summary = d.blocks.map((b) => `${b.name} (${b.status}): ${b.summary}`).join(' ');
   const decisions = d.blocks.filter((b) => b.pendingDecisions).map((b) => `- ${b.name}: ${b.pendingDecisions.replace(/\n/g, ' ')}`);
   const next = d.blocks.filter((b) => b.status !== 'done').map((b) => `${b.name}: ${b.nextStep}`);
-  const state = [
+  let state = [
     '## State (updated at every stop)', '',
     `Summary: ${summary || 'not started'}`,
     `Pending decisions: ${decisions.length ? '\n' + decisions.join('\n') : 'none'}`,
@@ -21,6 +21,12 @@ export function mergeStates(dir) {
   ].join('\n');
   const plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
   const idx = plan.search(/^## State/m);
+  // Lines the blocks do not hold stay: what the person said they cannot check, and the final review.
+  if (idx >= 0) {
+    const old = plan.slice(idx).split(/\n(?=## )/)[0];
+    const kept = old.split('\n').filter((l) => /^(Limits|Reviewed):/.test(l));
+    if (kept.length) state = `${state.replace(/\n$/, '')}\n${kept.join('\n')}\n`;
+  }
   let rest = '';
   if (idx >= 0) { const after = plan.slice(idx + 1); const n = after.search(/^## /m); rest = n >= 0 ? '\n' + after.slice(n) : ''; }
   const next2 = (idx >= 0 ? plan.slice(0, idx) : plan.trimEnd() + '\n\n') + state + rest;

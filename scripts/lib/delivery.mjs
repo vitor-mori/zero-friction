@@ -5,7 +5,7 @@ import { allCheckouts, mainCheckoutRoot, samePath } from './worktree-paths.mjs';
 
 const DELIVERIES = path.join('.zero-friction', 'deliveries');
 
-const FIELDS = ['Status', 'Summary', 'Pending decisions', 'Next step', 'Files', 'Public API changed'];
+const FIELDS = ['Status', 'Summary', 'Pending decisions', 'Limits', 'Next step', 'Reviewed', 'Files', 'Public API changed'];
 
 // Parses "Key: value" lines; a value can continue on following lines until the next known key or heading.
 export function parseFields(text, keys = FIELDS) {
