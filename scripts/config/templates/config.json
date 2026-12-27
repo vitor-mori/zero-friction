@@ -38,7 +38,9 @@
     "ignoreIdentifiers": false,
     "include": ["**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte,java,kt,kts,dart,cs,py,go,rs,scss,css,html}"],
     "exclude": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/target/**", "**/.dart_tool/**", "**/generated/**", "**/*.{spec,test}.*", "**/*Test.java", "**/*_test.{go,dart}"],
-    "command": ""
+    "command": "",
+    "orgScopes": [],
+    "requestSkill": ""
   },
   "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "", "push": "" },
   "tracker": { "kind": "none", "connection": "", "issuePattern": "" },

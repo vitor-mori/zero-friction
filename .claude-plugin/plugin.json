@@ -1,6 +1,6 @@
 {
   "name": "zero-friction",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "description": "Size-aware delivery flow for Claude Code: living specs per subject, delivery plans as the shared state between agents, a workflow that keeps implementation out of the main session, quality gates in hooks, and one PR per delivery.",
   "author": { "name": "Vitor" },
   "repository": "https://github.com/vitor-mori/zero-friction",

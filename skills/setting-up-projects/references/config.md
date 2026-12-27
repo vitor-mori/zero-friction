@@ -61,6 +61,8 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `designSystem.styleGlobs` | where styles live | globs |
 | `designSystem.sweep` | briefing item 7 | `none`, or frequency and where it runs |
 | `designSystem.componentPrefixes` | the tag prefix of the project's component library (`mk` in `mk-chip`) | leave unset when the prefix is shared by five or more components; list it when the library is smaller, for `checks/reinvented.mjs` |
+| `reuse.orgScopes` | the npm scopes and repository addresses of the organization's own packages (`@acme`, `bitbucket.org/acme`) in the manifests | the scopes found; empty when every dependency is outside |
+| `reuse.requestSkill` | a project skill that drafts issues for the team's tracker | its name when the project has one; empty: issues are drafted in the reply. Either way an issue is filed only on the person's yes |
 
 Tokens and passwords go into the plugin's options (`/plugin configure`), which Claude Code keeps in its credential store, never into `config.json`, because the config is committed. Only a REST connection needs one; [Tokens](../SKILL.md#tokens) says how to guide the person.
 

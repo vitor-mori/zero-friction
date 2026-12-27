@@ -47,6 +47,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --playground <name> --width 
 
 Then read each screenshot (the Read tool shows images) against what the change should do, and read the console errors the script printed. A new console error is a finding even when the screen looks right.
 
+Read the layout too, by the screen rules in `composing-screens` when the project has it: spacing that grows with the level of grouping (a subgroup never wider apart than its group), a container whose padding differs from the gap between its rows, edges that could line up and do not, space filled only to fill it, a header or row that changes size when a control appears (capture the state with the control shown too), a second scroll area inside the content, and anything that scrolls sideways. Each is a finding with the two values that differ.
+
 ## 3. Accessibility
 
 Run the project's accessibility check for the touched stories (in Storybook, the a11y addon inside the story test, through `commands.affectedTests`). A violation that the change introduced is a finding to fix; silencing the rule is not a fix, because base rule 2 never trades accessibility for fewer lines.

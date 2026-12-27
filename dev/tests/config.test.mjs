@@ -159,3 +159,30 @@ test('the main checkout of a worktree is known without git; plans and evidence s
   const v = run('config/config.mjs', { args: ['validate', '--json'], cwd: root });
   assert.ok(v.json.warnings.some((w) => /paths\.deliveries is no longer read/.test(w)), v.stdout);
 });
+
+// A key written twice in a template wins silently (a second "reuse" once replaced the reuse scan's settings).
+function duplicateKeys(text) {
+  const dups = []; let i = 0;
+  const ws = () => { while (/\s/.test(text[i])) i++; };
+  const str = () => { let s = ''; i++; while (text[i] !== '"') { if (text[i] === '\\') { s += text[i] + text[i + 1]; i += 2; } else s += text[i++]; } i++; return s; };
+  const value = (where) => {
+    ws();
+    if (text[i] === '{') {
+      i++; const seen = new Set(); ws();
+      if (text[i] === '}') { i++; return; }
+      for (;;) { ws(); const k = str(); if (seen.has(k)) dups.push(`${where}.${k}`); seen.add(k); ws(); i++; value(`${where}.${k}`); ws(); if (text[i++] === '}') return; }
+    }
+    if (text[i] === '[') { i++; ws(); if (text[i] === ']') { i++; return; } for (;;) { value(where); ws(); if (text[i++] === ']') return; } }
+    if (text[i] === '"') { str(); return; }
+    while (i < text.length && !/[,\]}\s]/.test(text[i])) i++;
+  };
+  value('');
+  return dups;
+}
+
+test('the config template and schema write each key once', () => {
+  for (const f of ['config.json', 'config.schema.json']) {
+    assert.deepEqual(duplicateKeys(fs.readFileSync(path.join(PLUGIN, 'scripts/config/templates', f), 'utf8')), [], f);
+  }
+  assert.deepEqual(duplicateKeys('{"a":1,"b":{"c":1,"c":2},"a":[{"x":1}]}'), ['.b.c', '.a']);
+});
