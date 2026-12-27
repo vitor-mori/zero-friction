@@ -28,18 +28,36 @@ If the usage skill does not exist yet, write the guide in the stories file and t
 
 ## 3. One complete story
 
-One story with everything switched on: the realistic example. Its play function tests the public flow in steps. Keep the format the project's story files already use. On Storybook 11, write new files in CSF 4, as `export const X = meta.story({ ... })` with `meta` from `preview.meta()`, so args are typed against the component; CSF 3 (below) still works, and `play({ canvas, userEvent, step })` is the same in both:
+One story with everything switched on: the realistic example. Its play function tests the public flow in steps.
+
+Story format (this skill owns the rule): on Storybook 11, new story files use CSF 4, the factory chain `definePreview` in `.storybook/preview.*`, then `preview.meta()` and `meta.story()`, so args are typed against the component. A project whose story files already use CSF 3 keeps CSF 3 until the team moves them all; a mix in one library makes every reader learn both. `play({ canvas, userEvent, step })` is the same in both.
 
 ```ts
-export const Complete: Story = {
+// CSF 4 (Storybook 11, new files)
+import preview from '../../.storybook/preview';
+import { Select } from './select';
+
+const meta = preview.meta({ component: Select });
+
+export const Complete = meta.story({
   args: { /* every relevant input set */ },
   play: async ({ canvas, userEvent, step }) => {
     await step('opens the list', async () => { /* ... */ });
     await step('selects an option', async () => { /* ... */ });
     await step('shows the selection', async () => { /* expect(...) */ });
   },
+});
+```
+
+```ts
+// CSF 3 (files that already use it)
+export const Complete: Story = {
+  args: { /* every relevant input set */ },
+  play: async ({ canvas, userEvent, step }) => { /* the same steps */ },
 };
 ```
+
+The path to `.storybook/preview` follows the project's layout; in an Nx library it is the library's own `.storybook` folder. Storybook 11's `Complete.test('...', ...)` is experimental (behind the `experimentalTestSyntax` flag): use it only when the project turned that flag on.
 
 This replaces a story per variant: one flow tested in steps proves more than many static pictures. New component behavior is tested here, through the public contract, rather than in a separate unit test of internals.
 
@@ -77,6 +95,6 @@ Run the story tests for the touched files with the `commands.affectedTests` that
 
 ## Maintenance
 
-- Sources: plugin spec, section "Stories"; [Storybook naming and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy); [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon); [Storybook 11 announcement](https://storybook.js.org/blog/storybook-11/) (CSF 4 with `preview.meta()` and `meta.story()` in the Storybook 11 docs, checked 2026-12-23).
+- Sources: plugin spec, section "Stories"; [Storybook naming and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy); [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon); [Storybook CSF 4 API](https://storybook.js.org/docs/api/csf/csf-next) (read 2026-12-27); [Storybook 11 announcement](https://storybook.js.org/blog/storybook-11/) (CSF 4 with `preview.meta()` and `meta.story()` in the Storybook 11 docs, checked 2026-12-23).
 - Written 2026-12-12; Storybook syntax re-checked 2026-12-23 against Storybook 11.1.
-- Known limits: the example is CSF 3 (`play` receives `canvas` and `userEvent`; viewport in `globals`), which Storybook 9 to 11 run; Storybook 11 docs show CSF 4 for new files; older Storybook versions use `within(canvasElement)` and `parameters.viewport`. Storybook's own `write-stories` and `test-stories` skills overlap with this one when installed; this skill still decides which stories to write (`using-component-workshops`). Other workshops need the equivalent from the stack skill.
+- Known limits: the CSF 4 example follows the Storybook 11.1 CSF page (read 2026-12-27); CSF 3 (`play` receives `canvas` and `userEvent`; viewport in `globals`) runs on Storybook 9 to 11; older Storybook versions use `within(canvasElement)` and `parameters.viewport`. Storybook's own `write-stories` and `test-stories` skills overlap with this one when installed; this skill still decides which stories to write (`using-component-workshops`). Other workshops need the equivalent from the stack skill.

@@ -56,11 +56,47 @@ export function checkoutRoot(p) {
   return c ? c.top : path.resolve(p);
 }
 
-// True when two paths name the same folder: letter case ignored on Windows and macOS, where git and the shell can
-// spell the same folder differently (c:/Dev and C:\Dev).
+// A path in one spelling for comparing: absolute, forward slashes, no trailing slash, and lower case on Windows and
+// macOS, whose file systems ignore letter case.
+export function normPath(p, platform = process.platform) {
+  const s = path.resolve(String(p)).replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
+  return platform === 'win32' || platform === 'darwin' ? s.toLowerCase() : s;
+}
+
+// True when two paths name the same folder: separators and a trailing slash ignored, and letter case on Windows and
+// macOS, where git and the shell can spell the same folder differently (c:/Dev and C:\Dev\). False when one is empty.
 export function samePath(a, b, platform = process.platform) {
-  const norm = (p) => { const r = path.resolve(p); return platform === 'win32' || platform === 'darwin' ? r.toLowerCase() : r; };
-  return norm(a) === norm(b);
+  return !!a && !!b && normPath(a, platform) === normPath(b, platform);
+}
+
+// The worktrees git lists for the repository that holds `root`, the main checkout first: [{ path, head, branch,
+// detached, bare, locked, prunable }]. `branch` is the short name (null when detached); `locked` and `prunable` are
+// false or the reason git gives (true when it gives none). Empty outside git.
+export function listWorktreeEntries(root) {
+  const out = tryGit(['worktree', 'list', '--porcelain'], root) || '';
+  return out.split(/\n\s*\n/).filter((b) => b.startsWith('worktree ')).map((b) => {
+    const e = { path: '', head: null, branch: null, detached: false, bare: false, locked: false, prunable: false };
+    for (const line of b.split('\n')) {
+      const [key, ...rest] = line.split(' ');
+      const value = rest.join(' ');
+      if (key === 'worktree') e.path = path.resolve(value);
+      else if (key === 'HEAD') e.head = value;
+      else if (key === 'branch') e.branch = value.replace(/^refs\/heads\//, '');
+      else if (key === 'detached') e.detached = true;
+      else if (key === 'bare') e.bare = true;
+      else if (key === 'locked' || key === 'prunable') e[key] = value || true;
+    }
+    return e;
+  });
+}
+
+// The worktree's own folder inside git's (<common>/worktrees/<name>), read from its .git file; null for a main
+// checkout or outside git. Holds the worktree's HEAD, index and logs/HEAD.
+export function worktreeGitDir(wt) {
+  try {
+    const m = fs.readFileSync(path.join(wt, '.git'), 'utf8').match(/^gitdir:\s*(.+?)\s*$/m);
+    return m ? path.resolve(wt, m[1]) : null;
+  } catch { return null; }
 }
 
 // Every checkout of the repository that holds `root`: the main one first, then the linked worktrees git knows.
@@ -93,9 +129,7 @@ export function isInside(child, parent) {
 
 // The linked worktrees git knows for this repository (the main checkout left out), wherever they are.
 export function linkedWorktrees(root) {
-  const out = tryGit(['worktree', 'list', '--porcelain'], root) || '';
-  const paths = out.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => path.resolve(l.slice(9)));
-  return paths.slice(1).filter((p) => fs.existsSync(p));
+  return listWorktreeEntries(root).slice(1).map((e) => e.path).filter((p) => fs.existsSync(p));
 }
 
 // The folders that may hold the plugin's worktrees: the configured one and, when it moved, the old default, so

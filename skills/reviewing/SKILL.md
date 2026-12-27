@@ -13,7 +13,7 @@ Review costs tokens and attention, so it scales with the change. The `reviewer` 
 |---|---|
 | Small | None beyond lint and the hooks |
 | Medium | One `reviewer` with all four lenses |
-| Large | One `reviewer` per block, then one final over the whole delivery |
+| Large | One `reviewer` per block branch (correctness and project rules), then one final `reviewer` with all four lenses over the whole delivery (run-delivery does both when it gets `size: "large"`) |
 | Large with a public API change | The final review runs as four reviewers in parallel, one lens each |
 
 Inside run-delivery the workflow does this itself: pass `lenses` and set `parallelReview: true` only for the last row. This skill covers reviews started from the main session.
@@ -24,8 +24,8 @@ Named in the agent file; pass them by these names:
 
 1. `correctness`: does what the plan and spec say; edge cases, errors, tests that prove it.
 2. `reuse`: duplicates something the project, platform or a dependency already does; can be shorter without losing validation, security or accessibility.
-3. `api-docs`: breaking changes without an OK (including a public export of a published library removed, renamed or marked internal because the repository does not use it), missing changelog entry, specs not updated, terms that differ from the subject's `glossary.md` or the project glossary. The reviewer runs `records.mjs`, which lists the records the change owes (spec History in each format the project keeps, decision record, changelog, migration buffer, usage skill, stale stack skill lines) and whether the diff has them.
-4. `project-rules`: the project's skills that `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists for each touched file (`skillFiles` gives each `SKILL.md`: stack skills, the plugin's packs installed in the project, a library's usage skills), and DS divergences recorded in the specs. The reviewer reads those files itself and names them in its "Rules applied" section.
+3. `api-docs`: breaking changes without an OK (including a public export of a published library removed, renamed or marked internal because the repository does not use it), missing changelog entry, specs not updated, terms that differ from the subject's `glossary.md` or the project glossary. The reviewer runs `records.mjs` (what it lists: `delivering` step 1) and checks the diff has each record it owes.
+4. `project-rules`: the project's skills that `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists for each touched file (`skillFiles` gives each `SKILL.md`: stack skills, the plugin's packs installed in the project, a library's usage skills), and design system divergences recorded in the specs. The reviewer reads those files itself and names them in its "Rules applied" section.
 
 ## Running it
 

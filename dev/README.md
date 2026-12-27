@@ -3,8 +3,8 @@
 Everything here is for changing zero-friction itself; installed projects never read it.
 
 - `SPEC.md`: the design, in Portuguese.
-- `tests/`: `npm test` runs the node test suite for scripts, hooks and the workflow.
-- `evals/`: EDD cases, fixtures, the local runner (`run-local.mjs`) and `RESULTS.md`.
+- `tests/`: `npm test` runs the node test suite for scripts, hooks and the workflow. Before a commit, also run `node scripts/friction/lint-skill.mjs skills agents stacks` and `npm run validate` (`claude plugin validate . --strict`, which fails on warnings too).
+- `evals/`: EDD (eval-driven development) cases, fixtures, the local runner (`run-local.mjs`), `RESULTS.md`, and two helpers: `ran.mjs` (given to shell graders as `$EDD_RAN`: did the run call a tool matching a pattern, and in what order) and `workdir.mjs` (where the work folder below is). [evals/README.md](evals/README.md) explains the cases and the grader types.
 - `agents/`: `real-run.mjs` installs the plugin in the real Codex and Gemini CLI (isolated homes in the work folder) and runs each against a local model server (`mocks.mjs`) that scripts a frozen-file edit, a lint failure and a failing exit check; it checks that each hook's answer reached the model. No account or network needed; a CLI not on PATH is skipped.
 
 ## The repo and the work folder
@@ -24,6 +24,8 @@ On Windows the default is `%TEMP%\zero-friction`. Set `ZF_WORK_DIR` to keep it s
 ```bash
 node dev/evals/run-local.mjs prepare small-request,delivering --runs 1 --label regress   # new round
 node dev/evals/run-local.mjs prepare small-request --runs 1 --baseline --round latest   # same round, no plugin
+node dev/evals/run-local.mjs cli small-request --runs 1 --budget 5                      # claude -p per case, trace kept (signed-in CLI)
+node dev/evals/run-local.mjs judge small-request                                        # llm graders again, 3 votes each (--judge-model)
 node dev/evals/run-local.mjs grade small-request,delivering                             # newest round
 node dev/evals/run-local.mjs report                                                     # table for RESULTS.md
 node dev/evals/run-local.mjs where                                                      # work folder, rounds, snapshots

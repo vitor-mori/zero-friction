@@ -4,12 +4,12 @@
 // cannot redirect worktrees made days later.
 import fs from 'node:fs';
 import path from 'node:path';
-import { tryGit } from './run.mjs';
+import { tryGit, gitCommonDir } from './run.mjs';
 
 export const MAX_AGE_HOURS = 24;
 
 function file(root) {
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
+  const common = gitCommonDir(root);
   return common ? path.join(common, 'zero-friction-worktree-base.json') : null;
 }
 

@@ -3,7 +3,9 @@
 // The remote name is the branch without worktree.branchPrefix, with worktree.remotePrefix in front, so a worktree
 // branch "DEV-1234" (or "worktree-DEV-1234") reaches the remote as "<remotePrefix>DEV-1234".
 // gitHost.push, when set, is the project's own push command and runs in place of git push
-// ({branch} the local branch, {remoteBranch} the name on the remote, {force} "--force" when asked).
+// ({branch} the local branch, {remoteBranch} the name on the remote, each quoted for the shell when it holds more
+// than letters, digits and @%+=:,./-, refused inside a longer quoted word then; {force} "--force" when asked).
+// The plain git push runs without a shell.
 // A branch that carries an open delivery (delivery/<id>, <id> or <branchPrefix><id>) goes only once ready.mjs finds
 // nothing missing; a work-in-progress push the person asked for (to go on from another machine) passes --wip, which
 // also skips the full check.
@@ -11,16 +13,17 @@
 // Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { tryGit, sh } from '../lib/run.mjs';
+import { tryGit, sh, shellQuote, spawnCmd } from '../lib/run.mjs';
 import { trackedDeliveryFiles } from './close-plan.mjs';
 import { gateSingle } from '../commits/commit.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
-import { fullCheckItems, fullCheckStatus } from '../checks/full-check.mjs';
+import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
 import { records } from './records.mjs';
 import { readiness } from './ready.mjs';
-import { listDeliveries } from '../lib/delivery.mjs';
-import { DELIVERIES } from '../lib/config.mjs';
+import { listDeliveries, readDelivery, validId } from '../lib/delivery.mjs';
+import { DELIVERIES, deliveryDir } from '../lib/config.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 export function remoteName(branch, config) {
@@ -39,11 +42,18 @@ export function wantsFullCheck(config, layers = []) {
   return !!project.commands?.fullCheck || (project.projects || []).some((p) => p.commands?.fullCheck);
 }
 
-// The open deliveries of this checkout that the branch carries.
+// The open deliveries of this checkout that the branch carries. The delivery worktree of delivery/<id> holds no plan
+// (it stays in the checkout the run started from), so for that branch the plan is looked for in every checkout.
 export function branchDeliveries(root, config, branch) {
   const bare = String(branch || '').replace(/^delivery\//, '');
   const prefix = config.worktree?.branchPrefix || '';
-  try { return listDeliveries(path.join(root, DELIVERIES)).filter((d) => [d.id, `${prefix}${d.id}`].includes(bare)); } catch { return []; }
+  let here = [];
+  try { here = listDeliveries(path.join(root, DELIVERIES)).filter((d) => [d.id, `${prefix}${d.id}`].includes(bare)); } catch {}
+  if (here.length || !String(branch || '').startsWith('delivery/') || !validId(bare)) return here;
+  try {
+    const dir = deliveryDir(root, bare);
+    return fs.existsSync(path.join(dir, 'plan.md')) ? [readDelivery(dir)] : [];
+  } catch { return []; }
 }
 
 export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false } = {}) {
@@ -70,19 +80,69 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   if (!wip) for (const d of branchDeliveries(root, config, branch)) {
     try { const r = readiness(root, config, d.id, { dir: d.dir }); for (const i of r.items.filter((x) => x.status === 'missing')) problems.push(`delivery ${d.id} not ready: ${i.kind}: ${i.what} (ready.mjs ${d.id}; --wip for a work-in-progress push the person asked for)`); } catch {}
   }
-  if (!skipFullCheck && !wip && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) problems.push('the full check (commands.fullCheck) has not passed on this tree: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so');
+  if (!skipFullCheck && !wip && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) {
+    const untracked = untrackedNote(untrackedFiles(workingChanges(root)));
+    problems.push(`the full check (commands.fullCheck) has not passed on this tree${untracked ? ` (${untracked})` : ''}: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
+  }
   const mirror = mirrorDiff(root, config);
   if (mirror.length) problems.push(`${describeMirror(mirror)}; run mirror.mjs sync and commit`);
   return problems;
 }
 
+// The arguments of the plain git push, run without a shell so a branch name never reaches one.
+// --force-with-lease with the expected value: refused when someone else pushed since our last fetch.
+export function pushArgs(root, config, branch, force) {
+  const remote = remoteName(branch, config);
+  const sha = force ? tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote}`], root) : null;
+  return ['push', ...(force ? [`--force-with-lease=${remote}:${sha || ''}`] : []), '-u', 'origin', `${branch}:refs/heads/${remote}`];
+}
+
+// A value made only of these characters means the same to every shell, quoted or not: it goes in as it is.
+const PLAIN = /^[\w@%+=:,./-]+$/;
+const shown = (a) => (PLAIN.test(a) ? a : shellQuote(a));
+
+// Fills {branch} and {remoteBranch} of the gitHost.push template. A plain value goes in as it is, wherever the
+// placeholder sits. Any other value is quoted for the shell: bare ({branch}) it takes quotes, alone in quotes
+// ("{branch}") it takes the place of those quotes; inside a longer quoted word ("{branch}:refs/heads/{remoteBranch}")
+// it cannot be quoted safely, so the push is refused.
+export function fillPushTemplate(template, values) {
+  let out = ''; let quote = null; let opened = -1;
+  for (let i = 0; i < template.length;) {
+    const m = template.slice(i).match(/^\{(branch|remoteBranch)\}/);
+    if (m) {
+      const v = String(values[m[1]] ?? '');
+      const plain = PLAIN.test(v);
+      const end = i + m[0].length;
+      if (!quote) out += plain ? v : shellQuote(v);
+      else if (opened === out.length - 1 && template[end] === quote) {
+        out = out.slice(0, -1) + (plain ? v : shellQuote(v));
+        quote = null; i = end + 1; continue;
+      } else if (plain) out += v;
+      else throw new Error(`gitHost.push puts {${m[1]}} inside a longer quoted word, and its value "${v}" needs quotes of its own there: write the placeholder outside the quotes, or alone in them ("{${m[1]}}")`);
+      i = end; continue;
+    }
+    const c = template[i];
+    if (quote) { if (c === quote) quote = null; }
+    else if (c === '"' || c === "'") { quote = c; opened = out.length; }
+    out += c; i++;
+  }
+  return out;
+}
+
+// The command as shown (and, for gitHost.push, as run by the shell): each placeholder's value is quoted for the
+// shell when it needs it, so a branch name with spaces or shell characters stays one argument and runs nothing.
 export function pushCommand(root, config, branch, force) {
   const remote = remoteName(branch, config);
-  if (config.gitHost?.push) return config.gitHost.push.replaceAll('{branch}', branch).replaceAll('{remoteBranch}', remote).replaceAll('{force}', force ? '--force' : '').replace(/\s+/g, ' ').trim();
-  // --force-with-lease with the expected value: refused when someone else pushed since our last fetch.
-  const sha = force ? tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote}`], root) : null;
-  const lease = force ? ` --force-with-lease=${remote}:${sha || ''}` : '';
-  return `git push${lease} -u origin ${branch}:refs/heads/${remote}`;
+  if (config.gitHost?.push) return fillPushTemplate(config.gitHost.push, { branch, remoteBranch: remote }).replaceAll('{force}', force ? '--force' : '').replace(/\s+/g, ' ').trim();
+  return ['git', ...pushArgs(root, config, branch, force)].map(shown).join(' ');
+}
+
+// Runs the push: the project's command through the shell, else git with its arguments. { ok, output }.
+export function runPush(root, config, branch, force) {
+  if (config.gitHost?.push) return sh(pushCommand(root, config, branch, force), root, 300000);
+  const r = spawnCmd('git', pushArgs(root, config, branch, force), { cwd: root, encoding: 'utf8', timeout: 300000 });
+  const output = `${r.stdout || ''}${r.stderr || ''}`;
+  return { ok: r.status === 0, output: r.error ? `${output}\n${r.error.message}` : output };
 }
 
 if (isMain(import.meta.url)) {
@@ -90,14 +150,15 @@ if (isMain(import.meta.url)) {
   const { root, config, layers } = loadConfig();
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
   const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck: wantsFullCheck(config, layers), wip: !!flags.wip });
-  const command = pushCommand(root, config, branch, !!flags.force);
+  let command = '';
+  try { command = pushCommand(root, config, branch, !!flags.force); } catch (e) { problems.push(e.message); }
   const result = { branch, remoteBranch: remoteName(branch, config), command, problems };
   if (problems.length) {
     console.log(flags.json ? JSON.stringify(result, null, 2) : `Not pushed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     process.exit(1);
   }
   if (flags['dry-run']) { console.log(flags.json ? JSON.stringify(result, null, 2) : `Would run: ${command}`); process.exit(0); }
-  const r = sh(command, root, 300000);
+  const r = runPush(root, config, branch, !!flags.force);
   const rejected = /\b(rejected|stale info|non-fast-forward|fetch first)\b/i.test(r.output);
   const out = { ...result, pushed: r.ok, output: r.output.trim().split('\n').slice(-8).join('\n'), ...(rejected ? { remoteChanged: true } : {}) };
   if (flags.json) console.log(JSON.stringify(out, null, 2));

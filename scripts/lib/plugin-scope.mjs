@@ -5,7 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnCmd, mkdirLock, sleep as pause } from './run.mjs';
+import { samePath, normPath as norm } from './worktree-paths.mjs';
+
+export { samePath };
 
 export function pluginsRoot(env = process.env) {
   return env.CLAUDE_CODE_PLUGIN_CACHE_DIR || path.join(os.homedir(), '.claude', 'plugins');
@@ -19,16 +22,6 @@ export function readInstalled(root = pluginsRoot()) {
 // worktree path the hook prints and the session that opens it all use one spelling.
 export function canonicalPath(p) {
   try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
-}
-
-function norm(p, platform) {
-  const s = path.resolve(String(p)).replace(/\\/g, '/').replace(/\/+$/, '');
-  return platform === 'win32' || platform === 'darwin' ? s.toLowerCase() : s;
-}
-
-// Same folder, ignoring separators and, where the file system does, letter case.
-export function samePath(a, b, platform = process.platform) {
-  return !!a && !!b && norm(a, platform) === norm(b, platform);
 }
 
 function records(entry) { return Array.isArray(entry) ? entry : entry && typeof entry === 'object' ? [entry] : []; }
@@ -49,12 +42,12 @@ export function installsToRepeat(installed, root, wt, platform = process.platfor
 }
 
 function claudeInstall(id, scope, cwd) {
-  const r = spawnSync('claude', ['plugin', 'install', id, '--scope', scope], { cwd, encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+  const r = spawnCmd('claude', ['plugin', 'install', id, '--scope', scope], { cwd, encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] });
   return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}` };
 }
 
 function claudeUpdate(id, scope, cwd) {
-  const r = spawnSync('claude', ['plugin', 'update', id, '--scope', scope], { cwd, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+  const r = spawnCmd('claude', ['plugin', 'update', id, '--scope', scope], { cwd, encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
   return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}`.trim() };
 }
 
@@ -75,39 +68,11 @@ export function updateFromMain(root, { ids = [], installed = readInstalled(), ru
 
 const installedFile = () => path.join(pluginsRoot(), 'installed_plugins.json');
 
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-// A lock beside the record (a folder: mkdir is atomic everywhere), so worktrees created at the same time (a workflow
-// starting several implementers) do not read the record together and each write back without the others' change.
-// The holder writes its pid in the lock: a lock whose process is gone, or older than 10 seconds, is taken over. The
-// wait is short (3 seconds) because session start writes the record several times inside its own time limit; after it
-// the write goes on without the lock. Returns the release function, or null.
-const alivePid = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-export function lockInstalled(file, { waitMs = 3000, staleMs = 10000 } = {}) {
-  const lock = `${file}.zf-lock`;
-  const end = Date.now() + waitMs;
-  for (;;) {
-    try {
-      fs.mkdirSync(lock);
-      try { fs.writeFileSync(path.join(lock, 'pid'), String(process.pid)); } catch {}
-      return () => { try { fs.rmSync(lock, { recursive: true, force: true }); } catch {} };
-    } catch (e) {
-      if (e.code !== 'EEXIST') return null;
-      try {
-        const pid = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8'));
-        const old = Date.now() - fs.statSync(lock).mtimeMs > staleMs;
-        if (old || (pid && pid !== process.pid && !alivePid(pid))) {
-          // Taken over by renaming first, so two processes that both see it stale do not both end up holding it.
-          const gone = `${lock}-gone-${process.pid}-${Date.now()}`;
-          try { fs.renameSync(lock, gone); fs.rmSync(gone, { recursive: true, force: true }); } catch {}
-          continue;
-        }
-      } catch {}
-      if (Date.now() > end) return null;
-      pause(25 + Math.floor(Math.random() * 50));
-    }
-  }
-}
+// A lock beside the record (run.mjs mkdirLock), so worktrees created at the same time (a workflow starting several
+// implementers) do not read the record together and each write back without the others' change. The wait is short
+// (3 seconds) because session start writes the record several times inside its own time limit; after it the write
+// goes on without the lock. Returns the release function, or null.
+export function lockInstalled(file, opts = {}) { return mkdirLock(file, { waitMs: 3000, staleMs: 10000, ...opts }); }
 
 // Rewrites Claude Code's install record with `change` applied to a fresh read, under the lock and through a temporary
 // file, so a record written meanwhile is kept and a reader never sees half a file. Windows refuses a rename while

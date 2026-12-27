@@ -3,14 +3,13 @@
 // - PreToolUse on SubagentHandback (Claude Code v2.1.271+, a subagent with that tool, as in auto mode): the report
 //   is tool_input.message. A report without the sections is denied, with the missing ones as the reason, so the
 //   agent fixes it and calls the tool again. A report that passes leaves a mark for SubagentStop.
-// - SubagentStop: the report is last_assistant_message. After a handback that text is only the closing words,
-//   so the check passes when a handback was used: the mark above, or a passing SubagentHandback call in the
-//   agent's transcript.
+// - SubagentStop: the report is last_assistant_message, for an agent with no handback tool. After a handback
+//   (Claude Code v2.1.271+; documented again for v2.1.353) that field holds only the agent's closing words, not the
+//   report, so the check passes when a handback was used: the mark above, or a passing SubagentHandback call in the
+//   agent's transcript. Both checks stay: the mark exists only when the PreToolUse hook saw the handback.
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { isMain } from '../scripts/lib/args.mjs';
-import { readInput, block, deny, agentName, bumpCounter, resetCounter } from '../scripts/lib/hookio.mjs';
+import { readInput, block, deny, agentName, bumpCounter, resetCounter, stateFile } from '../scripts/lib/hookio.mjs';
 
 export const REQUIRED = {
   implementer: ['Done', 'Pending decisions', 'Files', 'Public API changed'],
@@ -60,11 +59,8 @@ export function lastHandback(transcriptPath, maxBytes = 512 * 1024) {
   return found;
 }
 
-function markFile(key) {
-  const dir = process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'zero-friction');
-  fs.mkdirSync(dir, { recursive: true });
-  return path.join(dir, `handback-${String(key).replace(/[^\w.-]/g, '_')}.json`);
-}
+// The mark a passing handback leaves, in the same folder and naming as the other hook records (stateFile).
+const markFile = (key) => stateFile('handback', key);
 
 if (isMain(import.meta.url)) {
   const input = readInput();

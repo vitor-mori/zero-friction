@@ -28,7 +28,8 @@ const DECLARE = /(?:selector:\s*|customElements\.define\(\s*|@customElement\(\s*
 const GENERIC = new Set(['icon', 'text', 'item', 'label', 'content', 'container', 'header', 'footer', 'title', 'body', 'row', 'column', 'col', 'grid', 'flex', 'layout', 'wrapper', 'section', 'divider', 'spacer', 'link', 'image', 'img', 'page', 'view', 'box', 'group', 'main', 'root']);
 const APP_PREFIXES = new Set(['app']);
 // git with a large output buffer and no trimming (a whole-repository grep can pass the default 1 MB); exit 1 is "no match".
-const run = (args, root) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch (e) { return e.status === 1 ? '' : null; } };
+// core.quotePath=false keeps names with accents as they are (git quotes them by default).
+const run = (args, root) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch (e) { return e.status === 1 ? '' : null; } };
 
 // [{ tag, prefix, word, file }] for the repository's components, by prefix (see above).
 export function libraryComponents(root, config = {}) {
@@ -71,7 +72,8 @@ function addedByFile(root, base, files) {
   let cur = null;
   for (const line of diff.split('\n')) {
     const file = line.match(/^\+\+\+ b\/(.+)$/);
-    if (file) { cur = file[1]; out[cur] = out[cur] || new Set(); continue; }
+    // git ends the name with a tab when it holds a space.
+    if (file) { cur = file[1].replace(/\t$/, ''); out[cur] = out[cur] || new Set(); continue; }
     const h = cur && line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
     if (h) { const n = h[2] === undefined ? 1 : Number(h[2]); for (let i = 0; i < n; i++) out[cur].add(Number(h[1]) + i); }
   }

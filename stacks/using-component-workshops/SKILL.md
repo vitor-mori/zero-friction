@@ -36,7 +36,7 @@ Suggest these where the project does not follow them yet, each with its cost; do
 - **Story tests run through the Vitest addon** (`@storybook/addon-vitest`). In Storybook 11 the old `@storybook/test-runner` is gone; a Webpack-only project has no story tests on 11 until it moves to Vite, which is a reason to stay on 10 for a while.
 - **Turn accessibility into a test:** add `@storybook/addon-a11y` and set `parameters.a11y.test: 'error'` in `.storybook/preview.*`, so a violation fails the run instead of sitting in a panel. Use `'todo'` per story for known debt, so new debt is still caught.
 - **One place for global setup.** Providers, decorators, theme and mocks live in `.storybook/preview.*`; Storybook 11 no longer reads `setProjectAnnotations` from the Vitest setup file.
-- **New story files in CSF 4** (`preview.meta()` / `meta.story()`) on Storybook 11, because args are typed against the component. CSF 3 keeps working; migrate file by file with `npx storybook automigrate csf-factories` only when someone asks.
+- **Story format** (CSF 3 or CSF 4) is decided by `writing-stories`. The workshop side: a move to CSF 4 needs Storybook 11's `preview.meta()` in `.storybook/preview.*`, and `npx storybook automigrate csf-factories` converts files, run only when someone asks.
 - **Mock only what a story needs:** MSW for network, `sb.mock` (Storybook 10+) for modules. A global mock hides real bugs in every story.
 - **All `storybook` and `@storybook/*` packages on the same version**, upgraded with `npx storybook@latest upgrade` (in Nx, `nx migrate`), because mixed versions fail at start with unclear errors.
 - **Keep `storybook-static/` out of git**; it is a build output.
@@ -76,19 +76,21 @@ Suggest these where the project does not follow them yet, each with its cost; do
 
 `<port>` is this worktree's workshop port: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json` → `ports.storybook`.
 
+The Stop hook runs `affectedChecks` at the end of every turn that changed files, so a static Storybook build there costs a full build per turn. Keep per-turn checks to the related story tests (`affectedTests`) and put the build in `fullCheck`, which runs before a push.
+
 | Purpose | Command |
 |---|---|
 | Story tests for changed files (`affectedTests`) | `npx vitest related --run --project=storybook {files}` |
 | All story tests | `npx vitest run --project=storybook` |
 | Lint one story file (`lintFile`, `**/*.stories.*`) | `npx eslint {file}` |
-| Workshop still builds (`affectedChecks`) | `npx storybook build --test --quiet` |
+| Workshop still builds (a `fullCheck` item, `{ "name": "storybook", "run": ... }`) | `npx storybook build --test --quiet` |
 | Start the workshop on this worktree | `npx storybook dev -p <port> --exact-port --ci` (Nx: `npx nx run <project>:storybook --port=<port>`) |
 | Widgetbook: regenerate and check | `cd widgetbook && dart run build_runner build -d && flutter analyze` |
 | Widgetbook: start on this worktree | `cd widgetbook && flutter run -d web-server --web-port <port>` |
 
 ## Recording the workshop in the config
 
-- **Storybook:** `"ui": { "storybookUrl": "http://localhost:{port}" }`. The scripts replace `{port}` with the slot's storybook port from `.zf-slot` (slot 0, the main checkout, is `worktree.portBase`), so several worktrees can run their own Storybook at once. The dev script has to accept a port, for example `"storybook": "storybook dev"` called with `-p <port>`.
+- **Storybook:** `"ui": { "storybookUrl": "http://localhost:{port}" }`. The scripts replace `{port}` with the slot's storybook port from `.zf-slot` (`ports.mjs --json` → `ports.storybook` prints it; the offset of `storybook` in `worktree.ports` decides where it sits in the slot's block), so several worktrees can run their own Storybook at once. The dev script has to accept a port, for example `"storybook": "storybook dev"` called with `-p <port>`.
 - **Ladle, Histoire, Widgetbook:** `capture.mjs --story` builds Storybook URLs, so record these as a `ui.playgrounds` entry, `{ "name": "workshop", "url": "http://localhost:{port}", "start": "<serve command with the port>", "covers": ["components"] }`, and replace `{port}` with the same storybook port. Histoire 1.0 beta also opens an MCP server on 6007, so its start command adds `--no-mcp` (or an `--mcp-port` that differs per slot): `npx histoire dev --port {port} --no-mcp`.
 - **No workshop:** `ui.playgrounds` lists the app routes or playground app that show the shared components.
 - **stackSkills:** map `**/*.stories.*`, `.storybook/**`, `**/*.mdx` (and `widgetbook/**` in Flutter) to this skill, at the top level or in the `stackSkills` of the project that owns the workshop.
@@ -97,7 +99,7 @@ Suggest these where the project does not follow them yet, each with its cost; do
 
 ## Official MCP server
 
-Storybook ships `@storybook/addon-mcp` (free): `npx storybook add @storybook/addon-mcp`. Version 11.1 needs `storybook` ^11.1.0 and `@storybook/addon-vitest` ^11.1.0; on Storybook 10 install its 10.x line (10.6.11 when checked, for example `@storybook/addon-mcp@10`). Its cost, to state when offering it: one dev dependency in `package.json` and one entry in the `addons` list of `.storybook/main.*`, plus the MCP registration below. It runs inside the dev server at `http://localhost:<port>/mcp` and gives `stories-preview`, `stories-changed`, `stories-find-by-component`, `docs-list`, `docs-show`, `docs-show-story`, `test-run` and `review-create`. `stories-changed` and `stories-find-by-component` need a builder with a module graph (Vite), and `test-run` needs the Vitest addon, so a Webpack Angular project gets fewer tools. Storybook itself recommends its skills over the MCP server for most setups, since the server still needs shell access. Two catches here: it answers only while the dev server runs, and its URL changes with each worktree's port, so register it with the main checkout's port (`npx mcp-add --type http --url "http://localhost:6100/mcp" --scope project`, port from `worktree.portBase`) and prefer `npx storybook tools ...` inside worktrees. No official MCP server was found for Widgetbook or Ladle. Histoire 1.0 beta starts an MCP server with `histoire dev`, on port 6007 by default (`--mcp-port <port>`, `--no-mcp` to turn it off), and has `histoire mcp` to run it alone; parallel worktrees collide on 6007 unless each slot passes its own `--mcp-port` or `--no-mcp`.
+Storybook ships `@storybook/addon-mcp` (free): `npx storybook add @storybook/addon-mcp`. Version 11.1 needs `storybook` ^11.1.0 and `@storybook/addon-vitest` ^11.1.0; on Storybook 10 install its 10.x line (10.6.11 when checked, for example `@storybook/addon-mcp@10`). Its cost, to state when offering it: one dev dependency in `package.json` and one entry in the `addons` list of `.storybook/main.*`, plus the MCP registration below. It runs inside the dev server at `http://localhost:<port>/mcp` and gives `stories-preview`, `stories-changed`, `stories-find-by-component`, `docs-list`, `docs-show`, `docs-show-story`, `test-run` and `review-create`. `stories-changed` and `stories-find-by-component` need a builder with a module graph (Vite), and `test-run` needs the Vitest addon, so a Webpack Angular project gets fewer tools. Storybook itself recommends its skills over the MCP server for most setups, since the server still needs shell access. Two catches here: it answers only while the dev server runs, and its URL changes with each worktree's port, so register it with the main checkout's port (`npx mcp-add --type http --url "http://localhost:<port>/mcp" --scope project`, `<port>` from `ports.mjs --json` → `ports.storybook` run in the main checkout, 6100 with the template's settings) and prefer `npx storybook tools ...` inside worktrees. No official MCP server was found for Widgetbook or Ladle. Histoire 1.0 beta starts an MCP server with `histoire dev`, on port 6007 by default (`--mcp-port <port>`, `--no-mcp` to turn it off), and has `histoire mcp` to run it alone; parallel worktrees collide on 6007 unless each slot passes its own `--mcp-port` or `--no-mcp`.
 
 ## Suggestions from real projects
 

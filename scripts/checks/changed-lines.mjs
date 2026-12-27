@@ -37,16 +37,35 @@ export function addedLines(root, base, files) {
   return out;
 }
 
+const isFile = (root, p) => { try { return fs.statSync(path.resolve(root, p)).isFile(); } catch { return false; } };
+
+// The file and line of a "path:line" or "path(line,col)" finding. The path may hold spaces and letters outside
+// ASCII, so each place where a path could start (the line's start, or after a space, quote or bracket) is tried
+// from the left, and the first that names an existing file wins: the longest path that exists.
+function pathAndLine(line, root) {
+  for (const m of line.matchAll(/\.[\p{L}\p{N}_]+(?::|\()(\d+)(?:[:,]\d+)?\)?/gu)) {
+    const end = m.index + m[0].length - m[0].replace(/^\.[\p{L}\p{N}_]+/u, '').length;
+    const head = line.slice(0, end);
+    const starts = [0, ...[...head.matchAll(/[\s'"`([]/g)].map((x) => x.index + 1)];
+    for (const s of starts) {
+      const p = head.slice(s).replace(/^['"`([]+/, '');
+      if (p && isFile(root, p)) return { file: p, line: Number(m[1]) };
+    }
+  }
+  return null;
+}
+
 // Findings in a linter's output: [{ file, line, text }]. Paths are made relative to root.
 export function parseFindings(output, root) {
   const rel = (p) => { const r = path.isAbsolute(p) ? path.relative(root, p) : p; return r.split(path.sep).join('/').replace(/^\.\//, ''); };
   const found = []; let current = null;
   for (const raw of String(output).split('\n')) {
-    const line = raw.replace(/\x1b\[[0-9;]*m/g, '');
-    const m = line.match(/((?:[A-Za-z]:)?[\w./\\@-]+\.[\w]+)(?::|\()(\d+)(?:[:,]\d+)?\)?/);
-    if (m && fs.existsSync(path.resolve(root, m[1]))) { found.push({ file: rel(m[1]), line: Number(m[2]), text: line.trim() }); continue; }
+    const line = raw.replace(/\x1b\[[0-9;]*m/g, '').replace(/\r$/, '');
+    const m = pathAndLine(line, root);
+    if (m) { found.push({ file: rel(m.file), line: m.line, text: line.trim() }); continue; }
     const t = line.trim();
-    if (t && !/\s/.test(t) && fs.existsSync(path.resolve(root, t)) && fs.statSync(path.resolve(root, t)).isFile()) { current = rel(t); continue; }
+    // The stylish layout's header: a line that is only the path of an existing file.
+    if (t && isFile(root, t)) { current = rel(t); continue; }
     const s = line.match(/^\s+(\d+):(\d+)\s+\S/);
     if (s && current) found.push({ file: current, line: Number(s[1]), text: t });
   }
@@ -56,9 +75,9 @@ export function parseFindings(output, root) {
 export function runChangedLines(root, config, { base } = {}) {
   const checks = changedLinesChecks(config);
   if (!checks.length) return { checks: 0, findings: [], errors: [] };
-  const start = ownBase(root, config);
-  const from = base || start;
-  const files = changedFiles(root, config.gitHost?.baseBranch || 'main', start).filter((f) => fs.existsSync(path.join(root, f)));
+  // --base moves both the files and the lines: what changed since that ref.
+  const from = base || ownBase(root, config);
+  const files = changedFiles(root, config.gitHost?.baseBranch || 'main', from).filter((f) => fs.existsSync(path.join(root, f)));
   const lines = addedLines(root, from, files);
   const findings = []; const errors = [];
   for (const c of checks) {

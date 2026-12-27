@@ -11,7 +11,7 @@ Local speed decides how often agents and people run the checks, so a slow `affec
 
 For each command the person called slow (usually one in `commands`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` gives a file's project commands, `config.mjs get commands.fullCheck` the full check, a list of named items, each measured and reported by its `name`):
 
-1. **Cold run:** clear only that tool's cache (the stack pack names the command, e.g. `npx nx reset`, `./gradlew clean --no-build-cache`, `flutter clean`) and time it: `time <command>`.
+1. **Cold run:** clear only that tool's cache (the stack pack names the command, run through the workspace's own runner, e.g. `pnpm nx reset`, `./gradlew clean --no-build-cache`, `flutter clean`) and time it: `time <command>`.
 2. **Warm run, no edits:** the same command again. A good setup replays almost everything; note what ran again.
 3. **Warm run after a one-line edit** in a leaf file. This is the number agents feel on every turn.
 4. Note where time goes when the tool can say it: a profile or build scan (`NX_PROFILE`, `--scan`, `--profile`, `flutter build --analyze-size`), the slowest tasks, and how many ran in parallel.
@@ -52,6 +52,6 @@ Apply the accepted change, rerun the three measurements and keep the change only
 
 ## Maintenance
 
-- This skill holds no tool flags on purpose; flags and versions live in the stack packs under `stacks/` and their sources. Re-check a pack when its tool has a major release.
+- The flags named here are examples for measuring and the common cheap wins; the full set for each tool, and its versions, live in the stack packs under `stacks/` and their sources, which win when they differ. Re-check a pack when its tool has a major release.
 - Re-checked 2026-12-23 with the Nx (24.2.1) and Angular (22.3) packs: the order of steps still matches them; nothing here changed.
 - If a stack has no pack yet, measure and propose with the same order, and suggest a new pack through `improving-friction`.

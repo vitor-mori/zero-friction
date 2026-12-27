@@ -3,6 +3,11 @@
 The template is `scripts/docs/templates/spec.md`. This is what a short, finished spec looks like, with `languages.specs: "en"`, saved as `components/button/spec.md` with `components/button/glossary.md` next to it.
 
 ```markdown
+---
+targets:
+  - libs/ui/src/lib/button/**
+---
+
 # Button
 
 A clickable control that starts an action. It renders a native `<button>` and supports three visual variants and a loading state.

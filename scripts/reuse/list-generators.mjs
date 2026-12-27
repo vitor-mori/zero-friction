@@ -3,14 +3,14 @@
 // instead of writing the same kind of file by hand. Sources, in order: the config's `generators`
 // registry, Nx local plugins (generators.json) and nx.json defaults, Angular CLI, Plop, Turborepo,
 // mason bricks, JHipster, Gradle tasks and package.json scripts whose name says they generate.
-// Usage: list.mjs [--json] [--for <file>]   (--for keeps the ones that apply to that file's project)
+// Usage: list-generators.mjs [--json] [--for <file>]   (--for keeps the ones that apply to that file's project)
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, generatorsFor, effectiveProject, projectFor } from '../lib/config.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'target', '.nx', '.angular', '.dart_tool', '.gradle', '.zero-friction', '.claude']);
-const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
 
 function findFiles(root, test, max = 4) {

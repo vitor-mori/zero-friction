@@ -28,6 +28,7 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { findProjectRoot, loadConfig } from '../lib/config.mjs';
+import { git as runGit, spawnCmd } from '../lib/run.mjs';
 import { matches } from '../lib/glob.mjs';
 import { frontmatter } from '../friction/lint-skill.mjs';
 import { evalsRoot, newRound, findRound, gitInfo, movingAlias, readResults, compareRounds, formatComparison, mean, runSetup } from './lib.mjs';
@@ -172,7 +173,7 @@ export async function gradeRun(kase, trace, ws, name, { judge } = {}) {
   return { results, score: scored.length ? mean(scored.map((r) => (r.ok ? 1 : 0))) : null, passed: scored.length > 0 && scored.every((r) => r.ok) };
 }
 
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (cwd, ...args) => runGit(args, cwd);
 
 // A worktree at HEAD with the skill as the arm needs it: the working tree's version, an older ref's, or none.
 // A library's usage skill is placed under .claude/skills too, so the run loads it the way a consumer project would.
@@ -224,7 +225,9 @@ async function cmdRun(root, name, flags) {
         const args = ['-p', kase.prompt, '--model', flags.model, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project', '--settings', setup.settings, '--max-turns', String(kase.maxTurns), '--permission-mode', 'acceptEdits'];
         if (kase.allowedTools.length) args.push('--allowed-tools', kase.allowedTools.join(','));
         if (flags['max-budget-usd']) args.push('--max-budget-usd', String(flags['max-budget-usd']));
-        const r = spawnSync(claude, args, { cwd: ws, encoding: 'utf8', timeout: 900000, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...process.env, ...setup.env } });
+        // cmd.exe (which runs npm's claude.cmd on Windows) cuts an argument at a line break: such a prompt goes on stdin.
+        const onStdin = process.platform === 'win32' && /[\r\n]/.test(kase.prompt);
+        const r = spawnCmd(claude, onStdin ? args.filter((_, j) => j !== 1) : args, { cwd: ws, encoding: 'utf8', timeout: 900000, ...(onStdin ? { input: kase.prompt } : {}), env: { ...process.env, ...setup.env } });
         const traceFile = path.join(out, 'runs', `${kase.id}-${i}.jsonl`);
         fs.mkdirSync(path.dirname(traceFile), { recursive: true });
         fs.writeFileSync(traceFile, r.stdout || '');

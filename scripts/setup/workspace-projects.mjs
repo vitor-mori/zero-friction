@@ -8,8 +8,8 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
 import { readNxProjects, mergeProjects } from './nx-projects.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
 
-const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
 const kind = (rel) => (/^(apps?|services?|e2e)\//.test(rel) ? 'app' : /^(libs?|packages?|modules?|shared|common)\//.test(rel) ? 'library' : 'app');
 

@@ -20,6 +20,7 @@ Each item is a suggestion with its cost; setup records only the ones the person 
 - **A disable comment names the rule and says why.** Suggest `// eslint-disable-next-line no-console -- CLI output` over a bare `eslint-disable`, which hides future errors too (cost: a few words per exception).
 - **Pin the formatter exactly.** Suggest `"prettier": "3.10.3"`, not `^3.10.3`, because formatter minors change output and a floating range reformats files in unrelated PRs (cost: formatter upgrades become deliberate PRs with their own reformat commit).
 - **One root config.** Suggest nested configs only where a package really differs (a Node CLI next to a browser app), because each nested file is one more place a rule can silently change (cost: per-package differences live as overrides in the root file).
+- **Biome is one tool for both jobs.** A project with `biome.json` or `biome.jsonc` formats and lints with Biome (2.6.12, 2026-12-22): keep it, and use the Biome row below. Moving between Biome and the Oxc or ESLint tools is a migration with the same costs as any switch (a reformat commit, rules that do not map one to one); Oxfmt reads a Biome config with `--migrate biome`.
 - **ESLint 10 reads flat config only.** `.eslintrc*` was removed in v10 and ESLint 9 reached end of life on 2026-08-06. A project still on `.eslintrc` is a migration to suggest with its cost, not to start unasked.
 
 ## Choosing
@@ -54,6 +55,9 @@ How the tools combine in the zero-friction hooks: `formatFile` writes first, the
 | Oxlint + Oxfmt | `npx oxfmt --no-error-on-unmatched-pattern {file}` | `npx oxlint --no-error-on-unmatched-pattern --deny-warnings {file}` |
 | Oxlint + ESLint + Prettier | `npx prettier --write --ignore-unknown {file}` | `npx oxlint --no-error-on-unmatched-pattern --deny-warnings {file} && npx eslint --no-warn-ignored --max-warnings 0 {file}` |
 | ESLint + Prettier | `npx prettier --write --ignore-unknown {file}` | `npx eslint --no-warn-ignored --max-warnings 0 {file}` |
+| Biome | `npx biome format --write --no-errors-on-unmatched --files-ignore-unknown=true {file}` | `npx biome lint --no-errors-on-unmatched --files-ignore-unknown=true --error-on-warnings {file}` |
+
+With Biome, one call can do both: `npx biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {file}` as `lintFile`, with `formatFile` empty, formats, sorts imports, applies safe fixes and fails on what is left (one process per edit instead of two). Biome also formats CSS, SCSS and other files, so widen the glob to what the project's `biome.json` covers. Run on 2026-12-27 against Biome 2.6.12: a `.java` or other unknown file exits 0; a path that does not exist exits 1 even with these flags (the hooks never pass one).
 
 `affectedChecks` strings, the type-aware variant and why each flag is there: [references/hook-commands.md](references/hook-commands.md). Pre-commit hooks (lefthook, lint-staged) are optional; the zero-friction hooks already run on every edit, so suggest one only when people also commit without the agent (cost: a dependency and a step every person runs).
 
@@ -61,8 +65,9 @@ How the tools combine in the zero-friction hooks: `formatFile` writes first, the
 
 | Purpose | Command |
 |---|---|
-| Format one file | `npx oxfmt {file}` / `npx prettier --write --ignore-unknown {file}` |
-| Lint one file | `npx oxlint --deny-warnings {file}` / `npx eslint --max-warnings 0 {file}` |
+| Format one file | `npx oxfmt {file}` / `npx prettier --write --ignore-unknown {file}` / `npx biome format --write {file}` |
+| Lint one file | `npx oxlint --deny-warnings {file}` / `npx eslint --max-warnings 0 {file}` / `npx biome lint --error-on-warnings {file}` |
+| Biome, whole repo (a `fullCheck` item) | `npx biome ci --error-on-warnings` (format, lint and import order, read-only) |
 | Check changed files | see `affectedChecks` in [references/hook-commands.md](references/hook-commands.md) |
 | Format check, whole repo | `npx oxfmt --check` / `npx prettier --check .` |
 | Lint, whole repo (a `fullCheck` item, such as `{ "name": "lint", ... }`) | `npx oxlint --deny-warnings && npx eslint --max-warnings 0 .` |
@@ -72,7 +77,7 @@ Setup copies only the row for the tools the project has, and prefers the project
 
 ## Official MCP server
 
-None of Oxc, ESLint or Prettier ships an official MCP server; the CLIs and their editor language servers (`oxlint --lsp`, the ESLint and Prettier extensions) are the integration.
+None of Oxc, ESLint, Prettier or Biome ships an official MCP server (not re-checked for Biome); the CLIs and their editor language servers (`oxlint --lsp`, the ESLint and Prettier extensions) are the integration.
 
 ## Other languages
 
@@ -114,5 +119,6 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
   - [Nx Oxlint](https://nx.dev/docs/technologies/oxlint/introduction) (read 2026-12-22): `@nx/enforce-module-boundaries` runs in Oxlint through `"jsPlugins": ["@nx/oxlint/boundaries-plugin"]`, experimental because it rides on the JS plugin API; a cycle error appears with `dependsOn: ["^build"]` when the plugin is a workspace project; `@nx/dependency-checks` still needs ESLint, since Oxlint does not lint JSON.
   - [Oxfmt](https://oxc.rs/docs/guide/usage/formatter): "about 96% of files match Prettier"; still beta; default `printWidth` 100; config `.oxfmtrc.json`, `.oxfmtrc.jsonc`, `oxfmt.config.ts` or `oxfmt.config.mts`; `--migrate` accepts `prettier` or `biome`.
   - npm registry: oxlint 1.99.0 and oxfmt 0.84.0 (2026-12-21); `@oxlint/migrate` and `eslint-plugin-oxlint` 1.99.0 (peer `oxlint ~1.99.0`); `@oxlint/migrate` has a new `--merge` flag; typescript-eslint 8.77.0 (TypeScript >=4.8.4 <6.1, no TypeScript 7); Prettier 3.10.3 (2026-12-14); ESLint 10.17.0 (2026-12-11); angular-eslint 22.9.0 (ESLint 9 and 10). Oxlint JS plugins are still alpha (no custom parsers, no type information). ESLint 9 reached end of life on 2026-08-06.
+- Checked 2026-12-27: [Biome CLI](https://biomejs.dev/reference/cli/) and `biome check --help` of `@biomejs/biome` 2.6.12 (npm latest, 2026-12-22): `--write`, `--no-errors-on-unmatched`, `--files-ignore-unknown=<true|false>`, `--error-on-warnings`, `--changed`/`--since`, `--staged`; the Biome rows were run on a `.ts`, `.json`, `.md`, `.scss`, `.java` and a missing path.
 - Known limits: timings above come from one machine and one file, measured on 2026-12-12 with the versions named there and not re-run since; Oxfmt has no published stable date; whether angular-eslint's TypeScript-only rules run as Oxlint JS plugins is not confirmed; the Nx boundaries plugin for Oxlint was read in the docs, not run here; the eslint-plugin-oxlint README was read from the npm package because its GitHub page was rate-limited; the lefthook and lint-staged snippets in the hook reference were not re-checked against their docs.
 - On a major version, re-check: Oxlint config file names and the `options` keys (`typeAware`, `typeCheck`), the JS plugins stage, the tsgolint or tsrs install; ESLint config lookup and removed flags; Oxfmt's default `printWidth` (100, Prettier's is 80); and every hook command in [references/hook-commands.md](references/hook-commands.md) against a JSON, a deleted and a non-JS file.

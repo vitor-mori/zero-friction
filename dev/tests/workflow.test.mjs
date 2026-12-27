@@ -13,15 +13,16 @@ test('the script starts with export const meta and uses no forbidden APIs', () =
   for (const rx of [/\bimport\s*\(/, /\brequire\(/, /Date\.now/, /Math\.random/, /new Date\(\)/, /process\./]) assert.doesNotMatch(SRC, rx);
 });
 
-async function runWorkflow(args, responder) {
-  const calls = []; const phases = []; const logs = []; const prepared = []; const reviewed = [];
+async function runWorkflow(args, responder, { ready = { ready: true, missing: [] }, prepare = { ok: true }, record = { ok: true } } = {}) {
+  const calls = []; const phases = []; const logs = []; const prepared = []; const reviewed = []; const readied = [];
   const body = SRC.replace(/^export const meta/m, 'const meta');
   const ctx = vm.createContext({
     args,
     // The delivery branch is prepared before the first block; tests that do not care get ok.
     agent: async (prompt, opts) => {
-      if (opts?.label === 'prepare delivery branch') { prepared.push(prompt); return { ok: true }; }
-      if (opts?.label === 'record review') { reviewed.push(prompt); return { ok: true }; }
+      if (opts?.label === 'prepare delivery branch') { prepared.push(prompt); return prepare; }
+      if (opts?.label === 'record review') { reviewed.push(prompt); return record; }
+      if (opts?.label === 'ready') { readied.push(prompt); return ready; }
       calls.push({ prompt, label: opts?.label, schema: opts?.schema, opts: opts || {} }); return responder(opts?.label || '', prompt, calls);
     },
     phase: (t) => phases.push(t),
@@ -29,7 +30,7 @@ async function runWorkflow(args, responder) {
     Promise, JSON, Error, Set, Object, Array, String,
   });
   const result = await vm.runInContext(`(async () => {\n${body}\n})()`, ctx);
-  return { result: JSON.parse(JSON.stringify(result)), calls, phases, logs, prepared, reviewed };
+  return { result: JSON.parse(JSON.stringify(result)), calls, phases, logs, prepared, reviewed, readied };
 }
 
 const ok = (extra = {}) => ({ status: 'done', summary: 'done', pendingDecisions: [], blockFile: 'x.md', files: ['a.ts'], ...extra });
@@ -80,6 +81,7 @@ test('failed checks and review blockers get one fix round and a second check', a
     if (label === 'review') return { findings: [{ severity: 'blocker', file: 'select.ts', problem: 'no aria-label', fix: 'add it' }], pendingDecisions: [] };
     if (label === 'fix') return ok();
     if (label === 'check again') return { passed: true, failures: [] };
+    if (label === 'review again') return { findings: [], pendingDecisions: [], rulesApplied: [] };
     throw new Error(label);
   });
   assert.equal(result.status, 'done');
@@ -187,3 +189,131 @@ test('staged mode checks and reviews the blocks, then stages the result in the s
   assert.match(stage, /Do not commit, push or open a PR/);
 });
 
+
+// ---- review round 2026-12-27: worktree path, relaunch, fix round, ready before the PR ----
+const answer = (map) => (label) => {
+  for (const [k, v] of Object.entries(map)) if (label === k || (k.endsWith('*') && label.startsWith(k.slice(0, -1)))) return typeof v === 'function' ? v(label) : v;
+  if (label.startsWith('implement')) return ok();
+  if (label.startsWith('check')) return { passed: true, failures: [] };
+  if (label.startsWith('review')) return { findings: [], pendingDecisions: [], rulesApplied: [] };
+  if (label === 'open PR') return { ok: true, pr: 'https://git.example/pr/2' };
+  if (label === 'stage') return { ok: true };
+  throw new Error(label);
+};
+
+test('the delivery worktree path comes from assemble-delivery, wherever worktree.dir puts it', async () => {
+  const wt = 'C:/Dev/worktrees/mk-particles-lib/delivery-DLV-9';
+  const { result, calls, prepared } = await runWorkflow({ ...base, mode: 'branch-only', deliveryDir: 'C:/Dev/worktrees/mk-particles-lib/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({
+    check: { passed: false, failures: [{ command: 'tsc', summary: 'TS2322' }], worktree: wt },
+    fix: ok(),
+  }), { prepare: { ok: true, worktree: wt } });
+  assert.equal(result.status, 'done');
+  for (const label of ['check', 'review', 'fix', 'check again']) {
+    const p = calls.find((c) => c.label === label).prompt;
+    assert.ok(p.includes(wt), `${label} names the worktree`);
+    assert.doesNotMatch(p, /\.claude\/worktrees\/delivery-/, label);
+  }
+  assert.match(prepared[0], /from C:\/Dev\/worktrees\/mk-particles-lib\/DEV-1006 \(the checkout that holds the plan\)/, 'the plan\'s checkout, not the main one, which may have no config');
+  assert.doesNotMatch(prepared[0], /main checkout/);
+  assert.match(calls.find((c) => c.label === 'check').prompt, /checks\/affected\.mjs" --root/);
+});
+
+test('a relaunch after a decision skips blocks an earlier run finished and uses their recorded branch', async () => {
+  const { result, calls } = await runWorkflow({ ...base, mode: 'branch-only', blocks: [{ name: 'a' }, { name: 'b', dependsOn: ['a'] }] }, answer({}), { prepare: { ok: true, done: [{ name: 'a', branch: 'worktree-agent-a1' }] } });
+  assert.equal(result.status, 'done');
+  assert.deepEqual(calls.filter((c) => c.label.startsWith('implement')).map((c) => c.label), ['implement b']);
+  assert.match(calls.find((c) => c.label === 'implement b').prompt, /git merge --no-edit worktree-agent-a1/);
+  assert.match(calls.find((c) => c.label === 'check').prompt, /--branches worktree-agent-a1,DLV-9-b/);
+  assert.equal(result.blocks.find((b) => b.name === 'a').status, 'done');
+  assert.match(calls.find((c) => c.label === 'implement b').prompt, /Branch: line/);
+});
+
+test('a fix round that does not finish fails the run and keeps the blockers', async () => {
+  const blocker = { severity: 'blocker', file: 'a.ts', problem: 'no aria-label', fix: 'add it' };
+  for (const fix of [null, ok({ status: 'failed', summary: 'could not' })]) {
+    const { result, calls } = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ review: { findings: [blocker], pendingDecisions: [] }, fix }));
+    assert.equal(result.status, 'failed');
+    assert.ok(result.findings.some((f) => f.problem === 'no aria-label'), 'the blocker stays');
+    assert.ok(!calls.some((c) => c.label === 'check again'));
+  }
+});
+
+test('blockers count as fixed only when a second review finds them gone', async () => {
+  const blocker = { severity: 'blocker', file: 'a.ts', problem: 'no aria-label', fix: 'add it' };
+  const still = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ review: { findings: [blocker], pendingDecisions: [] }, fix: ok(), 'review again': { findings: [blocker], pendingDecisions: [] } }));
+  assert.equal(still.result.status, 'failed');
+  assert.deepEqual(still.result.findings.map((f) => f.problem), ['no aria-label']);
+  assert.match(still.calls.find((c) => c.label === 'review again').prompt, /no aria-label/);
+  assert.equal(still.calls.find((c) => c.label === 'review again').opts.agentType, 'zero-friction:reviewer');
+  const gone = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ review: { findings: [blocker], pendingDecisions: [] }, fix: ok() }));
+  assert.equal(gone.result.status, 'done');
+  assert.deepEqual(gone.result.findings, []);
+});
+
+test('pr mode asks ready.mjs first: not ready returns what is missing and opens no PR', async () => {
+  const { result, calls, readied } = await runWorkflow({ ...base, deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({}), { ready: { ready: false, missing: ['Manual test: empty', 'evidence: no screenshot'] } });
+  assert.equal(result.status, 'ready-for-evidence');
+  assert.deepEqual(result.missing, ['Manual test: empty', 'evidence: no screenshot']);
+  assert.ok(!calls.some((c) => c.label === 'open PR'));
+  assert.match(readied[0], /ready\.mjs" DLV-9 --json --dir "\/w\/DEV-1006\/\.zero-friction\/deliveries\/DLV-9"/);
+  const ready = await runWorkflow(base, answer({}));
+  assert.equal(ready.result.status, 'done');
+  const pr = ready.calls.find((c) => c.label === 'open PR').prompt;
+  assert.match(pr, /config\.mjs" get gitHost/);
+  assert.doesNotMatch(pr, /\.zero-friction\/config\.json/);
+});
+
+test('a review that cannot be recorded fails the run before the PR', async () => {
+  const { result, calls } = await runWorkflow(base, answer({}), { record: { ok: false, note: 'plan not found' } });
+  assert.equal(result.status, 'failed');
+  assert.match(result.findings.at(-1).problem, /plan not found/);
+  assert.ok(!calls.some((c) => c.label === 'open PR'));
+});
+
+test('an assembly that fails without a conflict stops the run with git\'s error, before review', async () => {
+  for (const check of [{ passed: false, error: 'blk: untracked x.txt would be overwritten', failures: [] }, { passed: false, failures: [] }]) {
+    const { result, calls } = await runWorkflow(base, answer({ check }));
+    assert.equal(result.status, 'failed');
+    assert.match(result.findings.at(-1).problem, check.error ? /could not be assembled: blk: untracked/ : /without saying why/);
+    assert.ok(!calls.some((c) => c.label === 'review' || c.label === 'fix'));
+  }
+  const { calls } = await runWorkflow(base, answer({}));
+  const prompt = calls.find((c) => c.label === 'check').prompt;
+  assert.match(prompt, /exits non-zero/); assert.match(prompt, /"failed"/);
+  assert.ok(calls.find((c) => c.label === 'check').schema.properties.error, 'the report has a field for the error');
+});
+
+test('ready.mjs runs in the delivery worktree with --dir pointing at the plan', async () => {
+  const wt = '/w/worktrees/delivery-DLV-9';
+  const { readied } = await runWorkflow({ ...base, deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({ check: { passed: true, failures: [], worktree: wt } }), { ready: { ready: false, missing: ['x'] } });
+  assert.match(readied[0], new RegExp(`Run inside the delivery worktree ${wt}: `));
+  assert.match(readied[0], /--dir "\/w\/DEV-1006\/\.zero-friction\/deliveries\/DLV-9"/);
+  assert.doesNotMatch(readied[0], /from \/w\/DEV-1006 \(the checkout that holds the plan\)/);
+});
+
+test('a finished block counts as done only while its branch exists; a dependent skips a removed branch', async () => {
+  const { prepared, calls } = await runWorkflow({ ...base, mode: 'branch-only', blocks: [{ name: 'a' }, { name: 'b', dependsOn: ['a'] }] }, answer({}));
+  assert.match(prepared[0], /git rev-parse --verify refs\/heads\/<branch>/);
+  assert.match(calls.find((c) => c.label === 'implement b').prompt, /no longer exists is already on the delivery branch/);
+});
+
+test('block reviews of a large delivery run at most maxParallel at once', async () => {
+  let running = 0; let peak = 0;
+  const blocksList = ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name }));
+  const { calls } = await runWorkflow({ ...base, mode: 'branch-only', size: 'large', maxParallel: 2, blocks: blocksList }, async (label) => {
+    if (label.startsWith('review block')) { running++; peak = Math.max(peak, running); await new Promise((r) => setTimeout(r, 5)); running--; return { findings: [], pendingDecisions: [], rulesApplied: [] }; }
+    return answer({})(label);
+  });
+  assert.equal(peak, 2);
+  assert.equal(calls.filter((c) => c.label.startsWith('review block')).length, 5);
+  assert.equal(calls.find((c) => c.label === 'fix'), undefined);
+});
+
+test('a large delivery gets one review per block before the final review', async () => {
+  const { calls } = await runWorkflow({ ...base, mode: 'branch-only', size: 'large', blocks: [{ name: 'a' }, { name: 'b' }] }, answer({}));
+  const labels = calls.filter((c) => c.label.startsWith('review')).map((c) => c.label);
+  assert.deepEqual(labels, ['review block a', 'review block b', 'review']);
+  assert.match(calls.find((c) => c.label === 'review block a').prompt, /git diff main\.\.\.DLV-9-a/);
+  const small = await runWorkflow({ ...base, mode: 'branch-only', blocks: [{ name: 'a' }, { name: 'b' }] }, answer({}));
+  assert.deepEqual(small.calls.filter((c) => c.label.startsWith('review')).map((c) => c.label), ['review']);
+});

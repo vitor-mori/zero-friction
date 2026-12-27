@@ -5,13 +5,17 @@ import { allCheckouts, mainCheckoutRoot, samePath } from './worktree-paths.mjs';
 
 const DELIVERIES = path.join('.zero-friction', 'deliveries');
 
-const FIELDS = ['Status', 'Summary', 'Pending decisions', 'Limits', 'Next step', 'Reviewed', 'Files', 'Public API changed'];
+const FIELDS = ['Status', 'Summary', 'Pending decisions', 'Limits', 'Next step', 'Reviewed', 'Files', 'Public API changed', 'Branch'];
+
+// Text read with Windows line ends (git's autocrlf checks the committed plans out with \r\n) read as \n.
+export const lf = (text) => String(text ?? '').replace(/\r\n?/g, '\n');
+export function readText(file) { return lf(fs.readFileSync(file, 'utf8')); }
 
 // Parses "Key: value" lines; a value can continue on following lines until the next known key or heading.
 export function parseFields(text, keys = FIELDS) {
   const out = {};
   let current = null;
-  for (const line of text.split('\n')) {
+  for (const line of lf(text).split('\n')) {
     const m = line.match(/^([A-Z][A-Za-z ]+):\s*(.*)$/);
     if (m && keys.includes(m[1])) { current = m[1]; out[current] = m[2].trim(); continue; }
     if (/^#/.test(line)) { current = null; continue; }
@@ -26,7 +30,7 @@ export function hasPending(value) {
 }
 
 export function readBlock(file) {
-  const text = fs.readFileSync(file, 'utf8');
+  const text = readText(file);
   const name = (text.match(/^# Block:\s*(.+)$/m) || [])[1]?.trim() || path.basename(file, '.md');
   const f = parseFields(text);
   return {
@@ -39,6 +43,7 @@ export function readBlock(file) {
     files: (f['Files'] || '').split(',').map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== 'none'),
     publicApiChanged: /^yes/i.test(f['Public API changed'] || ''),
     publicApi: f['Public API changed'] || 'no',
+    branch: /^none$/i.test(f['Branch'] || '') ? '' : (f['Branch'] || ''),
   };
 }
 
@@ -76,7 +81,7 @@ export function pullBlocksFromWorktrees(root, dir) {
 export function readDelivery(dir) {
   const planFile = path.join(dir, 'plan.md');
   const id = path.basename(dir);
-  const plan = fs.existsSync(planFile) ? fs.readFileSync(planFile, 'utf8') : '';
+  const plan = fs.existsSync(planFile) ? readText(planFile) : '';
   const heading = (plan.match(/^# (.+)$/m) || [])[1] || id;
   const title = heading.startsWith(id) ? heading.slice(id.length).trim() : heading.trim();
   const specs = ((plan.match(/^Specs:\s*(.+)$/m) || [])[1] || '').split(',').map((s) => s.trim()).filter(Boolean);

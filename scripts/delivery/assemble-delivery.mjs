@@ -38,17 +38,29 @@ export function assemble(cwd, id, branches, base, { prepare = false } = {}) {
     try { writeSlot(root, wt, config); } catch { /* ports are a convenience here */ }
   }
   if (prepare) setBase(root, target, { by: `delivery ${id}` });
-  const merged = []; let conflict = null;
+  // A conflict only when git left unmerged files; any other failure (untracked files in the way, a hook, a lock) is
+  // reported with git's own words, since resolving conflicts would not fix it.
+  const merged = []; const skipped = []; let conflict = null; let failed = null;
+  // A block branch the session-start sweep removed once its commits were on the delivery branch: its merge commit is
+  // there, so it counts as merged instead of stopping the run.
+  const message = (b) => `Merge block ${b} into ${target}`;
+  let mergedBefore = null;
   for (const b of branches) {
-    if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${b}`], root)) throw new Error(`Branch ${b} not found`);
-    try { git(['merge', '--no-ff', '-q', '-m', `Merge block ${b} into ${target}`, b], wt); merged.push(b); }
-    catch {
+    if (!tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${b}`], root)) {
+      if (mergedBefore === null) mergedBefore = new Set((tryGit(['log', '--merges', '--format=%s', `refs/heads/${target}`], root) || '').split('\n'));
+      if (mergedBefore.has(message(b))) { skipped.push(b); continue; }
+      throw new Error(`Branch ${b} not found`);
+    }
+    try { git(['merge', '--no-ff', '-q', '-m', message(b), b], wt); merged.push(b); }
+    catch (e) {
       const files = (tryGit(['diff', '--name-only', '--diff-filter=U'], wt) || '').split('\n').filter(Boolean);
       tryGit(['merge', '--abort'], wt);
-      conflict = { branch: b, files }; break;
+      if (files.length) conflict = { branch: b, files };
+      else failed = { branch: b, error: String(e.stderr || e.stdout || e.message || '').trim().split('\n').slice(0, 6).join('\n') };
+      break;
     }
   }
-  return { branch: target, worktree: wt, merged, conflict };
+  return { branch: target, worktree: wt, merged, ...(skipped.length ? { alreadyMerged: skipped } : {}), conflict, ...(failed ? { failed } : {}) };
 }
 
 if (isMain(import.meta.url)) {
@@ -60,7 +72,9 @@ if (isMain(import.meta.url)) {
     const base = typeof flags.base === 'string' ? flags.base : defaultBase(gitRoot(process.cwd()) || root, config, _[0]);
     const r = assemble(process.cwd(), _[0], branches, base, { prepare: !!flags.prepare });
     if (flags.json) console.log(JSON.stringify(r));
-    else console.log(r.conflict ? `Conflict merging ${r.conflict.branch} into ${r.branch}: ${r.conflict.files.join(', ')}. Merged before it: ${r.merged.join(', ') || 'none'}.` : `${r.branch} (worktree ${r.worktree}) has ${r.merged.length} block branch(es) merged.`);
-    process.exit(r.conflict ? 1 : 0);
+    else console.log(r.conflict ? `Conflict merging ${r.conflict.branch} into ${r.branch}: ${r.conflict.files.join(', ')}. Merged before it: ${r.merged.join(', ') || 'none'}.`
+      : r.failed ? `Merging ${r.failed.branch} into ${r.branch} failed without a conflict (worktree ${r.worktree}); git said:\n${r.failed.error}\nMerged before it: ${r.merged.join(', ') || 'none'}.`
+        : `${r.branch} (worktree ${r.worktree}) has ${r.merged.length} block branch(es) merged${r.alreadyMerged ? `; already merged before (branch removed): ${r.alreadyMerged.join(', ')}` : ''}.`);
+    process.exit(r.conflict || r.failed ? 1 : 0);
   } catch (e) { console.error(e.message); process.exit(1); }
 }

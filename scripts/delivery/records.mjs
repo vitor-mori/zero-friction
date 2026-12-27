@@ -37,13 +37,13 @@ function walk(dir, pick, out = []) {
 }
 const rel = (root, p) => norm(path.relative(root, p));
 
-// Lines the change added to a file, from its own start.
-function added(root, start, file) {
-  const d = tryGit(['diff', '--unified=0', start, '--', file], root) || '';
+// Lines the change added to a file, from its own start (HEAD when there is no base: what is not committed yet).
+export function added(root, start, file) {
+  const d = tryGit(['diff', '--unified=0', start || 'HEAD', '--', file], root) || '';
   return d.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1));
 }
-function removed(root, start, file) {
-  const d = tryGit(['diff', '--unified=0', start, '--', file], root) || '';
+export function removed(root, start, file) {
+  const d = tryGit(['diff', '--unified=0', start || 'HEAD', '--', file], root) || '';
   return d.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1));
 }
 
@@ -77,7 +77,7 @@ export function publicJava(root, start, files) {
   const removed = new Set();
   let file = '';
   for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) { file = line.startsWith('+++ b/') ? line.slice(6) : ''; continue; }
+    if (line.startsWith('+++ ')) { file = line.startsWith('+++ b/') ? line.slice(6).replace(/\t$/, '') : ''; continue; }
     const m = (line.startsWith('+') || line.startsWith('-')) && !line.startsWith('+++') && !line.startsWith('---') ? line.slice(1).match(JAVA_PUBLIC) : null;
     if (!m) continue;
     const name = m[2] || m[3];

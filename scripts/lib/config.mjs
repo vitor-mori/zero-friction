@@ -41,10 +41,37 @@ export function defaultConfig() {
 }
 
 // Three layers, lowest first: the plugin's template, the person's user file, the project's file. A later layer wins;
-// objects merge key by key, lists and strings replace. Keys that describe the project itself are read only from the
-// project file, so one person's file never changes what the team's hooks run.
-export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror'];
+// objects merge key by key, lists and strings replace. Keys that describe the project itself, or the team's rules
+// that the hooks and checks enforce (files: unit checks; commits: the message check; reuse: the copy scan), are read
+// only from the project file, so one person's file never changes what the team's hooks run or hold.
+export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror', 'files', 'commits', 'reuse'];
+// Inside a project-only object, the keys a person's own file may still set: worktree.dir is where this machine
+// keeps worktrees (a folder outside the repository, such as C:/Dev/worktrees/{repo}).
+export const USER_ALLOWED = { worktree: ['dir'] };
+// Inside an object the user file may set, the keys that are still the team's rule: which changed files count as a
+// visual change decides when the exit gate asks for evidence.
+export const PROJECT_ONLY_SUBKEYS = { evidence: ['visualChangeGlobs'] };
 export const LAYERS = ['default', 'user', 'project'];
+
+// True when a dotted key may be written to the user file (config.mjs set --user).
+export function userMaySet(key) {
+  const [top, sub] = String(key).split('.');
+  if (PROJECT_ONLY.includes(top)) return !!sub && (USER_ALLOWED[top] || []).includes(sub);
+  return !(sub && (PROJECT_ONLY_SUBKEYS[top] || []).includes(sub));
+}
+
+// The keys of a raw user file that are ignored there, as dotted names ('worktree.portBase', 'commits').
+export function userIgnoredKeys(raw) {
+  const out = [];
+  for (const [k, v] of Object.entries(raw || {})) {
+    if (PROJECT_ONLY.includes(k)) {
+      const allowed = USER_ALLOWED[k] || [];
+      if (allowed.length && isObject(v)) out.push(...Object.keys(v).filter((s) => !allowed.includes(s)).map((s) => `${k}.${s}`));
+      else out.push(k);
+    } else if (PROJECT_ONLY_SUBKEYS[k] && isObject(v)) out.push(...Object.keys(v).filter((s) => PROJECT_ONLY_SUBKEYS[k].includes(s)).map((s) => `${k}.${s}`));
+  }
+  return out;
+}
 
 // The user file: ZF_CONFIG_HOME, else %APPDATA%\zero-friction on Windows, else $XDG_CONFIG_HOME/zero-friction or
 // ~/.config/zero-friction. Not ${CLAUDE_PLUGIN_DATA}: Claude Code deletes that folder when the plugin is uninstalled.
@@ -69,13 +96,16 @@ export function userLayer(file = userConfigFile()) {
   const values = {};
   const dropped = [];
   for (const [k, v] of Object.entries(raw)) {
-    // worktree.dir is where this machine keeps worktrees (a folder outside the repository, such as
-    // C:/Dev/worktrees/{repo}), so it is the one worktree key a person's own file may set.
-    if (k === 'worktree' && isObject(v) && typeof v.dir === 'string') {
-      values.worktree = { dir: v.dir };
-      if (Object.keys(v).length > 1) dropped.push('worktree (all but dir)');
-    } else if (PROJECT_ONLY.includes(k)) dropped.push(k);
-    else values[k] = v;
+    if (PROJECT_ONLY.includes(k)) {
+      const allowed = (USER_ALLOWED[k] || []).filter((s) => isObject(v) && typeof v[s] === 'string');
+      if (!allowed.length) { dropped.push(k); continue; }
+      values[k] = Object.fromEntries(allowed.map((s) => [s, v[s]]));
+      if (Object.keys(v).length > allowed.length) dropped.push(`${k} (all but ${allowed.join(', ')})`);
+    } else if (PROJECT_ONLY_SUBKEYS[k] && isObject(v)) {
+      const team = Object.keys(v).filter((s) => PROJECT_ONLY_SUBKEYS[k].includes(s));
+      values[k] = Object.fromEntries(Object.entries(v).filter(([s]) => !team.includes(s)));
+      dropped.push(...team.map((s) => `${k}.${s}`));
+    } else values[k] = v;
   }
   return { file, exists: fs.existsSync(file), raw, values, dropped };
 }
@@ -114,7 +144,10 @@ function composeConfig(root, file, own, userFile) {
     base.commands = { formatFile: {}, lintFile: {}, affectedChecks: [], affectedTests: '', fullCheck: '' };
     return { root, configured: false, config: normalizeConfig(base), layers };
   }
-  const config = deepMerge(base, own);
+  // An empty worktree.dir (the template's, copied at setup) means "the default", so it keeps the person's own folder
+  // instead of hiding it; a project that wants Claude Code's folder for everyone writes .claude/worktrees.
+  const ownMerged = own.worktree?.dir === '' ? { ...own, worktree: Object.fromEntries(Object.entries(own.worktree).filter(([k]) => k !== 'dir')) } : own;
+  const config = deepMerge(base, ownMerged);
   // Command maps are replaced, not merged, so a project can drop a template command.
   if (own.commands) for (const k of Object.keys(own.commands)) config.commands[k] = own.commands[k];
   // The template's example projects and sources never apply to a project that set its own config.
@@ -224,6 +257,15 @@ export function effectiveProject(config, project) {
   out.sizing = Object.assign({}, ...rules.map((r) => r.sizing || {}), project.sizing || {});
   out.generators = [...rules.flatMap((r) => r.generators || []), ...(project.generators || [])];
   return out;
+}
+
+// Every stack skill the project names, sorted: the top-level stackSkills, each project's own after its tag rules
+// (effectiveProject), as a list or a glob map. tagRules for a tag no project carries name nothing.
+export function allStackSkills(config) {
+  const names = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v).flatMap((x) => [].concat(x)) : []);
+  const out = new Set(names(config.stackSkills));
+  for (const p of config.projects || []) for (const n of names(effectiveProject(config, p)?.stackSkills)) out.add(n);
+  return [...out].filter((n) => typeof n === 'string' && n).sort();
 }
 
 // Generators that apply to a project: global ones without a project or tag filter, ones naming the project or

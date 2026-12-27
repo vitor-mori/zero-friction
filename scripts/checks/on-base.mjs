@@ -2,8 +2,9 @@
 // Runs one command on the branch's base, in a temporary worktree, to tell whether a failure is this branch's or was
 // already there. One session said a failing lint was "already on master" because the line existed there, without
 // running it there; the file had changed on the branch.
-// The base is --base, else the branch's recorded start (worktree-base.mjs record), else gitHost.baseBranch. The current
-// checkout's node_modules is linked in, so the command runs without a new install.
+// The base is --base, else the commit the branch started from (its recorded start, or the merge-base with
+// gitHost.baseBranch: ownBase), not the base branch's current tip, which may hold newer work, else gitHost.baseBranch.
+// The current checkout's node_modules is linked in, so the command runs without a new install.
 // Usage: on-base.mjs "<command>" [--base <ref>] [--json]
 // Exit: 0 passes on the base (the branch caused the failure), 1 fails there too, 2 usage or no base.
 import fs from 'node:fs';
@@ -13,24 +14,29 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { sh, tryGit } from '../lib/run.mjs';
 import { tail } from '../lib/hookio.mjs';
-import { readStart } from '../lib/branch-start.mjs';
+import { readStart, ownBase } from '../lib/branch-start.mjs';
 
+// { ref, label }: what to check out, and how to name it in the report.
 export function baseRef(root, config, given) {
-  return given || readStart(root)?.ref || config.gitHost?.baseBranch || 'main';
+  if (given) return { ref: given, label: given };
+  const start = ownBase(root, config);
+  if (start) return { ref: start, label: `${readStart(root)?.ref || config.gitHost?.baseBranch || 'main'} where this branch started` };
+  const fallback = config.gitHost?.baseBranch || 'main';
+  return { ref: fallback, label: fallback };
 }
 
 export function runOnBase(root, config, command, { base } = {}) {
-  const ref = baseRef(root, config, base);
+  const { ref, label } = baseRef(root, config, base);
   const commit = tryGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], root);
-  if (!commit) throw new Error(`No commit for the base "${ref}"; pass --base <ref>.`);
+  if (!commit) throw new Error(`No commit for the base "${label}"; pass --base <ref>.`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-on-base-'));
   const wt = path.join(dir, 'base');
-  if (tryGit(['worktree', 'add', '--detach', '-q', wt, commit], root) === null) throw new Error(`Could not make a worktree at ${ref}.`);
+  if (tryGit(['worktree', 'add', '--detach', '-q', wt, commit], root) === null) throw new Error(`Could not make a worktree at ${label}.`);
   try {
     const nm = path.join(root, 'node_modules');
     if (fs.existsSync(nm) && !fs.existsSync(path.join(wt, 'node_modules'))) fs.symlinkSync(nm, path.join(wt, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const r = sh(command, wt, 1800e3);
-    return { base: ref, commit, ok: r.ok, code: r.code, output: tail(r.output, 3000) };
+    return { base: label, commit, ok: r.ok, code: r.code, output: tail(r.output, 3000) };
   } finally {
     tryGit(['worktree', 'remove', '--force', wt], root);
     fs.rmSync(dir, { recursive: true, force: true });

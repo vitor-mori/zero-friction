@@ -33,10 +33,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, gitRoot } from '../lib/config.mjs';
-import { git, tryGit } from '../lib/run.mjs';
+import { git } from '../lib/run.mjs';
 import { createWorktree, prepareWorktree, wantsIndex, buildIndex } from '../lib/worktree-create.mjs';
 import { removeWorktree, readSlot, portsOf, writeSlot, syncWorktreePlugins, finishWorktree, lockedWorktrees } from '../lib/worktrees.mjs';
-import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, samePath, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
+import { worktreesDir, mainCheckoutRoot, linkedWorktreeOf, isInside, samePath, listWorktreeEntries, DEFAULT_DIR } from '../lib/worktree-paths.mjs';
 import { canonicalPath, repeatInstalls, dropInstalls, updateFromMain } from '../lib/plugin-scope.mjs';
 import { moveTrust } from '../lib/claude-trust.mjs';
 
@@ -51,27 +51,27 @@ function context(cwd) {
 export function listWorktrees(cwd = process.cwd()) {
   const { main, config } = context(cwd);
   const dir = worktreesDir(main, config);
-  const blocks = (tryGit(['worktree', 'list', '--porcelain'], main) || '').split('\n\n').filter(Boolean).slice(1);
-  return blocks.map((b) => {
-    const lines = b.split('\n');
-    const p = path.resolve(lines[0].replace(/^worktree /, ''));
-    const branch = (lines.find((l) => l.startsWith('branch ')) || '').replace(/^branch refs\/heads\//, '') || null;
+  return listWorktreeEntries(main).slice(1).map((e) => {
+    const p = e.path;
     const slot = readSlot(p);
     const made = !slot ? 'unknown' : slot.external ? `external (${slot.external})` : slot.adopted ? 'adopted' : 'plugin';
     return {
-      name: path.basename(p), path: p, branch, exists: fs.existsSync(p),
-      locked: lines.some((l) => l.startsWith('locked')), inDir: isInside(p, dir),
+      name: path.basename(p), path: p, branch: e.branch, exists: fs.existsSync(p),
+      locked: !!e.locked, inDir: isInside(p, dir),
       slot: slot?.slot ?? null, ports: slot ? portsOf(slot.slot, config) : null, made,
     };
   });
 }
+
+// The linked worktree the command runs in (its top folder), or null in the main checkout or outside git.
+const hereOf = (cwd) => linkedWorktreeOf(path.resolve(cwd));
 
 // The worktree a name or path points at: an existing linked worktree folder, or the one whose folder name or
 // branch (with worktree.branchPrefix) matches.
 export function findWorktree(cwd, ref) {
   const all = listWorktrees(cwd);
   const asPath = path.resolve(cwd, ref);
-  const byPath = all.find((w) => w.path === asPath || (fs.existsSync(asPath) && w.path === canonicalPath(asPath)));
+  const byPath = all.find((w) => samePath(w.path, asPath) || (fs.existsSync(asPath) && samePath(w.path, canonicalPath(asPath))));
   if (byPath) return byPath;
   const { config } = context(cwd);
   const hits = all.filter((w) => w.name === ref || w.branch === ref || w.branch === `${config.worktree?.branchPrefix || ''}${ref}`);
@@ -84,6 +84,9 @@ export function removeByRef(cwd, ref, { force = false, discard = false } = {}) {
   const w = findWorktree(cwd, ref);
   if (w.made.startsWith('external') && !force) throw new Error(`${w.path} belongs to ${w.made.slice(10, -1)}; remove it there, or pass --force`);
   if (w.locked) throw new Error(`${w.path} is locked (Claude Code locks the worktree of a running agent or background session); when that work is done: git worktree unlock "${w.path}"`);
+  // The folder a program runs in cannot be deleted on Windows, and the session in it would lose its files elsewhere.
+  const here = hereOf(cwd);
+  if (here && samePath(here, w.path)) throw new Error(`${w.path} is the worktree this command runs in; run remove from the main checkout or another folder, or use wt.mjs finish here, which marks it for a later session start`);
   return { path: w.path, ...removeWorktree(w.path, { discard }) };
 }
 
@@ -97,7 +100,8 @@ export function finishByRef(cwd, ref, { all = false, dryRun = false, force = fal
     ? { path: w.path, branch: w.branch, done: 'kept', reason: `belongs to ${w.made.slice(10, -1)}; pass --force` }
     : finishWorktree(main, w.path, config, { current: cwd, allow, locked: locked.has(w.path), dryRun });
   if (all) return listWorktrees(cwd).filter((w) => w.exists).map((w) => one(w, ['landed', 'contained']));
-  const w = ref ? findWorktree(cwd, ref) : listWorktrees(cwd).find((x) => linkedWorktreeOf(path.resolve(cwd)) && samePath(x.path, linkedWorktreeOf(path.resolve(cwd))));
+  const here = hereOf(cwd);
+  const w = ref ? findWorktree(cwd, ref) : listWorktrees(cwd).find((x) => here && samePath(x.path, here));
   if (!w) throw new Error('Not inside a linked worktree; pass its name or path, or --all');
   return [one(w, ['landed', 'contained', 'pushed', 'empty'])];
 }
@@ -110,11 +114,11 @@ export function moveWorktree(cwd, ref, { to } = {}) {
   const { main, config } = context(cwd);
   const w = findWorktree(cwd, ref);
   const target = path.resolve(main, to || path.join(worktreesDir(main, config), w.name));
-  if (w.path === target) return { from: w.path, to: target, moved: false, reason: 'already there' };
+  if (samePath(w.path, target)) return { from: w.path, to: target, moved: false, reason: 'already there' };
   if (fs.existsSync(target)) throw new Error(`${target} already exists`);
   if (w.locked) throw new Error(`${w.path} is locked (Claude Code locks the worktree of a running agent or background session); close that session, then: git worktree unlock "${w.path}"`);
-  const inside = linkedWorktreeOf(path.resolve(cwd));
-  if (inside && inside === w.path) throw new Error('Run move from the main checkout or another folder, not from inside the worktree being moved');
+  const inside = hereOf(cwd);
+  if (inside && samePath(inside, w.path)) throw new Error('Run move from the main checkout or another folder, not from inside the worktree being moved');
   fs.mkdirSync(path.dirname(target), { recursive: true });
   try { git(['worktree', 'move', w.path, target], main); }
   catch (e) {

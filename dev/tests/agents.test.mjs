@@ -23,7 +23,9 @@ test('hook input from Codex and Gemini CLI reads as Claude Code\'s', async () =>
   assert.equal(codex.client, 'codex'); assert.equal(codex.tool_name, 'Edit');
   assert.equal(codex.tool_input.file_path, 'src/new.js'); assert.equal(codex.files.length, 4);
   assert.equal(normalizeInput({ tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Add File: a.js\n+x\n*** End Patch' } }, {}).tool_name, 'Write', 'only new files is a Write');
-  assert.equal(normalizeInput({ hook_event_name: 'SessionStart' }, { PLUGIN_ROOT: '/p' }).client, 'codex', 'Codex sets PLUGIN_ROOT for plugin hooks');
+  assert.equal(normalizeInput({ hook_event_name: 'SessionStart' }, { PLUGIN_ROOT: '/p', PLUGIN_DATA: '/d' }).client, 'codex', 'Codex sets PLUGIN_ROOT and PLUGIN_DATA for plugin hooks');
+  assert.equal(normalizeInput({ hook_event_name: 'Stop', turn_id: 't1' }, { PLUGIN_ROOT: '/p' }).client, 'codex', 'or sends a turn_id');
+  assert.equal(normalizeInput({ hook_event_name: 'SessionStart' }, { PLUGIN_ROOT: '/p' }).client, 'claude', 'PLUGIN_ROOT alone (a person\'s shell) is no sign of Codex');
   const gem = normalizeInput({ hook_event_name: 'BeforeTool', tool_name: 'replace', tool_input: { file_path: '/r/a.js' } }, {});
   assert.deepEqual([gem.client, gem.hook_event_name, gem.tool_name, gem.files], ['gemini', 'PreToolUse', 'Edit', ['/r/a.js']]);
   assert.equal(normalizeInput({ hook_event_name: 'AfterAgent' }, {}).hook_event_name, 'Stop');
@@ -52,7 +54,7 @@ test('lint-file lints every file of a Codex patch', () => {
 test('session start tells Codex and Gemini CLI where the plugin is', () => {
   const root = repo();
   const ctx = (env) => run('hooks/session-start.mjs', { input: { cwd: root, hook_event_name: 'SessionStart' }, env }).json.hookSpecificOutput.additionalContext;
-  assert.match(ctx({ PLUGIN_ROOT: PLUGIN }), new RegExp(`In this Codex session, \`\\$\\{CLAUDE_PLUGIN_ROOT\\}\` in the zero-friction skills is ${PLUGIN.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`));
+  assert.match(ctx({ PLUGIN_ROOT: PLUGIN, PLUGIN_DATA: tmp('zf-pd-') }), new RegExp(`In this Codex session, \`\\$\\{CLAUDE_PLUGIN_ROOT\\}\` in the zero-friction skills is ${PLUGIN.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`));
   assert.match(ctx({ ZF_AGENT: 'gemini' }), /In this Gemini CLI session/);
   assert.doesNotMatch(ctx({}), /In this .* session/);
 });

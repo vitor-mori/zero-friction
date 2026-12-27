@@ -37,11 +37,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { loadConfig, allStackSkills } from '../lib/config.mjs';
 import { loadPacks } from './detect-stacks.mjs';
 import { ffmpegSource, unsetHint } from '../evidence/audio.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
 import { readInstalled, samePath } from '../lib/plugin-scope.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
+import { spawnCmd } from '../lib/run.mjs';
+import { readWorkspaces } from './workspace-projects.mjs';
 
 // Plugins that go well with zero-friction, installed by setup instead of declared as dependencies.
 export const COMPANIONS = [
@@ -84,7 +87,6 @@ export function moveAtlassianServer(root, { name, scope }, { home = os.homedir()
 const usesAtlassian = (config) => [config.tracker?.connection, config.gitHost?.connection].some((c) => /atlassian|rovo/i.test(String(c || '')))
   && [config.tracker?.kind, config.gitHost?.kind].some((k) => /jira|bitbucket|confluence/i.test(String(k || '')));
 const q = (v) => (/^[\w.@-]+$/.test(v) ? v : JSON.stringify(v));
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 // Where installers put binaries even before PATH knows them.
 // winget links portable packages (Gyan.FFmpeg among them) in WinGet\Links; Scoop keeps shims in ~/scoop/shims.
@@ -106,7 +108,7 @@ export function which(cmd, env = process.env, dirs = []) {
 }
 
 const runOut = (bin, args, opts = {}) => {
-  const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 20000, shell: IS_WIN, ...opts });
+  const r = spawnCmd(bin, args, { encoding: 'utf8', timeout: 20000, ...opts });
   return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 };
 
@@ -127,6 +129,8 @@ export const wantsFfmpeg = (config) => {
   return e === true || (e !== false && recordsVideo(config));
 };
 
+const safeWorkspaces = (root) => { try { return readWorkspaces(root); } catch { return []; } };
+
 // What is on this machine and wired in this project.
 export function check(root, config, env = process.env, home = os.homedir(), layers = null) {
   const dirs = extraBinDirs(home, env);
@@ -134,7 +138,7 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
   // A crate on crates.io is also called rtk: the real one answers `rtk gain`.
   const rtkReal = rtkBin ? runOut(rtkBin, ['gain'], { env }).ok || /\bgain\b/.test(runOut(rtkBin, ['--help'], { env }).out) : false;
   // Probed by output, not exit code: rtk rewrite prints the rewritten command and may exit non-zero.
-  const rtkRewrite = rtkBin && rtkReal ? /^rtk\s+git status\b/.test(spawnSync(rtkBin, ['rewrite', 'git status'], { encoding: 'utf8', timeout: 5000, env, shell: IS_WIN }).stdout?.trim() || '') : false;
+  const rtkRewrite = rtkBin && rtkReal ? /^rtk\s+git status\b/.test(spawnCmd(rtkBin, ['rewrite', 'git status'], { encoding: 'utf8', timeout: 5000, env }).stdout?.trim() || '') : false;
   const claudeHome = env.CLAUDE_CONFIG_DIR ? path.resolve(env.CLAUDE_CONFIG_DIR) : path.join(home, '.claude');
   const globalSettings = fs.existsSync(path.join(claudeHome, 'settings.json')) ? fs.readFileSync(path.join(claudeHome, 'settings.json'), 'utf8') : '';
   const cgBin = which('codegraph', env, dirs);
@@ -142,8 +146,11 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
   const mcp = readJson(path.join(root, '.mcp.json'))?.mcpServers || {};
   const userMcp = readJson(path.join(home, '.claude.json')) || {};
   const userMcpNames = new Set([...Object.keys(userMcp.mcpServers || {}), ...Object.keys(userMcp.projects?.[root]?.mcpServers || {})]);
-  const pkg = readJson(path.join(root, 'package.json')) || {};
-  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  // Packages of the root package.json and of every workspace package or configured project: in a monorepo the
+  // package an `npx <tool> add` installed may sit in one app's package.json.
+  const pkgDirs = [...new Set(['.', ...(config.projects || []).map((p) => p.path || '.'), ...safeWorkspaces(root).map((w) => w.path)])];
+  const deps = {};
+  for (const dir of pkgDirs) { const pkg = readJson(path.join(root, dir, 'package.json')) || {}; Object.assign(deps, pkg.dependencies, pkg.devDependencies); }
   const enabled = { ...(readJson(path.join(claudeHome, 'settings.json'))?.enabledPlugins || {}), ...(projectSettings.enabledPlugins || {}) };
   // Present: an MCP server of that name in .mcp.json or ~/.claude.json, the package an `npx <tool> add <pkg>` installs,
   // the plugin a `claude plugin install <name>@...` enables, or a plugin in the pack's `providedBy` that bundles the
@@ -170,7 +177,8 @@ export function check(root, config, env = process.env, home = os.homedir(), laye
   const own = [].concat(installed['zero-friction@zero-friction'] || []).find((r) => (r.scope === 'project' || r.scope === 'local') && samePath(r.projectPath, root));
   const pluginScope = own?.scope || 'project';
   const ff = ffmpegSource({ env, config, layers, root, dirs });
-  const packs = loadPacks().filter((p) => p.mcp?.name && Object.values(config.stackSkills || {}).flat().concat((config.projects || []).flatMap((x) => [].concat(x.stackSkills ? (Array.isArray(x.stackSkills) ? x.stackSkills : Object.values(x.stackSkills).flat()) : []))).includes(p.skill));
+  const named = allStackSkills(config);
+  const packs = loadPacks().filter((p) => p.mcp?.name && named.includes(p.skill));
   return {
     rtk: { bin: rtkBin, real: !!rtkReal, version: rtkBin ? runOut(rtkBin, ['--version'], { env }).out.split('\n')[0] : null, rewrite: !!rtkRewrite, globalHook: /rtk/.test(globalSettings) || fs.existsSync(path.join(claudeHome, 'hooks', 'rtk-rewrite.sh')) },
     codegraph: { bin: cgBin, version: cgBin ? runOut(cgBin, ['--version'], { env }).out.split('\n')[0] : null, mcp: !!mcp.codegraph, index: fs.existsSync(path.join(root, '.codegraph')), promptHook, telemetry: cgBin ? !/\b(off|disabled)\b/i.test(runOut(cgBin, ['telemetry'], { env }).out) : null },

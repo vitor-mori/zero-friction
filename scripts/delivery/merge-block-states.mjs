@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, deliveryDir } from '../lib/config.mjs';
-import { readDelivery, pullBlocksFromWorktrees } from '../lib/delivery.mjs';
+import { readDelivery, pullBlocksFromWorktrees, lf } from '../lib/delivery.mjs';
 
 export function mergeStates(dir) {
   const d = readDelivery(dir);
@@ -19,7 +19,10 @@ export function mergeStates(dir) {
     `Next step: ${next.length ? next.join('; ') : 'deliver: checks, PR, close the plan'}`,
     `Public API changed: ${d.blocks.filter((b) => b.publicApiChanged).map((b) => `${b.name}: ${b.publicApi.replace(/^yes:?\s*/i, '')}`).join('; ') || 'no'}`, '',
   ].join('\n');
-  const plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  // Read as \n and written back with the line ends the file had (git's autocrlf gives \r\n on Windows).
+  const raw = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const plan = lf(raw);
   const idx = plan.search(/^## State/m);
   // Lines the blocks do not hold stay: what the person said they cannot check, and the final review.
   if (idx >= 0) {
@@ -30,7 +33,7 @@ export function mergeStates(dir) {
   let rest = '';
   if (idx >= 0) { const after = plan.slice(idx + 1); const n = after.search(/^## /m); rest = n >= 0 ? '\n' + after.slice(n) : ''; }
   const next2 = (idx >= 0 ? plan.slice(0, idx) : plan.trimEnd() + '\n\n') + state + rest;
-  fs.writeFileSync(path.join(dir, 'plan.md'), next2);
+  fs.writeFileSync(path.join(dir, 'plan.md'), eol === '\n' ? next2 : next2.replace(/\n/g, eol));
   return { id: d.id, blocks: d.blocks.length, pendingDecisions: decisions.length };
 }
 

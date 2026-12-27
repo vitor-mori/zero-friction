@@ -14,8 +14,8 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { tryGit } from '../lib/run.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
 
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 // The names of the repository's own packages (every committed package.json outside node_modules).
 export function workspacePackages(root) {

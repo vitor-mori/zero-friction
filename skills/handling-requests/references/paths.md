@@ -33,7 +33,7 @@ Same as its size, with one change at the start: write a test that fails because 
 
 1. `researching` in the code (Explore agent and codegraph). Web only if the case calls for it.
 2. `asking-questions`: short, only what changes the result. Skip when nothing qualifies.
-3. Breaking change, if any: say what breaks and who is affected, wait for the OK.
+3. Breaking change, if any: SKILL.md section 4.
 4. `writing-specs`: edit the subject spec (or create it, describing what the subject does today).
 5. `planning-deliveries`: plan, usually one block.
 6. run-delivery: implementer in its worktree, checks, one reviewer with the 4 lenses, one fix round, PR.
@@ -43,8 +43,8 @@ Same as its size, with one change at the start: write a test that fails because 
 ## Large
 
 1. `researching` in the code and on the web (`researcher` agent).
-2. `asking-questions`: complete, all at once.
-3. Breaking change, if any: say, wait for the OK.
+2. `asking-questions`: complete, in rounds, each round's questions at once.
+3. Breaking change, if any: SKILL.md section 4.
 4. `writing-specs` for every affected subject; a rule that now applies to several subjects moves to `shared/<thing>/spec.md`.
 5. `recording-decisions` only when the decision changes how several subjects are done.
 6. `planning-deliveries`: blocks that declare files, interfaces and dependencies; parallel only where they do not cross.
@@ -79,5 +79,5 @@ Small requests that each touch only one or two code files run one after another 
 
 - `commands.affectedChecks` of each changed file's project passed (the Stop hook runs them; a failure comes back as an error to fix).
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/close-plan.mjs" --check` exits 0, so no delivery folder is committed or staged.
-- `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/records.mjs"` shows no `missing` record (spec History, decision record, changelog or migration buffer, usage skill) that the report does not explain; every size, the small one included.
+- `records.mjs` shows no `missing` record that the report does not explain (`delivering` step 1); every size, the small one included.
 - Medium and large: the reviewer's blockers are fixed.

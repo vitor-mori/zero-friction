@@ -7,8 +7,8 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
 import { addOpenQuestion, appendHistoryRow, HEADINGS, sectionRange } from '../lib/specs.mjs';
 import { detectDocs, decisionsDir } from './detect-docs.mjs';
+import { today } from '../lib/files.mjs';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const read = (root, p) => fs.readFileSync(path.join(root, p), 'utf8');
 const firstLine = (text, rx) => (text.match(rx) || [])[1]?.trim();
 
@@ -148,7 +148,21 @@ function writeSpec(root, target, source, content) {
   appendHistoryRow(abs, [today(), `Imported from ${source}`, 'docs migration', '-']);
 }
 
+// True when rel names a path strictly inside root (never root itself, never outside it).
+function insideRoot(root, rel) {
+  if (typeof rel !== 'string' || !rel) return false;
+  const r = path.relative(path.resolve(root), path.resolve(root, rel));
+  return !!r && !r.startsWith('..') && !path.isAbsolute(r) && r.split(path.sep)[0] !== '.git';
+}
+// True when `inner` is `outer` or lies under it.
+const within = (root, outer, inner) => { const r = path.relative(path.resolve(root, outer), path.resolve(root, inner)); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); };
+
 export function applyMigration(root, mapping) {
+  // Every path the mapping names stays inside the project: the mapping is a file, and a wrong entry must not write or
+  // delete anything outside it.
+  for (const e of mapping.entries || []) {
+    for (const p of [e.source, e.target]) if (p !== undefined && !insideRoot(root, p)) throw new Error(`Refused: "${p}" (${e.kind} entry) is not a path inside the project; nothing was changed.`);
+  }
   const done = [];
   const removeAfter = new Set();
   // A spec or plan whose target the person changed takes its questions along.
@@ -194,8 +208,15 @@ export function applyMigration(root, mapping) {
     }
     done.push(e);
   }
-  for (const src of removeAfter) { rm(root, src); pruneEmpty(root, src); }
-  return { applied: done.length, removed: [...removeAfter] };
+  // A source is never removed when it is, or holds, a path the migration wrote or keeps: a target, or a kept source.
+  const protectedPaths = [...new Set([...mapping.entries.map((e) => e.target), ...done.map((e) => e.target), ...mapping.entries.filter((e) => e.kind === 'keep').map((e) => e.source)].filter(Boolean))];
+  const removed = []; const kept = [];
+  for (const src of removeAfter) {
+    const holds = protectedPaths.find((p) => within(root, src, p));
+    if (holds) { kept.push({ source: src, because: holds }); continue; }
+    rm(root, src); pruneEmpty(root, src); removed.push(src);
+  }
+  return { applied: done.length, removed, ...(kept.length ? { kept } : {}) };
 }
 
 if (isMain(import.meta.url)) {
@@ -213,9 +234,11 @@ if (isMain(import.meta.url)) {
     }
   } else if (flags.apply) {
     if (!fs.existsSync(mappingFile)) { console.error(`No mapping at ${mappingFile}. Run --plan first and get the person's yes.`); process.exit(1); }
-    const result = applyMigration(root, JSON.parse(fs.readFileSync(mappingFile, 'utf8')));
+    let result;
+    try { result = applyMigration(root, JSON.parse(fs.readFileSync(mappingFile, 'utf8'))); }
+    catch (e) { console.error(e.message); process.exit(1); }
     fs.rmSync(mappingFile);
-    console.log(flags.json ? JSON.stringify(result) : `Applied ${result.applied} entries; removed ${result.removed.length} sources.`);
+    console.log(flags.json ? JSON.stringify(result) : `Applied ${result.applied} entries; removed ${result.removed.length} sources.${(result.kept || []).map((k) => `\nKept ${k.source}: it holds ${k.because}, which the migration wrote or keeps.`).join('')}`);
   } else {
     console.error('Usage: migrate-docs.mjs --plan [--format openspec|mattpocock|speckit] | --apply [--mapping file]');
     process.exit(2);

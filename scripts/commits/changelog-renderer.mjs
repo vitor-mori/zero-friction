@@ -10,12 +10,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
 
 export const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'templates', 'changelog-renderer.cjs');
 export const DEFAULT_PATH = 'tools/release/changelog-renderer.cjs';
 const MARK = 'written by zero-friction';
 
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 // Where nx.json points its changelogs' renderers, and whether the file there is this plugin's.
 export function rendererStatus(root) {

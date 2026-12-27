@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { tryGit, git as execGit } from './run.mjs';
+import { tryGit, git as execGit, zList, gitCommonDir, excludeLocally, mkdirLock, alive, sleep } from './run.mjs';
 import { dropInstalls, alignInstalls, dropStaleInstalls, dropMisspelledInstalls } from './plugin-scope.mjs';
 import { pullBlocksFromWorktrees } from './delivery.mjs';
-import { linkedWorktrees, worktreesDir, worktreeDirs, isInside, mainCheckoutRoot, allCheckouts, samePath, linkedWorktreeOf } from './worktree-paths.mjs';
+import { linkedWorktrees, listWorktreeEntries, worktreeGitDir, worktreesDir, worktreeDirs, isInside, mainCheckoutRoot, allCheckouts, samePath, linkedWorktreeOf } from './worktree-paths.mjs';
 import { resolveStart, integrationBase } from './branch-start.mjs';
 
 export { linkedWorktrees };
@@ -74,19 +74,19 @@ export function nextSlot(worktreesDir, others = []) {
 }
 
 // Gives a worktree a slot and its ports in .zf-slot, kept out of git status. `adopted` marks a worktree the plugin
-// did not create (made before it, or by hand): it gets ports but session start never removes it.
+// did not create (made before it, or by hand): it gets ports but session start never removes it. The pick and the
+// write happen under a lock in git's common folder, so worktrees created at the same time (a workflow starting
+// several implementers) never get the same slot and ports; without the lock after 10 seconds it goes on anyway.
 export function writeSlot(root, wt, config, { adopted = false, external = '', note = '' } = {}) {
-  const slot = nextSlot(worktreesDir(root, config), linkedWorktrees(root).filter((p) => p !== path.resolve(wt)));
-  const ports = portsOf(slot, config);
-  fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}), ...(external ? { external } : {}), ...(note ? { note } : {}) }, null, 2) + '\n');
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
-  if (common) {
-    const exclude = path.join(common, 'info', 'exclude');
-    fs.mkdirSync(path.dirname(exclude), { recursive: true });
-    const cur = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-    if (!cur.split('\n').includes('.zf-slot')) fs.appendFileSync(exclude, `${cur && !cur.endsWith('\n') ? '\n' : ''}.zf-slot\n`);
-  }
-  return { slot, ports };
+  const common = gitCommonDir(root);
+  const release = common ? mkdirLock(path.join(common, 'zero-friction-slots'), { waitMs: 10000, staleMs: 30000 }) : null;
+  try {
+    const slot = nextSlot(worktreesDir(root, config), linkedWorktrees(root).filter((p) => !samePath(p, wt)));
+    const ports = portsOf(slot, config);
+    fs.writeFileSync(path.join(wt, '.zf-slot'), JSON.stringify({ slot, ports, ...(adopted ? { adopted: true } : {}), ...(external ? { external } : {}), ...(note ? { note } : {}) }, null, 2) + '\n');
+    excludeLocally(root, '.zf-slot');
+    return { slot, ports };
+  } finally { if (release) release(); }
 }
 
 // Worktrees without .zf-slot (created before the plugin, or by hand) would use the main checkout's ports; this
@@ -100,9 +100,6 @@ export function adoptWorktrees(root, config) {
   }
   return done;
 }
-
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // Whether `pid` is codegraph's daemon for `wt`: its own registry (~/.codegraph/daemons) says so, or the process is a
 // codegraph one. A pid file left from a crash can name a pid the system gave to another program since.
@@ -145,8 +142,8 @@ export function removeWorktree(wt, { discard = false } = {}) {
   const loose = status ? status.split('\n').filter(Boolean).map(porcelainPath) : [];
   if (loose.length && !discard) return { removed: false, reason: `kept ${wt}: it has uncommitted, staged or untracked files (${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ', …' : ''}). Commit them; only when the person said to throw them away, wt.mjs remove ${path.basename(wt)} --discard (--force does not do that: it only takes another tool's worktree).` };
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], wt);
-  const main = common ? path.dirname(path.resolve(common)) : path.resolve(wt, '..', '..', '..');
+  const common = gitCommonDir(wt);
+  const main = common ? path.dirname(common) : path.resolve(wt, '..', '..', '..');
   // Plans live in the checkout the work happens in and are gitignored unless deliveriesInGit is on, so a worktree
   // that holds an open plan (plan.md) git does not track keeps it: removing the folder would delete the plan with it.
   const { ids, plans } = openPlans(wt);
@@ -214,12 +211,16 @@ export function worktreeWork(root, wt, config = {}, { locked = false } = {}) {
   const base = branch ? integrationBase(main, config, branch).ref : baseBranch;
   const start = (branch && resolveStart(main, branch, branch)?.commit) || [base, `origin/${base}`].filter((r) => refExists(main, r)).map((r) => tryGit(['merge-base', r, tip], main)).find(Boolean) || null;
   const own = start ? Number(tryGit(['rev-list', '--count', `${start}..${tip}`], main) || 0) : null;
-  const files = start ? (tryGit(['diff', '--name-only', '--no-renames', start, tip], main) || '').split('\n').filter(Boolean) : [];
+  // Names read with -z and compared as text, never passed back as pathspecs: a name with accents, spaces or glob
+  // characters ([id].tsx) then matches itself, and a long list does not run past the Windows command line limit.
+  const files = start ? zList(tryGit(['diff', '-z', '--name-only', '--no-renames', start, tip], main)) : [];
+  const differs = (r) => { const out = tryGit(['diff', '-z', '--name-only', '--no-renames', r, tip], main); return out === null ? true : zList(out).some((f) => fileSet.has(f)); };
+  const fileSet = new Set(files);
   const remoteName = (n) => `origin/${config.worktree?.remotePrefix || ''}${n.replace(new RegExp(`^${(config.worktree?.branchPrefix || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '')}`;
   // Only the branch's own base: a change that undoes something the base added would match gitHost.baseBranch file
   // for file while it is in no branch. integrationBase already falls back to gitHost.baseBranch when the base is gone.
   const candidates = [...new Set([base, `origin/${base}`, remoteName(base)])].filter((r) => r !== branch && refExists(main, r));
-  const landedIn = own && files.length ? candidates.find((r) => tryGit(['diff', '--name-only', '--no-renames', r, tip, '--', ...files], main) === '') : null;
+  const landedIn = own && files.length ? candidates.find((r) => !differs(r)) : null;
   const excl = branch ? [`--exclude=${branch}`] : [];
   const elsewhere = tryGit(['rev-list', '-n', '1', tip, '--not', ...excl, '--branches', '--remotes'], main) === '';
   const onRemote = tryGit(['rev-list', '-n', '1', tip, '--not', '--remotes'], main) === '';
@@ -319,9 +320,7 @@ export function dropBranch(root, branch) {
 
 // The worktree that has `branch` checked out, wherever it is, or null.
 export function worktreeOfBranch(root, branch) {
-  const blocks = (tryGit(['worktree', 'list', '--porcelain'], root) || '').split('\n\n');
-  const b = blocks.find((x) => x.split('\n').includes(`branch refs/heads/${branch}`));
-  return b ? path.resolve(b.split('\n')[0].replace(/^worktree /, '')) : null;
+  return listWorktreeEntries(root).find((e) => e.branch === branch)?.path || null;
 }
 
 // What the plugin knows of a worktree from its .zf-slot: { slot, ports, adopted, external } or null.
@@ -331,25 +330,40 @@ export function readSlot(wt) {
 
 // The linked worktrees git lists as locked (Claude Code locks the worktree of a running agent or background session).
 export function lockedWorktrees(root) {
-  const blocks = (tryGit(['worktree', 'list', '--porcelain'], root) || '').split('\n\n');
-  return new Set(blocks.filter((b) => b.split('\n').some((l) => l.startsWith('locked'))).map((b) => path.resolve(b.split('\n')[0].replace(/^worktree /, ''))));
+  return new Set(listWorktreeEntries(root).filter((e) => e.locked).map((e) => e.path));
 }
 
 const MARK_WAIT_MS = 3600e3;
+
+// When a worktree was last used, as far as the disk shows without reading every file: its .zf-slot and top folder
+// (files added or removed there), and git's own files for it, which change with every commit, checkout, reset and
+// git add (logs/HEAD, HEAD, index). An edit deep in src/ changes none of the first two, but a session that edits
+// also stages or commits, and a dirty worktree is never swept anyway.
+export function lastTouched(wt) {
+  const gitdir = worktreeGitDir(wt);
+  const files = [path.join(wt, '.zf-slot'), wt, ...(gitdir ? [path.join(gitdir, 'logs', 'HEAD'), path.join(gitdir, 'HEAD'), path.join(gitdir, 'index')] : [])];
+  let t = 0;
+  for (const f of files) { try { t = Math.max(t, fs.statSync(f).mtimeMs); } catch {} }
+  return t;
+}
 
 // Session start: removes the worktrees marked finished (wt.mjs finish, integrate.mjs) an hour after the mark (the
 // session that marked it may still be open in it, and git locks only agents' and background sessions'), wherever they are and
 // whoever made them, after checking again that nothing would be lost, with their branch; and clean worktrees the
 // plugin made (they hold .zf-slot, not marked adopted or external) in the worktree folder or the old default,
-// untouched for minAgeHours, with their branch when its work landed in its base. Worktrees anywhere else, or another
+// untouched for minAgeHours (lastTouched), with their branch, when their work landed in its base, is on another
+// local branch or has no commits of its own (a pushed or open one stays). Worktrees anywhere else, or another
 // tool's, are never swept unless marked; the checkout the session runs in never is.
-export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6, config = {}, { current = null } = {}) {
+// `deadline` (a time in ms, as Date.now() gives): no worktree is looked at once it has passed, so one slow sweep does
+// not keep the session-start hook past its time limit; the rest waits for the next sweep.
+export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6, config = {}, { current = null, deadline = Infinity } = {}) {
   const main = mainCheckoutRoot(root);
   const dirs = worktreeDirs(main, config);
   const locked = lockedWorktrees(main);
   const here = current ? linkedWorktreeOf(path.resolve(current)) : null;
   const removed = [];
   for (const wt of linkedWorktrees(main)) {
+    if (Date.now() > deadline) break;
     if (here && samePath(here, wt)) continue;
     const own = readSlot(wt);
     if (own?.finished) {
@@ -367,21 +381,28 @@ export function sweepWorktrees(root, now = Date.now(), minAgeHours = 6, config =
     }
     if (!dirs.some((d) => isInside(wt, d))) continue;
     if (!own || own.adopted || own.external || locked.has(wt)) continue;
-    const touched = Math.max(fs.statSync(path.join(wt, '.zf-slot')).mtimeMs, fs.statSync(wt).mtimeMs);
-    if (now - touched < minAgeHours * 3600e3) continue;
-    const landed = worktreeWork(main, wt, config).landed;
-    const r = landed ? finishWorktree(main, wt, config, { current: main, allow: ['landed'] }) : removeWorktree(wt);
-    if (r.removed || r.done === 'removed') removed.push(path.basename(wt));
+    if (now - lastTouched(wt) < minAgeHours * 3600e3) continue;
+    // Only work that is somewhere else already: landed in its base, contained in another branch, or no commits of its
+    // own. A pushed or open branch may still be under way in a session that only reads or runs it.
+    const r = finishWorktree(main, wt, config, { current: main, allow: ['landed', 'contained', 'empty'] });
+    if (r.done === 'removed') removed.push(path.basename(wt));
   }
   return removed;
 }
 
 // Worktrees whose work already landed in their base and that nothing keeps (safe to remove), still on the disk:
 // named at session start and by the exit gate, so a session does not call the work done and leave them.
-export function finishedWorktrees(root, config = {}) {
+// `deadline` as for sweepWorktrees: the worktrees not read by then are left out.
+export function finishedWorktrees(root, config = {}, { deadline = Infinity } = {}) {
   const main = mainCheckoutRoot(root);
   const locked = lockedWorktrees(main);
-  return linkedWorktrees(main).map((wt) => ({ ...worktreeWork(main, wt, config, { locked: locked.has(wt) }), marked: !!readSlot(wt)?.finished })).filter((w) => w.landed);
+  const out = [];
+  for (const wt of linkedWorktrees(main)) {
+    if (Date.now() > deadline) break;
+    const w = { ...worktreeWork(main, wt, config, { locked: locked.has(wt) }), marked: !!readSlot(wt)?.finished };
+    if (w.landed) out.push(w);
+  }
+  return out;
 }
 
 // Keeps the per-folder plugin installs of the repository's worktrees in step with the main checkout's: each

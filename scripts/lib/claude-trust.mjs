@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { samePath } from './plugin-scope.mjs';
+import { samePath } from './worktree-paths.mjs';
+import { sleep } from './run.mjs';
 
 export function claudeConfigFile(env = process.env) {
   return path.join(env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json');
@@ -16,26 +17,52 @@ export function claudeConfigFile(env = process.env) {
 // Carries the trust of `from` to `to`. `move` moves the whole entry (the folder itself moved); otherwise only
 // hasTrustDialogAccepted is copied to `to` (a new worktree of a trusted checkout). The new key is spelled like the old
 // one (Windows keys use forward slashes). A key already there for `to` keeps its own values and only gets the trust.
-// Written through a temporary file over a fresh read. Returns 'moved', 'copied', 'already trusted', 'not trusted' or
-// 'no entry'.
+// Returns 'moved', 'copied', 'already trusted', 'not trusted' or 'no entry'.
 function carryTrust(from, to, { move, file, platform }) {
-  let data;
-  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return 'no entry'; }
+  return rewrite(file, (data) => trustChange(data, from, to, move, platform));
+}
+
+// Applies `change` to a fresh read of `file` and writes the result through a temporary file with the file's own
+// permissions (~/.claude.json is often readable only by its owner). Claude Code writes the file all the time: when it
+// changed between the read and the write, the read and the change are done again (three tries), so its write is not
+// lost. Windows refuses a rename while another process has the file open, so the rename is tried again for a few
+// seconds. `change` returns { result, write }.
+function rewrite(file, change) {
+  for (let attempt = 0; ; attempt++) {
+    let stat; let data;
+    try { stat = fs.statSync(file); data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return 'no entry'; }
+    const { result, write } = change(data);
+    if (!write) return result;
+    const tmp = `${file}.zf-${process.pid}`;
+    const mode = stat.mode & 0o777;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode });
+    try { fs.chmodSync(tmp, mode); } catch {}
+    let now = null;
+    try { now = fs.statSync(file); } catch {}
+    if (now && (now.mtimeMs !== stat.mtimeMs || now.size !== stat.size) && attempt < 2) { fs.rmSync(tmp, { force: true }); continue; }
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(tmp, file); return result; } catch (e) {
+        if (i >= 40 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { fs.rmSync(tmp, { force: true }); throw e; }
+        sleep(50 + Math.floor(Math.random() * 50));
+      }
+    }
+  }
+}
+
+function trustChange(data, from, to, move, platform) {
+  const keep = (result) => ({ result, write: false });
   const projects = data.projects || {};
   const key = Object.keys(projects).find((k) => samePath(k, from, platform));
-  if (!key) return 'no entry';
-  if (projects[key]?.hasTrustDialogAccepted !== true) return 'not trusted';
+  if (!key) return keep('no entry');
+  if (projects[key]?.hasTrustDialogAccepted !== true) return keep('not trusted');
   const spelled = key.includes('/') && !key.includes('\\') ? to.replace(/\\/g, '/') : to;
   const existing = Object.keys(projects).find((k) => samePath(k, to, platform));
-  if (!move && existing && projects[existing]?.hasTrustDialogAccepted === true) return 'already trusted';
+  if (!move && existing && projects[existing]?.hasTrustDialogAccepted === true) return keep('already trusted');
   if (existing) projects[existing] = { ...projects[existing], hasTrustDialogAccepted: true };
   else projects[spelled] = move ? projects[key] : { hasTrustDialogAccepted: true };
-  if (move) delete projects[key];
+  if (move && !samePath(key, existing || spelled, platform)) delete projects[key];
   data.projects = projects;
-  const tmp = `${file}.zf-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, file);
-  return move ? 'moved' : 'copied';
+  return { result: move ? 'moved' : 'copied', write: true };
 }
 
 // Moves projects[from] to projects[to] when from was trusted (wt.mjs move).

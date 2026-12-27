@@ -2,23 +2,40 @@
 
 ## Contents
 
+- [Layers](#layers)
 - [Fields](#fields)
-- [Projects](#projects)
+- [Other keys](#other-keys)
 - [Commands](#commands)
+  - [Commands from several stack packs](#commands-from-several-stack-packs)
+- [Projects](#projects)
+  - [Rules by tag](#rules-by-tag)
+- [Generators](#generators)
+- [Orchestration](#orchestration)
+- [Repeated code](#repeated-code)
 - [Stack skills](#stack-skills)
 - [Checking the result](#checking-the-result)
 
-Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and replace every value with what the project shows. The scripts merge the project file over the template, so a field left at the template value means the template's tools (Prettier, ESLint, tsc, Vitest), which may not exist here. Tool names below are examples, not defaults.
+Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and replace every value with what the project shows. A field left at the template value means the template's tools (Prettier, ESLint, tsc, Vitest), which may not exist here. Tool names below are examples, not defaults.
+
+## Layers
+
+The scripts read three files, lowest first, and a later one wins; objects merge key by key, lists and strings replace:
+
+1. **Plugin defaults:** `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json`. Without a project file, its commands are not used, so the hooks never run the template's example tools.
+2. **The person's user file**, for every project on this machine: `ZF_CONFIG_HOME/config.json` when that variable is set, else `%APPDATA%\zero-friction\config.json` on Windows, else `$XDG_CONFIG_HOME/zero-friction/config.json` or `~/.config/zero-friction/config.json`. Write it with `config.mjs set <key> <value> --user`.
+3. **The project file:** `.zero-friction/config.json`, committed, so the whole team reads it. Write it with `config.mjs set <key> <value> --project` or by editing it.
+
+Team rules are read from the project file only, so one person's file never changes what the team's hooks run or check: `projects`, `commands`, `gates`, `stackSkills`, `tagRules`, `generators`, `paths`, `gitHost`, `tracker`, `designSystem`, `ui`, `mirror`, `worktree` and `docsKeptAsReference` (the list is `PROJECT_ONLY` in `scripts/lib/config.mjs`), and also `files`, `commits`, `reuse` and `evidence.visualChangeGlobs`. Any other key may come from a user file as the person's default, and the project file still overrides it; the keys meant for it are `languages`, the `evidence` formats and look, `evidence.ffmpeg`, `addons`, `evals`, `setup` and the `issueUpdates` events and template (the briefing reference says which answers go where). `worktree.dir` is the one `worktree` key a user file may set, because it names a folder on this machine (`C:/Dev/worktrees/{repo}`). `config.mjs validate` lists the keys a user file sets that are ignored, and `config.mjs get <key> --origin` shows which file gave a value.
 
 ## Fields
 
 | Field | Where the signal lives | Value |
 |---|---|---|
-| `projects` | workspace tool (`workspace-projects.mjs`: Nx, package.json or pnpm workspaces, Gradle, Maven), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app` or `library`; see [Projects](#projects). An older `projectType` still works as one root project |
+| `projects` | workspace tool (`workspace-projects.mjs`: Nx, package.json or pnpm workspaces, Gradle, Maven), publish config in `package.json`, library build targets, `pom.xml` packaging | list of `{ name, path, type }`, `type` `app`, `library`, `tool`, `e2e` or `docs`; see [Projects](#projects). An older `projectType` still works as one root project |
 | `languages.specs`, `languages.release` | the language the person writes in (briefing item 4); the template leaves them empty so English is never kept by default | language code, such as `pt-BR` or `en` |
 | `paths.*` | keep the template paths unless docs already live elsewhere and the person kept them | paths relative to the root |
 | `paths.evidence` | briefing item 3 | empty by default: evidence goes to `.zero-friction/deliveries/<id>/evidence/`, the repo stays light and the tracker holds the evidence; a folder outside the deliveries folder only when the person wants evidence kept in the repo |
-| `evidence` (viewports, themes, format, crop, before/after, video, audio, maxUploadMB, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme, and `themeSwitch` says how the page switches it when that is not `prefers-color-scheme` alone (a class or attribute on `html` or `body`, a Storybook theme global: read the stories' preview, decorators or theme service); `attachTo` follows briefing item 3; `audio.music` stays `none` unless the person asks for music (`synth` or a file the project may use); there is no narration |
+| `evidence` (viewports, themes, themeSwitch, imageFormat, crop, beforeAfter, video with its `video.format`, audio, maxUploadMB, attachTo, noteTemplate, visualChangeGlobs, mask) | defaults; only what the person asks to change | the defaults in `capturing-evidence`'s settings reference; `themes` gets `dark` when the project has a dark theme, and `themeSwitch` says how the page switches it when that is not `prefers-color-scheme` alone (a class or attribute on `html` or `body`, a Storybook theme global: read the stories' preview, decorators or theme service); `attachTo` follows briefing item 3; `audio.music` stays `none` unless the person asks for music (`synth` or a file the project may use); there is no narration |
 | `files` (unitFolders, unitTests, exclude, maxLines) | defaults; `maxLines` from the project | `maxLines` only when a stack skill, `AGENTS.md` or the team's docs state a file size limit ("files under 400 lines") that no lint rule holds: the glob and the limit, so `new-units.mjs` and the exit gate hold it; `exclude` for generated or fixture folders the two unit checks should skip |
 | `deliveriesInGit` | briefing item 3 | `true` or `false` |
 | `fullCheckBeforePush` | template | leave unset: on when this file lists `commands.fullCheck`; `false` only when the person wants pushes without a full pass |
@@ -31,7 +48,7 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 | `gitHost.connection` | briefing item 2 | the option chosen, such as `gh`, `glab`, `mcp:atlassian`, `rest` |
 | `gitHost.push` | a push script in the project (a `push` package script, `scripts/**/push*`) | empty: `push.mjs` runs `git push` after its checks; the project's own command, with `{branch}`, `{remoteBranch}` and `{force}`, only when the team pushes through it |
 | `tracker.kind`, `tracker.connection` | briefing item 1 | such as `jira` and `mcp:atlassian`, or `none` and empty |
-| `commits.*` | `commit-convention.mjs detect` and briefing item 2b | `convention` `conventional` or `none` (leave `auto` when the repository's own files decide); `scopes` `projects` in an Nx workspace that scopes by project, a `scopeList` for a fixed scope; `landing`, `breaking`, `changeLines`, `forbidFooters`, `command` and `check` only when the project differs from the defaults (squash, `!` plus footer, no list, no forbidden footer, `git commit`) |
+| `commits.*` | `commit-convention.mjs detect` and briefing item 2b | `convention` `conventional` or `none` (leave `auto` when the repository's own files decide); `scopes` `projects` in an Nx workspace that scopes by project, a `scopeList` for a fixed scope; `landing`, `breaking`, `changeLines`, `forbidFooters`, `command` and `check` only when the project differs from the defaults (squash, an exclamation mark plus footer, no list, no forbidden footer, `git commit`) |
 | `commits.projectScopes` | briefing item 2b | `libraries` when a general scope sits in `scopeList` and a change specific to one published library should name it; `none` otherwise |
 | `commits.changeLinesOrder`, `commits.changeLinesFirst` | the project's commit check or renderer, the last commits' bodies | `types` and `true` when the change lines always open the body in the order of the types; defaults otherwise |
 | `changelog.tagPattern` | `git tag --sort=-creatordate | head` | the release tags as `git describe --match` takes them, `{project}` for a project's name: `{project}@*` with Nx Release independent versions, `v*` for one version; empty: the newest tag |
@@ -67,6 +84,34 @@ Start from `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.json` and repl
 
 Tokens and passwords go into the plugin's options (`/plugin configure`), which Claude Code keeps in its credential store, never into `config.json`, because the config is committed. Only a REST connection needs one; [Tokens](../SKILL.md#tokens) says how to guide the person.
 
+## Other keys
+
+Keys the scripts read that setup usually leaves at their default. Each one's full description is in `${CLAUDE_PLUGIN_ROOT}/scripts/config/templates/config.schema.json`; set one only when the project or the person differs.
+
+| Key | Value | When to set it |
+|---|---|---|
+| `worktree.dir` | folder for new worktrees: relative to the main checkout, absolute or starting with `~`; `{repo}` is the main checkout's folder name. Empty: `.claude/worktrees` | a folder outside the repository (`../worktrees/{repo}`) serves other agents and session pickers that hide dot folders; it may live in the user file, the one `worktree` key that may |
+| `worktree.testPortOffset` | number added to each service port for the servers a test run starts (default 1000) | only when the test ports collide with something else |
+| `projects[].decisions` | the library's own decision folder | a published library with decisions of its own; otherwise `paths.decisions` |
+| `docsKeptAsReference` | docs formats the person kept as reference or left alone (`openspec`, `mattpocock`, `speckit`, `custom`) | written when the person declines migrating a docs format, so SessionStart and `checking-health` stop offering it |
+| `designSystem.cssPrefix` | prefix of the CSS custom properties that hold tokens, such as `acme-` | when token variables carry a prefix the tokens file does not |
+| `files.storiesFolder` | `true` (default): one story file beside a component, more go to `<component>/stories/<category>/` | `false` when the project keeps every story file beside the component |
+| `files.componentStyles` | `true` (default): a new style file belongs to a component of the same name or to `designSystem.stylesHome` | `false` when the project keeps shared style files on purpose |
+| `commits.issueKey`, `commits.issueFooter` | where the issue key goes (`footer`, `subject`, `scope`, `none`; default `footer`) and the footer token (default `Refs`) | from the last commits, when the team writes the key elsewhere or as `Closes` |
+| `commits.maxHeader`, `commits.requireScope` | longest first line, 20 or more (default 100); whether a scope is required (default `false`) | from the project's commit check (commitlint `header-max-length`, `scope-empty`) |
+| `commits.breakingType` | the type that marks a breaking change when `commits.breaking` is `type` (default `breaking`) | when the team marks breaks with a type of its own |
+| `commits.language` | language of the subject and body; empty: `languages.release` | when commits use a language other than the release text |
+| `evidence.jpegQuality` | 1 to 100, used with `imageFormat` `jpeg` (default 80) | only with JPEG evidence |
+| `evidence.ffmpeg` | path of the ffmpeg to use; empty: `ZF_FFMPEG`, `FFMPEG_PATH`, the `ffmpeg-static` package, `PATH`, then the folders winget, Scoop and Homebrew link into | in the user file, when ffmpeg sits somewhere else on this machine |
+| `addons.rtk` | `enabled` (default `false`), `mode` `auto`, `plugin-hook`, `global` or `off` | from briefing item 9; `global` changes every project on the machine |
+| `addons.codegraph` | `enabled` (default `true`), `promptHook` (default `false`, until an eval shows a gain), `telemetry` (default `false`) | when the person declines codegraph or its telemetry |
+| `addons.ffmpeg.enabled` | `auto` (default: only when the project records evidence videos), `true` or `false` | when videos are recorded on a machine without ffmpeg |
+| `addons.mcp.enabled` | `true` (default): add the official MCP servers of the installed stack packs | `false` when the team adds MCP servers by hand |
+| `addons.plugins` | `enabled` (default `true`): install the companion plugins with project scope; `skip`: the ones this project does not want | when the team declines a companion |
+| `addons.cloud.install` | add-ons installed at session start on Claude Code on the web: `rtk`, `codegraph`, `ffmpeg`, `plugins` | when the person works in cloud sessions |
+| `evals.pluginsOff`, `evals.coreRules` | plugins turned off in every arm of an eval run; whether the base rules are injected during runs (default `true`) | only to measure a skill alone; allowed in the user file |
+| `setup.rtk` | the person's answer to installing RTK | written by setup in the user file, so the next setup states it instead of asking |
+
 ## Commands
 
 Take each command from what the project already runs (its scripts, its CI file), so the hooks check the same things the pipeline checks.
@@ -81,6 +126,19 @@ Take each command from what the project already runs (its scripts, its CI file),
 | `changedLines` | list of `{ name, run, files? }` | `{files}` | `[{ "name": "restricted", "run": "pnpm eslint -c eslint.restricted.mjs -f unix {files}", "files": "libs/**/*.ts" }]`: rules the old code does not follow yet, held on the lines the work adds or changes (whitespace-only changes left out). Findings must print as `path:line` (eslint `-f unix`, tsc) or in the stylish layout. The Stop hook runs them after `affectedChecks` pass; `scripts/checks/changed-lines.mjs` runs them by hand or in a pipeline |
 
 These are the defaults for every project. A project's own `commands` overrides them key by key, with `formatFile` and `lintFile` globs relative to that project's `path`; the hooks run the commands of the edited file's project. Leave a key empty (`{}`, `[]` or `""`) when the project has no such tool yet. An empty command is skipped by the hooks; a wrong one blocks every turn until `maxGateAttempts`.
+
+`affectedChecks` runs at the end of every turn that changed files (the Stop hook), so it holds only checks that take seconds: a type check, lint on `{files}`, related story or unit tests. A full build, a Storybook build or a whole test suite goes in `fullCheck`, which runs before a push.
+
+### Commands from several stack packs
+
+Each pack's table gives one command per key, and a project often has several packs (Angular, a workshop, linting). How they combine follows how the config is read:
+
+- **`formatFile` and `lintFile`:** every glob that matches the edited file runs its command, so commands for different globs (`**/*.java` from Spring Boot, `**/*.{ts,html}` from Angular) sit side by side. Two packs that give the same glob a command become one entry that chains them with `&&` in the order they should run (`npx oxlint ... {file} && npx eslint ... {file}` in `lintFile`), because a map holds one command per glob. All `formatFile` commands run before any `lintFile` command.
+- **`affectedChecks`:** a list, so each pack adds its items; the same command for several projects runs once with all their files.
+- **`affectedTests`:** one string per project. Put each pack's command in the `commands` of the project it belongs to (the Flutter app gets `flutter test`, the Angular library its `ng test` or `nx test`), or in a `tagRules` entry for projects that share a tag. Chain two with `&&` only when both apply to the same project; in Nx, `npx nx affected -t test` usually replaces them all.
+- **`fullCheck`:** a list of named items; keep one item per check, named after it, so the report says which one failed.
+
+A project's own `commands` replaces the top-level value of that key whole (it does not merge with it), so a project that needs one more `lintFile` glob repeats the top-level globs it still wants.
 
 ## Projects
 

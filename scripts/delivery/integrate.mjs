@@ -72,7 +72,15 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   const at = worktreeOfBranch(root, base);
   const where = at || main;
   if (tryGit(['status', '--porcelain', '--untracked-files=no'], where)) throw new Error(`Uncommitted changes in ${where}, where ${base} is checked out.`);
-  const original = at ? null : tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], main);
+  // What the main checkout had before the base was checked out there, put back afterwards, on success too: a branch
+  // name, or the commit of a detached HEAD.
+  const originalName = at ? null : tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], main);
+  const original = originalName === 'HEAD' ? tryGit(['rev-parse', 'HEAD'], main) : originalName;
+  const restore = () => {
+    // The delivery branch itself goes after this, so the main checkout stays on the base instead.
+    if (!original || original === base || original === branch) return null;
+    return tryGit(['checkout', '-q', ...(originalName === 'HEAD' ? ['--detach'] : []), original], main) !== null ? original : false;
+  };
   if (!at) git(['checkout', '-q', base], main);
   // The delivery's own work as one commit on top of its start, then picked onto the base: the change since the start,
   // three-way merged with the base as it is now.
@@ -85,9 +93,11 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   } catch (e) {
     tryGit(['cherry-pick', '--abort'], where);
     tryGit(['reset', '-q', '--merge'], where);
-    if (original && original !== base) tryGit(['checkout', '-q', original], main);
+    restore();
     throw new Error(`Integration failed (rebase ${branch} on ${base} first): ${String(e.stderr || e.message).trim().split('\n')[0]}`);
   }
+  const restored = restore();
+  if (restored === false) notes.push(`the main checkout ${main} stays on ${base}: switching back to ${original} failed`);
   // The branch's worktree goes with the branch, now that its work is in the base (finishWorktree checks again that
   // nothing would be lost). The worktree this runs in is marked instead, and a session start an hour or more later removes it.
   let worktree = 'none';
@@ -99,7 +109,7 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   }
   if (!worktreeOfBranch(root, branch)) tryGit(['branch', '-D', branch], root);
   const branchDeleted = !tryGit(['branch', '--list', branch], root);
-  return { ...planned, done: true, at: where, commit: git(['rev-parse', '--short', base], root), branchDeleted, worktree, ...(source ? { worktreePath: source } : {}), ...(worktreeNote ? { worktreeNote } : {}) };
+  return { ...planned, done: true, at: where, commit: git(['rev-parse', '--short', base], root), branchDeleted, worktree, ...(restored ? { restored } : {}), ...(source ? { worktreePath: source } : {}), ...(worktreeNote ? { worktreeNote } : {}) };
 }
 
 if (isMain(import.meta.url)) {

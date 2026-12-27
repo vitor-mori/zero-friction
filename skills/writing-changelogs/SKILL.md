@@ -33,6 +33,8 @@ First, where the project's changelog comes from: `node "${CLAUDE_PLUGIN_ROOT}/sc
 - **files** (changesets, Nx version plans): one change file per user-facing change, with its bump and text.
 - **buffer** or **none**: as below.
 
+Whatever the source, when the project keeps a migration buffer for its consumers (`records.mjs` lists a `migration buffer` item, such as `CHANGES.md`), the consumer-facing entry goes there too, because the generated `CHANGELOG.md` never reaches the consumers' agents.
+
 A library often keeps three texts that look alike but serve different readers, and each is written on its own; never propose merging them:
 
 - **`CHANGELOG.md`:** the project's record, read in the repository; generated from commits or change files where the project does that.
@@ -56,11 +58,11 @@ Migration steps for a breaking change:
 2. Before and after, as short code.
 3. Anything that cannot be migrated mechanically, and what to decide.
 
-A breaking change is written only after the person's OK (base rule 4). The OK covers the entry; no compatibility shim or deprecated alias is added unless the person asks for one.
+A breaking change is written only after the person's OK (base rule 4; `handling-requests` section 4 owns the rule).
 
 Before calling a change breaking, ask whether the thing was ever released: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/published.mjs" <file> [--symbol <name>]` reads the last release tag (`changelog.tagPattern`, such as `{project}@*`). A file or name added since that tag reached nobody yet, so changing it needs no migration entry, only the entry for the addition itself.
 
-Which entries go under Breaking is your call, not a question: decide from what a consumer's code would hit (a removed, renamed or narrowed public name, a changed type they import or implement, a default they rely on) and from `published.mjs`, and say in one line of the report which entries you filed as breaking and why. A type only the library builds and reads (a stream chunk the consumer never constructs) breaks nothing. The person's OK in base rule 4 is for making the break, asked before the code changes; it is not asked again to file the entry, and how to label a change is never a question to them. An entry you would file as breaking that has no OK in the plan (`Decided:`) or the conversation means the break was never agreed: stop and ask that, under base rule 4, before anything else.
+Which entries go under Breaking is your call, not a question: decide from what a consumer's code would hit (a removed, renamed or narrowed public name, a changed type they import or implement, a default they rely on) and from `published.mjs`, and say in one line of the report which entries you filed as breaking and why. A type only the library builds and reads (a stream chunk the consumer never constructs) breaks nothing. An entry you would file as breaking with no OK in the plan (`Decided:`) or the conversation goes back to `handling-requests` section 4 before anything else.
 
 ## 4. Usage skill
 

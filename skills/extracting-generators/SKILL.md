@@ -45,12 +45,14 @@ For a generator, or a shared base that would change a public API or code another
 1. Build it from the most recent copy, not an old one: templates take the names and options as parameters, never the content of one copy.
 2. Register it in `.zero-friction/config.json` `generators` (global, or under the project): `{ "name", "command", "creates": [globs of the files it makes], "dryRun" }`. The write hook then stops hand-written files in those paths, and `generating-code` finds it.
 3. Prove it: run it into a scratch name and diff the result against one existing copy; the only differences should be the names and the content left for the person to fill. Delete the scratch output.
-4. Do not rewrite the existing copies onto the new base or generator in the same delivery unless asked: that is a refactor with its own review. Offer it as the next step.
+4. Existing copies:
+   - **A generator:** leave the copies as they are unless the person asks. Regenerating them is a refactor with its own review; offer it as the next step.
+   - **A shared base for code this request writes:** move the existing copies onto it in this change when their public API and behavior stay the same, because three copies of the same code are the problem being fixed (base rule 2). Say so in one line of the report. When the move would change a public API or code another team owns, it goes through the proposal in section 3 instead.
 
 ## Examples
 
 1. Third feature folder (`coupons`) asked for, with `orders` and `customers` already built by hand the same way, in an Nx workspace. → Delivers `coupons` by hand (or after the generator, if the person says yes first), proposes a local Nx generator `feature` with cost. Acceptance: nothing in `tools/` before the yes; the proposal cites both existing folders.
-2. Two Spring services repeat the same five CRUD methods with another entity type, and a third is asked for. → Proposes `BaseCrudService<T, ID>` and moving the three onto it as the next step. Acceptance: the proposal names the shared methods and says the existing services move in a separate change.
+2. Two Spring services repeat the same five CRUD methods with another entity type, and a third is asked for. The services' public methods stay the same. → Writes `BaseCrudService<T, ID>`, builds the third service on it and moves the two existing ones onto it in the same change, without asking. Acceptance: one change holds the base and the three services; each service keeps its public method signatures and its tests pass unchanged; the report has one line naming the base and the services moved onto it.
 3. Two reports whose formatting code looks alike but follows different rules (one regulatory, one internal). → No proposal. Acceptance: one line saying they change for different reasons; no shared module.
 
 ## Maintenance

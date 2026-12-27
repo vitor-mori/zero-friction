@@ -4,7 +4,7 @@ export const meta = {
   phases: [{ title: 'Implement' }, { title: 'Check' }, { title: 'Review' }, { title: 'Fix' }, { title: 'Finalize' }],
 };
 
-// args: { pluginRoot, delivery, deliveryDir (absolute folder of the plan), blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only' | 'staged', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix) }
+// args: { pluginRoot, delivery, deliveryDir (absolute folder of the plan), blocks: [{ name, dependsOn }], baseBranch, mode: 'pr' | 'branch-only' | 'staged', lenses, parallelReview, maxParallel, branchPrefix (worktree.branchPrefix), size ('large' adds one review per block before the final one) }
 const input = typeof args === 'string' ? JSON.parse(args) : (args || {});
 const { pluginRoot, delivery } = input;
 if (!pluginRoot || !delivery) throw new Error('run-delivery needs args.pluginRoot and args.delivery');
@@ -15,13 +15,23 @@ const mode = input.mode || 'branch-only';
 const MAX_PARALLEL = input.maxParallel >= 1 ? input.maxParallel | 0 : 4;
 const LENSES = input.lenses && input.lenses.length ? input.lenses : ['correctness', 'reuse', 'api-docs', 'project-rules'];
 const dir = `.zero-friction/deliveries/${delivery}`;
-// The plan lives in the checkout the run started from (the main checkout or a linked worktree), not in the block's.
+// The plan lives in the checkout the run started from (the main checkout or a linked worktree, such as an issue's
+// own), not in the block's. Commands that read the plan or the config run there: the main checkout of a project whose
+// default branch was never set up has no config (an issue branch such as DEV-1006 carries it).
 const planDir = input.deliveryDir || '';
-const script = (p) => `node "${pluginRoot}/scripts/${p}"`;
+const planCheckout = planDir ? planDir.replace(/[\\/]\.zero-friction[\\/]deliveries[\\/][^\\/]+[\\/]?$/, '') : '';
+const fromPlan = planCheckout
+  ? `from ${planCheckout} (the checkout that holds the plan)`
+  : `from the checkout that holds the plan (${script('delivery/status.mjs')} --json gives its folder in the "dir" field of ${delivery})`;
+function script(p) { return `node "${pluginRoot}/scripts/${p}"`; }
 // Each implementer runs with isolation: 'worktree' (the plugin's WorktreeCreate hook makes it), so Claude Code
 // names the branch; the implementer reports it and later waves and the assembly use the reported name.
 const branches = {};
 const branchOf = (b) => branches[b] || `${input.branchPrefix || ''}${delivery}-${b}`;
+// The delivery worktree is wherever assemble-delivery made it (<worktree.dir>/delivery-<id>; worktree.dir can be a
+// folder outside the repository, such as C:/Dev/worktrees/{repo}): its absolute path comes from that script's JSON.
+let deliveryWt = '';
+const wtText = () => (deliveryWt ? `the delivery worktree ${deliveryWt}` : 'the delivery worktree (the "worktree" field of assemble-delivery.mjs --json)');
 
 // Dependency waves: a block runs after every block it depends on.
 function waves(list) {
@@ -51,12 +61,24 @@ const BLOCK_REPORT = {
   required: ['status', 'summary', 'pendingDecisions', 'blockFile', 'branch'],
 };
 const STEP_REPORT = { type: 'object', properties: { ok: { type: 'boolean' }, note: { type: 'string' } }, required: ['ok'] };
+const PREPARE_REPORT = {
+  type: 'object',
+  properties: {
+    ok: { type: 'boolean' },
+    note: { type: 'string' },
+    worktree: { type: 'string' },
+    done: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, branch: { type: 'string' } }, required: ['name', 'branch'] } },
+  },
+  required: ['ok'],
+};
 const FIX_REPORT = { ...BLOCK_REPORT, required: ['status', 'summary', 'pendingDecisions', 'blockFile'] };
 const CHECK_REPORT = {
   type: 'object',
   properties: {
     passed: { type: 'boolean' },
     conflict: { type: 'string' },
+    error: { type: 'string' },
+    worktree: { type: 'string' },
     failures: { type: 'array', items: { type: 'object', properties: { command: { type: 'string' }, summary: { type: 'string' } }, required: ['command', 'summary'] } },
   },
   required: ['passed', 'failures'],
@@ -70,6 +92,7 @@ const REVIEW_REPORT = {
   },
   required: ['findings', 'pendingDecisions', 'rulesApplied'],
 };
+const READY_REPORT = { type: 'object', properties: { ready: { type: 'boolean' }, missing: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } }, required: ['ready', 'missing'] };
 const FINAL_REPORT = {
   type: 'object',
   properties: { ok: { type: 'boolean' }, pr: { type: 'string' }, note: { type: 'string' } },
@@ -78,15 +101,16 @@ const FINAL_REPORT = {
 
 function implementPrompt(b) {
   const deps = b.dependsOn.length
-    ? `Your block depends on ${b.dependsOn.join(', ')}. After creating the worktree, merge their branches into it first: ${b.dependsOn.map((d) => `git merge --no-edit ${branchOf(d)}`).join(' && ')}.`
+    ? `Your block depends on ${b.dependsOn.join(', ')}. After creating the worktree, merge their branches into it first: ${b.dependsOn.map((d) => `git merge --no-edit ${branchOf(d)}`).join(' && ')} (a branch that no longer exists is already on the delivery branch your worktree started from: skip it).`
     : '';
   return [
     `Implement block "${b.name}" of delivery ${delivery}. You already run in your own worktree. ${deps}`,
     planDir
       ? `The delivery folder is ${planDir} (the checkout this run started from): read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`
       : `The delivery folder ${dir}/ lives in the checkout this run started from, not in your worktree: ${script('delivery/status.mjs')} --json gives its absolute path in the "dir" field of ${delivery}. Read plan.md and ${b.name}.md there. Write your block state to ${dir}/${b.name}.md inside your worktree.`,
+    `If that block file already says Status: done, change nothing and return its state, with branch taken from its Branch: line.`,
     'Before writing a new file, list the generators (reuse/list-generators.mjs) and run the one that creates that kind of file; answer the plan\'s "Reuse and generation" item for your block in the block file.',
-    'Commit your changes on the worktree branch when the checks pass, with a message in the project\'s convention (skill writing-commit-messages; scripts/commits/commit-convention.mjs message and check).',
+    'Commit your changes on the worktree branch when the checks pass, with a message in the project\'s convention (skill writing-commit-messages; scripts/commits/commit-convention.mjs message and check). Write the branch (git branch --show-current) on the Branch: line of your block file.',
     'Return the JSON report: status, summary (2-3 sentences), pendingDecisions (each with your recommendation; empty when none), blockFile, branch (git branch --show-current), files, publicApiChanged.',
   ].join('\n');
 }
@@ -98,15 +122,27 @@ phase('Implement');
 const failedBlocks = new Set();
 // The delivery branch exists before the first block and is the base new worktrees start from, so every block
 // builds on it (work already on the delivery branch included), not on the remote's base branch. A block that
-// depends on another merges that block's branch itself (implementPrompt).
+// depends on another merges that block's branch itself (implementPrompt). The same step reads which blocks an earlier
+// run already finished (Status: done, with the Branch: they were committed on): a relaunch after a decision does not
+// start those again in new, empty worktrees.
 const prepare = await agent([
-  `Run ${script('delivery/assemble-delivery.mjs')} ${delivery} --prepare --base ${base} --json from the main checkout.`,
-  'Do nothing else. Return the JSON: ok (true when it exited 0), note (its error line otherwise).',
-].join('\n'), { schema: STEP_REPORT, label: 'prepare delivery branch' });
+  `Run ${script('delivery/assemble-delivery.mjs')} ${delivery} --prepare --base ${base} --json ${fromPlan}.`,
+  `Then read the block files (<block>.md) in ${planDir || `the delivery folder ${dir}/ of that checkout`}: for each one whose Status: line is done and whose Branch: line names a branch, give its block name and that branch, but only when \`git rev-parse --verify refs/heads/<branch>\` succeeds there (the session-start sweep removes a block branch whose commits are already on delivery/${delivery}; leave such a block out).`,
+  'Do nothing else. Return the JSON: ok (true when the script exited 0), note (its error line otherwise), worktree (the "worktree" field of its JSON), done (the finished blocks; empty when none).',
+].join('\n'), { schema: PREPARE_REPORT, label: 'prepare delivery branch' });
 if (!prepare || !prepare.ok) log(`delivery branch not prepared (${(prepare && prepare.note) || 'no report'}); blocks start from the base branch`);
+if (prepare && prepare.worktree) deliveryWt = prepare.worktree;
+const finished = new Set();
+for (const d of (prepare && prepare.done) || []) {
+  if (!d || !d.branch || !blocks.some((b) => b.name === d.name)) continue;
+  branches[d.name] = d.branch;
+  finished.add(d.name);
+  result.blocks.push({ name: d.name, status: 'done', summary: `done in an earlier run, on ${d.branch}`, files: [], publicApiChanged: false });
+}
 for (const wave of waves(blocks)) {
-  const runnable = wave.filter((b) => !b.dependsOn.some((d) => failedBlocks.has(d)));
-  for (const b of wave) if (!runnable.includes(b)) { failedBlocks.add(b.name); result.blocks.push({ name: b.name, status: 'skipped', summary: 'a block it depends on did not finish' }); }
+  const todo = wave.filter((b) => !finished.has(b.name));
+  const runnable = todo.filter((b) => !b.dependsOn.some((d) => failedBlocks.has(d)));
+  for (const b of todo) if (!runnable.includes(b)) { failedBlocks.add(b.name); result.blocks.push({ name: b.name, status: 'skipped', summary: 'a block it depends on did not finish' }); }
   // At most maxParallel implementers at once (orchestration.maxParallel); a larger wave runs in slices.
   const reports = [];
   for (let i = 0; i < runnable.length; i += MAX_PARALLEL) {
@@ -137,38 +173,52 @@ phase('Check');
 const assembleCmd = `${script('delivery/assemble-delivery.mjs')} ${delivery} --branches ${blocks.map((b) => branchOf(b.name)).join(',')} --base ${base} --json`;
 const checkPrompt = (again) => [
   `Run the end-of-delivery checks for delivery ${delivery}${again ? ' again, after the fix round' : ''}.`,
-  again ? '' : `0. Copy the block states the implementers wrote in their worktrees: ${script('delivery/merge-block-states.mjs')} ${delivery}.`,
-  again ? '' : `1. Assemble the delivery branch: ${assembleCmd}. If it reports a conflict, return passed=false with conflict set to the files and stop.`,
-  `2. In the worktree .claude/worktrees/delivery-${delivery}, list the files changed against ${base}; for each one run ${script('config/config.mjs')} for <file> (from the main checkout) to get the commands of its project, then run each distinct affectedChecks command once with {files} replaced by that project's changed files, and each distinct affectedTests command the same way.`,
+  again ? '' : `0. Copy the block states the implementers wrote in their worktrees: ${script('delivery/merge-block-states.mjs')} ${delivery}, ${fromPlan}.`,
+  again ? '' : `1. Assemble the delivery branch: ${assembleCmd}, ${fromPlan}. Its "worktree" field is the delivery worktree. If it exits non-zero, stop there and return passed=false: with a "conflict" in its JSON, conflict set to the branch and the files; with "failed" (a merge that failed without a conflict), error set to its branch and the first line of its error; with no JSON, error set to the first line it printed.`,
+  `2. In ${wtText()}, run ${script('checks/affected.mjs')} --root "<that worktree>" --base ${base} --json: it lists each affected check and test command of the changed files' projects, with the files filled in ("run"). Run each "run" from that worktree.`,
   `3. Run ${script('delivery/close-plan.mjs')} --check inside that worktree.`,
-  'Do not fix anything. Return the JSON: passed, failures (command and a two-line summary of each failure).',
+  'Do not fix anything. Return the JSON: passed, worktree (the delivery worktree\'s absolute path), failures (command and a two-line summary of each failure).',
 ].filter(Boolean).join('\n');
 let check = await agent(checkPrompt(false), { schema: CHECK_REPORT, label: 'check' });
 if (!check) check = { passed: false, failures: [{ command: 'check', summary: 'the check agent stopped without a report' }] };
-if (check.conflict) {
+if (check.worktree) deliveryWt = check.worktree;
+// The assembly stops the run on a conflict or on a merge that failed without one (assemble-delivery.mjs "failed":
+// untracked files in the way, a hook, a lock); a failed check with neither field and no failure listed is one too.
+if (check.conflict || check.error || (!check.passed && !(check.failures || []).length)) {
   result.status = 'failed';
-  result.findings.push({ severity: 'blocker', problem: `merge conflict between blocks: ${check.conflict}` });
+  result.findings.push({ severity: 'blocker', problem: check.conflict ? `merge conflict between blocks: ${check.conflict}` : `the delivery branch could not be assembled: ${check.error || 'the check failed without saying why'}` });
   return result;
 }
 
 // ---- Review ----
 phase('Review');
-const reviewPrompt = (lenses) => [
+const reviewPrompt = (lenses, range = `${base}...delivery/${delivery}`, what = `branch delivery/${delivery}`) => [
   'You are the zero-friction reviewer; you are read-only.',
-  `Review branch delivery/${delivery} against ${base} (git diff ${base}...delivery/${delivery}) with these lenses: ${lenses.join(', ')}.`,
-  `The plan is ${dir}/plan.md; the specs it lists say what is right.`,
-  'For the project-rules lens, read the SKILL.md files that config.mjs for <file> lists in skillFiles for each touched file.',
+  `Review ${what} against ${base} (git diff ${range}) with these lenses: ${lenses.join(', ')}.`,
+  `The branch's checkout is ${wtText()}: run the review scripts there.`,
+  `The plan is ${planDir ? `${planDir}/plan.md` : `${dir}/plan.md`}; the specs it lists say what is right.`,
+  'For the project-rules lens, read the SKILL.md files that config.mjs for <file> (run in that checkout) lists in skillFiles for each touched file.',
   'Return the JSON: findings (severity blocker or suggestion, file, problem, fix), pendingDecisions (only what the person must decide) and rulesApplied (the skills you read).',
 ].join('\n');
-const reviews = input.parallelReview
-  ? await Promise.all(LENSES.map((l) => agent(reviewPrompt([l]), { schema: REVIEW_REPORT, label: `review ${l}`, agentType: 'zero-friction:reviewer' })))
-  : [await agent(reviewPrompt(LENSES), { schema: REVIEW_REPORT, label: 'review', agentType: 'zero-friction:reviewer' })];
-for (const r of reviews) {
-  if (!r) continue;
+const addReview = (r) => {
+  if (!r) return;
   result.findings.push(...(r.findings || []));
   for (const x of r.rulesApplied || []) if (!result.rulesApplied.includes(x)) result.rulesApplied.push(x);
   for (const d of r.pendingDecisions || []) result.decisions.push({ block: 'review', decision: d });
+};
+// A large delivery (reviewing: "one reviewer per block, then a final one") gets a review of each block's own branch
+// first, in parallel, with the lenses that judge a block alone; the final review then looks at the whole.
+// At most maxParallel of them at once, as in the Implement phase.
+if (input.size === 'large' && blocks.length > 1) {
+  for (let i = 0; i < blocks.length; i += MAX_PARALLEL) {
+    const per = await Promise.all(blocks.slice(i, i + MAX_PARALLEL).map((b) => agent(reviewPrompt(['correctness', 'project-rules'], `${base}...${branchOf(b.name)}`, `block ${b.name} (branch ${branchOf(b.name)})`), { schema: REVIEW_REPORT, label: `review block ${b.name}`, agentType: 'zero-friction:reviewer' })));
+    per.forEach(addReview);
+  }
 }
+const reviews = input.parallelReview
+  ? await Promise.all(LENSES.map((l) => agent(reviewPrompt([l]), { schema: REVIEW_REPORT, label: `review ${l}`, agentType: 'zero-friction:reviewer' })))
+  : [await agent(reviewPrompt(LENSES), { schema: REVIEW_REPORT, label: 'review', agentType: 'zero-friction:reviewer' })];
+reviews.forEach(addReview);
 if (result.decisions.length) {
   result.status = 'needs-decision';
   return result;
@@ -178,39 +228,78 @@ if (result.decisions.length) {
 const blockers = result.findings.filter((f) => f.severity === 'blocker');
 if (!check.passed || blockers.length) {
   phase('Fix');
+  // Not agentType 'zero-friction:implementer': that agent declares isolation: worktree, so it would start in a new,
+  // empty worktree and the write guard would keep it out of the delivery worktree it must fix. Its edits are checked
+  // by the "check again" step and, for review blockers, by the second review below.
   const fixed = await agent([
     `You are the zero-friction implementer fixing delivery ${delivery}. Read ${pluginRoot}/agents/implementer.md for the rules.`,
-    `Work in the worktree .claude/worktrees/delivery-${delivery} (branch delivery/${delivery}) and commit there.`,
+    `Work in ${wtText()} (branch delivery/${delivery}) and commit there.`,
     check.passed ? '' : `Failing checks:\n${check.failures.map((f) => `- ${f.command}: ${f.summary}`).join('\n')}`,
     blockers.length ? `Review blockers:\n${blockers.map((f) => `- ${f.file || ''} ${f.problem} → ${f.fix || ''}`).join('\n')}` : '',
     'Fix only these. If a fix needs the person, return it as a pending decision.',
-    'Return the JSON report: status, summary, pendingDecisions, blockFile (use plan.md), files.',
+    'Return the JSON report: status (done only when every item above is fixed and committed), summary, pendingDecisions, blockFile (use plan.md), files.',
   ].filter(Boolean).join('\n'), { schema: FIX_REPORT, label: 'fix' });
   for (const d of (fixed && fixed.pendingDecisions) || []) result.decisions.push({ block: 'fix', decision: d });
   if (result.decisions.length) { result.status = 'needs-decision'; return result; }
-  check = (await agent(checkPrompt(true), { schema: CHECK_REPORT, label: 'check again' })) || { passed: false, failures: [] };
+  if (!fixed || fixed.status !== 'done') {
+    result.status = 'failed';
+    result.findings.push({ severity: 'blocker', problem: `the fix round did not finish: ${(fixed && fixed.summary) || 'the agent stopped without a report'}` });
+    return result;
+  }
+  check = (await agent(checkPrompt(true), { schema: CHECK_REPORT, label: 'check again' })) || { passed: false, failures: [{ command: 'check', summary: 'the check agent stopped without a report' }] };
   if (!check.passed) {
     result.status = 'failed';
     result.findings.push(...check.failures.map((f) => ({ severity: 'blocker', problem: `${f.command}: ${f.summary}` })));
     return result;
   }
-  result.findings = result.findings.filter((f) => f.severity !== 'blocker');
+  // A blocker counts as fixed only when a reviewer reads the fix: the fix agent's own word is not enough.
+  if (blockers.length) {
+    const again = await agent([
+      reviewPrompt(LENSES),
+      `This is a second look after the fix round. Check only whether these blockers are fixed; report each one still open as a blocker again, and a new blocker only when the fix caused it:\n${blockers.map((f) => `- ${f.file || ''} ${f.problem}`).join('\n')}`,
+    ].join('\n'), { schema: REVIEW_REPORT, label: 'review again', agentType: 'zero-friction:reviewer' });
+    const open = again ? (again.findings || []).filter((f) => f.severity === 'blocker') : blockers;
+    result.findings = [...result.findings.filter((f) => f.severity !== 'blocker'), ...open];
+    for (const d of (again && again.pendingDecisions) || []) result.decisions.push({ block: 'review', decision: d });
+    if (result.decisions.length) { result.status = 'needs-decision'; return result; }
+    if (open.length) { result.status = 'failed'; return result; }
+  }
 }
 
 // The final review is recorded in the plan, so ready.mjs and push.mjs know it ran (a delivery was once called ready
 // with no review of the whole).
-await agent([
+const recorded = await agent([
   `Run: ${script('delivery/ready.mjs')} reviewed ${delivery} --by run-delivery --findings ${result.findings.length}${planDir ? ` --dir "${planDir}"` : ''}`,
-  'Run it from the checkout that holds the plan. Change nothing else. Return the JSON: ok, note (one line when it failed).',
+  `Run it ${fromPlan}. Change nothing else. Return the JSON: ok, note (one line when it failed).`,
 ].join('\n'), { schema: STEP_REPORT, label: 'record review' });
+if (!recorded || !recorded.ok) {
+  result.status = 'failed';
+  result.findings.push({ severity: 'blocker', problem: `the final review could not be recorded in the plan: ${(recorded && recorded.note) || 'no report'}` });
+  return result;
+}
 
 // ---- Finalize ----
 phase('Finalize');
 result.branch = `delivery/${delivery}`;
 if (mode === 'pr') {
+  // push.mjs refuses a branch whose delivery is not ready, and what is still missing then (the manual test list,
+  // evidence) is filled by the main session with the person after this run (handling-requests). So the run asks
+  // ready.mjs first and, while it is not ready, returns what is missing and opens no PR; delivering opens it later.
+  // ready.mjs reads the changed files, records, new units and the full check of the tree it runs in: the delivery
+  // worktree, not the plan's checkout; --dir points it at the plan (and the evidence beside it).
+  const ready = await agent([
+    `Run inside ${wtText()}: ${script('delivery/ready.mjs')} ${delivery} --json --dir "${planDir || `<the absolute delivery folder ${dir}, from ${script('delivery/status.mjs')} --json "dir">`}". Change nothing.`,
+    'Return the JSON: ready (true when it exited 0), missing (one line per item it lists as missing or to check; empty when ready), note (one line when it could not run).',
+  ].join('\n'), { schema: READY_REPORT, label: 'ready' });
+  if (!ready || !ready.ready) {
+    result.status = 'ready-for-evidence';
+    result.missing = (ready && ready.missing && ready.missing.length) ? ready.missing : [(ready && ready.note) || 'ready.mjs did not report'];
+    log(`delivery ${delivery} on ${result.branch}: ${result.missing.length} item(s) before the PR`);
+    return result;
+  }
   const fin = await agent([
-    `Open the pull request for delivery ${delivery}. Follow step 3 of ${pluginRoot}/skills/delivering/SKILL.md and the reference for the git host in .zero-friction/config.json (gitHost).`,
-    `Check out delivery/${delivery}, push it with node ${pluginRoot}/scripts/delivery/push.mjs (never git push directly; it runs the checks a branch must pass and the project's own push command), and open one PR into ${base} with a short summary from ${dir}/plan.md and the issue key when there is one.`,
+    `Open the pull request for delivery ${delivery}. Follow step 3 of ${pluginRoot}/skills/delivering/SKILL.md and the reference for the git host that \`${script('config/config.mjs')} get gitHost\` gives (run it ${fromPlan}).`,
+    `In ${wtText()} (branch delivery/${delivery}), push it with ${script('delivery/push.mjs')} (never git push directly; it runs the checks a branch must pass and the project's own push command), and open one PR into ${base} with a short summary from ${planDir ? `${planDir}/plan.md` : `${dir}/plan.md`} and the issue key when there is one.`,
     'Do not merge and do not watch the pipeline; the main session does that with the person.',
     'Return the JSON: ok, pr (the URL), note (one line when something failed).',
   ].join('\n'), { schema: FINAL_REPORT, label: 'open PR' });
@@ -220,7 +309,7 @@ if (mode === 'pr') {
   // The person asked for the work on the branch the session is on, staged, with no commit and no PR: the blocks
   // still ran isolated, checked and reviewed; only the result lands as staged changes for them to test.
   const fin = await agent([
-    `Bring delivery ${delivery} into the checkout this session works in${planDir ? ` (${planDir.replace(/[\\/]\.zero-friction[\\/]deliveries[\\/][^\\/]+[\\/]?$/, '')})` : ''} as staged changes, with no commit and no PR: the person asked for the work on the current branch.`,
+    `Bring delivery ${delivery} into the checkout this session works in${planCheckout ? ` (${planCheckout})` : ''} as staged changes, with no commit and no PR: the person asked for the work on the current branch.`,
     `In that checkout run: git diff --binary ${base}...delivery/${delivery} | git apply --index --3way. On a conflict, stop and return ok=false with the files in note; do not resolve it.`,
     'Do not commit, push or open a PR. Return the JSON: ok, note (one line when something failed).',
   ].join('\n'), { schema: FINAL_REPORT, label: 'stage' });

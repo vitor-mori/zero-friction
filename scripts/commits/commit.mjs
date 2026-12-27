@@ -39,6 +39,18 @@ export function planCommit(root, config, message, { amend = 'auto' } = {}) {
   return { action, errors, landing: r.settings.landing, commits: commits.length, notes };
 }
 
+// Whether `squash` may join the branch's commits: { ok, base, commits, head, problem }. It refuses with something
+// staged (it would go into the joined commit unseen) and with fewer than two commits of the branch's own (nothing to
+// join; a reset onto a wrong base would only rewrite the message).
+export function squashPlan(root, config) {
+  const { base, commits } = branchCommits(root, config);
+  const head = tryGit(['rev-parse', 'HEAD'], root);
+  if (!base) return { ok: false, base, commits, head, problem: 'No base to squash onto (no recorded start and gitHost.baseBranch not found).' };
+  if (tryGit(['diff', '--cached', '--quiet'], root) === null) return { ok: false, base, commits, head, problem: 'Staged changes differ from HEAD: commit or unstage them first, so the joined commit holds only the branch\'s commits.' };
+  if (commits.length < 2) return { ok: false, base, commits, head, problem: `The branch has ${commits.length} commit(s) of its own since ${base.slice(0, 8)}: nothing to join.` };
+  return { ok: true, base, commits, head };
+}
+
 export function gateSingle(root, config) {
   const landing = resolve(root, config).settings.landing;
   if (landing !== 'single') return null;
@@ -60,17 +72,20 @@ if (isMain(import.meta.url)) {
   if (!file || !fs.existsSync(file)) { console.error('Usage: commit.mjs [squash] --file <message file> [--amend auto|yes|no] [--dry-run] [--json] | count'); process.exit(2); }
   const message = fs.readFileSync(file, 'utf8');
   if (_[0] === 'squash') {
-    const { base, commits } = branchCommits(root, config);
-    if (!base) { console.error('No base to squash onto (no recorded start and gitHost.baseBranch not found).'); process.exit(1); }
+    const p = squashPlan(root, config);
+    if (!p.ok) { console.error(p.problem); process.exit(1); }
+    const { base, commits, head } = p;
     const r = resolve(root, config);
     const errors = checkMessage(message, { convention: r.convention, settings: r.settings, scopes: scopesFor(config, r) });
     if (errors.length) { console.error(errors.map((e) => `- ${e}`).join('\n')); process.exit(1); }
-    if (flags['dry-run']) { say({ squash: commits.length, base }, `Would join ${commits.length} commit(s) since ${base.slice(0, 8)} into one.`); process.exit(0); }
+    if (flags['dry-run']) { say({ squash: commits.length, base, head }, `Would join ${commits.length} commit(s) since ${base.slice(0, 8)} into one.`); process.exit(0); }
     if (tryGit(['reset', '--soft', base], root) === null) { console.error('git reset --soft failed.'); process.exit(3); }
+    // git sets ORIG_HEAD to the tip before the reset: the way back while nothing else moved it.
+    const back = `git reset --soft ${head}`;
     const c = sh(`git commit -F ${shellQuote(file)}`, root);
     process.stdout.write(c.output);
-    if (!c.ok) { console.error('The commit failed; the changes stay staged. Read the hook output above.'); process.exit(3); }
-    console.log(`Joined ${commits.length} commit(s) into one. The published branch needs a push with --force (push.mjs --force).`);
+    if (!c.ok) { console.error(`The commit failed; the changes stay staged. Read the hook output above. The commits before the squash end at ${head} (ORIG_HEAD): ${back} brings them back.`); process.exit(3); }
+    console.log(`Joined ${commits.length} commit(s) into one. The published branch needs a push with --force (push.mjs --force). The commits before the squash end at ${head} (ORIG_HEAD); ${back} brings them back.`);
     process.exit(0);
   }
   const amend = ['auto', 'yes', 'no'].includes(flags.amend) ? flags.amend : 'auto';

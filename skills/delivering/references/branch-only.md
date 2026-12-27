@@ -24,7 +24,7 @@ Without `--confirm` it only prints what it would do: only the delivery's own com
 
 ## 4. Ask for the OK
 
-One message: the branch, what changes in one or two lines, the preview from step 3, the History rows that will be added, the evidence files and where they will be attached, and numbered questions only when needed. The integration waits for the OK because it changes the shared branch.
+One message, as SKILL.md step 6 says (for a visible change, the running servers and the "Manual test" list), with the branch in place of the PR: what changes in one or two lines, the preview from step 3, the History rows that will be added, the evidence files and where they will be attached, and numbered questions only when needed. The integration waits for the OK because it changes the shared branch.
 
 ## 5. History, close the plan, integrate
 
@@ -32,7 +32,7 @@ After the OK:
 
 1. SKILL.md step 7 on `delivery/<id>`: evidence attached (to the tracker issue; with no tracker there is no PR, so say in one line that the local evidence goes away with the plan unless `paths.evidence` keeps it), `close-plan.mjs <id> --json`, History rows into the specs, commit.
 2. If the base moved, rebase `delivery/<id>` on it and run step 2 again.
-3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`. It refuses while the branch's worktree has uncommitted or untracked files, then removes that worktree and the branch; when the session runs inside it, it marks it finished instead (a session start an hour or more later removes it). A worktree it keeps is named with the reason: fix that, then `wt.mjs finish <name>`.
+3. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/integrate.mjs" delivery/<id> --base <base> --message "<commit message>" --confirm`. It refuses while the branch's worktree has uncommitted or untracked files, then removes that worktree and the branch. A worktree it keeps is named with the reason: fix that, then SKILL.md step 9 removes it.
 4. integrate.mjs never pushes. Push the base only when the OK covered pushing (ask in step 4 when unsure).
 
 Verify: `git log <base> -1` is one squash commit with the message, or, after an `amend`, the base still has one commit of its own (`commit.mjs count` from its checkout); `git branch --list delivery/<id>` prints nothing. An amended base that was published needs `push.mjs --force` from its checkout, only when the OK covered pushing.

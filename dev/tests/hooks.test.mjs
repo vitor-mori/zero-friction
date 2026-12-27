@@ -86,7 +86,11 @@ test('session start sweeps old clean worktrees made by worktree-create, keeps re
   const old = add('old'); const dirty = add('dirty'); const recent = add('recent');
   fs.writeFileSync(path.join(dirty, 'x.txt'), 'wip');
   const past = (Date.now() - 7 * 3600e3) / 1000;
-  for (const wt of [old, dirty]) { fs.utimesSync(path.join(wt, '.zf-slot'), past, past); fs.utimesSync(wt, past, past); }
+  for (const wt of [old, dirty]) {
+    fs.utimesSync(path.join(wt, '.zf-slot'), past, past); fs.utimesSync(wt, past, past);
+    const gitdir = git(wt, 'rev-parse', '--absolute-git-dir');
+    for (const f of ['logs/HEAD', 'HEAD', 'index']) if (fs.existsSync(path.join(gitdir, f))) fs.utimesSync(path.join(gitdir, f), past, past);
+  }
   assert.deepEqual(sweepWorktrees(root), ['old']);
   assert.ok(!fs.existsSync(old)); assert.ok(fs.existsSync(dirty)); assert.ok(fs.existsSync(recent));
 });
@@ -499,7 +503,7 @@ test('known failures: the record matches the same error from another worktree pa
   const { errorLines, addKnown, classify, readKnown, storeFile } = await import('../../scripts/checks/known-failures.mjs');
   const root = repo({});
   const out = (r) => `error TS6305: Output file '${r}/dist/out-tsc/bosons/tokens.d.ts' has not been built.\n> nx run figma:typecheck took 3.2s\n- figma-export:typecheck\n`;
-  assert.deepEqual(errorLines(out(root), root), ["error TS<n>: Output file '<root>/dist/out-tsc/bosons/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
+  assert.deepEqual(errorLines(out(root), root), ["error TS6305: Output file '<root>/dist/out-tsc/bosons/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
   const rec = addKnown(root, { check: 'nx affected -t typecheck', output: out(root), reason: 'fix apart', days: 90 });
   const days = (Date.parse(rec.expires) - Date.parse(rec.since)) / 86400000;
   assert.equal(days, 30, 'capped at 30 days');

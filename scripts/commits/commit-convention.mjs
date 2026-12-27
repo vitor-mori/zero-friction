@@ -137,7 +137,7 @@ export function settingsOf(config = {}) {
     scopeList: Array.isArray(c.scopeList) ? c.scopeList : [],
     projectScopes: ['none', 'libraries', 'all'].includes(c.projectScopes) ? c.projectScopes : 'none',
     requireScope: c.requireScope === true,
-    maxHeader: Number.isInteger(c.maxHeader) && c.maxHeader > 20 ? c.maxHeader : 100,
+    maxHeader: Number.isInteger(c.maxHeader) && c.maxHeader >= 20 ? c.maxHeader : 100,
     issueKey: ['footer', 'subject', 'scope', 'none'].includes(c.issueKey) ? c.issueKey : 'footer',
     issueFooter: typeof c.issueFooter === 'string' && c.issueFooter ? c.issueFooter : 'Refs',
     language: typeof c.language === 'string' ? c.language : '',

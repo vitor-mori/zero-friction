@@ -27,7 +27,7 @@ Before any run, agree with the person (one numbered question, with your recommen
 
 What to measure, by piece:
 
-- **Plugin:** cases in `evals/cases/` from real requests. Example: "change the button's default color" is small: no worktree, no new spec file, one History line, under N tokens.
+- **Plugin:** cases in `dev/evals/cases/` from real requests. Example: "change the button's default color" is small: no worktree, no new spec file, one History line, under N tokens.
 - **Skill:** new version against the previous one, plus trigger cases: requests that should load the skill and near misses that should not.
 - **MCP server:** real questions with verifiable answers; accuracy, number of tool calls and tokens.
 
@@ -53,24 +53,21 @@ Run the current version (or no plugin) in the same harness and with the same mod
 
 From the EDD of the particles form editor MCP (DEV-1006), which measured with Haiku subagents for weeks, and from current practice:
 
-- **Measure the model that serves the product.** A tool description that helps one model can hurt another; use the cheap model for a first look and the production model, pinned, for the decision. A round on a moving name (`gemini-flash-latest`, `haiku`) cannot be compared with a later one.
+- **Measure the model that serves the product, pinned.** A tool description that helps one model can hurt another; use the cheap model for a first look and the production model for the decision. Pin it by exact version id: a round on a moving name (`latest`, `gemini-flash-latest`, `haiku`) cannot be compared with a later one.
+- **Same harness** for baseline and comparison (step 4).
 - **A plain API loop, not agent subagents,** for MCP generations: subagents carry the harness's prompt and whatever plugins the person has installed (DEV-1006 found one plugin injecting its rules into every generator until it was removed), cost more, and measure the harness along with the tools.
 - **Scripted user turns, not a simulated user,** for anything that decides: a model playing the user adds its own errors and variance. Keep simulated users for exploring.
-- **The noise floor first:** run the baseline twice; a difference smaller than the gap between those two rounds is noise. With 3 runs per case a pass rate swings by tens of points; decide with 5 to 10, over all cases at once (paired comparison), not case by case.
-
+- **"Not worse" is set before running (step 2), above the noise floor.** Run the baseline twice; a difference smaller than the gap between those two rounds is noise. With 3 runs per case a pass rate swings by tens of points: 3 are fine for a first look, and a decision takes 5 to 10 generations per case, comparing median and range over all cases at once (paired comparison), not case by case.
 - **Two layers.** Model-free tests with scenarios described by meaning; and model-based runs with context-free generators, a judge that executes the scenario, and a negative control: a known good reference passes and a known bad one fails, or the judge is not trusted.
 - **Record every round:** date, model, commit, uncommitted local changes, and the comparison with the baseline.
-- **Pin the model** by exact version id, never an alias like `latest`, so two rounds use the same model.
-- **Same harness** for baseline and comparison.
-- **"Not worse" defined before running**, with 5 to 10 generations per case for comparisons, comparing median and range. Three runs are fine for a first look; decisions need more.
-- **One cut per round.**
+- **One cut per round** (step 5).
 - **Text or tools the model reads change only with a measurement.** A blocking check is only for a verifiable defect; everything else is a suggestion.
-- **One held-out case** (see step 3).
+- **One held-out case, never tuned against** (step 3).
 - **Batch by script with direct API calls** when you need many generations of one prompt or tool answer; it is cheaper and steadier than subagents. Prompt caching of the tools and system prompt (the runner marks them) cuts repeated input; single-step calls such as a judge can also go through the Batch API at half price. Whole-plugin behavior (skills firing, hooks, files written) runs through `claude plugin eval`, a project skill through `skill-evals.mjs`.
 - **Executable checks before a model judge,** and a judge only after it passes several known good and known bad references, not one of each.
 - **Tune on known cases, decide on new ones:** cases tuned until they pass stop telling whether the next document works; add cases from new real requests each few rounds.
 
-Keep the round records in a run log next to the cases (for example `evals/runs.md`), one table row per round.
+The rounds themselves (transcripts, outputs, grades) stay in the work folder, never in the repository. Only a summary with one row per round may be committed: `dev/evals/RESULTS.md` in this plugin, or a file the project chose next to its cases.
 
 ## Report
 
@@ -79,7 +76,7 @@ To the person: the bar, the baseline, the best round, and what still fails, in a
 ## How to verify
 
 - The bar and budget were written before the first run.
-- Every round in the log has date, model id, commit and comparison.
+- Every round in the summary has date, model id, commit and comparison.
 - The negative control behaves as expected in each model-graded round.
 - The held-out case was run and reported separately.
 

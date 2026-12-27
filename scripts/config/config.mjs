@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, configFor, originOf, PLUGIN_ROOT, PROJECT_ONLY, userConfigFile, projectConfigFile } from '../lib/config.mjs';
+import { loadConfig, configFor, originOf, PLUGIN_ROOT, PROJECT_ONLY, userConfigFile, projectConfigFile, userIgnoredKeys, userMaySet } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { validate } from '../lib/schema.mjs';
 
@@ -33,16 +33,19 @@ export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
   const errors = validate(schema, raw);
   const warnings = [];
   if (layer === 'user') {
-    for (const k of Object.keys(raw)) if (PROJECT_ONLY.includes(k)) warnings.push(`${k} describes one project and is ignored in the user file; set it in the project's .zero-friction/config.json`);
+    // worktree.dir is read from the user file (lib/config.mjs USER_ALLOWED): only the other keys are named.
+    for (const k of userIgnoredKeys(raw)) warnings.push(`${k} describes one project or a team rule and is ignored in the user file; set it in the project's .zero-friction/config.json`);
     return { errors, warnings };
   }
   // An empty string in the project file hides the person's own value: omit the key to inherit it.
+  // An empty worktree.dir is the exception: it inherits (lib/config.mjs composeConfig).
   for (const [k, v] of Object.entries(userRaw || {})) {
     if (PROJECT_ONLY.includes(k) || !v || typeof v !== 'object') continue;
     for (const [sub, uv] of Object.entries(v)) if (raw[k]?.[sub] === '' && uv !== '') warnings.push(`${k}.${sub} is empty in the project file, which hides your user value ${JSON.stringify(uv)}; remove the key to inherit it`);
   }
   if (raw.paths?.deliveries && raw.paths.deliveries.replace(/\/+$/, '') !== '.zero-friction/deliveries') warnings.push(`paths.deliveries is no longer read; plans always live in .zero-friction/deliveries (${raw.paths.deliveries} is ignored)`);
   if (raw.projectType) warnings.push('projectType is an older field; projects[].type replaces it');
+  if (raw.tracker?.project !== undefined) warnings.push('tracker.project is not read; tracker.issuePattern names the issue keys (remove the key)');
   if (raw.orchestration?.workflowMinBlocks !== undefined || raw.orchestration?.workflowMinRequests !== undefined) warnings.push('orchestration.workflowMinBlocks/workflowMinRequests are older fields; they are read as mode "auto" with minIndependentBlocks');
   if (typeof raw.commands?.fullCheck === 'string') warnings.push('commands.fullCheck is one string; a list of { name, run } lets each check be reported by name');
   if (raw.designSystem?.source || raw.designSystem?.tokensFile) warnings.push('designSystem.source/tokensFile are older fields; designSystem.sources replaces them');
@@ -99,7 +102,7 @@ if (isMain(import.meta.url)) {
     if (!arg || (cmd === 'set' && value === undefined) || flags.user === flags.project) { console.error(`Usage: config.mjs ${cmd} <key>${cmd === 'set' ? ' <value>' : ''} --user|--project`); process.exit(2); }
     const top = arg.split('.')[0];
     // worktree.dir is where this machine keeps worktrees: the one worktree key the user file holds (lib/config.mjs).
-    if (flags.user && PROJECT_ONLY.includes(top) && arg !== 'worktree.dir') { console.error(`${top} describes one project and is read only from the project file; use --project.`); process.exit(1); }
+    if (flags.user && !userMaySet(arg)) { console.error(`${PROJECT_ONLY.includes(top) ? top : arg} describes one project or a team rule and is read only from the project file; use --project.`); process.exit(1); }
     let file;
     if (flags.user) file = userConfigFile();
     else {
@@ -143,7 +146,7 @@ if (isMain(import.meta.url)) {
     // the plugin's copy, so the session reads the generic part there before editing.
     try {
       const { outdatedPacks } = await import('../setup/install-stack-skills.mjs');
-      const old = outdatedPacks(root).filter((o) => r.stackSkills.includes(o.skill));
+      const old = outdatedPacks(root, { config }).filter((o) => r.stackSkills.includes(o.skill));
       if (old.length) r.outdatedSkills = old.map((o) => ({ skill: o.skill, pluginCopy: path.join(PLUGIN_ROOT, 'stacks', o.pack, 'SKILL.md'), note: 'older than the plugin pack: read the plugin copy for the generic part, and the installed packages for versions' }));
     } catch {}
     print(r);

@@ -1,6 +1,6 @@
 ---
 name: planning-deliveries
-description: Writes the temporary plan of a medium or large delivery, or of a batch of small requests, in .zero-friction/deliveries/<id>/ (plan.md plus one <block>.md per block), with blocks that declare their files, interfaces and dependencies so independent blocks can run in parallel in run-delivery. Also merges block states into the plan and, with the person's yes, mirrors the items in one tracker issue. Use after the specs are settled for a medium or large request, when a batch goes to run-delivery, or when the person asks for a plan, tasks or a breakdown. Not for a single small request (no plan), not for specs or decisions, and not for closing a delivery (use delivering).
+description: Writes the temporary plan of a medium or large delivery, or of a batch of small requests, in .zero-friction/deliveries/[id]/ (plan.md plus one file per block), with blocks that declare their files, interfaces and dependencies so independent blocks can run in parallel in run-delivery. Also merges block states into the plan and, with the person's yes, mirrors the items in one tracker issue. Use after the specs are settled for a medium or large request, when a batch goes to run-delivery, or when the person asks for a plan, tasks or a breakdown. Not for a single small request (no plan), not for specs or decisions, and not for closing a delivery (use delivering).
 ---
 
 # Planning deliveries
@@ -9,7 +9,7 @@ One plan per delivery, not one file per ticket. The plan lists what will be done
 
 ## 1. Pick the id and create the folder
 
-The id is the tracker issue key when the work has one (`PRT-123`), otherwise a short kebab-case name of the change (`outline-border`). It names the folder and the branch `delivery/<id>`.
+The id is the tracker issue key when the work has one (`PRT-123`), otherwise a short kebab-case name of the change (`outline-border`). It names the folder and the delivery branch: `delivery/<id>`, always so when the `run-delivery` workflow runs it. Only a delivery run in the main session, with no workflow, may use the issue branch itself (`DEV-1006`, with `worktree.branchPrefix` when the config sets one) when the session already works in that issue's worktree, which `push.mjs` treats as the same delivery.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --decisions 0012-shared-border.md --blocks shared-border,select --reason "<why, in one line>"
@@ -55,7 +55,7 @@ For a batch of small requests, each request is one block, usually with `Depends 
 Then decide where the blocks run, from `orchestration` (`config.mjs get orchestration`):
 
 - Run-delivery or the main session: the rules (`orchestration.mode` and the `auto` conditions) are in one place, [handling-requests, "Main session or run-delivery"](../handling-requests/SKILL.md#main-session-or-run-delivery). Apply them to the blocks you just drew.
-- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the expected size in the plan's State line ("3 blocks, about N agent runs"), and if the work grows past `tokenBudget` or the appetite written in the plan, stop and ask whether to cut scope instead of growing the delivery.
+- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the expected size in the State section's Summary ("3 blocks, about N agent runs"), and if the work grows past `orchestration.tokenBudget`, stop and ask whether to cut scope instead of growing the delivery.
 - Every decision the person has to make is asked and recorded (step 4) before run-delivery starts: a workflow cannot ask in the middle.
 
 ## 4. Record what the person already decided

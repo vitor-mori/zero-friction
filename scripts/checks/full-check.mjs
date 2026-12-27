@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, checkList } from '../lib/config.mjs';
-import { sh, tryGit } from '../lib/run.mjs';
+import { sh, tryGit, gitCommonDir } from '../lib/run.mjs';
 import { tail } from '../lib/hookio.mjs';
 import { currentBranch } from '../lib/branch-start.mjs';
 
@@ -26,11 +26,28 @@ export function fullCheckItems(config) {
 }
 
 const stampFile = (root) => {
-  const common = tryGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
+  const common = gitCommonDir(root);
   return common ? path.join(common, 'zero-friction', 'full-check.json') : null;
 };
 const treeOf = (root) => tryGit(['rev-parse', 'HEAD^{tree}'], root);
-const clean = (root) => (tryGit(['status', '--porcelain', '--untracked-files=no'], root) ?? 'x') === '';
+// Changes git does not hold in HEAD's tree, untracked files included (a new file the checks read but the commit would
+// leave out), apart from the plugin's own folder and the worktree slot file. Null when git cannot tell.
+export function workingChanges(root) {
+  const out = tryGit(['status', '--porcelain'], root);
+  if (out === null) return null;
+  return out.split('\n').filter(Boolean).filter((l) => !/^[ MADRCUT?!]{1,2}\s+"?(\.zero-friction\/|\.zf-slot"?$)/.test(l));
+}
+const clean = (root) => workingChanges(root)?.length === 0;
+
+// The untracked files among workingChanges(): they keep the pass from being recorded, so every place that reports a
+// missing record (this script, push.mjs, ready.mjs, the exit gate) names them.
+export function untrackedFiles(changes) {
+  return (changes || []).filter((l) => l.startsWith('??')).map((l) => l.replace(/^\?\?\s+/, '').replace(/^"(.*)"$/, '$1'));
+}
+export function untrackedNote(files) {
+  if (!files.length) return '';
+  return `untracked files ${files.slice(0, 5).join(', ')}${files.length > 5 ? `, … (${files.length})` : ''} block the record: commit, ignore or remove them`;
+}
 
 function readStamps(root) {
   const f = stampFile(root);
@@ -50,6 +67,7 @@ export function runFullCheck(root, config, { timeoutMs = 3600e3 } = {}) {
   const results = items.map((x) => { const r = sh(x.run, root, timeoutMs); return { name: x.name, run: x.run, ok: r.ok, output: r.ok ? '' : tail(r.output, 3000) }; });
   const passed = items.length > 0 && results.every((r) => r.ok);
   let stamped = false;
+  const untracked = untrackedFiles(workingChanges(root));
   if (passed && clean(root)) {
     const f = stampFile(root);
     if (f) {
@@ -60,7 +78,7 @@ export function runFullCheck(root, config, { timeoutMs = 3600e3 } = {}) {
       stamped = true;
     }
   }
-  return { passed, stamped, dirty: passed && !stamped, results };
+  return { passed, stamped, dirty: passed && !stamped, untracked, results };
 }
 
 if (isMain(import.meta.url)) {
@@ -76,7 +94,7 @@ if (isMain(import.meta.url)) {
   if (flags.json) console.log(JSON.stringify(r, null, 2));
   else {
     for (const x of r.results) console.log(`${x.ok ? 'pass' : 'FAIL'} ${x.name}: ${x.run}${x.ok ? '' : `\n${x.output}`}`);
-    if (r.dirty) console.log('All passed, but the working tree has uncommitted changes: commit, then run it again for the push to count it.');
+    if (r.dirty) console.log(`All passed, but the working tree has uncommitted changes${r.untracked.length ? ` (${untrackedNote(r.untracked)})` : ''}: commit, then run it again for the push to count it.`);
     if (r.stamped) console.log('All passed; recorded for this tree.');
   }
   process.exit(r.passed ? 0 : 1);

@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot, gitRoot, userConfigDir } from '../lib/config.mjs';
+import { readJsonOr as readJson } from '../lib/files.mjs';
 
 export const NOTES_START = '<!-- zero-friction:notes:start -->';
 export const NOTES_END = '<!-- zero-friction:notes:end -->';
@@ -29,7 +30,6 @@ export const claudeHome = (env = process.env) => (env.CLAUDE_CONFIG_DIR ? path.r
 // letter or digit turned into "-" (/home/a/my.app -> -home-a-my-app, C:\Dev\app -> C--Dev-app).
 export const encodeProjectPath = (p) => path.resolve(p).replace(/[^a-zA-Z0-9]/g, '-');
 
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const expandHome = (p) => (p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p);
 
 // The auto memory folder: autoMemoryDirectory from the settings (local, project, user), else the one Claude Code
@@ -101,6 +101,8 @@ export function entriesOf(text) {
 }
 
 const reviewFile = (env) => path.join(userConfigDir(env), 'memory-review.json');
+// Where `promote --remove` copies each machine file before it changes it, one folder per run.
+export const memoryBackupDir = (env = process.env, now = new Date()) => path.join(userConfigDir(env), 'memory-backup', now.toISOString().replace(/[:.]/g, '-'));
 
 export function lastReview(root, env = process.env) {
   const t = readJson(reviewFile(env))?.[path.resolve(root)];
@@ -244,7 +246,8 @@ if (isMain(import.meta.url)) {
       console.log(`${flags.apply ? 'wrote' : 'would write'} ${path.relative(root, w.file) || w.file}`);
     }
     if (flags.remove) {
-      const backup = path.join(os.tmpdir(), 'zero-friction', 'memory-backup', new Date().toISOString().replace(/[:.]/g, '-'));
+      // In the person's zero-friction folder (lib/config.mjs userConfigDir), which outlives a temp-folder cleanup.
+      const backup = memoryBackupDir();
       for (const r of removals) {
         const { text, removed, skipped } = removeLines(fs.readFileSync(r.file, 'utf8'), r.lines);
         if (flags.apply) {

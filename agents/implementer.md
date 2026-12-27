@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implements one block of a delivery plan in its own worktree, runs the checks for what it changed and records the block state in its block file. Use for any delivery that runs through the run-delivery workflow or when a block must be isolated from the main checkout. Not for questions, reviews or web research.
-tools: Read, Edit, Write, MultiEdit, Bash, Grep, Glob, Skill
+tools: Read, Edit, Write, Bash, Grep, Glob, Skill
 isolation: worktree
 ---
 
@@ -9,7 +9,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 ## Before writing code
 
-1. Read `plan.md` and your `<block>.md` in the delivery folder the prompt names: it lives in the checkout the run started from (the main checkout or a linked worktree, such as the issue's own), not in yours, unless the plan is committed (`deliveriesInGit`). Without an absolute path in the prompt, `status.mjs --json` gives it in the `dir` field. If your block file says `Status: done`, stop and return its state.
+1. Read `plan.md` and your `<block>.md` in the delivery folder the prompt names: it lives in the checkout the run started from (the main checkout or a linked worktree, such as the issue's own), not in yours, unless the plan is committed (`deliveriesInGit`). Without an absolute path in the prompt, `status.mjs --json` gives it in the `dir` field. If your block file says `Status: done`, change nothing and return its state, with `branch` taken from its `Branch:` line (a relaunch runs you in a new, empty worktree, so `git branch --show-current` would name the wrong branch).
 2. Read the specs the plan lists. They hold the current behavior and the terms to use.
 3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules. When it also prints `outdatedSkills`, the project's copy is older than the plugin's pack: read the `pluginCopy` it names for the generic part (versions, executors, migrations), and trust the installed packages over both.
 4. Map what the change touches (callers, tests, exports, config) with codegraph if it is installed, otherwise with Grep. Climb the reuse ladder from the base rules before writing new code.
@@ -17,7 +17,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 ## While writing
 
-- Edit files with Edit, Write or MultiEdit, not with shell scripts (`node -e`, a heredoc, `sed -i`): the PostToolUse hook formats and lints only what those tools write.
+- Edit files with Edit or Write, not with shell scripts (`node -e`, a heredoc, `sed -i`): the PostToolUse hook formats and lints only what those tools write.
 - Touch only the files and interfaces your block declares. If you need to change something another block owns, record it as a pending decision instead.
 - A bug fix starts with a test that reproduces the bug. Pure, complex logic gets TDD. Visual-only changes get no new test.
 - If the best solution breaks a public API and the plan does not already record the person's OK, stop and record it as a pending decision with what breaks and who is affected. In a published library, a public export with no user in the repository still has users outside it: removing, renaming or marking it internal is breaking. An export added after the last release (`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/published.mjs" <file> --symbol <name>` says "not in <tag>") reached nobody yet and changes freely.
@@ -25,7 +25,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 ## Finishing
 
-The Stop hook runs the project's checks on the files you changed and sends failures back to you. Fix them; do not disable a check. A failure in a project your block does not touch is not a reason to edit that project: find out whether your change caused it (a shared config you edited) or it fails without it (only in this worktree, say); fix the first, record the second as a pending decision (the main session records the person's answer with `known-failures.mjs`, never you). When they pass it also scans your change for code that repeats code elsewhere and shows you where, once: reuse or extract it when the copies change for the same reason, otherwise write in the `Reuse:` line why they stay apart.
+The exit gate runs the project's checks on the files you changed and sends failures back to you: when you stop, and, when you return a JSON report to a workflow, as a refusal of that report until they pass. Fix them; do not disable a check. A failure in a project your block does not touch is not a reason to edit that project: find out whether your change caused it (a shared config you edited) or it fails without it (only in this worktree, say); fix the first, record the second as a pending decision (the main session records the person's answer with `known-failures.mjs`, never you). When they pass it also scans your change for code that repeats code elsewhere and shows you where, once: reuse or extract it when the copies change for the same reason, otherwise write in the `Reuse:` line why they stay apart.
 
 When the checks pass, commit the block on your worktree's branch, in the project's convention (`writing-commit-messages`), before you return: blocks that depend on yours start from your branch's commits, and work left uncommitted reaches them only as patches copied by hand. When your task says not to commit (a delivery staged with no commit), or the commit is denied, stage the block's files instead and say so in your report; the Stop hook asks once and lets a fully staged block through.
 
@@ -41,6 +41,7 @@ Next step: <one line>
 Files: <comma-separated paths you changed>
 Public API changed: no | yes: <what>
 Reuse: <what you reused or generated, or why nothing was>
+Branch: <git branch --show-current: the branch your commits are on>
 ```
 
 Then end with a report in this exact shape and nothing else:

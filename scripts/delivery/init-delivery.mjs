@@ -30,9 +30,13 @@ export function initDelivery(root, config, id, title, specs = [], blocks = [], r
   const dir = path.join(deliveriesDir(root), id);
   const existing = deliveryDir(root, id);
   if (fs.existsSync(path.join(existing, 'plan.md'))) throw new Error(existing === dir ? `Delivery ${id} already exists at ${dir}.` : `Delivery ${id} already exists in another checkout, at ${existing}. Continue it there, or move that folder to ${dir} if the work happens here.`);
-  fs.mkdirSync(dir, { recursive: true });
+  // Block names are checked before the folder exists, so a refused name leaves nothing behind. "plan" would write
+  // its block file over plan.md.
   const names = blocks.length ? blocks : ['main'];
-  for (const b of names) if (!validId(b)) throw new Error(`Invalid block name "${b}".`);
+  for (const b of names) if (!validId(b) || b.toLowerCase() === 'plan') throw new Error(`Invalid block name "${b}".`);
+  const twice = names.find((b, i) => names.indexOf(b) !== i);
+  if (twice) throw new Error(`Block name "${twice}" is given twice.`);
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'plan.md'), renderPlan(readTemplate('plan.md'), id, title, specs, names, reason, decisions));
   const tpl = readTemplate('block.md');
   for (const b of names) {

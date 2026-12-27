@@ -200,6 +200,8 @@ test('session start sweeps clean plugin worktrees in worktree.dir and leaves the
   const recent = wt(root, 'create', 'recent').stdout.trim();
   const past = (Date.now() - 7 * 3600e3) / 1000;
   fs.utimesSync(path.join(old, '.zf-slot'), past, past); fs.utimesSync(old, past, past);
+  const gitdir = git(old, 'rev-parse', '--absolute-git-dir');
+  for (const f of ['logs/HEAD', 'HEAD', 'index']) if (fs.existsSync(path.join(gitdir, f))) fs.utimesSync(path.join(gitdir, f), past, past);
   assert.deepEqual(sweepWorktrees(root, Date.now(), 6, cfg), ['old']);
   assert.ok(!fs.existsSync(old)); assert.ok(fs.existsSync(recent));
   assert.ok(fs.existsSync(dir));
@@ -576,8 +578,9 @@ test('integrate run inside the branch\'s worktree never puts the base there, and
   assert.equal(r.json.at, root, 'the base is checked out in the main checkout');
   assert.equal(git(w, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feat');
   assert.equal(r.json.worktree, 'marked');
+  assert.equal(git(root, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main', 'the main checkout is back on its branch');
   // The integration is undone before the sweep: the mark no longer vouches for the work, so the branch stays.
-  git(root, 'reset', '-q', '--hard', 'HEAD~1');
+  git(root, 'branch', '-f', 'DEV', 'DEV~1');
   assert.deepEqual(sweepWorktrees(root, Date.now() + 2 * 3600e3, 6, cfg, { current: root }), []);
   assert.ok(fs.existsSync(w)); assert.notEqual(git(root, 'branch', '--list', 'feat'), '');
   assert.notEqual(git(root, 'branch', '--list', 'DEV'), '');

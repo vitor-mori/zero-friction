@@ -37,6 +37,45 @@ test('lint-skill suggests a gerund name but accepts a noun phrase or imperative;
   assert.ok(of('Spec_Writer').some((i) => i.level === 'error' && /lowercase letters, digits and hyphens/.test(i.msg)));
 });
 
+test('lint-skill rejects angle brackets in a description and shell commands Claude Code would run at load', () => {
+  const dir = tmp();
+  write(dir, 'skills/checking-brackets/SKILL.md', '---\nname: checking-brackets\ndescription: Checks a <branch> name. Not for anything else.\n---\n\nBody.\n');
+  write(dir, 'skills/checking-inject/SKILL.md', '---\nname: checking-inject\ndescription: Checks things. Not for anything else.\n---\n\nState: !`git status --short`\n\n```!\nnode --version\n```\n');
+  write(dir, 'skills/checking-fenced/SKILL.md', '---\nname: checking-fenced\ndescription: Checks things. Not for anything else.\n---\n\nThe syntax is shown here only:\n\n```markdown\nState: !`git status --short`\n```\n\nA bang after a character is literal: KEY=!`cmd` stays text.\n');
+  const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
+  const of = (n) => r.json.filter((i) => i.file.includes(`${path.sep}${n}${path.sep}`) && i.level === 'error').map((i) => i.msg);
+  assert.match(of('checking-brackets').join('\n'), /description has < or >/);
+  const inject = of('checking-inject');
+  assert.equal(inject.length, 2, inject.join('\n'));
+  assert.match(inject[0], /^line 6: .*runs as a shell command/);
+  assert.match(inject[1], /^line 8: a fence opened with ```!/);
+  assert.deepEqual(of('checking-fenced'), []);
+  assert.equal(r.code, 1);
+});
+
+test('lint-skill warns on a long description and a long body, without failing', () => {
+  const dir = tmp();
+  const desc = `Checks long things. ${'word '.repeat(185)}Not for short things.`;
+  write(dir, 'skills/checking-length/SKILL.md', `---\nname: checking-length\ndescription: ${desc}\n---\n\n${`${'A sentence of body text. '.repeat(4)}\n`.repeat(250)}`);
+  write(dir, 'skills/checking-medium/SKILL.md', `---\nname: checking-medium\ndescription: Checks things. ${'word '.repeat(130)}Not for short things.\n---\n\nBody.\n`);
+  const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
+  const msgs = r.json.map((i) => `${i.level}: ${i.msg}`).join('\n');
+  assert.match(msgs, /warning: description is \d+ characters; past 900 .* run an eval round/);
+  assert.match(msgs, /warning: body is about \d+ tokens/);
+  assert.ok(!r.json.some((i) => i.file.includes('checking-medium')), 'a description of about 680 characters is not flagged');
+  assert.equal(r.code, 0, msgs);
+});
+
+test('lint-skill reads the frontmatter of a file saved with Windows line ends', async () => {
+  const { frontmatter } = await import('../../scripts/friction/lint-skill.mjs');
+  assert.deepEqual(frontmatter('---\r\nname: a-thing\r\ndescription: Does it. Not for others.\r\n---\r\n\r\nBody.\r\n'), { name: 'a-thing', description: 'Does it. Not for others.' });
+  const dir = tmp();
+  write(dir, 'skills/checking-crlf/SKILL.md', '---\r\nname: checking-crlf\r\ndescription: Checks things. Not for anything else.\r\n---\r\n\r\nBody.\r\n');
+  const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
+  assert.deepEqual(r.json.filter((i) => i.level === 'error'), []);
+  assert.equal(r.code, 0);
+});
+
 test('find-repeated-work counts repeated commands and questions across sessions', () => {
   const dir = tmp();
   const line = (cmd) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: cmd } }] } });
