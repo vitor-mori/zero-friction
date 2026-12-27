@@ -14,7 +14,7 @@ The process comes from a design system library and applies to any library whose 
 - How to use each public piece: inputs, outputs, events, tokens, with short examples that compile.
 - Common patterns and the mistakes consumers actually make.
 - Nothing about internal structure or the reasons behind decisions; those are in the library's specs and their History.
-- Only the package's or entry point's own pieces. Topics that cut across packages (composing a screen, architecture, setup, performance, one framework's guide, asking for what the library lacks) each get a skill of their own that the usage skills link to, so a consumer loads one place for each and the usage skills stay short.
+- Only the package's or entry point's own pieces. Topics that cut across packages (composing a screen, architecture, setup, performance, one framework's guide, asking for what the library lacks) each get a skill of their own that the usage skills link to, so a consumer loads one place for each and the usage skills stay short. When existing usage skills already carry such topics, specialize them instead of writing new usage skills: move each topic into the topic skill that already exists (an architecture or setup skill), add to it what it lacks, and create a topic skill only when none covers it.
 
 The same usage Markdown is the guide page in the library's component workshop (see `writing-stories`), so consumers reading docs and agents reading skills see the same text.
 

@@ -127,3 +127,33 @@ test('a committed tree the full check never passed on is named before the work i
   assert.ok(!r.json.items.some((i) => i.kind === 'full check'));
   assert.equal(run('hooks/exit-gate.mjs', { input: { ...input, session_id: `fc2-${Date.now()}` } }).stdout, '', 'stamped: no note');
 });
+
+test('component-home.mjs says whether a component is the workspace\'s, the organization\'s or outside', async () => {
+  const { componentHome } = await import('../../scripts/checks/component-home.mjs');
+  const root = repo({ commands: { affectedChecks: [] } });
+  write(root, 'libs/ui/package.json', JSON.stringify({ name: '@acme/ui' }));
+  write(root, 'libs/ui/chip/chip.component.ts', "@Component({ selector: 'mk-chip', template: '' })\nexport class X {}\n");
+  write(root, 'node_modules/forms-kit/package.json', JSON.stringify({ name: 'forms-kit', repository: { url: 'git+ssh://git@bitbucket.org/acme/forms-kit.git' } }));
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'ui');
+  const cfg = { reuse: { orgScopes: ['@acme', 'bitbucket.org/acme'], requestSkill: 'filing-jira-issues' } };
+  assert.equal(componentHome(root, cfg, '@acme/ui').home, 'workspace');
+  assert.equal(componentHome(root, cfg, 'mk-chip').home, 'workspace');
+  const org = componentHome(root, cfg, 'forms-kit');
+  assert.equal(org.home, 'organization'); assert.match(org.next, /filing-jira-issues/);
+  assert.equal(componentHome(root, cfg, '@acme/charts').home, 'organization');
+  assert.equal(componentHome(root, cfg, '@angular/material').home, 'external');
+  assert.equal(componentHome(root, {}, '@angular/material').home, 'unknown');
+  // A tag an installed organization package declares (an app using the library's mk-badge).
+  write(root, 'package.json', JSON.stringify({ name: 'app', dependencies: { '@acme/particles': '1', 'forms-kit': '1' } }));
+  write(root, 'node_modules/@acme/particles/package.json', JSON.stringify({ name: '@acme/particles' }));
+  write(root, 'node_modules/@acme/particles/fesm2022/badge.mjs', "selectors: [['mk-badge']], customElements.define('mk-badge', X)\n");
+  const tag = componentHome(root, cfg, 'mk-badge');
+  assert.equal(tag.home, 'organization'); assert.equal(tag.package, '@acme/particles'); assert.match(tag.next, /only on the person's yes/);
+  assert.equal(componentHome(root, cfg, 'zz-unknown').home, 'unknown');
+  const { matchesOrg } = await import('../../scripts/checks/component-home.mjs');
+  assert.equal(matchesOrg('@acmecorp/x', ['@acme']), false);
+  assert.equal(matchesOrg('git+https://bitbucket.org/acmex/a.git', ['bitbucket.org/acme']), false);
+  assert.equal(matchesOrg('git@bitbucket.org:acme/mk-praxis.git', ['bitbucket.org/acme']), true);
+  assert.equal(matchesOrg('git+ssh://git@bitbucket.org/acme/x.git', ['bitbucket.org/acme']), true);
+  assert.equal(matchesOrg('https://github.com/acme/x', ['github.com/acme']), true);
+});

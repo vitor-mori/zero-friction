@@ -133,7 +133,9 @@
         "ignoreIdentifiers": { "type": "boolean" },
         "include": { "type": "array", "items": { "type": "string" } },
         "exclude": { "type": "array", "items": { "type": "string" } },
-        "command": { "type": "string", "description": "For scan: command. Prints duplicates; {files} is replaced by the changed files" }
+        "command": { "type": "string", "description": "For scan: command. Prints duplicates; {files} is replaced by the changed files" },
+        "orgScopes": { "type": "array", "items": { "type": "string" }, "description": "npm scopes or repository addresses of the person's own organization (@acme, bitbucket.org/acme), for checks/component-home.mjs: a package that matches is another repository of the organization, so a gap in it is an issue there and a decision record here" },
+        "requestSkill": { "type": "string", "description": "A project skill that drafts the issue for a gap in an organization package (for example one that uses a tracker's connector), filed only on the person's yes; empty: a draft in the reply" }
       }
     },
     "gitHost": {

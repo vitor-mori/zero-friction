@@ -32,7 +32,7 @@ const run = (args, root) => { try { return execFileSync('git', args, { cwd: root
 
 // [{ tag, prefix, word, file }] for the repository's components, by prefix (see above).
 export function libraryComponents(root, config = {}) {
-  const out = run(['grep', '-n', '-o', '-I', '-E', "(selector:[[:space:]]*|customElements\\.define\\([[:space:]]*|@customElement\\([[:space:]]*)['\"`][a-z][a-z0-9]*-[a-z0-9-]+['\"`]", '--', '*.ts', '*.js', '*.mjs', ':!**/node_modules/**', ':!**/dist/**', ':!**/vendor/**', ':!**/*.min.js', ':!**/*.spec.*', ':!**/*.test.*', ':!**/*.stories.*'], root) || '';
+  const out = run(['grep', '-n', '-o', '-I', '-E', "(selector:[[:space:]]*|customElements\\.define\\([[:space:]]*|@customElement\\([[:space:]]*)['\"`][a-z][a-z0-9]*-[a-z0-9-]+['\"`]", '--', '*.ts', '*.js', '*.mjs', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)**/dist/**', ':(exclude,glob)**/vendor/**', ':(exclude,glob)**/*.min.js', ':(exclude,glob)**/*.spec.*', ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/*.stories.*'], root) || '';
   const found = new Map();
   for (const line of out.split('\n').filter(Boolean)) {
     const file = line.split(':')[0];
