@@ -22,4 +22,9 @@ Reuse and generation:
 
 Summary: {{2-3 sentences}}
 Pending decisions: none
+Limits: {{what the person said they cannot do or check, and what the session did instead, or none}}
 Next step: {{one line}}
+
+## Manual test
+
+{{for a visible change, before the person validates: one numbered line per change, where to open it, what to do, what to see}}

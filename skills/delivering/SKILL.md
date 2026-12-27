@@ -86,6 +86,7 @@ The person posts the drafts, or tells you to post them. Replies and resolved thr
 When the pipeline is green on the head commit and no blocker comment is open, send one message:
 
 - the PR link and what changes in one or two lines;
+- for a visible change, the running Storybook and playground links and the plan's "Manual test" list, so the person can try each change before the OK (start the servers yourself; `ports.mjs --json` gives this checkout's addresses);
 - the clear comments you applied, and the draft replies;
 - the specs that will get a History row, with the text of the row (`close-plan.mjs <id> --dry-run --json` prints it);
 - the evidence files and the issue or PR they will be attached to, from `attach.mjs --id <id> --key <issue key> --dry-run --json`, when there are any (attaching is visible to others, so it goes in this OK), and `review.html` to look at them first;
