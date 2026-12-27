@@ -121,6 +121,31 @@ export function reinvented(root, config = {}, { base, only } = {}) {
   return { components: components.length, items };
 }
 
+// Components the change declares for the first time (a new selector or custom element), each with the project's
+// other components to compare against. A delivery once added an "observation" component where the library's card
+// already did the job: the class check cannot see that, so a new component is named once and kept only with the
+// component it was compared with and why that one does not fit.
+export function newComponents(root, config = {}, { base } = {}) {
+  const from = base || ownBase(root, config);
+  const added = [...new Set([
+    ...((from && run(['diff', '--name-only', '--diff-filter=A', from], root)) || '').split('\n'),
+    ...(run(['ls-files', '--others', '--exclude-standard'], root) || '').split('\n'),
+  ])].filter((f) => f && /\.(ts|js|mjs)$/.test(f) && !/\.(spec|test|stories)\.[\w]+$/.test(f) && !/(^|\/)node_modules\//.test(f) && fs.existsSync(path.join(root, f)));
+  const fresh = [];
+  for (const f of added) for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(DECLARE)) fresh.push({ tag: m[1], file: f });
+  if (!fresh.length) return { items: [] };
+  // With no library to compare against (an app's own components only), there is nothing to name.
+  const library = libraryComponents(root, config);
+  if (!library.length) return { items: [] };
+  const prefixes = new Set(library.map((c) => c.prefix));
+  // A tag the base already declared was moved or split, not added.
+  const before = new Set();
+  if (from) for (const line of (run(['grep', '-h', '-o', '-I', '-E', "(selector:[[:space:]]*|customElements\\.define\\([[:space:]]*|@customElement\\([[:space:]]*)['\"`][a-z][a-z0-9]*-[a-z0-9-]+['\"`]", from, '--', '*.ts', '*.js', '*.mjs'], root) || '').split('\n')) for (const m of line.matchAll(DECLARE)) before.add(m[1]);
+  const tags = new Set(fresh.map((x) => x.tag));
+  const others = library.filter((c) => !tags.has(c.tag)).map((c) => c.tag).sort();
+  return { items: fresh.filter((x) => prefixes.has(x.tag.split('-')[0]) && !before.has(x.tag)).map((x) => ({ status: 'check', kind: 'new component', file: x.file, component: x.tag, compare: others })) };
+}
+
 export function describeReinvented(r) {
   if (r.components === null) return 'No markup or style file in the change.';
   if (!r.items.length) return `No hand-made copies of the ${r.components} library component(s) in the change.`;
@@ -130,7 +155,10 @@ export function describeReinvented(r) {
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const { root, config } = loadConfig();
-  const r = reinvented(root, config, { base: typeof flags.base === 'string' ? flags.base : undefined });
-  console.log(flags.json ? JSON.stringify(r, null, 2) : describeReinvented(r));
+  const base = typeof flags.base === 'string' ? flags.base : undefined;
+  const r = reinvented(root, config, { base });
+  const fresh = newComponents(root, config, { base }).items;
+  console.log(flags.json ? JSON.stringify({ ...r, newComponents: fresh }, null, 2) : [describeReinvented(r), ...fresh.map((i) => `- new component <${i.component}> in ${i.file}: compare it with ${i.compare.slice(0, 20).join(', ') || 'the project\'s components'} before keeping it`)].join('\n'));
+  // New components are to compare, not failures: a library adding one on purpose passes.
   process.exit(r.items.length ? 1 : 0);
 }

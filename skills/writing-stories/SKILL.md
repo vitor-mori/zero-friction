@@ -43,6 +43,8 @@ export const Complete: Story = {
 
 This replaces a story per variant: one flow tested in steps proves more than many static pictures. New component behavior is tested here, through the public contract, rather than in a separate unit test of internals.
 
+One story file sits beside the component, the component's own. When a component needs more (examples by category, more state stories), they go to a `stories/` folder inside the component's folder, with one subfolder per category (`stories/states/`, `stories/composition/`), never as more files beside the component; `checks/new-units.mjs` names a second story file beside it.
+
 Each story targets one component: the one its file is named for. Other components appear only as the context it needs. A second behavior of the same component is another step or another play test in that story, or a state story when the look differs, never a copy of the story with one arg changed. A story that shows nothing the complete story and the guide do not already show is deleted.
 
 ## 4. State stories only when the look changes

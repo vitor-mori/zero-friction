@@ -261,6 +261,7 @@
         "source": { "type": "string", "description": "Older field; use sources" },
         "tokensFile": { "type": "string", "description": "Older field; use sources[].file" },
         "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" },
+        "stylesHome": { "type": ["string", "array"], "items": { "type": "string" }, "description": "Folder(s) of the design system's foundation library where reusable styles live as mixins or classes (libs/photons); a new shared style file elsewhere is a finding" },
         "componentPrefixes": { "type": "array", "items": { "type": "string" }, "description": "Tag prefixes of the project's own component library (mk for mk-chip), for checks/reinvented.mjs. Empty: every prefix five or more components share" }
       }
     },
@@ -271,6 +272,8 @@
       "properties": {
         "unitFolders": { "type": "boolean", "description": "A new unit in a folder that already existed must sit in a folder of its own (default true; TypeScript, JavaScript, Vue, Svelte and Dart)" },
         "unitTests": { "type": "boolean", "description": "A new file that exports code needs a test file named after it (default true)" },
+        "storiesFolder": { "type": "boolean", "description": "One story file beside a component; more go to <component>/stories/<category>/ (default true)" },
+        "componentStyles": { "type": "boolean", "description": "A new style file belongs to a component of the same name or to designSystem.stylesHome (default true)" },
         "exclude": { "type": "array", "items": { "type": "string" }, "description": "Globs left out of both checks (generated code, fixtures)" },
         "maxLines": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 }, "description": "glob -> the most lines a file may have, the limit a project skill states when no lint rule holds it" }
       }

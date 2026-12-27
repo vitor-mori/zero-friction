@@ -20,7 +20,7 @@ import { readiness, describeReadiness } from '../scripts/delivery/ready.mjs';
 import { listDeliveries } from '../scripts/lib/delivery.mjs';
 import { DELIVERIES } from '../scripts/lib/config.mjs';
 import { finishedWorktrees } from '../scripts/lib/worktrees.mjs';
-import { reinvented } from '../scripts/checks/reinvented.mjs';
+import { reinvented, newComponents } from '../scripts/checks/reinvented.mjs';
 import { fullCheckItems, fullCheckStatus } from '../scripts/checks/full-check.mjs';
 import { linkedWorktreeOf, samePath } from '../scripts/lib/worktree-paths.mjs';
 
@@ -123,8 +123,9 @@ function recordsCheck() {
 function unitsCheck() {
   let r;
   try { r = newUnits(root, config, { base: gateBase }); } catch { return; }
-  const mine = r.items.filter((i) => i.status === 'missing' && files.includes(i.file) && bumpCounter('units', `${key}-${i.kind}-${i.file}`) === 1);
+  const mine = r.items.filter((i) => i.status === 'missing' && files.includes(i.file) && readState('units-shown', `${key}-${i.kind}-${i.file}`, 0) === 0).slice(0, 8);
   if (!mine.length) return;
+  for (const i of mine) writeState('units-shown', `${key}-${i.kind}-${i.file}`, 1);
   block(`New files that break the base rule "every new unit gets a folder of its own", or have no test, or pass the line limit (this note shows once per file):\n${mine.slice(0, 8).map((i) => `- ${i.kind}: ${i.file}: ${i.why}`).join('\n')}\n\nFix them now, or say in your report, in one line each, why one stays. Then end with one line about it; do not resend your report or repeat a question.`);
 }
 
@@ -157,9 +158,22 @@ function gatesCheck() {
 function reinventedCheck() {
   let r;
   try { r = reinvented(root, config, { base: gateBase, only: files }); } catch { return; }
-  const mine = r.items.filter((i) => bumpCounter('reinvented', `${key}-${i.file}-${i.component}`) === 1);
+  const mine = r.items.filter((i) => readState('reinvented-shown', `${key}-${i.file}-${i.component}`, 0) === 0).slice(0, 8);
   if (!mine.length) return;
+  for (const i of mine) writeState('reinvented-shown', `${key}-${i.file}-${i.component}`, 1);
   block(`What you added looks like a hand-made copy of a component the project already has (this note shows once per file and component):\n${mine.slice(0, 8).map((i) => `- ${i.file}:${i.line}: class "${i.token}" next to <${i.component}> (${i.declaredIn}), which this file does not use`).join('\n')}\n\nUse the component. When it does not cover what is needed, ask the person whether it should grow (a new input or variant), and do not copy it; a component from another repository of the same organization is an issue there (and a decision record here), an outside one a workaround and an issue. If the name only looks alike, say so in your report in one line. Then end with one line about it; do not resend your report or repeat a question.`);
+}
+
+// A component the change declares for the first time: once per component and session, with the project's other
+// components, so it is kept only after comparing (a new "observation" component once duplicated the library's card).
+function newComponentCheck() {
+  let r;
+  try { r = newComponents(root, config, { base: gateBase }); } catch { return; }
+  // Counted only for the components the note shows, so a fifth one is named on the next stop.
+  const mine = r.items.filter((i) => files.includes(i.file) && readState('new-component-shown', `${key}-${i.component}`, 0) === 0).slice(0, 4);
+  if (!mine.length) return;
+  for (const i of mine) writeState('new-component-shown', `${key}-${i.component}`, 1);
+  block(`The change adds a component (this note shows once per component):\n${mine.slice(0, 4).map((i) => `- <${i.component}> in ${i.file}`).join('\n')}\n\nBefore keeping it, compare it with the components the project already has${mine[0].compare.length ? ` (${mine[0].compare.slice(0, 40).join(', ')}${mine[0].compare.length > 40 ? ', …' : ''})` : ''}: when one covers the need with its inputs, variants or content (a card for a framed block of text), use it and remove the new one; when one almost covers it, ask the person whether it should grow (composing-screens, "Compose from what exists"). Keep the new component only when none fits, and say in your report in one line which one you compared and why it does not fit. Then end with one line about it; do not resend your report or repeat a question.`);
 }
 
 // Everything committed, commits made since the session (or the branch) started, and commands.fullCheck never passed on this tree: the work looks
@@ -228,7 +242,7 @@ if (!failures.length) {
     if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
   } catch {}
 }
-if (!failures.length) { resetCounter('gate', key); commitCheck(); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); reinventedCheck(); readyCheck(); fullCheckNote(); finishedCheck(); process.exit(0); }
+if (!failures.length) { resetCounter('gate', key); commitCheck(); startNote(); knownNote(); gatesCheck(); reuseCheck(); unitsCheck(); recordsCheck(); reinventedCheck(); newComponentCheck(); readyCheck(); fullCheckNote(); finishedCheck(); process.exit(0); }
 
 const attempt = bumpCounter('gate', key);
 const max = config.maxGateAttempts ?? 3;
