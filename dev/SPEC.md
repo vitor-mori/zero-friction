@@ -1092,3 +1092,9 @@ Pedido do Vitor: as regras de reaproveitar componente e de espaçamento proporci
 4. **Skills de uso** (lacuna). `authoring-skills`: quando as skills de uso já carregam temas transversais, especializá-las e mover cada tema para a skill de tema que já existe (arquitetura, setup), completando o que faltar, em vez de criar skills de uso novas.
 
 Uma revisão independente antes do merge achou escopos casando nomes parecidos (`@mk` com `@mkdocs`), o endereço ssh `git@host:org` sem casar, tag de biblioteca instalada da organização dada como externa, e textos que deixavam abrir a issue ou escrever o registro de decisão sem o sim; todos corrigidos, com testes. A própria rodada achou uma chave `reuse` repetida no modelo de config, que apagava as opções da varredura de repetição; um teste agora acusa chave repetida nos modelos. Na mesma revisão apareceu que as exclusões `:!**/dist/**` do `git grep` não pegavam pastas na raiz (`dist/`, `node_modules/`) sem a marca `glob`; `reinvented.mjs` e `component-home.mjs` passaram a usar `:(exclude,glob)`.
+
+
+## Skill do assunto, não skill genérica (27/12/2026, 0.35.1)
+
+Reforço do Vitor sobre a regra da 0.35.0: o excedente de uma skill de uso vai para a skill do assunto que ele trata (performance para a de performance, estrutura para a `*-architecture`, instalação para a de setup), nunca para uma skill genérica que junte sobras. O texto de `authoring-skills` agora diz isso com exemplos.
+
