@@ -1,6 +1,6 @@
 ---
 name: updating-issues
-description: Works on an issue that already exists in the tracker and keeps it up to date while the delivery runs. Reads the issue the person hands over (key or link) and uses its key for the delivery instead of creating another, then at each event (work started, plan ready, implementation done, PR opened, merged) does what the project chose in issueUpdates (comment with what was done, link the PR and spec, assign, mirror the plan's items, move the status): asking with the exact text in mode ask, on its own in mode auto, nothing in off. Covers Jira (Atlassian MCP, REST, smart commits) and GitHub Issues (gh, REST), with notes for Linear and GitLab. Use when the request is an issue key or link ("do PRT-130"), when another skill reaches one of those events with a tracker set, or when the person asks to comment on the issue, move its status or link the PR. Not for listing or triaging assigned issues (picking-up-issues) or attaching evidence (capturing-evidence, delivering).
+description: Keeps an existing tracker issue current during delivery (comment, link the PR, assign, move status) as issueUpdates says, in Jira (Atlassian MCP, smart commits) and GitHub Issues, with notes for Linear and GitLab. Use when the request is an issue key or link ("do PRT-130"), another skill reaches a delivery event, or on a request to comment on it, move its status or link the PR. Not for listing or triaging assigned issues (picking-up-issues) or attaching evidence (capturing-evidence, delivering).
 ---
 
 # Updating issues

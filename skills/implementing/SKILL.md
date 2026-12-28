@@ -1,6 +1,6 @@
 ---
 name: implementing
-description: Implements a small request directly in the main session (branch, edit, file lint by hook, affected tests, History line) and decides where a change is validated (story, playground or both) and which tests it needs. Use for a single small request or small bug (any file count), or when the person wants to follow each step instead of running run-delivery. Not for medium or large deliveries (the implementer agent runs them inside run-delivery), not for reviewing, and not for opening the PR (use delivering).
+description: Implements a small request directly in the main session (branch, edit, affected tests, History line) and picks where it is validated (story, playground or both). Use for a single small request or small bug (any file count), or when the person wants to follow each step instead of run-delivery. Not for medium or large deliveries (run-delivery), reviewing (reviewing), or opening the PR (delivering).
 ---
 
 # Implementing

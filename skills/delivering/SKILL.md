@@ -1,6 +1,6 @@
 ---
 name: delivering
-description: Takes a finished delivery to the base branch. Runs the pre-PR checks, opens one pull request per delivery with a summary and the issue key, watches the pipeline and fixes up to three failures after classifying each as flaky, infrastructure or code, groups review comments, waits for the person's OK before merging, then attaches the evidence to the tracker issue or PR, moves the delivery summary into the specs' History and deletes the plan with close-plan. In branch-only mode it assembles the delivery branch and integrates it after the OK. Use when a delivery's checks pass, when run-delivery returns with a PR, or when the person says "open the PR", "ship it", "merge", "the pipeline failed" or "answer the review comments". Not for reviewing someone else's PR (reviewing), writing the changelog (writing-changelogs), planning or implementing the work (planning-deliveries, implementing), or making the pipeline faster (tuning-pipelines).
+description: Takes a finished delivery to the base branch — checks, pull request, pipeline fixes, review comments, merge after an OK. Use when a delivery's checks pass, run-delivery returns with a PR, or the person says "open the PR", "ship it", "merge", "the pipeline failed" or "answer the review comments". Not for reviewing someone else's PR (reviewing), the changelog (writing-changelogs), planning or implementing (planning-deliveries, implementing), or pipeline speed (tuning-pipelines).
 ---
 
 # Delivering

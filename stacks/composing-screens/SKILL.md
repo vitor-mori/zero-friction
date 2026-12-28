@@ -1,6 +1,6 @@
 ---
 name: composing-screens
-description: Guides composing screens and components so they hold up beyond the happy path. Covers reusing the design system's components and tokens before writing new ones, every state a screen has (loading, empty, error, partial, offline, success), forms that help people finish, layout that survives long text, translation, small and large screens, component APIs built by composition instead of boolean props, interaction feedback, and, only when the project has no design system, choosing a deliberate visual direction instead of a generic look. Use when a change creates or reshapes a screen, page, form, dialog, list, card or reusable component, or the person asks for a new UI, a redesign, a layout or "make it look good". Not for accessibility rules and checks (making-uis-accessible), load speed (keeping-pages-fast), comparing with the design source (checking-design-system), or stories (writing-stories).
+description: Guides composing screens and components that hold up beyond the happy path — design system first, every state, forms, long text, any screen size. Use when a change creates or reshapes a screen, page, form, dialog, list, card or reusable component, or on a request for a new UI, a redesign, a layout or "make it look good". Not for accessibility (making-uis-accessible), load speed (keeping-pages-fast), the design source (checking-design-system), or stories (writing-stories).
 ---
 
 # Composing screens

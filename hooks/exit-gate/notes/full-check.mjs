@@ -1,0 +1,27 @@
+// Everything committed, commits made since the session (or the branch) started, and commands.fullCheck never passed
+// on this tree: the work looks finished, so a report that calls it done, ready or with nothing pending has not run the
+// full check (a session once said "nothing pending" and pushed without it). Once per tree and session, for the
+// session itself.
+import path from 'node:path';
+import { bumpCounter } from '../../../scripts/lib/hookio.mjs';
+import { DELIVERIES, PLUGIN_ROOT as PLUGIN } from '../../../scripts/lib/config.mjs';
+import { tryGit } from '../../../scripts/lib/run.mjs';
+import { listDeliveries } from '../../../scripts/lib/delivery.mjs';
+import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../../../scripts/checks/full-check.mjs';
+
+export function fullCheckNote({ agentId, root, config, gateBase, key, stop }) {
+  if (agentId || !fullCheckItems(config).length) return;
+  // The same changes full-check.mjs counts (workingChanges): tracked ones mean work under way, so no note; untracked
+  // files alone keep the pass from being recorded too, so the note names them.
+  const changes = workingChanges(root);
+  if (changes === null || changes.some((l) => !l.startsWith('??'))) return;
+  const untracked = untrackedNote(untrackedFiles(changes));
+  if (!gateBase || !Number(tryGit(['rev-list', '--count', `${gateBase}..HEAD`], root) || 0)) return;
+  // An open delivery here is named by readyCheck, which lists the full check too.
+  try { if (listDeliveries(path.join(root, DELIVERIES)).length) return; } catch {}
+  let s;
+  try { s = fullCheckStatus(root); } catch { return; }
+  // Once per session and branch: a test-first commit and its implementation are two trees of the same work.
+  if (s.stamped || bumpCounter('full-check-note', `${key}-${s.branch}`) > 1) return;
+  stop(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\n${untracked ? `The ${untracked}; full-check.mjs records a pass only on a tree with none.\n\n` : ''}Before your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name. If you stop before it, say in the report that the full check has not run. Then end with one line about it; do not resend your report or repeat a question.`);
+}

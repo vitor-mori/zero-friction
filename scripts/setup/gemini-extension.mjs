@@ -24,7 +24,7 @@ const hook = (name, timeoutSec) => ({ type: 'command', command: `node "\${extens
 // The plugin's four main hooks in Gemini CLI's events and tool names (its `hooks migrate --from-claude` table).
 export const GEMINI_HOOKS = {
   SessionStart: [{ hooks: [{ name: 'zero-friction-session-start', ...hook('session-start', 15) }] }],
-  BeforeTool: [{ matcher: 'write_file|replace|run_shell_command', hooks: [{ name: 'zero-friction-write-guard', ...hook('write-guard', 10) }] }],
+  BeforeTool: [{ matcher: 'write_file|replace|run_shell_command', hooks: [{ name: 'zero-friction-write-guard', ...hook('write-guard', 30) }] }],
   AfterTool: [{ matcher: 'write_file|replace', hooks: [{ name: 'zero-friction-lint-file', ...hook('lint-file', 120) }] }],
   AfterAgent: [{ hooks: [{ name: 'zero-friction-exit-gate', ...hook('exit-gate', 600) }] }],
 };

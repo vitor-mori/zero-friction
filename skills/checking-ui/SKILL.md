@@ -1,6 +1,6 @@
 ---
 name: checking-ui
-description: Checks a UI change on screen. Opens the story or playground page that shows it, takes screenshots at the configured widths, reads console errors and accessibility results, and gives the person a direct link. Use when a change alters what users see beyond one token value, when a new story or playground route needs a visual check, or when the person asks to "see it", "check the screen", "take a screenshot" or "check accessibility". Only for projects whose .zero-friction/config.json has `ui.storybookUrl` or `ui.playgrounds` filled; in projects without UI it does not apply. Not for comparing code with the design system source (checking-design-system), saving proof for the PR or tracker (capturing-evidence), writing stories (writing-stories), or changes that touch only logic.
+description: Checks a UI change on screen with screenshots, console errors and accessibility results. Use when a change alters what users see beyond one token value, a new story or route needs a look, or the person asks to "see it", "check the screen", "take a screenshot" or "check accessibility". Only with `ui.storybookUrl` or `ui.playgrounds` in .zero-friction/config.json. Not for the design source (checking-design-system), proof (capturing-evidence), stories (writing-stories), or logic-only changes.
 ---
 
 # Checking UI

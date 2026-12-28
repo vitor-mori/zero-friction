@@ -1,6 +1,6 @@
 ---
 name: speeding-up-builds
-description: Guides making local builds, tests and checks faster on any stack. Measures a cold and a warm run first, then proposes changes from cheapest to most expensive (run only what changed, cache by declared inputs and outputs, incremental compilation, a long-lived daemon, parallel work, splitting a bottleneck project), each with its cost, and measures again. Defers the tool-specific flags to the stack pack installed in the project (working-in-nx, working-in-angular, working-in-spring-boot, working-in-flutter, linting-and-formatting). Use when the person says a local build, test run, lint or the hooks are slow, asks why the cache misses, or wants the check commands in .zero-friction/config.json to run faster. Not for CI pipelines, remote cache or Nx Cloud (tuning-pipelines), choosing which commands go in the config (setting-up-projects), or proving the commands run at all (checking-health).
+description: Makes local builds, tests and checks faster on any stack; tool flags are in the stack packs (working-in-nx, working-in-angular, working-in-spring-boot, working-in-flutter, linting-and-formatting). Use when a local build, test run, lint or the hooks are slow, the cache misses, or the commands in .zero-friction/config.json should run faster. Not for CI or Nx Cloud (tuning-pipelines), choosing config commands (setting-up-projects), or proving commands run (checking-health).
 ---
 
 # Speeding up builds

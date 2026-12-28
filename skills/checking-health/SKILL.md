@@ -1,6 +1,6 @@
 ---
 name: checking-health
-description: Checks that a project's zero-friction setup still works. Runs each command in .zero-friction/config.json on a sample file, confirms that dependencies and add-ons (codegraph and its index, context-mode, RTK when chosen, Playwright when UI checks are set, the git host and tracker connections) are installed and answer, lists stale deliveries, and detects docs in another format that appeared since setup. Reports only the problems, each with a proposed fix applied after the person's yes. Use when the person says "check health", "is the setup ok", when hooks behave oddly or the exit gate keeps failing on a command, after a stack or tool change, and at the end of setting-up-projects. Not for setting up a project (setting-up-projects), proposing new skills, scripts or hooks (improving-friction), or checking a delivery before its PR (delivering).
+description: Checks that a project's zero-friction setup still works (the commands in .zero-friction/config.json, add-ons, connections, stale deliveries) and proposes fixes. Use when the person says "check health", "is the setup ok", hooks behave oddly, the exit gate keeps failing on a command, after a stack or tool change, or at the end of setting-up-projects. Not for setting up (setting-up-projects), new skills or hooks (improving-friction), or a delivery's pre-PR checks (delivering).
 ---
 
 # Checking health

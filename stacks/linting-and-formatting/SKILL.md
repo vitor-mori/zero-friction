@@ -1,6 +1,6 @@
 ---
 name: linting-and-formatting
-description: Chooses, combines and migrates linters and formatters for JavaScript and TypeScript (Oxlint, Oxfmt, ESLint with typescript-eslint and angular-eslint, Prettier) and gives the exact per-file and changed-files commands the zero-friction hooks run. Use when the person asks which linter or formatter to use, says lint or format is slow, wants Oxlint in front of ESLint, eslint-plugin-oxlint, a move from ESLint or Prettier to Oxlint or Oxfmt, flat config, type-aware or typed linting, or needs commands.lintFile, commands.formatFile or commands.affectedChecks filled. Points to the language packs for Java and Dart. Not for CI time and cost (tuning-pipelines), workspace build caching and TypeScript build speed (speeding-up-builds), Nx lint targets and nx format (working-in-nx), Angular code and template conventions (working-in-angular), Spotless or dart format themselves (working-in-spring-boot, working-in-flutter), or stories (writing-stories).
+description: Chooses and migrates JavaScript and TypeScript linters and formatters. Use for which linter or formatter, a move from ESLint or Prettier to Oxlint or Oxfmt, slow lint or format, type-aware linting, Oxlint before ESLint (eslint-plugin-oxlint), or commands.lintFile, formatFile and affectedChecks. Not for CI (tuning-pipelines), build speed (speeding-up-builds), Nx lint targets (working-in-nx), Angular rules (working-in-angular), Spotless (working-in-spring-boot) or dart format (working-in-flutter).
 ---
 
 # Linting and formatting

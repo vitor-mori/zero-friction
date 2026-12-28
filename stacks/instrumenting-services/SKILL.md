@@ -1,6 +1,6 @@
 ---
 name: instrumenting-services
-description: Guides making a service observable so problems in production can be found and explained. Covers structured logs with levels and correlation ids, the RED metrics (rate, errors, duration) per endpoint and dependency, traces with OpenTelemetry propagated across calls, health and readiness checks, alerts on symptoms, and keeping personal data and secrets out of telemetry, working with the vendor or library the project already uses. Use when a change adds an endpoint, a job, a queue consumer or a call to another service, touches logging or error handling, or the person mentions logs, metrics, tracing, OpenTelemetry, monitoring, alerts, Grafana, Datadog, Sentry or "why is this slow in production". Not for browser performance (keeping-pages-fast), security event rules beyond logging them (securing-services), or CI and build time (tuning-pipelines).
+description: Guides making a service observable in production — logs, metrics, OpenTelemetry traces, health checks, alerts. Use when a change adds an endpoint, job, queue consumer or outbound call, touches logging or error handling, or the person mentions logs, metrics, tracing, OpenTelemetry, monitoring, alerts, Grafana, Datadog, Sentry or "why is this slow in production". Not for browser performance (keeping-pages-fast), security rules (securing-services), or CI and build time (tuning-pipelines).
 ---
 
 # Instrumenting services

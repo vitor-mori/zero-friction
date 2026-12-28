@@ -12,6 +12,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { tryGit, workBase, changedFiles, sh, shellQuote } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
+import { hunkLines } from '../lib/diff/hunks.mjs';
 
 const KEYWORDS = new Set(('abstract as async await boolean break case catch class const continue default def delete do else enum export extends ' +
   'false final finally for from func function get if implements import in instanceof interface is let new null override package private ' +
@@ -50,12 +51,7 @@ export function addedLines(root, from, file) {
   if (!tracked) return null;
   const diff = (from && tryGit(['diff', '-U0', from, '--', file], root)) ?? tryGit(['diff', '-U0', 'HEAD', '--', file], root) ?? '';
   if (/^new file mode/m.test(diff) || (from && tryGit(['cat-file', '-e', `${from}:${file}`], root) == null)) return null;
-  const added = new Set();
-  for (const m of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
-    const start = Number(m[1]); const count = m[2] === undefined ? 1 : Number(m[2]);
-    for (let i = 0; i < count; i++) added.add(start + i);
-  }
-  return added;
+  return hunkLines(diff);
 }
 
 function projectFiles(root, rc) {

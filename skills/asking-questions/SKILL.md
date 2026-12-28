@@ -1,6 +1,6 @@
 ---
 name: asking-questions
-description: Asks the person only what changes what will be done, after researching what the code and the web can answer, numbered with a recommended answer for each so that "yes" accepts all, in rounds when one answer decides which questions come next. Also reads specs, plans and migrated docs for the questions they leave open (gaps, vague rules, conflicts, Open questions sections). Use for the short questions of a medium request, the complete questions of a large one, the pending decisions a delivery returns, the questions a docs migration or a spec review uncovers, and any time a choice belongs to the person (business rule, team agreement, visual choice the spec does not settle). Not for facts the code answers (use researching), not for small requests with no open decision, and not for review comments.
+description: Asks the person only what changes the work, after research, as numbered questions with a recommended answer each; also finds open questions in specs and migrated docs. Use for the questions of a medium or large request, decisions a delivery returns, gaps a docs migration or spec review uncovers, or a choice only the person can make (business rule, visual choice). Not for facts the code answers (researching), small requests with no open decision, or review comments.
 ---
 
 # Asking questions

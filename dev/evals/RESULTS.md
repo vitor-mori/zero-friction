@@ -1,3 +1,17 @@
+# Routing results (2026-12-28, 0.38.0)
+
+Skill descriptions shortened from 35,093 to 19,345 characters (41 skills and packs, each at most 500). Measured with the routing round in `dev/evals/routing` (168 cases: 3 per skill in English and Portuguese, 30 near misses, 15 that load no skill, 34 held out), because Claude Code could not be signed in for `claude plugin eval`. One fresh agent per batch of 42 cases picks the skill from the listing alone; the bar, set before measuring: overall at least 97.1%, no skill under 2.5 of 3, at most one false trigger.
+
+| Listing | Before (0.37.0) | After (0.38.0) |
+|---|---|---|
+| Full, seeds 1 and 2 (336 answers) | 99.1% (near miss 96.7%, none 100%, held out 100%) | 99.1% (near miss 96.7%, none 100%, held out 100%) |
+| Cut to 10,000 characters, seed 3 (168 answers) | 94.6% (31 descriptions dropped) | 96.4% (22 descriptions dropped) |
+
+- The final wording, after the review (no ": " in a plain value, a few words restored), rerun on seed 1: 99.4% before and after (167 of 168), no skill lost a hit.
+- Full listing: one case changed each way (an extracting-generators request now read as working-in-spring-boot, a speeding-up-builds one now right). No false trigger in either.
+- Cut listing: near misses 86.7% → 93.3%; checking-health lost one case to linting-and-formatting and the held-out cases fell from 33 to 31 of 34, while the others gained five.
+- Limits: one model's choice from the listing, not Claude Code's own router; the cases are near the ceiling, so the full-listing row says "not worse", not "better".
+
 # EDD results (2026-12-23, 0.15.0)
 
 Worktrees closer to how the team branches: a new branch starts from its published branch or from the remote's default branch after a fetch, the branch is the worktree's name (`worktree.branchPrefix` optional), the codegraph index is built in each new worktree, and worktrees made outside the plugin get their own ports. Hook and script changes only; the skills gained config rows and one health-check row, no new decision, so no EDD round. Unit tests: start from origin/main with a local commit left out and said, start from a published `feature/<name>` with tracking, `base: head`, no remote, a branch already checked out, the codegraph index with a stand-in binary, adopted worktrees never swept, ports for a worktree made by hand. 227 unit tests.

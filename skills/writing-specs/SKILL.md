@@ -1,6 +1,6 @@
 ---
 name: writing-specs
-description: Creates or edits the one living spec of a subject (a component, a package or entrypoint, a shared style such as overlay or typography, or a project preference) in its own folder under docs/specs (spec.md, plus glossary.md when the subject has its own terms), adds the dated History row for each change, records design system divergences, and moves a rule shared by several subjects into shared/[thing]/spec.md. Use when a change alters a subject's behavior, public API or visual default, when a small change needs its History line, or when the person asks to write or update a spec. Not for cross-subject decisions (use recording-decisions), delivery plans or task lists (use planning-deliveries), or the library changelog (use writing-changelogs).
+description: Creates or edits the living spec of a subject (component, package, shared style, project preference) under docs/specs, with a dated History row per change. Use when a change alters a subject's behavior, public API or visual default, a small change needs its History line, a design system divergence is recorded, or when asked to write or update a spec. Not for cross-subject decisions (recording-decisions), delivery plans (planning-deliveries), or the library changelog (writing-changelogs).
 ---
 
 # Writing specs

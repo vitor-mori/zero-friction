@@ -1,6 +1,6 @@
 ---
 name: researching
-description: Answers what a request needs to know from the right source: the code (Explore agent plus codegraph), the web (researcher agent, so pages stay out of the main context) or the person, for what only they know. Use before asking questions, when a question about the code comes in, when a request is complex, performance-sensitive or depends on a practice that may have changed, or when the person asks to research, compare or find out how something works. After answering it also looks for one to three things the person did not ask about (an uninstalled domain pack, an official vendor skill or MCP server, a tool that automates a check) and offers them as optional suggestions. Not for asking the person (use asking-questions), not for editing code, and not for reviewing a diff (use reviewing).
+description: Answers what a request needs to know from the right source — the code (Explore agent, codegraph), the web (researcher agent) or the person. Use before asking questions, for a question about the code, a complex or performance-sensitive request, a practice that may have changed, or when the person asks to research, compare or find out how something works. Not for asking the person (asking-questions), editing code, or reviewing a diff (reviewing).
 ---
 
 # Researching

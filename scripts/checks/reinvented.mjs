@@ -20,6 +20,7 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { changedFiles } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
+import { hunkRange, addRange } from '../lib/diff/hunks.mjs';
 
 const MARKUP = /\.(html|htm|tsx|jsx|vue|svelte|astro)$/;
 const STYLE = /\.(css|scss|sass|less)$/;
@@ -74,8 +75,8 @@ function addedByFile(root, base, files) {
     const file = line.match(/^\+\+\+ b\/(.+)$/);
     // git ends the name with a tab when it holds a space.
     if (file) { cur = file[1].replace(/\t$/, ''); out[cur] = out[cur] || new Set(); continue; }
-    const h = cur && line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
-    if (h) { const n = h[2] === undefined ? 1 : Number(h[2]); for (let i = 0; i < n; i++) out[cur].add(Number(h[1]) + i); }
+    const h = cur && hunkRange(line);
+    if (h) addRange(out[cur], h);
   }
   return out;
 }

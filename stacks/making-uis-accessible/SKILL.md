@@ -1,6 +1,6 @@
 ---
 name: making-uis-accessible
-description: Guides building and reviewing user interfaces that people with disabilities can use, to WCAG 2.2 level AA (the level of ABNT NBR 17225, the European Accessibility Act and most contracts) or the level the project sets. Covers semantics and names, keyboard and focus, contrast measured by script, forms and errors, target size, motion, dynamic content, images and charts, and checking with axe and a keyboard walk. Use when a change adds or alters a screen, component, form, dialog, menu, color or style in any UI stack (web, Angular, React, Vue, Flutter), or the person mentions accessibility, a11y, WCAG, screen reader, keyboard, contrast or focus. Not for composing layouts and screen states (composing-screens), load time and Core Web Vitals (keeping-pages-fast), comparing with the design system source (checking-design-system), or taking screenshots (checking-ui).
+description: Guides building and reviewing user interfaces people with disabilities can use, to WCAG 2.2 AA or the project's level. Use when a change adds or alters a screen, component, form, dialog, menu, color or style, or the person mentions accessibility, a11y, WCAG, ABNT NBR 17225, screen reader, keyboard, contrast, focus or axe. Not for layouts and screen states (composing-screens), Core Web Vitals (keeping-pages-fast), the design source (checking-design-system), or screenshots (checking-ui).
 ---
 
 # Making UIs accessible

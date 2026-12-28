@@ -24,3 +24,25 @@ node dev/evals/run-local.mjs report        # paste the table into dev/evals/RESU
 ```
 
 Local-only grader types: `unchanged` (globs that must not change since the start) and `shell` (a command that must exit 0). Shell graders get `$EDD_RAN <regex> [--tool Skill] [--not] [--before <regex>]` to check which tools and skills a run called and in what order; it reads `.edd/trace.jsonl`, so in local subagent runs (no trace) it exits 77 and the grader shows as "needs a trace" instead of failing. Skill-trigger cases (a skill that must or must not load) are measured only with `claude plugin eval`. With an authenticated CLI, `run-local.mjs cli <cases>` runs `claude -p` per case and keeps its trace, so trace-only checks and `graders-local/` both run; `grade` then reads that round, and `run-local.mjs judge <cases>` grades the `llm` graders of a round again (three votes each, `--judge-model`, default `sonnet`). The runner calls the plugin's real hooks through `.edd/hook.sh`; Workflow and Agent calls are recorded in `.edd/calls.jsonl` and answered from `mock.json`.
+
+## Routing
+
+Claude Code picks the skill to load from a listing of each skill's name and description, so a shorter or reworded description can change which skill fires. Trigger cases are measured with `claude plugin eval`; where no signed-in Claude Code can run it, `routing/` is the proxy: a model gets the listing and a batch of user messages and names, for each, the one skill it would load first, or `none`. The same cases run against the listing before and after a change.
+
+- `routing/cases.json`: 168 cases. Each of the 41 skills and stack packs (a pack loads once a project installs it, so it counts as listed) has three that should load it: one direct, one in everyday words, one in casual Portuguese. Thirty near misses expect the neighbouring skill, chosen by the rule the skills' own bodies give on who owns what (for example a new change request goes to `handling-requests` before `implementing`), and fifteen expect `none`. The cases were written from the skill bodies, never from their descriptions; ids are opaque so they hint at nothing, and about a fifth are marked `heldOut` for reporting.
+- `routing/route.mjs`: builds the listing at a git ref or the working tree, writes the judge prompts, grades the answers and compares two gradings. Its files go under `<work>/routing/<date-time>/` (the work folder above), never into the repo.
+
+A round:
+
+```bash
+node dev/evals/routing/route.mjs listing --ref 0af0f61                      # the listing and its size (36003 characters at 0af0f61)
+node dev/evals/routing/route.mjs prompt --ref 0af0f61 --batch all/4         # new round: four prompt files
+node dev/evals/routing/route.mjs prompt --ref WORKTREE --batch all/4 --round latest   # the new descriptions, same batches
+# give each prompt file to an agent with no other context; save its JSON reply as the answers file the command named
+node dev/evals/routing/route.mjs grade --answers <round>/answers-0af0f61-*.json
+node dev/evals/routing/route.mjs compare --before <round>/answers-0af0f61-*.json --after <round>/answers-WORKTREE-*.json
+```
+
+`grade` prints overall accuracy, should-trigger (direct and indirect), near-miss and none accuracy (with how many `none` cases triggered a skill), accuracy per language and for held-out cases, each skill's hits out of 3 with what it got instead, and which skills were chosen wrongly. `compare` puts two gradings side by side and lists the skills whose hits dropped and the cases that turned wrong or right. Answers from several files with the same ids (another `--seed`, a second run) count as more trials, so hits can be fractional. `--seed` changes the listing order and the batches; use the same seed for before and after, and more than one seed to see how much order matters.
+
+Limits: it is one model choosing from a listing, not the Claude Code harness, so it says nothing about when a skill is offered, the agent's own context or what happens after the skill loads. The listing is complete unless `--budget <chars>` is given: then descriptions are dropped from the end of the listing, names kept, until it fits, as Claude Code does when the listing overflows its share of the context (about 1% of the window). A listing with names only (as Codex now shows) is close to `--budget 1`. Expected answers follow the skills' text at the time the cases were written; when a skill's ownership rules change, update the cases with it.

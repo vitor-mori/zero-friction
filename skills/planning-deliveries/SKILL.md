@@ -1,6 +1,6 @@
 ---
 name: planning-deliveries
-description: Writes the temporary plan of a medium or large delivery, or of a batch of small requests, in .zero-friction/deliveries/[id]/ (plan.md plus one file per block), with blocks that declare their files, interfaces and dependencies so independent blocks can run in parallel in run-delivery. Also merges block states into the plan and, with the person's yes, mirrors the items in one tracker issue. Use after the specs are settled for a medium or large request, when a batch goes to run-delivery, or when the person asks for a plan, tasks or a breakdown. Not for a single small request (no plan), not for specs or decisions, and not for closing a delivery (use delivering).
+description: Writes the temporary plan of a medium or large delivery or a batch in .zero-friction/deliveries/[id]/, with blocks that declare files and dependencies so they run in parallel. Use after the specs are settled for a medium or large request, when a batch goes to run-delivery, or on a request for a plan, tasks or a breakdown. Not for a single small request, specs or decisions (writing-specs, recording-decisions), or closing a delivery (delivering).
 ---
 
 # Planning deliveries

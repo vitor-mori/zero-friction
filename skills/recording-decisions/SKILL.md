@@ -1,6 +1,6 @@
 ---
 name: recording-decisions
-description: Records a decision that changes how several subjects are built (an architecture decision record, ADR) in paths.decisions (default docs/adr/NNNN-[title].md) and points each affected spec to it from its Related section and its History. Use for cross-subject choices such as swapping ESLint for oxlint, adopting signals instead of RxJS for local state, or a token naming pattern, or when the person asks for an ADR. Not for a decision about one subject (that is a History row, see writing-specs), not for a visual rule shared by a few components (that moves to a shared spec, shared/[thing]/spec.md), and not for delivery tasks.
+description: Records a decision that changes how several subjects are built (an architecture decision record, ADR) in paths.decisions (default docs/adr/NNNN-[title].md) and links the affected specs. Use for cross-subject choices such as swapping ESLint for oxlint, signals instead of RxJS, or a token naming pattern, or when the person asks for an ADR. Not for a decision about one subject (writing-specs), a visual rule shared by a few components (writing-specs, shared/[thing]/spec.md), or delivery tasks.
 ---
 
 # Recording decisions

@@ -1,6 +1,6 @@
 ---
 name: writing-commit-messages
-description: Writes commit messages and pull request titles in the project's convention, which it reads from what the repository already uses (commitizen, commitlint, Nx Release, changesets, release-please, semantic-release, git-cliff) or from the config's commits settings, and checks each message before it is used. Because a squash merge turns the PR title into the commit the changelog tools read, the title is written for the people who read the changelog, with the type, scope, issue key and breaking-change footer the tools need. Use whenever a commit is about to be made or a PR title or squash message written (implementing, delivering, run-delivery agents), when the person asks for "a commit message", "conventional commits", "commitizen", or why a release or changelog missed a change, and in setup or health checks of the commit convention. Not for the changelog entry itself (writing-changelogs) or for setting up release tooling on its own (suggested by setting-up-projects).
+description: Writes and checks commit messages and PR titles in the project's convention (commitizen, commitlint, Nx Release, changesets, release-please, semantic-release, git-cliff). Use whenever a commit, PR title or squash message is written, the person asks for "a commit message", "conventional commits" or why a release or changelog missed a change, or a setup or health check of the commit convention. Not for the changelog entry (writing-changelogs) or setting up release tooling (setting-up-projects).
 ---
 
 # Writing commit messages

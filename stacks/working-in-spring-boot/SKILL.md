@@ -1,6 +1,6 @@
 ---
 name: working-in-spring-boot
-description: Guides writing and checking Java or Kotlin services on Spring Boot 4.x and Java 25 LTS - constructor injection, configuration properties records, packages by feature, records as DTOs, validation, problem details, Actuator and Micrometer, virtual threads, test slices versus @SpringBootTest, Testcontainers service connections, fast Gradle builds (build cache, configuration cache, parallel) and Maven builds (-T, mvnd, build cache extension), running one test, Spotless and other Java linters, and verification commands. Use when the task touches .java or .kt files, pom.xml, build.gradle(.kts) or application.yml/properties, or mentions Spring Boot, Gradle, Maven, JUnit, @SpringBootTest, Testcontainers, Actuator or a slow Java build. Not for CI time and cost (tuning-pipelines), cross-tool build caching (speeding-up-builds), choosing linters across languages (linting-and-formatting) or Nx workspaces (working-in-nx).
+description: Guides writing and checking Java or Kotlin services on Spring Boot 4.x and Java 25 LTS. Use when the task touches .java or .kt files, pom.xml, build.gradle(.kts) or application.yml/properties, or mentions Spring Boot, Gradle, Maven, JUnit, @SpringBootTest, Testcontainers, Actuator, Spotless or a slow Java build. Not for CI time (tuning-pipelines), cross-tool build caching (speeding-up-builds), linter choice (linting-and-formatting) or Nx workspaces (working-in-nx).
 ---
 
 # Working in Spring Boot

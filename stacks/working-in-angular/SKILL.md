@@ -1,6 +1,6 @@
 ---
 name: working-in-angular
-description: Guides writing and reviewing Angular application and library code (components, directives, services, templates, styles, angular.json) in the version the project uses, with v22 as the current major. Covers standalone components, signals, input()/output()/model(), @if/@for/@defer, inject() and @Service, zoneless and OnPush, httpResource, Signal Forms, SSR, accessibility, CSS custom properties, library builds (ng-packagr or the library builder), fast local builds and cli.cache, Vitest through ng test, angular-eslint, Prettier and the Angular CLI MCP server. Use when a change touches *.ts, *.html or *.scss in an Angular project, or the person mentions Angular, a component, a signal, ng build, ng test, angular.json or a library entry point. Not for Nx workspace commands such as affected, caching or project graph (working-in-nx), CI time and cost (tuning-pipelines), generic build measurement (speeding-up-builds), or Storybook stories (writing-stories).
+description: Guides writing and reviewing Angular application and library code in the project's version (v22 current). Use when a change touches *.ts, *.html or *.scss in an Angular project, or the person mentions Angular, a component, a signal, Signal Forms, zoneless, ng build, ng test, angular.json or a library entry point. Not for Nx affected or caching (working-in-nx), CI time (tuning-pipelines), build measurement (speeding-up-builds), or Storybook stories (writing-stories).
 ---
 
 # Working in Angular

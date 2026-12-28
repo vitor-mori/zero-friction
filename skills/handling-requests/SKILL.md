@@ -1,6 +1,6 @@
 ---
 name: handling-requests
-description: Entry point for every change request in a zero-friction project. Sizes the request (small, medium, large, or bug), finds the affected specs, spots breaking changes, shows the chosen path in one line, then runs only the steps that size needs, in the main session or through the run-delivery workflow. Also continues an open delivery, handles a batch of several requests, and acts on what run-delivery returns (needs-decision, done, failed). Use for "change", "fix", "add", "rename", "implement", "continue DLV-42", a pasted issue, or a list of requests. Not for answering a question about the code (use researching), reviewing someone else's PR (use reviewing), listing assigned issues (use picking-up-issues) or setting up the project (use setting-up-projects).
+description: Entry point for every change request — sizes it (small, medium, large, bug), finds the affected specs and runs only the steps that size needs, also for an open delivery or a batch. Use for "change", "fix", "add", "rename", "implement", "continue DLV-42", a pasted issue, a list of requests, or what run-delivery returns. Not for questions about the code (researching), someone else's PR (reviewing), assigned issues (picking-up-issues) or setup (setting-up-projects).
 ---
 
 # Handling requests

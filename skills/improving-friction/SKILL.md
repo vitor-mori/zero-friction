@@ -1,6 +1,6 @@
 ---
 name: improving-friction
-description: Finds repeated work in a project and removes it with the cheapest piece (a rule in a project skill, a config value, a script, a hook, an MCP server or an agent), after the person's yes. Looks for the same shell command typed again and again, the same question asked across deliveries, a manual step that always follows another, and a fix the reviewer keeps asking for, in spec histories, plans, review comments and, with permission, session logs. Records each improvement in .zero-friction/friction-feedback.md as local or generalizable, and sends the generalizable ones to the plugin's repository as one issue, rewritten in agnostic terms and approved once by the person. Use when the person asks what to automate, how to reduce friction or improve the workflow, why the same thing keeps happening, or to send friction feedback. Not for checking that the setup works (checking-health), writing a skill already decided on (authoring-skills), or running an eval suite (running-evals).
+description: Finds repeated work in a project (commands, questions, manual steps, review fixes) and removes it with the cheapest piece (rule, script, hook, agent). Use when asked what to automate, how to reduce friction or improve the workflow, why the same thing keeps happening, or to send friction feedback (.zero-friction/friction-feedback.md). Not for checking the setup (checking-health), writing a skill already decided on (authoring-skills), or running evals (running-evals).
 ---
 
 # Improving friction

@@ -1,6 +1,6 @@
 ---
 name: working-in-flutter
-description: Guides writing and checking Flutter apps and packages in Dart (Flutter 3.50, Dart 3.14) - the official app architecture (views, view models, repositories, services, commands), immutable models, const widgets, keys and rebuild cost, accessibility, theming with ThemeExtension tokens, the material_ui and cupertino_ui package split, hot reload and build modes, Gradle and Xcode build time, pub workspaces and Melos, flutter test with --plain-name, golden and integration tests, dart analyze, flutter_lints, dart format and dart fix, Widgetbook or the Widget Previewer, and the Dart and Flutter MCP server. Use when the task touches .dart files, pubspec.yaml, analysis_options.yaml, widgets, view models, slow flutter builds, failing widget tests or analyzer errors. Not for CI time and cost (tuning-pipelines), workspace-wide build caching outside Dart (speeding-up-builds), writing workshop stories in general (writing-stories), or Java or Kotlin backends (working-in-spring-boot).
+description: Guides writing and checking Flutter apps and packages in Dart (Flutter 3.50, Dart 3.14). Use when the task touches .dart files, pubspec.yaml, analysis_options.yaml, widgets, view models, slow flutter builds, failing widget or golden tests, analyzer errors, dart format, Melos or Widgetbook. Not for CI time (tuning-pipelines), build caching outside Dart (speeding-up-builds), stories (writing-stories), or Java or Kotlin backends (working-in-spring-boot).
 ---
 
 # Working in Flutter

@@ -1,6 +1,6 @@
 ---
 name: keeping-pages-fast
-description: Guides keeping web pages fast for the people who load them, measured by Core Web Vitals (LCP, INP, CLS at the 75th percentile) and bundle size. Covers measuring before changing, the largest image and fonts, long tasks that slow interactions, layout shift, code splitting and budgets, images, third-party scripts and caching headers, with the framework's own tools when a stack pack covers them. Use when a change adds a route, a heavy dependency, images, fonts, a third-party script or a large list, when a budget fails, or when the person says a page is slow, mentions Lighthouse, Core Web Vitals, LCP, INP, CLS or bundle size. Not for build and CI time (speeding-up-builds, tuning-pipelines), backend latency (instrumenting-services), or accessibility (making-uis-accessible).
+description: Guides keeping web pages fast, measured by Core Web Vitals and bundle size. Use when a change adds a route, a heavy dependency, images, fonts, a third-party script or a large list, a budget fails, or the person says a page is slow or mentions Lighthouse, Core Web Vitals, LCP, INP, CLS, layout shift, code splitting or bundle size. Not for build and CI time (speeding-up-builds, tuning-pipelines), backend latency (instrumenting-services), or accessibility (making-uis-accessible).
 ---
 
 # Keeping pages fast

@@ -1,6 +1,6 @@
 ---
 name: checking-design-system
-description: Compares UI code with the design system sources the project registered (Figma, a Claude artifact, another Storybook, a tokens file, or anything readable by MCP, API or file). Checks component names and mapping, variants and properties, tokens for color, type and spacing, raw values that should be tokens, and with checking-ui the story screen against the design frame. Use when a delivery changes a component's look, variants or tokens, when the person asks whether something "matches the design", "follows the DS" or "uses the right tokens", or for the scheduled full sweep. Only for projects whose config has `ui` filled and at least one entry in `designSystem.sources`. Not for screenshots and console checks alone (checking-ui), recording proof (capturing-evidence), or logic-only changes.
+description: Compares UI code with the registered design system sources (Figma, a Claude artifact, a tokens file). Use when a delivery changes a component's look, variants or tokens, the person asks whether something "matches the design", "follows the DS" or "uses the right tokens", or for the scheduled full sweep. Only with `designSystem.sources` set. Not for screenshots and console checks (checking-ui), proof (capturing-evidence), or logic-only changes.
 ---
 
 # Checking the design system
