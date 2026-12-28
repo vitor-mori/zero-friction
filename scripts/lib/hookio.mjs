@@ -3,7 +3,8 @@
 // - Codex runs the plugin's hooks/hooks.json as it is (same events, ${CLAUDE_PLUGIN_ROOT} set), but reports file
 //   edits as tool_name "apply_patch" with the whole patch in tool_input.command.
 // - Gemini CLI names the events BeforeTool, AfterTool and AfterAgent and the tools write_file, replace and
-//   run_shell_command (its own `gemini hooks migrate --from-claude` uses the same table).
+//   run_shell_command (its own `gemini hooks migrate --from-claude` uses the same table). Its AfterAgent sends the
+//   turn's last answer as prompt_response, which becomes last_assistant_message (Codex's Stop already names it so).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -42,6 +43,7 @@ export function normalizeInput(raw = {}, env = process.env) {
   if (client === 'gemini') {
     if (GEMINI_EVENTS[raw.hook_event_name]) input.hook_event_name = GEMINI_EVENTS[raw.hook_event_name];
     if (GEMINI_TOOLS[raw.tool_name]) input.tool_name = GEMINI_TOOLS[raw.tool_name];
+    if (input.last_assistant_message == null && typeof raw.prompt_response === 'string') input.last_assistant_message = raw.prompt_response;
   }
   if (raw.tool_name === 'apply_patch') {
     const patch = String(raw.tool_input?.command ?? raw.tool_input?.input ?? (typeof raw.tool_input === 'string' ? raw.tool_input : ''));

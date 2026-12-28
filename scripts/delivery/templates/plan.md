@@ -27,4 +27,4 @@ Next step: {{one line}}
 
 ## Manual test
 
-{{for a visible change, before the person validates: one numbered line per change, where to open it, what to do, what to see}}
+{{for a visible change, before the person validates: a first line "Running: <the URLs serve.mjs printed>", servers left running for the person, never the commands to start them; then one numbered line per change, where to open it, what to do, what to see}}

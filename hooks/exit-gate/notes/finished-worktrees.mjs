@@ -7,6 +7,7 @@ import { PLUGIN_ROOT as PLUGIN } from '../../../scripts/lib/config.mjs';
 import { tryGit } from '../../../scripts/lib/run.mjs';
 import { finishedWorktrees } from '../../../scripts/lib/worktrees.mjs';
 import { linkedWorktreeOf, samePath } from '../../../scripts/lib/worktree-paths.mjs';
+import { GO_ON } from '../closing.mjs';
 
 export function finishedCheck({ agentId, root, config, key, cwd, stop }) {
   if (agentId) return;
@@ -20,5 +21,5 @@ export function finishedCheck({ agentId, root, config, key, cwd, stop }) {
   if (!done.length) return;
   const here = linkedWorktreeOf(cwd);
   const lines = done.slice(0, 8).map((w) => `- ${path.basename(w.path)}${w.branch ? ` (${w.branch})` : ''}: its work is in ${w.landedIn || w.base}${here && samePath(here, w.path) ? '; this session runs in it, so finish marks it and a session start an hour or more later removes it' : ''}`);
-  stop(`Worktrees whose work is already in their base are still on the disk (this note shows once per worktree):\n${lines.join('\n')}\n\nRemove each with \`node "${PLUGIN}/scripts/worktree/wt.mjs" finish <name>\` (it checks that nothing would be lost and deletes the local branch), or say in your report in one line why one stays. Then end with one line about it; do not resend your report or repeat a question.`);
+  stop(`Worktrees whose work is already in their base are still on the disk (this note shows once per worktree):\n${lines.join('\n')}\n\nRemove each with \`node "${PLUGIN}/scripts/worktree/wt.mjs" finish <name>\` (it checks that nothing would be lost and deletes the local branch), or say in your report in one line why one stays. ${GO_ON}`);
 }

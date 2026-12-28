@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks that a delivery's evidence folder holds what the config's `evidence` settings ask for, before the delivery is
 // called ready: before and after of every story or page shot, at every viewport and theme; one side-by-side image per
-// pair (beforeAfter: side-by-side); the note; the video and contact sheet when a video script was written. It also
+// pair (beforeAfter: side-by-side); the note; the video and contact sheet when a video script was written; with video
+// on, a video for a visual change or its reason in no-video.md. It also
 // names shots that cannot show what their name says: light and dark the same image (the theme never reached the page)
 // and before and after the same image (the shot does not show the change). A delivery once went out with every "dark"
 // shot light, no before, no pair image, no note and no video.
@@ -24,6 +25,7 @@ export function checkEvidence(dir, settings, { visual = false } = {}) {
   const has = new Set(files);
   if (!shots.length) {
     if (visual && !files.some((f) => VIDEO.test(f))) add('missing', 'no screenshots for a visual change', 'shoot.mjs --label before and --label after for each story or page the change touches');
+    noVideo(dir, files, settings, visual, add);
     return { dir, items, targets: [] };
   }
   const ext = settings.imageFormat;
@@ -61,7 +63,18 @@ export function checkEvidence(dir, settings, { visual = false } = {}) {
     if (!videos.length) add('missing', 'a video script was written but there is no video', 'record.mjs --id <delivery> --script <evidence folder>/script.json');
     else if (settings.video.sheet && /^video--/.test(videos.join(' ')) && !files.some((f) => /^sheet--/.test(f))) add('check', 'video without a contact sheet', 'record it again with video.sheet on and read the sheet');
   }
+  noVideo(dir, files, settings, visual, add);
   return { dir, items, targets };
+}
+
+// With evidence.video.enabled, a visual change has its video, or the reason it has none in no-video.md (only a look
+// changed, no flow). A session once wrote "no video" with no reason while the config asked for one, and nothing
+// said it was missing, because the check looked for a video only once a script was written.
+function noVideo(dir, files, settings, visual, add) {
+  if (!visual || !settings.video.enabled || files.includes('script.json') || files.some((f) => VIDEO.test(f))) return;
+  let reason = '';
+  try { reason = fs.readFileSync(path.join(dir, 'no-video.md'), 'utf8').trim(); } catch {}
+  if (!reason) add('missing', 'no video, and no no-video.md saying why', 'write script.json from the play function or e2e steps and run record.mjs --id <delivery> --script <evidence folder>/script.json for the flow that changed; when no flow changed (only a look), write that reason in <evidence folder>/no-video.md and give it in the report');
 }
 
 export function describeEvidence(r) {

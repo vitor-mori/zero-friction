@@ -32,6 +32,7 @@ Commands can differ per project. For each project, pick one tracked file inside 
 | `worktree.install` | do not run; check the binary resolves (`command -v <first word>`) | found |
 | worktrees (`git worktree list`) | each linked worktree has `.zf-slot`; session start reserves a slot for one made outside the plugin (marked `adopted`, never removed automatically); report any still missing; `wt.mjs finish --all --dry-run` names worktrees whose work already landed (remove them) | every worktree has its own ports |
 | `fullCheck` | do not run any item; it is the slow suite. Check that each item's binary resolves | each item found, reported by its `name` |
+| servers (`ui.playgrounds[].start`, `ui.storybookStart`, `ui.services`), only with `ui.storybookUrl` or `ui.playgrounds` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/serve.mjs" --json` once; then `serve.mjs stop <name...>` for the ones it reports `started`, never the `running` or `reused` ones | every playground and Storybook answers on this checkout's port with the services it needs; report each that does not come up with its note and log path, and each with no start command (the fix is the command read from its Nx target or `package.json` script, with `{port}`) |
 
 An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
 
@@ -73,5 +74,5 @@ Fixes change the project (config edits, installs, re-indexing), so they wait for
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
-- Date: 2026-12-12; codegraph and Atlassian MCP facts re-checked 2026-12-23 (codegraph README of npm `@colbymchenry/codegraph` 1.6.7, 2026-11-30).
+- Date: 2026-12-12; servers through `serve.mjs` 2026-12-28; codegraph and Atlassian MCP facts re-checked 2026-12-23 (codegraph README of npm `@colbymchenry/codegraph` 1.6.7, 2026-11-30).
 - Known limits: codegraph's status command is not named in the spec, so the check reads it from `codegraph --help`. codegraph 1.6.7 links Angular routes and template child components; dependency injection is not documented, so confirm DI impact with Grep, and a fresh index can still miss those links. The format check assumes the repository is formatted with `formatFile`; a repo that never was will show every file as changed.

@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { bumpCounter } from '../../../scripts/lib/hookio.mjs';
 import { scan, describe } from '../../../scripts/reuse/reuse-scan.mjs';
+import { GO_ON } from '../closing.mjs';
 
 export function reuseCheck({ root, config, key, stop }) {
   let r;
@@ -13,5 +14,5 @@ export function reuseCheck({ root, config, key, stop }) {
   const text = r.text && bumpCounter('reuse', `${key}-${pairId(r.text)}`) === 1 ? r.text : '';
   if (!hits.length && !text) return;
   r = { ...r, hits, text };
-  stop(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). Then end with one line about it; do not resend your report or repeat a question.`);
+  stop(`Repeated code in what you changed (this note shows once and does not block again):\n${describe(r)}\n\nUse what already exists, or extract it when the copies change for the same reason (on the third copy, or the second when the block is long). When they change for different reasons, keep them apart and say so in your report in one line ("Reuse: kept <a> and <b> apart because ..."). ${GO_ON}`);
 }

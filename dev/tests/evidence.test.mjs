@@ -420,3 +420,24 @@ test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without
   assert.equal(parseDuration('no header'), 0);
 
 });
+
+test('evidence check: with video on, a visual change has a video or the reason it has none', async () => {
+  const { checkEvidence } = await import('../../scripts/evidence/check.mjs');
+  const dir = tmpDir('zf-ev-');
+  for (const f of ['before--btn--375--light.png', 'after--btn--375--light.png', 'pair--btn--375--light.png', 'note.md']) fs.writeFileSync(path.join(dir, f), f);
+  const on = evidenceSettings({ evidence: { viewports: [375] } });
+  const what = (s, visual = true) => checkEvidence(dir, s, { visual }).items.map((i) => `${i.status} ${i.what}`);
+  assert.deepEqual(what(on), ['missing no video, and no no-video.md saying why']);
+  assert.deepEqual(what(on, false), [], 'not a visual change: no video owed');
+  assert.deepEqual(what(evidenceSettings({ evidence: { viewports: [375], video: { enabled: false } } })), [], 'video off');
+  fs.writeFileSync(path.join(dir, 'no-video.md'), '  \n');
+  assert.equal(what(on).length, 1, 'an empty reason is no reason');
+  fs.writeFileSync(path.join(dir, 'no-video.md'), 'Only the colour of the button changed; no flow.\n');
+  assert.deepEqual(what(on), []);
+  fs.rmSync(path.join(dir, 'no-video.md'));
+  fs.writeFileSync(path.join(dir, 'video--btn.mp4'), 'v');
+  fs.writeFileSync(path.join(dir, 'sheet--btn.png'), 's');
+  assert.deepEqual(what(on), [], 'a video is there');
+  const empty = tmpDir('zf-ev-');
+  assert.deepEqual(checkEvidence(empty, on, { visual: true }).items.map((i) => i.what), ['no screenshots for a visual change', 'no video, and no no-video.md saying why']);
+});

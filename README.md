@@ -102,7 +102,8 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   docs/              spec layout, docs detection and migration; templates/ for spec, subject glossary, glossary, decision
   reuse/             reuse scan and generators list
   evidence/          screenshots, video with scenes and music, recorder check, evidence check, note, review page, attach
-  ui/                capture, design-token comparison, contrast ratio, axe accessibility scan
+  ui/                capture, design-token comparison, contrast ratio, axe accessibility scan, serve (serve/: units,
+                     probe, process) for the servers left running for the person's review
   friction/          skill lint, repeated work, feedback to the plugin, mirrored folders
   memory/            machine memory found and promoted into the project
   tracker/           what is written to the issue a delivery works on, per event

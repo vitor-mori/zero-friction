@@ -52,6 +52,12 @@ export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
   for (const p of raw.projects || []) if (p.path && !fs.existsSync(path.join(root, p.path))) warnings.push(`projects: ${p.name || p.path} points to ${p.path}, which does not exist`);
   const tags = new Set((raw.projects || []).flatMap((p) => p.tags || []));
   for (const t of Object.keys(raw.tagRules || {})) if (!tags.has(t)) warnings.push(`tagRules.${t}: no project has this tag`);
+  // serve.mjs starts playgrounds, Storybook and services by name: a name twice keeps its first entry, and a need
+  // that names nothing stops the start.
+  const servable = [...(raw.ui?.playgrounds || []), ...(raw.ui?.storybookUrl || raw.ui?.storybookStart ? [{ name: 'storybook' }] : []), ...(raw.ui?.services || [])].filter((u) => u && u.name);
+  const names = servable.map((u) => u.name);
+  for (const n of new Set(names.filter((n, i) => names.indexOf(n) !== i))) warnings.push(`ui: "${n}" names more than one playground, service or Storybook; serve.mjs uses the first`);
+  for (const u of servable) for (const n of u.needs || []) if (!names.includes(n)) warnings.push(`ui: ${u.name} needs "${n}", which no playground or ui.services entry names`);
   return { errors, warnings };
 }
 

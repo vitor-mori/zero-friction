@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { bumpCounter } from '../../../scripts/lib/hookio.mjs';
 import { records } from '../../../scripts/delivery/records.mjs';
+import { GO_ON } from '../closing.mjs';
 
 export function recordsCheck({ agentId, root, config, gateBase, key, stop }) {
   if (agentId) return;
@@ -13,5 +14,5 @@ export function recordsCheck({ agentId, root, config, gateBase, key, stop }) {
   if (!missing.length) return;
   const lines = missing.slice(0, 8).map((i) => `- ${i.kind}: ${i.file}${i.project && i.project !== '(workspace)' ? ` [${i.project}]` : ''}: ${i.why}`);
   if (missing.length > 8) lines.push(`- and ${missing.length - 8} more (records.mjs lists them)`);
-  stop(`This change owes records it does not have yet (this note shows once and does not block again):\n${lines.join('\n')}\n\nWrite each one now (writing-specs, recording-decisions, writing-changelogs, authoring-skills), or say in your report, in one line each, why this change does not need it. A decision record nobody asked for waits for the person's yes. Then end with one line about it; do not resend your report or repeat a question.`);
+  stop(`This change owes records it does not have yet (this note shows once and does not block again):\n${lines.join('\n')}\n\nWrite each one now (writing-specs, recording-decisions, writing-changelogs, authoring-skills), or say in your report, in one line each, why this change does not need it. A decision record nobody asked for waits for the person's yes. ${GO_ON}`);
 }

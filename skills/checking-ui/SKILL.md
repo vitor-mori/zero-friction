@@ -27,9 +27,9 @@ The project has UI when `ui.storybookUrl` or `ui.playgrounds` is filled (`node "
 
 In a worktree, several story servers and apps may run at once. `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/ports.mjs" --json` prints this worktree's ports, one per service in `worktree.ports`, and `urls`: Storybook and every playground with this slot's port filled in, so the screenshot shows this branch and not another one. The main checkout is slot 0. The scripts take `--playground <name>` in place of `--url`, and fill `{port:<service>}` in any URL they are given.
 
-If the server is not running, start it with the project's own command (from `package.json` scripts or the stack skill) on the slot's port.
+Start the servers with `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/serve.mjs" [name...] --json`: the playgrounds and Storybook named (all by default) on this slot's ports, after the services they need (`ui.services`, such as an API with its profile), each in the background with its log, waited for until it answers. Run it with the Bash timeout at 600000 ms, or in the background. A server already up is used as it is. It returns within `--timeout` (100 s by default); exit 3 lists the servers still coming up as `starting`, left running: call it again, or `serve.mjs status`, until they answer. Exit 1 names the one that did not come up with the end of its log; when the config has no start for it, find the project's command (`package.json` scripts, the Nx target, the stack skill) and add it to the config (`setting-up-projects`, config reference), rather than starting it by hand. `serve.mjs status` says which answer; `serve.mjs stop <name>` stops only what it started.
 
-A server left running for the person (a playground they are trying, an API with keys they typed in) is theirs: never stop or restart it, which loses what they typed. A test run starts its own servers on the slot's `testPorts` (`ports.mjs --json`), passed through the environment variables the project's e2e config reads; when it cannot be pointed at other ports, ask before taking the person's. Run the e2e tests again on the final state of the change before calling it done.
+A server left running for the person (a playground they are trying, an API with keys they typed in) is theirs: never stop or restart it, which loses what they typed. A test run starts its own servers on the slot's `testPorts` (`ports.mjs --json`), passed through the environment variables the project's e2e config reads; when it cannot be pointed at other ports, ask before taking the person's. When a project's e2e takes the dev ports anyway and stops the servers when it ends, run `serve.mjs` again right after the run, so the person still finds them running. Run the e2e tests again on the final state of the change before calling it done.
 
 ## 2. Capture
 
@@ -66,7 +66,7 @@ Use them only when installed; if one would settle the question and is missing, s
 
 ## 5. Report
 
-Report only what differs from the expected result or fails, each with the screenshot path and width. End with the direct link to the story or playground screen so the person can validate. When everything matches, the link line is the whole report (base rule 7).
+Report only what differs from the expected result or fails, each with the screenshot path and width. End with the direct link to the story or playground screen so the person can validate, served by the servers you started with `serve.mjs` and left running for them (never the commands to start them). When everything matches, the link line is the whole report (base rule 7).
 
 ## How to verify
 
@@ -83,5 +83,5 @@ Report only what differs from the expected result or fails, each with the screen
 ## Maintenance
 
 - Sources: plugin spec, sections "Validação visual e playgrounds" and "Testes"; [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp); [Claude in Chrome](https://code.claude.com/docs/en/chrome).
-- Written 2026-12-12.
-- Known limits: `capture.mjs` needs a running server and Playwright; checks through Claude in Chrome depend on the person's session and cannot be repeated exactly.
+- Written 2026-12-12. 2026-12-28: servers through `serve.mjs`, and started again after an e2e run that took the dev ports, after a session stopped the playground and its API for the e2e run and sent the person the commands to start them; `serve.mjs` returns within the Bash tool's limit and is called again for servers still starting.
+- Known limits: `capture.mjs` needs a running server and Playwright; checks through Claude in Chrome depend on the person's session and cannot be repeated exactly; if the servers `serve.mjs` started die when the command ends (a sandboxed shell; `serve.mjs status` says their process ended), run `serve.mjs` in the background or outside the sandbox.

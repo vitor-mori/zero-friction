@@ -39,5 +39,10 @@ export function gateFiles({ input, root, changed, beforeReport }) {
   return files;
 }
 
-// The working tree as one hash: HEAD, the diff from it and the untracked files.
-export const treeHash = (root) => crypto.createHash('sha1').update(`${tryGit(['rev-parse', 'HEAD'], root)}|${tryGit(['diff', 'HEAD'], root)}|${tryGit(['ls-files', '--others', '--exclude-standard'], root)}`).digest('hex');
+// The working tree as one hash: HEAD, the diff from it and the untracked files with their size and time, so an edit
+// to a new file changes it too (the ready note counts a repeat only when the session acted).
+export function treeHash(root) {
+  const untracked = (tryGit(['ls-files', '--others', '--exclude-standard'], root) || '').split('\n').filter(Boolean).slice(0, 2000)
+    .map((f) => { try { const st = fs.statSync(path.join(root, f)); return `${f}:${st.size}:${st.mtimeMs}`; } catch { return f; } });
+  return crypto.createHash('sha1').update(`${tryGit(['rev-parse', 'HEAD'], root)}|${tryGit(['diff', 'HEAD'], root)}|${untracked.join('\n')}`).digest('hex');
+}
