@@ -12,9 +12,36 @@ export function frontmatter(text) {
   let key = null;
   for (const line of m[1].split('\n')) {
     const kv = line.match(/^([A-Za-z_-]+):\s*(.*)$/);
-    if (kv) { key = kv[1]; out[key] = kv[2].replace(/^["']|["']$/g, ''); }
-    else if (key && /^\s+/.test(line)) out[key] += ' ' + line.trim();
+    // A block value (>- or |) starts on the next lines, so its indicator is not part of the text.
+    if (kv) { key = kv[1]; out[key] = /^[|>][-+]?\d*$/.test(kv[2].trim()) ? '' : kv[2].replace(/^["']|["']$/g, ''); }
+    else if (key && /^\s+/.test(line)) out[key] = (out[key] ? out[key] + ' ' : '') + line.trim();
   }
+  return out;
+}
+
+// Strict YAML readers (Codex, Gemini CLI, Agent Skills tools) reject or misread a plain (unquoted) value that holds
+// ": " (or ends in ":"), " #" (the rest becomes a comment) or starts with an indicator character; Claude Code's own
+// reader is lenient, so the file still loads there and the mistake goes unseen. Quoted and block (| or >) values are fine.
+const INDICATOR_START = /^(?:[-?:](?:\s|$)|[,[\]{}#&*!%@`])/;
+export function unsafePlainValues(text) {
+  const m = String(text ?? '').replace(/\r\n?/g, '\n').match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!m) return [];
+  const out = [];
+  const check = (value, key, line, first) => {
+    if (/:(?:\s|$)/.test(value)) out.push({ line, key, why: 'has ": "' });
+    else if (/(?:^|\s)#/.test(value) && !(first && value.startsWith('#'))) out.push({ line, key, why: 'has " #"' });
+    else if (first && INDICATOR_START.test(value)) out.push({ line, key, why: `starts with "${value[0]}"` });
+  };
+  let plain = null;
+  m[1].split('\n').forEach((line, i) => {
+    const kv = line.match(/^([A-Za-z_-]+):(?:\s+(.*))?$/);
+    if (kv) {
+      const value = (kv[2] ?? '').trim();
+      plain = value && !/^["'|>]/.test(value) ? kv[1] : null;
+      if (plain) check(value, plain, i + 2, true);
+    } else if (plain && /^\s+\S/.test(line)) check(line.trim(), plain, i + 2, false);
+    else plain = null;
+  });
   return out;
 }
 
@@ -25,9 +52,9 @@ export function localLinks(text) {
     .filter((l) => l && !l.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(l) && !l.includes('${') && !l.startsWith('/'));
 }
 
-// Above the length the Agent Skills guidance suggests, on purpose: it flags only the longest descriptions, since
-// trimming one changes when the skill triggers and needs an eval round to show it still does.
-export const DESCRIPTION_SOFT_MAX = 900;
+// Shorter is better for discovery: the skill listing is about 1% of the context window, and the plugin's
+// descriptions aim at 500 characters, so 600 leaves room before the warning.
+export const DESCRIPTION_SOFT_MAX = 600;
 export const BODY_TOKEN_SOFT_MAX = 5000;
 const INJECTION_LEVEL = 'error';
 
@@ -59,6 +86,7 @@ export function lintFile(file, kind) {
   const fm = frontmatter(text);
   if (!fm) add('error', 'missing frontmatter');
   else {
+    for (const hit of unsafePlainValues(text)) add('error', `line ${hit.line}: the unquoted ${hit.key} ${hit.why}, which strict YAML (Codex, Gemini CLI, Agent Skills tools) rejects or misreads, so the file may be skipped there; reword it (", " or " — " in place of ": ") or quote the value`);
     if (!fm.name) add('error', 'frontmatter has no name');
     if (!fm.description) add('error', 'frontmatter has no description');
     if (fm.description && fm.description.length > 1024) add('error', `description is ${fm.description.length} characters (max 1024)`);
@@ -76,7 +104,7 @@ export function lintFile(file, kind) {
     if (fm.description && /[<>]/.test(fm.description)) add('error', 'description has < or >, which Claude Code shows as &lt; and &gt;: write [name] or plain words instead');
     // The skill listing is about 1% of the context window and drops descriptions when it overflows; Codex lists
     // names only by default. A long description is the first to cost a skill its trigger words.
-    if (fm.description && fm.description.length > DESCRIPTION_SOFT_MAX && fm.description.length <= 1024) add('warning', `description is ${fm.description.length} characters; past ${DESCRIPTION_SOFT_MAX} it is more likely to be dropped from a full skill listing, so put the trigger words first and trim, then run an eval round of the skill (dev/evals) to show it still triggers`);
+    if (fm.description && fm.description.length > DESCRIPTION_SOFT_MAX && fm.description.length <= 1024) add('warning', `description is ${fm.description.length} characters; past ${DESCRIPTION_SOFT_MAX} a description is more likely to be dropped from a full skill listing; put the trigger words first`);
   }
   if (lines.length >= 500) add('error', `${lines.length} lines (keep under 500; move detail to references/)`);
   const caps = text.replace(/```[\s\S]*?```/g, '').match(/\b(ALWAYS|NEVER|MUST)\b/g);

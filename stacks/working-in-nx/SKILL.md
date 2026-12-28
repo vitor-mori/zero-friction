@@ -1,6 +1,6 @@
 ---
 name: working-in-nx
-description: Guides work in an Nx workspace - adopting Nx in an existing repo (nx init, plugins and inferred tasks), reading the project graph, configuring targetDefaults, namedInputs, inputs and outputs so the local cache hits, running nx affected and nx run-many with the right base, the daemon, nx reset, parallelism, measuring cold and warm runs, generators, module boundaries with tags, and the official Nx MCP server or Claude Code plugin. Use when the change touches nx.json, project.json or a package.json nx block, or the person mentions Nx, monorepo tasks, cache misses, slow local builds, affected, run-many, inferred targets, generators, tags or the Nx MCP, or turning a package or shell script into a cached target. Not for CI pipelines, Nx Cloud remote cache, Atomizer, Ultracache or self-healing CI (tuning-pipelines), build speed of a single tool outside Nx (speeding-up-builds), framework code rules such as Angular, React or Node (their own working-in-* packs), or Storybook stories (writing-stories).
+description: Guides work in an Nx workspace, local cache hits, nx affected with the right base. Use when a change touches nx.json, project.json or a package.json nx block, or the person mentions Nx, nx init, cache misses, nx affected, run-many, nx reset, inferred tasks, generators, tags, the Nx MCP, or a script as a cached target. Not for CI, Nx Cloud, Atomizer or Ultracache (tuning-pipelines), build speed outside Nx (speeding-up-builds), framework rules (working-in-angular), or stories (writing-stories).
 ---
 
 # Working in Nx

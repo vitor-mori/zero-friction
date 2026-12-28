@@ -8,7 +8,7 @@ import { flattenTokens } from '../../scripts/ui/compare-tokens.mjs';
 import { analyze } from '../../scripts/friction/find-repeated-work.mjs';
 
 test('lint-skill passes every skill and agent of the plugin', () => {
-  const r = run('friction/lint-skill.mjs', { args: [path.join(PLUGIN, 'skills'), path.join(PLUGIN, 'agents'), '--json'] });
+  const r = run('friction/lint-skill.mjs', { args: [path.join(PLUGIN, 'skills'), path.join(PLUGIN, 'agents'), path.join(PLUGIN, 'stacks'), '--json'] });
   const errors = r.json.filter((i) => i.level === 'error');
   assert.deepEqual(errors, []);
   assert.equal(r.code, 0);
@@ -53,16 +53,43 @@ test('lint-skill rejects angle brackets in a description and shell commands Clau
   assert.equal(r.code, 1);
 });
 
+test('lint-skill rejects an unquoted front-matter value that strict YAML rejects or misreads; quoted and block values pass', async () => {
+  const { unsafePlainValues } = await import('../../scripts/friction/lint-skill.mjs');
+  const dir = tmp();
+  const skill = (name, fm) => write(dir, `skills/${name}/SKILL.md`, `---\nname: ${name}\n${fm}\n---\n\nBody.\n`);
+  skill('checking-colon', 'description: Checks things: a, b and c. Not for others.');
+  skill('checking-hash', 'description: Checks issue #12 and more. Not for others.');
+  skill('checking-indicator', 'description: Checks things. Not for others.\nargument-hint: [branch]');
+  skill('checking-ending', 'description: Checks things. Not for others, as follows:');
+  skill('checking-wrapped', 'description: Checks things over two lines,\n  then this: more. Not for others.');
+  skill('checking-quoted', 'description: "Checks things: a, b. Not for others."');
+  skill('checking-single', "description: 'Checks issue #12: a. Not for others.'");
+  skill('checking-block', 'description: >-\n  Checks things: a, b.\n  Not for others.');
+  skill('checking-literal', 'description: |\n  Checks issue #12: a. Not for others.');
+  skill('checking-plain', 'description: Checks C# code, a URL like https://x.dev and a 10:30 slot. Not for others.');
+  const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
+  const of = (n) => r.json.filter((i) => i.file.includes(`${path.sep}${n}${path.sep}`) && i.level === 'error').map((i) => i.msg);
+  assert.match(of('checking-colon').join('\n'), /^line 3: the unquoted description has ": ", which strict YAML .* rejects or misreads/);
+  assert.match(of('checking-hash').join('\n'), /unquoted description has " #"/);
+  assert.match(of('checking-indicator').join('\n'), /line 4: the unquoted argument-hint starts with "\["/);
+  assert.match(of('checking-ending').join('\n'), /unquoted description has ": "/);
+  assert.match(of('checking-wrapped').join('\n'), /^line 4: the unquoted description has ": "/);
+  for (const n of ['checking-quoted', 'checking-single', 'checking-block', 'checking-literal', 'checking-plain']) assert.deepEqual(of(n), [], n);
+  assert.deepEqual(unsafePlainValues('no front matter'), []);
+  assert.deepEqual(unsafePlainValues('---\r\nname: a\r\ndescription: x: y\r\n---\r\n').map((h) => h.line), [3], 'Windows line ends');
+  assert.equal(r.code, 1);
+});
+
 test('lint-skill warns on a long description and a long body, without failing', () => {
   const dir = tmp();
   const desc = `Checks long things. ${'word '.repeat(185)}Not for short things.`;
   write(dir, 'skills/checking-length/SKILL.md', `---\nname: checking-length\ndescription: ${desc}\n---\n\n${`${'A sentence of body text. '.repeat(4)}\n`.repeat(250)}`);
-  write(dir, 'skills/checking-medium/SKILL.md', `---\nname: checking-medium\ndescription: Checks things. ${'word '.repeat(130)}Not for short things.\n---\n\nBody.\n`);
+  write(dir, 'skills/checking-medium/SKILL.md', `---\nname: checking-medium\ndescription: Checks things. ${'word '.repeat(110)}Not for short things.\n---\n\nBody.\n`);
   const r = run('friction/lint-skill.mjs', { args: [path.join(dir, 'skills'), '--json'] });
   const msgs = r.json.map((i) => `${i.level}: ${i.msg}`).join('\n');
-  assert.match(msgs, /warning: description is \d+ characters; past 900 .* run an eval round/);
+  assert.match(msgs, /warning: description is \d+ characters; past 600 a description is more likely to be dropped .*; put the trigger words first/);
   assert.match(msgs, /warning: body is about \d+ tokens/);
-  assert.ok(!r.json.some((i) => i.file.includes('checking-medium')), 'a description of about 680 characters is not flagged');
+  assert.ok(!r.json.some((i) => i.file.includes('checking-medium')), 'a description of about 585 characters is not flagged');
   assert.equal(r.code, 0, msgs);
 });
 

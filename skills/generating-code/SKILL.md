@@ -1,6 +1,6 @@
 ---
 name: generating-code
-description: Creates new files of a known shape (component, service, endpoint, CRUD, feature folder, module, page, test, script) by running the project's generator instead of writing them by hand - lists the generators the project has (config registry, Nx, Angular CLI, Plop, turbo gen, mason, JHipster, Gradle, package scripts), previews with --dry-run, runs it, then edits only what it does not cover. Also adds a new project script as a cached Nx target when the workspace uses Nx. Use as the file-creation step once the work is under way (after handling-requests sized it): when a new component, service, endpoint, page, module, library, feature or script is about to be written, or the write hook says a generator creates that path. Not for sizing or routing the request itself (handling-requests), not for proposing or writing a new generator after repeated hand-made files (extracting-generators), not for one-off files with no repeating shape, and not for setting up Nx itself (setting-up-projects).
+description: Creates new files of a known shape with the project's generator (Nx, Angular CLI, Plop, turbo gen, mason, JHipster, Gradle), --dry-run first. Use when a new component, service, endpoint, CRUD, page, module, library, feature, test or script is about to be written, or the write hook says a generator creates that path. Not for sizing the request (handling-requests), writing a new generator (extracting-generators), one-off files, or setting up Nx (setting-up-projects).
 ---
 
 # Generating code

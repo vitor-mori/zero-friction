@@ -1,6 +1,6 @@
 ---
 name: setting-up-projects
-description: Sets up zero-friction in a project, once and again when the stack changes. Reads the project, researches the stack and how to connect the git host and tracker, sends one briefing with every question numbered and a recommended answer, then generates .zero-friction/config.json, stack skills, .worktreeinclude, the docs/ structure and the AGENTS.md block, installs and wires the add-ons itself after the briefing's yes (any OS and the cloud), and detects existing docs (OpenSpec, mattpocock, Spec Kit, custom) to migrate only after the person's yes. Use when the person says "set up", "install zero-friction here", "configure the project", "migrate our docs", when the session says the project is not set up, or after a stack change, and when the person asks which token the plugin needs or what to fill in /plugin configure. Not for checking that an existing setup still works (checking-health), proposing new skills or hooks from repeated work (improving-friction), or writing one spec (writing-specs).
+description: Sets up zero-friction in a project after one briefing — .zero-friction/config.json, stack skills, docs/, the AGENTS.md block, add-ons and doc migration. Use for "set up", "install zero-friction here", "configure the project", "migrate our docs" (OpenSpec, Spec Kit), which token the plugin needs, what to fill in /plugin configure, a stack change, or a project not set up. Not for checking a setup (checking-health), repeated work (improving-friction), or one spec (writing-specs).
 ---
 
 # Setting up projects

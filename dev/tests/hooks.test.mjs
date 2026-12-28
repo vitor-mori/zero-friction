@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { repo, write, run, git, PLUGIN, tmp } from './helpers.mjs';
 
 const LINT = "const s=require('fs').readFileSync(process.argv[2],'utf8'); if(s.includes('BAD')){console.error('found BAD in '+process.argv[2]);process.exit(1)}";
@@ -173,6 +174,21 @@ test('write-guard protects the main checkout from the implementer only when conf
   const on = repo({ protectMainCheckout: true });
   assert.equal(guard({ cwd: on, agent_type: 'zero-friction:implementer', tool_name: 'Edit', tool_input: { file_path: 'a.ts' } }), 'deny');
   assert.equal(guard({ cwd: on, tool_name: 'Edit', tool_input: { file_path: 'a.ts' } }), 'allow');
+});
+
+test('write-guard denies a file write with the error when a rule throws, and lets a shell command through', () => {
+  // Stands for a .git file the guard cannot read (worktree-paths.mjs reads it on every write).
+  const preload = write(tmp('zf-preload-'), 'unreadable-git.mjs', "import fs from 'node:fs';\nimport path from 'node:path';\nconst read = fs.readFileSync;\nfs.readFileSync = function (p, ...rest) {\n  if (typeof p === 'string' && path.basename(p) === '.git') { const e = new Error(`EACCES: permission denied, open '${p}'`); e.code = 'EACCES'; throw e; }\n  return read.call(this, p, ...rest);\n};\n");
+  const wt = tmp('zf-wt-');
+  write(wt, '.git', 'gitdir: ../elsewhere/.git/worktrees/wt\n');
+  const env = { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
+  const edit = run('hooks/write-guard.mjs', { input: { cwd: wt, tool_name: 'Edit', tool_input: { file_path: path.join(wt, 'a.ts') } }, env });
+  assert.equal(edit.code, 0, edit.stderr);
+  assert.equal(edit.json?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.match(edit.json.hookSpecificOutput.permissionDecisionReason, /internal error \(EACCES: permission denied, open '.*\.git'\)/);
+  const bash = run('hooks/write-guard.mjs', { input: { cwd: wt, tool_name: 'Bash', tool_input: { command: 'git status' } }, env });
+  assert.equal(bash.code, 0, bash.stderr);
+  assert.equal(bash.stdout, '');
 });
 
 // ---- report-format ----

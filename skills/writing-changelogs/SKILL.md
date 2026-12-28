@@ -1,6 +1,6 @@
 ---
 name: writing-changelogs
-description: Writes the changelog entry that tells users of a package what changed for them and how to migrate, only when the public API, visible behavior or default look changes, in the place the project's changelog comes from (a buffer or Unreleased section, a change file for changesets or Nx version plans, or the commit text when a tool generates it from history). Adds step-by-step migration for breaking changes, and in a library writes RELEASE-SUMMARY.md for the release in the `languages.release` language. Use when an implementer report or block file sets "Public API changed" to yes, after the person approves a breaking change, or when the person asks for a "changelog", "release notes", "release summary" or "migration guide". Not for internal refactors or fixes with no visible change, for the reason behind a change (that goes in the spec's History through writing-specs), or for the usage skill text itself (authoring-skills).
+description: Writes the changelog entry that tells a package's users what changed and how to migrate, only for public API, visible behavior or default look; in a library also RELEASE-SUMMARY.md. Use when an implementer report sets "Public API changed" to yes, after a breaking change is approved, or on a request for a "changelog", "release notes", "release summary" or "migration guide". Not for internal changes, the reason behind a change (writing-specs), or usage skill text (authoring-skills).
 ---
 
 # Writing changelogs

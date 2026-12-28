@@ -1,6 +1,6 @@
 ---
 name: running-evals
-description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the whole plugin. Real failures first, a baseline, one change per round within a budget and a "not worse" bar set before running. Uses `claude plugin eval` for the plugin, `skill-evals.mjs` for a project skill (with and without it, trigger and near-miss rates) and `mcp-eval.mjs` for an MCP server (plain API loop, checker with controls, free replay, paired comparison). Use when the person asks to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove that a change to a skill, agent, MCP server or prompt helps, and as the measuring step of authoring-skills and building-mcp-servers. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), writing or editing the skill or agent itself (authoring-skills), building the MCP server (building-mcp-servers), or the mechanical skill lint (authoring-skills).
+description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the plugin (`claude plugin eval`, skill-evals.mjs, mcp-eval.mjs). Use when asked to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove a change helps. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), writing the skill or agent (authoring-skills), or building the MCP server (building-mcp-servers).
 ---
 
 # Running evals

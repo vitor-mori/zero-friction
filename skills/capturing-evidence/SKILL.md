@@ -1,6 +1,6 @@
 ---
 name: capturing-evidence
-description: Collects proof that a delivery works, kept inside the delivery so the agent, the person and product can check it. Before and after screenshots of the story or playground when the look changes, side by side; one video when a flow matters, a scene per story or page with the steps of the play function or e2e test, each target ringed, captions and cards at fixed places long enough to read, optional music, and a contact sheet the agent reads to check each step. Follows the config's `evidence` settings, writes the note and a review page, and sends them to the tracker issue or PR when the delivery closes, after a yes. Use when a delivery with a visible change is about to be delivered, or when the person asks for "evidence", "prints", "screenshots for the PR" or "a video of the flow": this skill decides. Only when `ui.storybookUrl` or `ui.playgrounds` is set. Not for checking whether the screen is right (checking-ui), comparing with the design (checking-design-system), or logic-only changes.
+description: Collects proof that a delivery works (before and after screenshots, a captioned video of the flow), sent after a yes. Use when a delivery with a visible change is about to be delivered, or on a request for "evidence", "prints", "screenshots for the PR" or "a video of the flow". Only with `ui.storybookUrl` or `ui.playgrounds` set. Not for checking the screen (checking-ui), comparing with the design (checking-design-system), or logic-only changes.
 ---
 
 # Capturing evidence

@@ -1,6 +1,6 @@
 ---
 name: designing-apis
-description: Guides designing and changing HTTP APIs (REST and JSON over HTTP, with notes for GraphQL) so callers can rely on them. Covers the contract first (OpenAPI or the schema), resource and method naming, status codes, one error format (RFC 9457 problem details), validation at the boundary, pagination, filtering, idempotency for retries, versioning and compatible change, deprecation headers, and contract tests. Use when a change adds or alters an endpoint, a request or response field, an error, an OpenAPI or GraphQL schema, or the person mentions API design, REST, endpoint, contract, versioning, pagination or breaking change in an API. Not for security controls such as authentication and authorization (securing-services), database schema changes (migrating-databases), logs and metrics (instrumenting-services), or a library's public TypeScript or Java API (writing-changelogs and base rule 4).
+description: Guides designing and changing HTTP APIs, REST or GraphQL. Use when a change adds or alters an endpoint, a request or response field, an error, an OpenAPI or GraphQL schema, or the person mentions API design, REST, contract, versioning, pagination, idempotency, problem details or a breaking API change. Not for authentication (securing-services), schema migrations (migrating-databases), logs and metrics (instrumenting-services), or a library's TypeScript or Java API (writing-changelogs).
 ---
 
 # Designing APIs

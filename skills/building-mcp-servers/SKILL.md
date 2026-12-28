@@ -1,6 +1,6 @@
 ---
 name: building-mcp-servers
-description: Builds or extends an MCP server in four phases (research and plan, implement, test with the MCP Inspector, evaluate). Pins the MCP specification 2026-07-28 with no session state and the TypeScript SDK v2 (@modelcontextprotocol/server); stdio for local servers, HTTP for remote ones; few grouped tools with prefixed names, lean answers with a detailed option, and errors that say how to fix them. Use when the person asks to create, extend, test or review an MCP server, its tools or resources, or asks whether something should be an MCP at all. Not for using an existing MCP in a session, writing skills or agents (authoring-skills), or only measuring an existing server's answers (running-evals).
+description: Builds or extends an MCP server (MCP specification 2026-07-28, TypeScript SDK v2, stdio or HTTP) and tests it with the MCP Inspector. Use when asked to create, extend, test or review an MCP server, its tools or resources, or whether something should be an MCP at all. Not for using an existing MCP in a session, writing skills or agents (authoring-skills), or only measuring an existing server's answers (running-evals).
 ---
 
 # Building MCP servers

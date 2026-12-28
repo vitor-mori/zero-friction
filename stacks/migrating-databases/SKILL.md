@@ -1,6 +1,6 @@
 ---
 name: migrating-databases
-description: Guides changing a database schema through migrations without downtime or lost data. Covers one migration per change in the project's tool (Flyway, Liquibase, Prisma, Drizzle, Knex, TypeORM, Alembic, Django, Rails, EF Core, golang-migrate), never editing an applied migration, expand and contract for renames and type changes, operations that lock large tables and their safe forms, backfills in batches, constraints added in two steps, rollback, and testing the migration against data. Use when a change adds or alters a table, column, index, constraint or enum, writes a migration or data fix, or the person mentions migration, schema, column rename, index, backfill or Flyway, Liquibase, Prisma migrate. Not for query tuning without a schema change, API contract changes (designing-apis), or choosing a database.
+description: Guides changing a database schema through migrations without downtime or lost data, in Flyway, Liquibase, Prisma, Drizzle, Knex, TypeORM, Alembic, Django, Rails, EF Core or golang-migrate. Use when a change adds or alters a table, column, index, constraint or enum, writes a migration or data fix, or the person mentions migration, schema, column rename, backfill or Prisma migrate. Not for query tuning without a schema change, API contracts (designing-apis), or choosing a database.
 ---
 
 # Migrating databases

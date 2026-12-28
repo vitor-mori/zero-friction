@@ -1,6 +1,6 @@
 ---
 name: reviewing
-description: Runs the read-only reviewer agent over a diff, a delivery or a pull request with the four lenses (correctness, reuse and simplicity, public API and docs, project rules), scaled to the size of the change, and turns its findings into fixes or into draft comments. Use when the person asks to review the current changes or a branch, to review someone else's PR, or when a medium or large change is reviewed outside run-delivery. Not for small changes (lint and hooks are their review), not for writing or fixing code, and not for answering review comments on the person's own PR (use delivering).
+description: Runs the read-only reviewer agent over a diff, a delivery or a pull request (correctness, reuse, public API and docs, project rules) and turns findings into fixes or draft comments. Use when asked to review the current changes, a branch or someone else's PR, or a medium or large change is reviewed outside run-delivery. Not for small changes (lint and hooks), writing code, or answering comments on the person's own PR (delivering).
 ---
 
 # Reviewing

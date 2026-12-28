@@ -14,6 +14,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { tryGit, changedFiles, sh, shellQuote } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
+import { hunkLines } from '../lib/diff/hunks.mjs';
 
 export function changedLinesChecks(config) {
   const list = config.commands?.changedLines;
@@ -26,13 +27,7 @@ export function addedLines(root, base, files) {
   const untracked = new Set((tryGit(['ls-files', '--others', '--exclude-standard'], root) || '').split('\n').filter(Boolean));
   for (const f of files) {
     if (untracked.has(f)) { out[f] = 'all'; continue; }
-    const diff = tryGit(['diff', '-U0', '-w', '--no-color', base || 'HEAD', '--', f], root) || '';
-    const set = new Set();
-    for (const m of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
-      const start = Number(m[1]); const n = m[2] === undefined ? 1 : Number(m[2]);
-      for (let i = 0; i < n; i++) set.add(start + i);
-    }
-    out[f] = set;
+    out[f] = hunkLines(tryGit(['diff', '-U0', '-w', '--no-color', base || 'HEAD', '--', f], root) || '');
   }
   return out;
 }

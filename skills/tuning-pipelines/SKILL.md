@@ -1,6 +1,6 @@
 ---
 name: tuning-pipelines
-description: Guides setting up or trimming a CI pipeline on any service. Measures time and cost per stage first, then proposes changes from cheapest to most expensive (run only what changed, remote cache, fail early, split heavy tasks, then Nx Cloud features such as Atomizer, Ultracache and self-healing CI), and adds the release step that publishes RELEASE-SUMMARY.md. Each change is proposed with its cost and nothing is switched on without the person's yes. Use when the person says the pipeline or CI is slow, expensive or flaky, or asks to set up CI, caching, sharding, affected-only runs or a release notification step. Not for fixing one failing PR pipeline (delivering), choosing local check commands (setting-up-projects), or writing release text (writing-changelogs).
+description: Sets up or trims a CI pipeline, cheapest change first (affected-only runs, remote cache, sharding, Nx Cloud Atomizer, Ultracache, self-healing CI), and adds the RELEASE-SUMMARY.md publish step. Use when the pipeline or CI is slow, expensive or flaky, or on a request for CI setup, caching, sharding, affected-only runs or a release notification step. Not for one failing PR pipeline (delivering), local check commands (setting-up-projects), or release text (writing-changelogs).
 ---
 
 # Tuning pipelines

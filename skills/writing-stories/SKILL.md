@@ -1,6 +1,6 @@
 ---
 name: writing-stories
-description: Writes or updates stories for UI components in the project's component workshop (Storybook or a similar tool), with few stories that prove a lot. A guide page comes first, then one complete story whose play function tests the flow in steps, state stories only where the look changes, and viewport stories only where behavior changes with width. Use when a component is new, gets a new variant, or its public API changes, or when the person asks for "a story", "stories", "a Storybook page" or "a guide page". Only for projects whose config has `ui.storybookUrl` filled or another workshop recorded by setup. Not for running the visual check (checking-ui), unit or e2e tests outside stories, or changes that touch only logic or only a token value.
+description: Writes or updates stories in the project's component workshop (Storybook or similar) — a guide page and few stories whose play functions test the flow. Use when a component is new, gets a variant or its public API changes, or on a request for "a story", "stories", "a Storybook page" or "a guide page". Only when the config has `ui.storybookUrl` or another workshop. Not for the visual check (checking-ui), unit or e2e tests outside stories, or logic-only or token-only changes.
 ---
 
 # Writing stories

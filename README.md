@@ -76,7 +76,7 @@ Where things end up:
 
 ## Layout
 
-Grouped by context. The first five folders are where Claude Code looks for plugin parts; everything the skills run sits in `scripts/`, one folder per context with its own templates; `dev/` is only for working on the plugin.
+Grouped by context. The first five folders are where Claude Code looks for plugin parts; everything the skills run sits in `scripts/`, one folder per context with its own templates; `dev/` is only for working on the plugin. A script or hook made of several units keeps its entry file where skills, hooks.json and imports name it, and its units, one per file, in a folder of the same name beside it (`hooks/exit-gate.mjs` and `hooks/exit-gate/`).
 
 ```text
 .claude-plugin/      plugin.json and marketplace.json (Codex reads the marketplace too)
@@ -86,17 +86,19 @@ agents/              implementer, reviewer, researcher
 skills/              28 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start and, by
-                     subagent-start.mjs, into each subagent)
+                     subagent-start.mjs, into each subagent); write-guard/ holds one module per write rule, exit-gate/
+                     the files it answers for, the check run and notes/ with one module per note
 stacks/              13 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
                      Flutter, lint and format, component workshops) and 7 domain packs (accessibility, screen
                      composition, web performance, API design, security, database migrations, observability)
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
-  setup/             workspace projects, stack packs, add-ons, auto-update, permissions, tokens, Codex and Gemini CLI;
-                     templates/ for the AGENTS.md block, .worktreeinclude, zf.mjs and the Gemini extension's hook runner
+  setup/             workspace projects, stack packs, add-ons (addons/: one module per add-on, check, plan, apply), auto-update,
+                     permissions, tokens, Codex and Gemini CLI; templates/ for the AGENTS.md block, .worktreeinclude,
+                     zf.mjs and the Gemini extension's hook runner
   worktree/          wt.mjs: create, list, move, remove, finish, align plugins and set up worktrees in worktree.dir, for any agent
-  delivery/          plans, blocks, backlog, records, ready, branches, push with its checks, ports per service,
-                     released-or-not, Bitbucket; templates/plan.md, block.md and backlog.md
+  delivery/          plans, blocks, backlog, records (records/: one producer per kind of record), ready, branches, push
+                     with its checks, ports per service, released-or-not, Bitbucket; templates/plan.md, block.md and backlog.md
   docs/              spec layout, docs detection and migration; templates/ for spec, subject glossary, glossary, decision
   reuse/             reuse scan and generators list
   evidence/          screenshots, video with scenes and music, recorder check, evidence check, note, review page, attach
@@ -104,12 +106,14 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   friction/          skill lint, repeated work, feedback to the plugin, mirrored folders
   memory/            machine memory found and promoted into the project
   tracker/           what is written to the issue a delivery works on, per event
-  commits/           the commit convention and changelog source in use; message check and builder; commit (one commit per
-                     branch when the project lands that way) and a local commit-msg hook; templates/changelog-renderer.cjs
+  commits/           the commit convention and changelog source in use (commit-convention/: detect, settings, resolve,
+                     check, build, suggest); commit (one commit per branch when the project lands that way) and a local
+                     commit-msg hook; templates/changelog-renderer.cjs
   checks/            9 scripts: affected, full-check, on-base, gates, known-failures, new-units, reinvented, component-home,
                      changed-lines
   evals/             EDD runners for a project's skills and MCP servers
-  lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers)
+  lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers);
+                     config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
 dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese

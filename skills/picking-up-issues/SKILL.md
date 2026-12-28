@@ -1,6 +1,6 @@
 ---
 name: picking-up-issues
-description: Lists the issues assigned to the person in the tracker set in the config that have no spec or delivery plan yet, and asks, for all of them at once, whether each becomes a new spec, an edit of an existing spec, a small delivery with no spec, or waits. Also summarizes what changed since the last session (PRs, pipelines, comments, new issues) at the start of the day. Use when the person asks what is assigned to them, what to pick up next, what changed since yesterday, or to triage their issues. Not for working on one issue already chosen (use handling-requests) and not for editing issues on its own.
+description: Lists the person's assigned tracker issues that have no spec or plan yet and asks, for all at once, whether each becomes a spec, a spec edit, a small delivery or waits; also summarizes what changed since the last session. Use when asked what is assigned, what to pick up next, what changed since yesterday, or to triage issues. Not for working on one chosen issue (handling-requests) or editing issues on its own (updating-issues).
 ---
 
 # Picking up issues

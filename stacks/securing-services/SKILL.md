@@ -1,6 +1,6 @@
 ---
 name: securing-services
-description: Guides writing and reviewing server-side and full-stack code so it fails closed, following OWASP Top 10:2025. Covers access checks on every object, authentication and sessions, input handling and injection, secrets, insecure defaults, error handling that does not leak or fail open, dependency and pipeline supply chain, logging without personal data, and running the scanners the project has. Use when a change touches an endpoint, authentication or authorization, user input, file uploads, outbound requests, queries, secrets or configuration, dependencies or CI workflows, or the person mentions security, vulnerability, OWASP, injection, XSS, CSRF, secret, token, LGPD or a pentest finding. Not for API contract design (designing-apis), schema migrations (migrating-databases), or a deep audit with CodeQL or fuzzing, which gets its own research and tools.
+description: Guides writing and reviewing server-side code that fails closed, following OWASP Top 10:2025. Use when a change touches an endpoint, authentication or authorization, user input, file uploads, outbound requests, queries, secrets, dependencies or CI workflows, or the person mentions security, vulnerability, OWASP, injection, XSS, CSRF, token, LGPD or a pentest finding. Not for API contract design (designing-apis), schema migrations (migrating-databases), or a deep audit with CodeQL or fuzzing.
 ---
 
 # Securing services
