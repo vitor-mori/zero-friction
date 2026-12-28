@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, checkList } from '../lib/config.mjs';
-import { sh, tryGit, gitCommonDir } from '../lib/run.mjs';
+import { shCheck, tryGit, gitCommonDir } from '../lib/run.mjs';
 import { tail } from '../lib/hookio.mjs';
 import { currentBranch } from '../lib/branch-start.mjs';
 import { classify } from './known-failures.mjs';
@@ -69,10 +69,10 @@ export function fullCheckStatus(root) {
 export function runFullCheck(root, config, { timeoutMs = 3600e3 } = {}) {
   const items = fullCheckItems(config);
   const results = items.map((x) => {
-    const r = sh(x.run, root, timeoutMs);
+    const r = shCheck(x.run, root, timeoutMs);
     let known = null;
     if (!r.ok) { try { const k = classify(root, x.run, r.output); if (!k.unknown.length) known = [...new Set(k.matched.map((m) => m.id))]; } catch {} }
-    return { name: x.name, run: x.run, ok: r.ok, ...(known ? { known } : {}), output: r.ok ? '' : tail(r.output, 3000) };
+    return { name: x.name, run: x.run, ok: r.ok, ...(known ? { known } : {}), ...(r.crash ? { crash: r.crash } : {}), output: r.ok ? '' : tail(r.output, 3000) };
   });
   const passed = items.length > 0 && results.every((r) => r.ok || r.known);
   let stamped = false;
@@ -103,7 +103,7 @@ if (isMain(import.meta.url)) {
   const r = runFullCheck(root, config);
   if (flags.json) console.log(JSON.stringify(r, null, 2));
   else {
-    for (const x of r.results) console.log(`${x.ok ? 'pass' : x.known ? `known (${x.known.join(', ')}; accepted, handled apart)` : 'FAIL'} ${x.name}: ${x.run}${x.ok || x.known ? '' : `\n${x.output}`}`);
+    for (const x of r.results) console.log(`${x.ok ? (x.crash ? `pass (after one retry: it crashed, ${x.crash}; see unstable.mjs)` : 'pass') : x.known ? `known (${x.known.join(', ')}; accepted, handled apart)` : 'FAIL'} ${x.name}: ${x.run}${x.ok || x.known ? '' : `\n${x.output}`}`);
     if (r.dirty) console.log(`All passed, but the working tree has uncommitted changes${r.untracked.length ? ` (${untrackedNote(r.untracked)})` : ''}: commit, then run it again for the push to count it.`);
     if (r.stamped) console.log('All passed; recorded for this tree.');
   }

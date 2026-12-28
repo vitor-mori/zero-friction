@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { tryGit, sh, gitCommonDir } from '../lib/run.mjs';
+import { tryGit, shCheck, gitCommonDir } from '../lib/run.mjs';
 
 const DAY = 86400000;
 export const DEFAULT_DAYS = 14;
@@ -184,7 +184,7 @@ if (isMain(import.meta.url)) {
   if (cmd === 'add') {
     let entries;
     if (flags.check) {
-      const r = sh(flags.check, root, 300000);
+      const r = shCheck(flags.check, root, 300000);
       if (r.ok) { console.error('That check passes now; nothing to record.'); process.exit(1); }
       entries = [{ check: flags.check, output: r.output }];
     } else {

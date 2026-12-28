@@ -1,7 +1,7 @@
 // Runs the affected checks on the gate's files, within the hook's time, then the rules held only on the lines the
 // work added or changed.
 import { tail } from '../../scripts/lib/hookio.mjs';
-import { sh, shellQuote } from '../../scripts/lib/run.mjs';
+import { shCheck, shellQuote } from '../../scripts/lib/run.mjs';
 import { affectedGroups } from '../../scripts/checks/affected.mjs';
 import { classify, saveLastFailure } from '../../scripts/checks/known-failures.mjs';
 import { runChangedLines, describeFindings } from '../../scripts/checks/changed-lines.mjs';
@@ -39,7 +39,7 @@ export function runAffected({ root, config, files }) {
     for (const part of chunks(cmd, own)) {
       const left = DEADLINE - Date.now();
       if (left < 15000) { skipped.push(cmd); break; }
-      const r = sh(cmd.replaceAll('{files}', part.join(' ')), root, Math.min(300000, left));
+      const r = shCheck(cmd.replaceAll('{files}', part.join(' ')), root, Math.min(300000, left));
       if (r.ok) continue;
       if (/\bETIMEDOUT\b/.test(r.output)) { skipped.push(cmd); break; }
       // A failure the person accepted as outside the delivery (known-failures.mjs) passes only while every error line
