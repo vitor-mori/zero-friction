@@ -24,10 +24,11 @@ export function mergeStates(dir) {
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const plan = lf(raw);
   const idx = plan.search(/^## State/m);
-  // Lines the blocks do not hold stay: what the person said they cannot check, and the final review.
+  // Lines the blocks do not hold stay: what the person said they cannot check, the final review, and what the
+  // session cannot do here (ready.mjs blocked).
   if (idx >= 0) {
     const old = plan.slice(idx).split(/\n(?=## )/)[0];
-    const kept = old.split('\n').filter((l) => /^(Limits|Reviewed):/.test(l));
+    const kept = old.split('\n').filter((l) => /^(Limits|Reviewed|Blocked here):/.test(l));
     if (kept.length) state = `${state.replace(/\n$/, '')}\n${kept.join('\n')}\n`;
   }
   let rest = '';

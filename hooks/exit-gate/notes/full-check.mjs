@@ -8,6 +8,7 @@ import { DELIVERIES, PLUGIN_ROOT as PLUGIN } from '../../../scripts/lib/config.m
 import { tryGit } from '../../../scripts/lib/run.mjs';
 import { listDeliveries } from '../../../scripts/lib/delivery.mjs';
 import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../../../scripts/checks/full-check.mjs';
+import { GO_ON } from '../closing.mjs';
 
 export function fullCheckNote({ agentId, root, config, gateBase, key, stop }) {
   if (agentId || !fullCheckItems(config).length) return;
@@ -23,5 +24,5 @@ export function fullCheckNote({ agentId, root, config, gateBase, key, stop }) {
   try { s = fullCheckStatus(root); } catch { return; }
   // Once per session and branch: a test-first commit and its implementation are two trees of the same work.
   if (s.stamped || bumpCounter('full-check-note', `${key}-${s.branch}`) > 1) return;
-  stop(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\n${untracked ? `The ${untracked}; full-check.mjs records a pass only on a tree with none.\n\n` : ''}Before your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name. If you stop before it, say in the report that the full check has not run. Then end with one line about it; do not resend your report or repeat a question.`);
+  stop(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\n${untracked ? `The ${untracked}; full-check.mjs records a pass only on a tree with none.\n\n` : ''}Before your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name: it needs nothing from the person, so run it now rather than listing it as left; only when it cannot run here, the report says why. ${GO_ON}`);
 }

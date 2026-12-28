@@ -40,6 +40,7 @@ test('the reviewer cannot write through formatters, generators, output files, re
     `node "${PLUGIN}/scripts/delivery/init-delivery.mjs" X "t"`,
     `node "${PLUGIN}/scripts/config/config.mjs" set languages.specs pt`,
     `node "${PLUGIN}/scripts/delivery/ready.mjs" reviewed X`,
+    `node "${PLUGIN}/scripts/delivery/ready.mjs" blocked X evidence --why "no browser"`,
   ];
   for (const command of denied) assert.equal(guard({ ...rv, tool_input: { command } }), 'deny', command);
   const allowed = [

@@ -27,7 +27,7 @@ const readTask = (name) => READ_TASK.test(name) && !WRITE_TASK.test(name);
 // with test. Any other package may write.
 export const READ_ONLY_TOOLS = ['nx', 'vitest', 'jest', 'mocha', 'ava', 'eslint', 'oxlint', 'stylelint', 'prettier', 'biome', 'markdownlint', 'markdownlint-cli2', 'cspell', 'knip', 'jscpd', 'depcheck', 'madge', 'tsc', 'vue-tsc', 'playwright'];
 // The plugin's own scripts a reviewer runs (lenses 2 to 4) and that only read; any other plugin script writes
-// (plans, worktrees, records) and is not for a read-only agent. `config.mjs set` and `ready.mjs reviewed` write.
+// (plans, worktrees, records) and is not for a read-only agent. `config.mjs set`, `ready.mjs reviewed` and `ready.mjs blocked` write.
 export const READ_ONLY_SCRIPTS = ['reuse-scan', 'list-generators', 'reinvented', 'records', 'new-units', 'changed-lines', 'component-home', 'published', 'status', 'config', 'ready', 'detect-docs', 'commit-convention'];
 
 const toolName = (pkg) => ({ '@biomejs/biome': 'biome', '@playwright/test': 'playwright', typescript: 'tsc' }[pkg] || pkg);
@@ -70,7 +70,7 @@ export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts
     const words = rest.split(/\s+/);
     if (!READ_ONLY_SCRIPTS.includes(name)) return `the plugin's ${name}.mjs changes files or state`;
     if (name === 'config' && words.some((w) => /^(set|unset|init|migrate)$/.test(w))) return '`config.mjs set` changes the config';
-    if (name === 'ready' && words.includes('reviewed')) return '`ready.mjs reviewed` writes the plan';
+    if (name === 'ready' && (words.includes('reviewed') || words.includes('blocked'))) return `\`ready.mjs ${words.includes('reviewed') ? 'reviewed' : 'blocked'}\` writes the plan`;
   }
   // The plugin's scripts were judged above, by name.
   const script = scriptRun(c, cwd, root, { exempt: [...exempt, PLUGIN_ROOT], checkouts });

@@ -60,6 +60,20 @@ export function agentWrites(sessionId, agentId) {
   return out;
 }
 
+// Every file the session and all of its agents wrote, running or not, as pathKey values.
+export function sessionWrites(sessionId) {
+  const out = new Set(agentWrites(sessionId, 'main'));
+  const prefix = `${agentsPrefix(sessionId)}-`;
+  let names = [];
+  try { names = fs.readdirSync(stateDir()).filter((f) => f.startsWith(prefix) && f.endsWith('.json')); } catch {}
+  for (const f of names) {
+    let a;
+    try { a = JSON.parse(fs.readFileSync(path.join(stateDir(), f), 'utf8')); } catch { continue; }
+    if (a?.agent) for (const w of agentWrites(sessionId, a.agent)) out.add(w);
+  }
+  return out;
+}
+
 export function markAgentStopped(sessionId, agentId) {
   if (!agentId) return;
   const rec = readState(agentsPrefix(sessionId), agentId);

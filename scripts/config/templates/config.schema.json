@@ -8,6 +8,9 @@
   "$defs": {
     "globMap": { "type": "object", "additionalProperties": { "type": "string" }, "description": "glob -> command with {file}" },
     "issueActions": { "type": "array", "items": { "type": "string", "pattern": "^(comment|link|assign|checklist|status:.+)$" } },
+    "serveEnv": { "type": "object", "description": "Environment variables for start, such as { \"SPRING_PROFILES_ACTIVE\": \"memory\" }; {port} and {port:<service>} are filled", "additionalProperties": { "type": "string" } },
+    "serveNeeds": { "type": "array", "description": "Names in ui.services (or playgrounds) that serve.mjs starts and waits for first, such as the API a playground calls", "items": { "type": "string" } },
+    "serveReady": { "type": "string", "description": "When the server is up, if not when url answers: a path or URL to poll (/actuator/health), or a text its log prints once it is ready" },
     "checkList": {
       "description": "Named commands. An older single string is still read.",
       "anyOf": [
@@ -240,7 +243,9 @@
       "additionalProperties": false,
       "properties": {
         "storybookUrl": { "type": "string", "description": "Base URL of Storybook (or Histoire, Ladle, Widgetbook)" },
-        "playgrounds": { "type": "array", "description": "Running apps that show what a story cannot (shell, routes, micro-frontends)", "items": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "url": { "type": "string", "description": "{port} is the slot's port of the service named like the playground, or of port, or app; {port:<service>} names one" }, "port": { "type": "string", "description": "The worktree.ports service whose port {port} means in url and start" }, "start": { "type": "string" }, "covers": { "type": "array", "items": { "type": "string" } } } } },
+        "storybookStart": { "type": "string", "description": "Command that starts Storybook on this slot's port, run by serve.mjs from the root, such as pnpm exec nx run ui:storybook --port {port}; {port} is the storybook service. Empty: serve.mjs only checks whether it answers" },
+        "playgrounds": { "type": "array", "description": "Running apps that show what a story cannot (shell, routes, micro-frontends)", "items": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "url": { "type": "string", "description": "{port} is the slot's port of the service named like the playground, or of port, or app; {port:<service>} names one" }, "port": { "type": "string", "description": "The worktree.ports service whose port {port} means in url and start" }, "start": { "type": "string", "description": "Command serve.mjs runs from the root to start it on this slot's port (pass {port} to the server's port flag)" }, "env": { "$ref": "#/$defs/serveEnv" }, "needs": { "$ref": "#/$defs/serveNeeds" }, "ready": { "$ref": "#/$defs/serveReady" }, "covers": { "type": "array", "items": { "type": "string" } } } } },
+        "services": { "type": "array", "description": "Servers a playground or Storybook needs running (an API, a mock server), started by serve.mjs before what needs them", "items": { "type": "object", "required": ["name", "start"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "start": { "type": "string", "description": "Command run from the root; {port} is the port service's port" }, "port": { "type": "string", "description": "The worktree.ports service it listens on. Default: the service named like it" }, "url": { "type": "string", "description": "URL that answers once it is up, with {port}; empty: its port taking connections is enough" }, "env": { "$ref": "#/$defs/serveEnv" }, "needs": { "$ref": "#/$defs/serveNeeds" }, "ready": { "$ref": "#/$defs/serveReady" } } } },
         "viewports": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
         "budgets": {
           "type": "object",

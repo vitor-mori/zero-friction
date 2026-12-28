@@ -289,7 +289,7 @@ if (mode === 'pr') {
   // worktree, not the plan's checkout; --dir points it at the plan (and the evidence beside it).
   const ready = await agent([
     `Run inside ${wtText()}: ${script('delivery/ready.mjs')} ${delivery} --json --dir "${planDir || `<the absolute delivery folder ${dir}, from ${script('delivery/status.mjs')} --json "dir">`}". Change nothing.`,
-    'Return the JSON: ready (true when it exited 0), missing (one line per item it lists as missing or to check; empty when ready), note (one line when it could not run).',
+    'Return the JSON: ready (true when it exited 0), missing (one line per item it lists as missing or to check, starting with its owner, "agent:" or "person:"; empty when ready), note (one line when it could not run).',
   ].join('\n'), { schema: READY_REPORT, label: 'ready' });
   if (!ready || !ready.ready) {
     result.status = 'ready-for-evidence';

@@ -1,6 +1,6 @@
 {
   "name": "zero-friction",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "private": true,
   "type": "module",
   "description": "Claude Code plugin: size-aware delivery flow with living specs, delivery plans and quality hooks.",
