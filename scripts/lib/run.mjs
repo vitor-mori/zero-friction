@@ -11,7 +11,53 @@ export const MAX_BUFFER = 256 * 1024 * 1024;
 export function sh(command, cwd, timeoutMs = 120000) {
   const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_BUFFER, env: process.env });
   const output = `${r.stdout || ''}${r.stderr || ''}`;
-  return { ok: r.status === 0, code: r.status ?? 1, output: r.error ? `${output}\n${r.error.message}` : output };
+  return { ok: r.status === 0, code: r.status ?? 1, signal: r.signal || null, output: r.error ? `${output}\n${r.error.message}` : output };
+}
+
+// A native crash of the tool itself (access violation, stack overflow, heap corruption, segfault, bus error), not a
+// verdict on the code: Windows reports it as an NTSTATUS exit code (cmd.exe passes the child's code through), POSIX as
+// a signal, or as 128 + the signal when a shell ran the command. Returns a short name, or null for any other exit.
+const WIN_CRASH = { 0xC0000005: '0xC0000005 access violation', 0xC00000FD: '0xC00000FD stack overflow', 0xC0000374: '0xC0000374 heap corruption', 0xC0000409: '0xC0000409 fail fast' };
+const POSIX_CRASH = { SIGSEGV: 139, SIGBUS: 135, SIGILL: 132 };
+export function nativeCrash(r) {
+  if (!r || r.ok) return null;
+  if (r.signal && POSIX_CRASH[r.signal]) return r.signal;
+  const code = Number(r.code);
+  if (!Number.isFinite(code)) return null;
+  const u = code >>> 0;
+  if (WIN_CRASH[u]) return WIN_CRASH[u];
+  if (process.platform !== 'win32') for (const [name, c] of Object.entries(POSIX_CRASH)) if (code === c) return name;
+  return null;
+}
+
+// sh() for a check (lint, format, types, tests): a command that crashed natively runs once more, so a tool that breaks
+// now and then on exit (oxfmt 0.84 on Windows, 1 in about 350 runs) does not fail the gate. Any other exit code is the
+// check's verdict and is never retried; a second crash fails. Each crash goes to <git-common-dir>/zero-friction/
+// unstable.jsonl (unstable.mjs lists them) and the result says it, so a flaky tool is seen, not hidden. The retry gets
+// what is left of timeoutMs and is skipped when under 15 seconds are left.
+export function shCheck(command, cwd, timeoutMs = 120000) {
+  const start = Date.now();
+  const first = sh(command, cwd, timeoutMs);
+  const crash = nativeCrash(first);
+  if (!crash) return first;
+  const left = timeoutMs - (Date.now() - start);
+  if (left < 15000) { logCrash(cwd, command, crash, null); return { ...first, crash }; }
+  const second = sh(command, cwd, left);
+  logCrash(cwd, command, crash, second.ok);
+  const note = `[zero-friction] ${command.length > 120 ? `${command.slice(0, 117)}...` : command} crashed (${crash}); ran once more: ${second.ok ? 'passed' : 'failed again'}.`;
+  return { ...second, crash, retried: true, output: `${note}\n${second.output}` };
+}
+
+function logCrash(cwd, command, crash, passedOnRetry) {
+  try {
+    const common = gitCommonDir(cwd);
+    if (!common) return;
+    const f = path.join(common, 'zero-friction', 'unstable.jsonl');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).slice(-199) : [];
+    lines.push(JSON.stringify({ at: new Date().toISOString(), command, crash, passedOnRetry }));
+    fs.writeFileSync(f, `${lines.join('\n')}\n`);
+  } catch {}
 }
 
 // cmd.exe (Node's shell on Windows) does not understand single quotes.

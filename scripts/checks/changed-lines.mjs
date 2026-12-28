@@ -12,7 +12,7 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
-import { tryGit, changedFiles, sh, shellQuote } from '../lib/run.mjs';
+import { tryGit, changedFiles, shCheck, shellQuote } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
 import { hunkLines } from '../lib/diff/hunks.mjs';
 
@@ -78,7 +78,7 @@ export function runChangedLines(root, config, { base } = {}) {
   for (const c of checks) {
     const own = files.filter((f) => !c.files || [].concat(c.files).some((g) => matches(g, f)));
     if (!own.length) continue;
-    const r = sh(c.run.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
+    const r = shCheck(c.run.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
     const all = parseFindings(r.output, root);
     const kept = all.filter((x) => lines[x.file] === 'all' || lines[x.file]?.has(x.line));
     if (!r.ok && !all.length) errors.push({ name: c.name || c.run, output: r.output.trim().split('\n').slice(-15).join('\n') });

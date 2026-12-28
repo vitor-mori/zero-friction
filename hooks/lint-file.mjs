@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { readInput, tail, out } from '../scripts/lib/hookio.mjs';
 import { loadConfig, configFor } from '../scripts/lib/config.mjs';
 import { matches } from '../scripts/lib/glob.mjs';
-import { sh, shellQuote } from '../scripts/lib/run.mjs';
+import { shCheck, shellQuote } from '../scripts/lib/run.mjs';
 import { recordWrite } from '../scripts/lib/session-work.mjs';
 
 // hooks.json gives this hook 120 seconds; each command gets what is left (a formatter and a linter that each took
@@ -28,7 +28,7 @@ if (notes.length) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', addi
 function run(cmd, rel, root) {
   const left = DEADLINE - Date.now();
   if (left < 3000) return { skipped: true };
-  return sh(cmd.replaceAll('{file}', shellQuote(rel)), root, left);
+  return shCheck(cmd.replaceAll('{file}', shellQuote(rel)), root, left);
 }
 
 function lintOne(abs) {

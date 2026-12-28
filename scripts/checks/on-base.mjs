@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { sh, tryGit } from '../lib/run.mjs';
+import { shCheck, tryGit } from '../lib/run.mjs';
 import { tail } from '../lib/hookio.mjs';
 import { readStart, ownBase } from '../lib/branch-start.mjs';
 
@@ -35,7 +35,7 @@ export function runOnBase(root, config, command, { base } = {}) {
   try {
     const nm = path.join(root, 'node_modules');
     if (fs.existsSync(nm) && !fs.existsSync(path.join(wt, 'node_modules'))) fs.symlinkSync(nm, path.join(wt, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
-    const r = sh(command, wt, 1800e3);
+    const r = shCheck(command, wt, 1800e3);
     return { base: label, commit, ok: r.ok, code: r.code, output: tail(r.output, 3000) };
   } finally {
     tryGit(['worktree', 'remove', '--force', wt], root);
