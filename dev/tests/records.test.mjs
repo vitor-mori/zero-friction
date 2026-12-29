@@ -132,3 +132,43 @@ test('records: each new consumer-facing CHANGES entry needs its line in the rele
   s = r.items.find((i) => i.kind === 'release summary');
   assert.equal(s.status, 'present', s.why);
 });
+
+test('records: public methods of a package-private class are not API, and names an ADR already decided are not asked again', async () => {
+  const { reachableLines } = await import('../../scripts/delivery/records/java-visibility.mjs');
+  const src = 'package ai;\n\nclass Hidden {\n  public void run() {}\n  public static class Inner { public void x() {} }\n}\n\npublic class Api {\n  public void go() {}\n  /* public void notCode() {} */\n  static class Pkg { public void y() {} }\n  public interface Port { void call(); }\n}\n';
+  const r = reachableLines(src);
+  assert.ok(!r.has(4) && !r.has(5), 'members of a package-private class are not reachable');
+  assert.ok(r.has(8) && r.has(9), 'a public class and its public method are');
+  assert.ok(!r.has(11), 'a public method of a package-private nested class is not');
+  assert.ok(r.has(12), 'a public nested interface is');
+
+  const root = repo({ ...CFG, paths: { decisions: 'docs/adr' }, projects: [{ name: 'gravitons', path: 'libs/gravitons', type: 'library', tags: ['npm:public'] }] });
+  write(root, 'libs/gravitons/src/ai/Base.java', 'package ai;\n\npublic class Base {}\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base');
+  git(root, 'checkout', '-q', '-b', 'DEV-9');
+  write(root, 'libs/gravitons/src/ai/AiProxy.java', 'package ai;\n\npublic class AiProxy {\n  public String forward() { return ""; }\n}\n');
+  write(root, 'libs/gravitons/src/ai/Relay.java', 'package ai;\n\nclass Relay {\n  public String readError() { return ""; }\n  public int retryAfter() { return 0; }\n}\n');
+  let v = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout).items.find((i) => i.kind === 'visibility');
+  assert.equal(v.status, 'missing');
+  assert.match(v.file, /AiProxy/); assert.doesNotMatch(v.file, /readError|retryAfter/, 'methods of a package-private class are not counted');
+  write(root, 'docs/adr/0046-ai-proxy.md', '# 0046 AI proxy in the app\n\nStatus: accepted\n\nThe lib offers the function and the app defines the route, so AiProxy and its forward method are public.\n');
+  v = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout).items.find((i) => i.kind === 'visibility');
+  assert.equal(v.status, 'check', JSON.stringify(v));
+  assert.match(v.why, /0046-ai-proxy\.md/); assert.match(v.why, /do not ask again/);
+});
+
+test('decided.mjs finds what decisions, specs, deliveries, changelogs and commits already say about a name', async () => {
+  const { findDecided } = await import('../../scripts/docs/decided.mjs');
+  const root = repo(CFG);
+  write(root, 'docs/adr/0046-ai.md', '# AI\n\nAiProxy stays public.\n');
+  write(root, 'docs/specs/ai/spec.md', '# Spec\n\nThe AiKeys store is per app.\n');
+  write(root, 'CHANGES.md', '# Unreleased\n\n- `GeminiRelay.readError` reads the provider error\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'feat: retryAfter on GravitonsException');
+  const hits = findDecided(root, ['AiProxy', 'AiKeys', 'readError', 'retryAfter', 'ab'], { config: { paths: { decisions: 'docs/adr', specs: 'docs/specs' } } });
+  assert.deepEqual(hits.map((h) => h.kind), ['decision', 'spec', 'record', 'commit']);
+  assert.equal(hits[0].file, 'docs/adr/0046-ai.md'); assert.equal(hits[0].line, 3);
+  assert.equal(findDecided(root, ['AiProxyX'], {}).length, 0, 'whole words only');
+  const out = run('docs/decided.mjs', { cwd: root, args: ['AiProxy'] });
+  assert.equal(out.code, 0); assert.match(out.stdout, /decision: docs\/adr\/0046-ai\.md:3/);
+  assert.equal(run('docs/decided.mjs', { cwd: root, args: ['Nothing'] }).code, 1);
+});
