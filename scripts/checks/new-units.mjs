@@ -21,6 +21,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
+import { isUnchecked } from '../lib/unchecked.mjs';
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|dart|py|java|kt|kts|cs|go|rs)$/;
 const FOLDER_LANGS = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|dart)$/;
@@ -34,7 +35,7 @@ const GLOBAL_STYLE = /^(styles?|globals?|index|main|app|root|theme|themes|variab
 
 export function fileSettings(config) {
   const f = config.files || {};
-  return { unitFolders: f.unitFolders !== false, unitTests: f.unitTests !== false, storiesFolder: f.storiesFolder !== false, componentStyles: f.componentStyles !== false, exclude: [...DEFAULT_EXCLUDE, ...(f.exclude || [])], maxLines: f.maxLines || {} };
+  return { unitFolders: f.unitFolders !== false, unitTests: f.unitTests !== false, storiesFolder: f.storiesFolder !== false, componentStyles: f.componentStyles !== false, exclude: [...DEFAULT_EXCLUDE, ...(f.exclude || [])], unchecked: (file) => isUnchecked(config, file), maxLines: f.maxLines || {} };
 }
 
 const stem = (f) => path.posix.basename(f).split('.')[0];
@@ -53,7 +54,7 @@ export function exportsCode(text, file) {
 export function newUnits(root, config, { base } = {}) {
   const s = fileSettings(config);
   const start = base || ownBase(root, config);
-  const excluded = (f) => s.exclude.some((g) => matches(g, f));
+  const excluded = (f) => s.exclude.some((g) => matches(g, f)) || s.unchecked(f);
   const added = new Set([
     ...((start && tryGit(['diff', '--name-only', '--diff-filter=A', start], root)) || '').split('\n'),
     ...(tryGit(['ls-files', '--others', '--exclude-standard'], root) || '').split('\n'),

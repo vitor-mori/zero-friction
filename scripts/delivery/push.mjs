@@ -8,7 +8,8 @@
 // The plain git push runs without a shell.
 // A branch that carries an open delivery (delivery/<id>, <id> or <branchPrefix><id>) goes only once ready.mjs finds
 // nothing missing; a work-in-progress push the person asked for (to go on from another machine) passes --wip, which
-// also skips the full check.
+// also skips the full check. A full-check pass carries over from an earlier tree of the branch when only paths no check
+// reads changed since (checks/full-check.mjs, lib/unchecked.mjs); the report says so (fullCheckCarried).
 // Usage: push.mjs [--force] [--dry-run] [--json] [--skip-full-check] [--wip]
 // Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
 import { parseArgs, isMain } from '../lib/args.mjs';
@@ -17,7 +18,7 @@ import { tryGit, sh, shellQuote, spawnCmd } from '../lib/run.mjs';
 import { trackedDeliveryFiles } from './close-plan.mjs';
 import { gateSingle } from '../commits/commit.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
-import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
+import { fullCheckItems, fullCheckStatus, describeCarried, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
 import { records } from './records.mjs';
 import { readiness } from './ready.mjs';
@@ -72,28 +73,39 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   if (single) problems.push(single);
   const frozen = frozenChanges(root, config);
   if (frozen.length) problems.push(`frozen files changed (paths.frozen): ${frozen.join(', ')}; restore them, they belong to a released version`);
-  // The whole of commands.fullCheck passed on this tree, not a list of checks chosen by hand. A work-in-progress push
-  // the person asked for (to continue on another machine) skips it with --skip-full-check, said in the report.
   // A consumer-facing entry of the migration buffer the release summary does not have yet (records.mjs).
   try { for (const i of records(root, config).items.filter((x) => x.kind === 'release summary' && x.status === 'missing')) problems.push(`${i.file}: ${i.why}`); } catch {}
   for (const g of reachedGates(root, config).filter((x) => !x.done)) problems.push(`gate ${describeGate(g)} is not done: run the step, ask the person, then checks/gates.mjs done ${g.name} --by "<who agreed>"`);
   if (!wip) for (const d of branchDeliveries(root, config, branch)) {
     try { const r = readiness(root, config, d.id, { dir: d.dir }); for (const i of r.items.filter((x) => x.status === 'missing')) problems.push(`delivery ${d.id} not ready: ${i.kind}: ${i.what} (ready.mjs ${d.id}; --wip for a work-in-progress push the person asked for)`); } catch {}
   }
-  if (!skipFullCheck && !wip && fullCheck && fullCheckItems(config).length && !fullCheckStatus(root).stamped) {
+  // The whole of commands.fullCheck passed on this tree, not a list of checks chosen by hand, or on an earlier tree of
+  // the branch when only paths no check reads changed since (fullCheckStatus with the config). A work-in-progress push
+  // the person asked for (to continue on another machine) skips it with --skip-full-check, said in the report.
+  const s = !skipFullCheck && !wip && fullCheck && fullCheckItems(config).length ? fullCheckStatus(root, config) : null;
+  if (s && !s.stamped) {
     const untracked = untrackedNote(untrackedFiles(workingChanges(root)));
-    problems.push(`the full check (commands.fullCheck) has not passed on this tree${untracked ? ` (${untracked})` : ''}: run checks/full-check.mjs, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
+    const only = s.plan?.carried.length ? ` (it runs only ${s.plan.run.join(', ')}; ${s.plan.carried.join(', ')} carry over from the earlier pass)` : '';
+    problems.push(`the full check (commands.fullCheck) has not passed on this tree${untracked ? ` (${untracked})` : ''}: run checks/full-check.mjs${only}, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
   }
   const mirror = mirrorDiff(root, config);
   if (mirror.length) problems.push(`${describeMirror(mirror)}; run mirror.mjs sync and commit`);
   return problems;
 }
 
+// The commit push.mjs last sent for a branch, kept in the repository's git config (branch.<branch>.zfPushed).
+const pushedKey = (branch) => `branch.${branch}.zfPushed`;
+export function lastPushed(root, branch) { return tryGit(['config', '--get', pushedKey(branch)], root) || null; }
+export function recordPushed(root, branch, sha) { if (sha) tryGit(['config', pushedKey(branch), sha], root); }
+
 // The arguments of the plain git push, run without a shell so a branch name never reaches one.
-// --force-with-lease with the expected value: refused when someone else pushed since our last fetch.
+// --force-with-lease with the expected value: the commit push.mjs itself last pushed for the branch, so a commit
+// someone else put on the remote since (Nx Cloud's Self-Healing, a teammate) refuses the push even after a fetch
+// moved the tracking ref onto it. With no such record, the tracking ref as fetched; a first push leases on "absent".
 export function pushArgs(root, config, branch, force) {
   const remote = remoteName(branch, config);
-  const sha = force ? tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote}`], root) : null;
+  const tracked = force ? tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote}`], root) : null;
+  const sha = force ? lastPushed(root, branch) || tracked : null;
   return ['push', ...(force ? [`--force-with-lease=${remote}:${sha || ''}`] : []), '-u', 'origin', `${branch}:refs/heads/${remote}`];
 }
 
@@ -149,16 +161,22 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check', 'wip']);
   const { root, config, layers } = loadConfig();
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
-  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck: wantsFullCheck(config, layers), wip: !!flags.wip });
+  const fullCheck = wantsFullCheck(config, layers);
+  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip });
   let command = '';
   try { command = pushCommand(root, config, branch, !!flags.force); } catch (e) { problems.push(e.message); }
-  const result = { branch, remoteBranch: remoteName(branch, config), command, problems };
+  // A pass carried over from an earlier tree is said in the report, so the person knows no check ran on this one.
+  let carried = null;
+  if (!problems.length && fullCheck && !flags['skip-full-check'] && !flags.wip && fullCheckItems(config).length) { try { carried = fullCheckStatus(root, config).carried || null; } catch {} }
+  const result = { branch, remoteBranch: remoteName(branch, config), command, problems, ...(carried ? { fullCheckCarried: carried } : {}) };
+  if (carried && !flags.json) console.log(`Full check: ${describeCarried(carried)}.`);
   if (problems.length) {
     console.log(flags.json ? JSON.stringify(result, null, 2) : `Not pushed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     process.exit(1);
   }
   if (flags['dry-run']) { console.log(flags.json ? JSON.stringify(result, null, 2) : `Would run: ${command}`); process.exit(0); }
   const r = runPush(root, config, branch, !!flags.force);
+  if (r.ok) recordPushed(root, branch, tryGit(['rev-parse', 'HEAD'], root));
   const rejected = /\b(rejected|stale info|non-fast-forward|fetch first)\b/i.test(r.output);
   const out = { ...result, pushed: r.ok, output: r.output.trim().split('\n').slice(-8).join('\n'), ...(rejected ? { remoteChanged: true } : {}) };
   if (flags.json) console.log(JSON.stringify(out, null, 2));

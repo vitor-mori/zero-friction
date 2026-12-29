@@ -103,11 +103,13 @@
         "specs": { "type": "string" }, "decisions": { "type": "string" }, "glossary": { "type": "string" },
         "deliveries": { "type": "string", "description": "Older field, ignored: plans always live in .zero-friction/deliveries" }, "evidence": { "type": "string" },
         "backlog": { "type": "string", "description": "Work planned for later, one file per item, committed with the docs (scripts/delivery/backlog.mjs)" },
-        "frozen": { "type": "array", "items": { "type": "string" }, "description": "Globs of files that must not change once they exist, such as a released version's migration guide. The write guard and push.mjs refuse changes; new files are fine" }
+        "frozen": { "type": "array", "items": { "type": "string" }, "description": "Globs of files that must not change once they exist, such as a released version's migration guide. The write guard and push.mjs refuse changes; new files are fine" },
+        "unchecked": { "type": "array", "items": { "type": "string" }, "description": "Globs of files no check reads, added to the plugin's own list (scripts/lib/unchecked.mjs: .claude/**, .codex/**, .gemini/**, .cursor/**, .agents/**, .zero-friction/**, AGENTS.md, CLAUDE.md, GEMINI.md, paths.evidence). A change made only of these runs no affected check, owes no record, evidence, manual test or reviewer round, and carries an earlier full-check pass over to the new tree. An entry starting with ! takes a default out, for a project whose checks read it (\"!.claude/skills/**\")" }
       }
     },
     "mirror": { "type": "array", "description": "Folders kept as exact copies of another, such as .agents/skills -> .claude/skills (scripts/friction/mirror.mjs). push.mjs refuses a branch whose copy differs", "items": { "type": "object", "required": ["from", "to"], "additionalProperties": false, "properties": { "from": { "type": "string" }, "to": { "type": "string" } } } },
     "deliveriesInGit": { "type": "boolean" },
+    "deliveriesOnMerge": { "enum": ["before-pr", "pipeline"], "description": "With deliveriesInGit on: before-pr (default) takes the delivery folder out of the branch in a last commit before the PR; pipeline keeps it in the PR and the pipeline that runs after the merge takes it out of the base (.zero-friction/bin/strip-deliveries.mjs, copied by scripts/delivery/strip-deliveries.mjs --install)" },
     "fullCheckBeforePush": { "type": "boolean", "description": "push.mjs asks for a pass of every commands.fullCheck item on the tree it pushes (scripts/checks/full-check.mjs). Default: on when the project's own file lists commands.fullCheck" },
     "gates": { "type": "array", "description": "Steps a decision record or a spec makes mandatory before a change to some paths is committed (scripts/checks/gates.mjs); push.mjs refuses while one is not done", "items": { "type": "object", "required": ["name", "paths", "step"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } }, "step": { "type": "string" }, "decision": { "type": "string", "description": "The decision record or spec that requires it" } } } },
     "staleDeliveryDays": { "type": "number", "minimum": 0 },
@@ -384,6 +386,12 @@
       "additionalProperties": false,
       "description": "Answers kept for the next setup, usually in the user file",
       "properties": { "rtk": { "type": "boolean", "description": "Answer to installing RTK, which changes every project on the machine" } }
+    },
+    "editor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's editor, for scripts/worktree/open-editor.mjs when they ask to see a branch's changes; usually set in the user file, since it describes the machine",
+      "properties": { "command": { "type": "string", "description": "The command that opens a folder, with {path} where the folder goes (code {path}, cursor {path}, idea {path}); empty: VS Code's code, with --remote wsl+<distro> from WSL when the command is Windows' own" } }
     },
     "docsKeptAsReference": { "type": "array", "items": { "type": "string" }, "description": "Docs formats (as detect-docs names them: openspec, mattpocock, speckit, custom) the person chose to keep as reference or leave alone; SessionStart and checking-health do not offer them again" }
   }

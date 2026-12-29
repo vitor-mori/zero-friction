@@ -24,7 +24,7 @@ export function defaultConfig() {
 // objects merge key by key, lists and strings replace. Keys that describe the project itself, or the team's rules
 // that the hooks and checks enforce (files: unit checks; commits: the message check; reuse: the copy scan), are read
 // only from the project file, so one person's file never changes what the team's hooks run or hold.
-export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror', 'files', 'commits', 'reuse'];
+export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'deliveriesOnMerge', 'worktree', 'ui', 'mirror', 'files', 'commits', 'reuse'];
 // Inside a project-only object, the keys a person's own file may still set, with the type each must have: worktree.dir
 // is where this machine keeps worktrees (a folder outside the repository, such as C:/Dev/worktrees/{repo}), and
 // worktree.portShift moves this machine's ports (each WSL distro its own, since the distros share one network).

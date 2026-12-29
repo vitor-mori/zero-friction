@@ -33,6 +33,7 @@ import { records } from './records.mjs';
 import { newUnits } from '../checks/new-units.mjs';
 import { checkEvidence } from '../evidence/check.mjs';
 import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
+import { isUnchecked, onlyUnchecked } from '../lib/unchecked.mjs';
 
 // A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
 const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
@@ -127,9 +128,13 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   const rev = reviewedAt(plan);
   const start = ownBase(root, config);
   const files = changedFiles(root, null, start || undefined).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
-  if (!rev) add('missing', 'review', 'no final review recorded', `run the reviewer on the whole change (reviewing), fix its blockers, then ready.mjs reviewed ${id}`);
+  // A change made only of paths no check reads (agent tooling: settings, instructions, skills) needs a quick look, not
+  // the reviewer's full round, and an edit to one of them after the review does not ask for another (lib/unchecked.mjs).
+  const tooling = onlyUnchecked(config, files);
+  if (!rev && tooling) add('check', 'review', `only agent tooling changed (${files.slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''})`, `read the diff once yourself; no reviewer round is needed, and ready.mjs reviewed ${id} --by "<who looked>" records the look`);
+  else if (!rev) add('missing', 'review', 'no final review recorded', `run the reviewer on the whole change (reviewing), fix its blockers, then ready.mjs reviewed ${id}`);
   else {
-    const later = files.filter((f) => { try { return fs.statSync(path.join(root, f)).mtimeMs > rev.at + 1000; } catch { return false; } });
+    const later = files.filter((f) => !isUnchecked(config, f)).filter((f) => { try { return fs.statSync(path.join(root, f)).mtimeMs > rev.at + 1000; } catch { return false; } });
     if (later.length) add('check', 'review', `${later.length} file(s) changed after the review of ${rev.text.split(' ')[0]}: ${later.slice(0, 3).join(', ')}${later.length > 3 ? ', …' : ''}`, 'when more than records changed, review again what changed since (reviewing, the same lenses), fix its blockers, then ready.mjs reviewed');
   }
   try { for (const r of records(root, config).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
@@ -142,7 +147,8 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   // The evidence sits beside the plan (or under paths.evidence of the plan's checkout), also when this runs in the
   // delivery worktree with --dir pointing at the plan.
   const edir = evidenceDir(path.resolve(dir, '..', '..', '..'), config, id);
-  const visual = visualFiles(files, settings).length > 0;
+  // Agent tooling is never a visible change, whatever its extension (a skill's .html template).
+  const visual = visualFiles(files.filter((f) => !isUnchecked(config, f)), settings).length > 0;
   // A visible change reaches the person with its servers running and a test script, before they are asked to validate
   // or commit (a session once asked for the commit and left both to the person).
   if (ui && visual && !manualTest(plan).length) add('missing', 'manual test', 'the change is visible and the plan has no "## Manual test" list', `start the servers that show it with \`node "${PLUGIN_ROOT}/scripts/ui/serve.mjs"\` and leave them running (never hand the person the commands), then add a "## Manual test" section at the end of plan.md (plans made before 0.34.0 lack it) that starts with their URLs and has one numbered line per change: where to open it, what to do, what to see`);
@@ -153,7 +159,7 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   // changes are not committed (staged deliveries), where the pass cannot be recorded.
   if (fullCheckItems(config).length) {
     try {
-      const s = fullCheckStatus(root);
+      const s = fullCheckStatus(root, config);
       const changes = workingChanges(root);
       const dirty = changes === null || changes.length > 0;
       const untracked = untrackedNote(untrackedFiles(changes));

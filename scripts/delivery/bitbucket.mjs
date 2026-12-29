@@ -13,6 +13,7 @@
 //   bitbucket.mjs comment <id> --body-file <file>          adds a comment (markdown)
 //   bitbucket.mjs pipelines --branch <b> [--limit n]       newest first
 //   bitbucket.mjs steps <pipeline uuid>
+//   (statuses <commit>: the build statuses other services report on a commit; read by pr-pipeline.mjs)
 //   bitbucket.mjs baseline --branch <b> [--limit 10]   median and p90 seconds per step over the last finished runs
 //   bitbucket.mjs log <pipeline uuid> <step uuid>          the step's log (last 200 lines)
 //   bitbucket.mjs rerun --branch <b>                       starts a new pipeline on the branch (new uuid)
@@ -71,7 +72,7 @@ export function client({ workspace, repo }, env = process.env, fetchImpl = fetch
       let next = `/pullrequests/${id}/comments?pagelen=100`;
       while (next) {
         const d = await call('GET', next);
-        for (const c of d.values || []) if (!c.deleted) out.push({ id: c.id, author: c.user?.display_name || '', text: c.content?.raw || '', file: c.inline?.path || '', line: c.inline?.to ?? c.inline?.from ?? null, parent: c.parent?.id || null });
+        for (const c of d.values || []) if (!c.deleted) out.push({ id: c.id, author: c.user?.display_name || '', text: c.content?.raw || '', file: c.inline?.path || '', line: c.inline?.to ?? c.inline?.from ?? null, parent: c.parent?.id || null, updated: c.updated_on || c.created_on || '' });
         next = d.next ? d.next.replace(base, '') : '';
       }
       return out;
@@ -97,6 +98,11 @@ export function client({ workspace, repo }, env = process.env, fetchImpl = fetch
       }
       const at = (xs, q) => { const v = [...xs].sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.ceil(q * v.length) - 1)]; };
       return [...by].map(([step, xs]) => ({ step, runs: xs.length, median: at(xs, 0.5), p90: at(xs, 0.9) }));
+    },
+    // Build statuses other services report on a commit (Nx Cloud, a scanner), beside Bitbucket's own pipelines.
+    async statuses(commit) {
+      const d = await call('GET', `/commit/${encodeURIComponent(commit)}/statuses?pagelen=100`);
+      return (d.values || []).map((x) => ({ key: x.key || '', name: x.name || x.key || '', state: x.state || '', url: x.url || '', updated: x.updated_on || '' }));
     },
     async log(pipeline, step) { return call('GET', `/pipelines/${encodeURIComponent(pipeline)}/steps/${encodeURIComponent(step)}/log`, null, { text: true }); },
     async rerun(branch) { const p = await call('POST', '/pipelines', { target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: branch } }); return { uuid: p.uuid, number: p.build_number }; },
