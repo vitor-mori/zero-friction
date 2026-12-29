@@ -5,7 +5,7 @@
 //   affected.mjs [--root <dir>] [--base <ref>] [--json]
 // --base defaults to where the branch's own work starts (lib/branch-start.mjs); a named base counts from its
 // merge-base with HEAD. Deleted files, Markdown and the
-// plugin's own folders are left out, as in the exit gate. Prints each command with {files} filled in; --json gives
+// paths no check reads (agent tooling, the plugin's own folders) are left out, as in the exit gate. Prints each command with {files} filled in; --json gives
 // { root, base, files, checks: [{ command, files, run }], tests: [...] }.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,10 +14,12 @@ import { loadConfig, configFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { changedFiles, shellQuote, tryGit } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
+import { isUnchecked } from '../lib/unchecked.mjs';
 
-// The files the checks look at: changed, still on disk, not Markdown, not .zero-friction/ or .claude/.
-export function checkedFiles(root, files) {
-  return files.filter((f) => !f.startsWith('.zero-friction/') && !f.startsWith('.claude/') && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
+// The files the checks look at: changed, still on disk, not Markdown, not a path no check reads (lib/unchecked.mjs:
+// .zero-friction/, .claude/ and the other agents' folders, paths.unchecked).
+export function checkedFiles(root, files, config = {}) {
+  return files.filter((f) => !isUnchecked(config, f) && !f.endsWith('.md') && fs.existsSync(path.join(root, f)));
 }
 
 // Map of command → files, for the commands each file's project lists under `kind` (affectedChecks or affectedTests).
@@ -38,7 +40,7 @@ const fill = (cmd, files) => cmd.replaceAll('{files}', files.map(shellQuote).joi
 export function affected(root, config, { base } = {}) {
   // A named base counts from where this branch left it, so commits the base gained since are not this change.
   const from = base ? (tryGit(['merge-base', base, 'HEAD'], root) || base) : ownBase(root, config);
-  const files = checkedFiles(root, changedFiles(root, config.gitHost?.baseBranch || 'main', from));
+  const files = checkedFiles(root, changedFiles(root, config.gitHost?.baseBranch || 'main', from), config);
   const list = (kind) => [...affectedGroups(config, files, kind)].map(([command, own]) => ({ command, files: own, run: fill(command, own) }));
   return { root, base: from, files, checks: list('affectedChecks'), tests: list('affectedTests') };
 }

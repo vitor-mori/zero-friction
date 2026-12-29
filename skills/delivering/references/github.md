@@ -18,6 +18,7 @@ Replace `<pr>` with the PR number or URL. Check flags with `gh <command> --help`
 | Step | Command |
 |---|---|
 | 3. Open the PR | `gh pr create --base <base> --head <branch> --title "<title>" --body-file <file>` |
+| 4. Read the pipeline once | `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/pr-pipeline.mjs" --json`: check runs and statuses of the head commit, the failed log command, a Self-Healing proposal from Nx Cloud's PR comment |
 | 4. Head commit | `gh pr view <pr> --json headRefOid --jq .headRefOid` |
 | 4. Wait for checks | `gh pr checks <pr> --watch --fail-fast` (exit code is non-zero when a check fails) |
 | 4. Failed log | `gh run list --branch <branch> --limit 5`, then `gh run view <run-id> --log-failed` |

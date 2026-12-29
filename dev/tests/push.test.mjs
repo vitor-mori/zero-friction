@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, git, tmp } from './helpers.mjs';
-import { remoteName, pushCommand, branchDeliveries } from '../../scripts/delivery/push.mjs';
+import { remoteName, pushCommand, branchDeliveries, pushArgs, lastPushed } from '../../scripts/delivery/push.mjs';
 import { shellQuote } from '../../scripts/lib/run.mjs';
 
 // A repo with a bare origin, the base branch published and a work branch checked out.
@@ -165,4 +165,30 @@ test('push.mjs and full-check.mjs name the untracked files that keep the full ch
   const p = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
   assert.equal(p.code, 1);
   assert.match(p.json.problems.join(' '), /has not passed on this tree \(untracked files stray\.log block the record/);
+});
+
+test('push --force leases on the commit push.mjs itself last pushed, so a commit someone else put on the remote is not overwritten after a fetch', () => {
+  const root = repo({});
+  const bare = tmp('zf-origin-');
+  git(bare, 'init', '-q', '--bare', '-b', 'main');
+  git(root, 'remote', 'add', 'origin', bare);
+  git(root, 'push', '-q', '-u', 'origin', 'main');
+  git(root, 'checkout', '-q', '-b', 'DEV-3');
+  assert.deepEqual(pushArgs(root, {}, 'DEV-3', true).slice(1, 2), ['--force-with-lease=DEV-3:'], 'first push: the branch must be absent');
+  write(root, 'a.txt', '1\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'a');
+  const first = run('delivery/push.mjs', { args: ['--json'], cwd: root });
+  assert.equal(first.code, 0, first.stdout);
+  const mine = git(root, 'rev-parse', 'HEAD');
+  assert.equal(lastPushed(root, 'DEV-3'), mine);
+  // Someone else (Nx Cloud's Self-Healing) pushes a commit; a fetch moves the tracking ref onto it.
+  const other = tmp('zf-other-');
+  git(other, 'clone', '-q', '-b', 'DEV-3', bare, '.');
+  git(other, 'config', 'user.email', 'o@x'); git(other, 'config', 'user.name', 'O');
+  write(other, 'b.txt', 'theirs\n'); git(other, 'add', '-A'); git(other, 'commit', '-qm', 'theirs'); git(other, 'push', '-q', 'origin', 'DEV-3');
+  git(root, 'fetch', '-q', 'origin');
+  write(root, 'a.txt', '2\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '--amend', '-m', 'a');
+  assert.equal(pushArgs(root, {}, 'DEV-3', true)[1], `--force-with-lease=DEV-3:${mine}`);
+  const forced = run('delivery/push.mjs', { args: ['--json', '--force'], cwd: root });
+  assert.equal(forced.code, 3, forced.stdout);
+  assert.equal(git(bare, 'log', '-1', '--format=%s', 'DEV-3'), 'theirs', 'their commit is still there');
 });

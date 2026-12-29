@@ -23,6 +23,8 @@ Runs in the main session, with no plan, no worktree and no reviewer.
 5. If a public API changed in a library project (`project.type` from `config.mjs for <file>`): `writing-changelogs`.
 6. `delivering`: PR (or the delivery branch in branch-only mode).
 
+A change only to agent tooling or plugin state (`.claude/`, `.codex/`, `.gemini/`, `.agents/`, `AGENTS.md`, `CLAUDE.md`, `.zero-friction/`, and `paths.unchecked`) skips steps 2 to 5: no tests, screenshot, spec or changelog, and no new full check (`full-check.mjs` and `push.mjs` keep the branch's last pass). Read the diff once before the commit.
+
 Verify: `git status` shows only code files, the spec's History row and, if any, the changelog entry.
 
 ## Bug

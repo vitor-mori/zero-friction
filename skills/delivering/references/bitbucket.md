@@ -21,6 +21,7 @@ Claude Code's shortcut that creates a worktree from a PR does not work with Bitb
 | Step | Command | Request |
 |---|---|---|
 | 3. Open the PR | `pr-find --source <branch>`, then `pr-create --source <branch> --dest <base> --title <t> --description-file <f>` | `POST /pullrequests` with `title`, `description`, `source.branch.name`, `destination.branch.name` |
+| 4. Read the pipeline once | `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/pr-pipeline.mjs" --json`: the head commit's pipeline and steps, its build statuses (Nx Cloud reports there), the failed log command, a Self-Healing proposal from Nx Cloud's PR comment | `GET /pipelines`, `.../steps`, `GET /commit/{commit}/statuses` (scope `read:repository:bitbucket`, checked in the OpenAPI description 2026-12-29), `GET /pullrequests/{id}/comments` |
 | 4. Pipelines of the branch | `pipelines --branch <branch>` (compare the commit with the branch head) | `GET /pipelines?target.branch=<branch>&sort=-created_on` |
 | 4. Failed step log | `steps <pipeline uuid>`, then `log <pipeline uuid> <step uuid>` | `GET /pipelines/{uuid}/steps`, `GET .../steps/{step}/log` |
 | 4. Rerun | `rerun --branch <branch>` (a new pipeline with a new uuid) | `POST /pipelines` with `target` of type `pipeline_ref_target` |
@@ -31,4 +32,4 @@ Claude Code's shortcut that creates a worktree from a PR does not work with Bitb
 ## Notes
 
 - Bitbucket Pipelines reruns start a new pipeline, so a rerun has a new UUID; follow that one.
-- With Nx Cloud, its self-healing CI and status reading work through Nx's own tooling regardless of the host; whether that holds for Bitbucket is the open point above.
+- With Nx Cloud, Self-Healing CI supports Bitbucket (Nx's [self-healing page](https://nx.dev/docs/features/ci-features/self-healing-ci.md), read 2026-12-29); `nx fix-ci` goes in `after-script`. Whether Nx Cloud's PR comment on Bitbucket carries the `apply-locally` line is not confirmed: when `pr-pipeline.mjs` finds the comment without an id, read the proposal with the Nx MCP (`ci_information`).

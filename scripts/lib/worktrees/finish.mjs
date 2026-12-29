@@ -40,7 +40,9 @@ export function worktreeWork(root, wt, config = {}, { locked = false } = {}) {
   const own = start ? Number(tryGit(['rev-list', '--count', `${start}..${tip}`], main) || 0) : null;
   // Names read with -z and compared as text, never passed back as pathspecs: a name with accents, spaces or glob
   // characters ([id].tsx) then matches itself, and a long list does not run past the Windows command line limit.
-  const files = start ? zList(tryGit(['diff', '-z', '--name-only', '--no-renames', start, tip], main)) : [];
+  // The delivery folder is not the work: a plan the PR carried is taken out of the base by the merge pipeline
+  // (deliveriesOnMerge "pipeline", strip-deliveries.mjs), so it would never match there.
+  const files = start ? zList(tryGit(['diff', '-z', '--name-only', '--no-renames', start, tip], main)).filter((f) => !f.startsWith('.zero-friction/deliveries/')) : [];
   const differs = (r) => { const out = tryGit(['diff', '-z', '--name-only', '--no-renames', r, tip], main); return out === null ? true : zList(out).some((f) => fileSet.has(f)); };
   const fileSet = new Set(files);
   const remoteName = (n) => `origin/${config.worktree?.remotePrefix || ''}${n.replace(new RegExp(`^${(config.worktree?.branchPrefix || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '')}`;

@@ -8,7 +8,7 @@ import { loadConfig } from '../scripts/lib/config.mjs';
 import { changedFiles } from '../scripts/lib/run.mjs';
 import { ownBase } from '../scripts/lib/branch-start.mjs';
 import { sessionBase } from '../scripts/lib/session-work.mjs';
-import { runningDelivery, gateFiles, treeHash } from './exit-gate/scope.mjs';
+import { runningDelivery, gateFiles, treeHash, gateSignature } from './exit-gate/scope.mjs';
 import { runAffected } from './exit-gate/checks.mjs';
 import { failedStop } from './exit-gate/failed.mjs';
 import { commitCheck } from './exit-gate/notes/commit.mjs';
@@ -24,6 +24,7 @@ import { newComponentCheck } from './exit-gate/notes/new-component.mjs';
 import { readyCheck } from './exit-gate/notes/ready.mjs';
 import { fullCheckNote } from './exit-gate/notes/full-check.mjs';
 import { finishedCheck } from './exit-gate/notes/finished-worktrees.mjs';
+import { isUnchecked } from '../scripts/lib/unchecked.mjs';
 
 const input = readInput();
 const cwd = input.cwd || process.cwd();
@@ -52,7 +53,7 @@ const agentId = input.agent_id || null;
 const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
 const gateBase = sessionBase(root, input.session_id, ownBase(root, config));
 const changed = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBase);
-const files = gateFiles({ input, root, changed, beforeReport });
+const files = gateFiles({ input, root, changed, beforeReport, config });
 // The PreToolUse run before an implementer's report passed on this very tree: its stop does not run the checks again.
 if (agentId && !beforeReport && readState('report-gate-passed', key, '') === treeHash(root)) process.exit(0);
 const ctx = { input, cwd, root, config, agentId, key, gateBase, files, stop };
@@ -64,11 +65,16 @@ function passed() {
   process.exit(0);
 }
 
-// Only Markdown or plan files changed (a spec, a plan, a usage skill): no build or test check, but the records the
-// change owes and the open delivery's readiness still apply.
-if (!files.length) { commitCheck(ctx); if (changed.some((f) => !f.startsWith('.zero-friction/'))) { recordsCheck(ctx); readyCheck(ctx); } fullCheckNote(ctx); finishedCheck(ctx); passed(); }
+// Only Markdown or paths no check reads changed (a spec, a plan, a usage skill, agent settings): no build or test check.
+// The records the change owes and the open delivery's readiness still apply, unless only agent tooling and plugin
+// state changed (lib/unchecked.mjs), which owe neither.
+if (!files.length) { commitCheck(ctx); if (changed.some((f) => !isUnchecked(config, f))) { recordsCheck(ctx); readyCheck(ctx); } fullCheckNote(ctx); finishedCheck(ctx); passed(); }
 
-const run = runAffected(ctx);
+// The checks passed on these very files at an earlier stop of this session or agent: the same read, so not run again.
+const signature = gateSignature(root, config, files, gateBase, { changed });
+const same = readState('gate-passed', key, '') === signature;
+const run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : runAffected(ctx);
+if (!run.failures.length && !run.skipped.length && !run.accepted.length && !same) writeState('gate-passed', key, signature);
 if (!run.failures.length) {
   resetCounter('gate', key);
   commitCheck(ctx); startNote(ctx); knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); gatesCheck(ctx); reuseCheck(ctx); unitsCheck(ctx);

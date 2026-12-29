@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Closes a delivery: prints History rows for its specs and deletes the folder. It refuses (unless --force) while
 // items, decisions or blocks are open, or while evidence in the folder was never attached.
-// --check: exit 1 if any delivery folder is committed or staged (run before opening a PR).
+// --check: exit 1 if any delivery folder is committed or staged (run before opening a PR), unless the plans travel in
+// the PR and the merge pipeline takes them out (deliveriesOnMerge "pipeline", strip-deliveries.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
@@ -13,6 +14,13 @@ import { clearBase } from '../lib/worktree-base.mjs';
 import { issueKeyOf } from './records.mjs';
 import { readRecord } from '../tracker/issue-updates.mjs';
 import { attachTargets } from '../evidence/note.mjs';
+
+// True when the project's plans go into the PR and the pipeline after the merge takes them out of the base
+// (deliveriesInGit on, deliveriesOnMerge "pipeline"): the PR does not wait for them to leave, and closing a plan
+// leaves its committed folder for that pipeline instead of adding a commit (one more PR pipeline run) to remove it.
+export function strippedOnMerge(config) {
+  return !!config?.deliveriesInGit && config?.deliveriesOnMerge === 'pipeline';
+}
 
 export function trackedDeliveryFiles(root, config) {
   const rel = DELIVERIES;
@@ -93,19 +101,23 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   const backlogRel = (fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').match(/^Backlog:\s*(\S+)\s*$/m) || [])[1] || '';
   const backlogFile = backlogRel ? path.join(home, backlogRel) : '';
   const backlog = backlogFile && fs.existsSync(backlogFile) ? backlogRel : '';
+  const rel = path.relative(home, dir);
+  // A plan the PR carries for the merge pipeline to strip stays as it is: removing it here would need one more commit.
+  const leftForPipeline = strippedOnMerge(config) && !!tryGit(['ls-files', '--', rel], home);
   if (!dryRun) {
     clearBase(root, `delivery/${id}`);
-    const rel = path.relative(home, dir);
-    const tracked = tryGit(['ls-files', '--', rel], home);
-    if (tracked) tryGit(['rm', '-r', '-q', '--', rel], home);
-    fs.rmSync(dir, { recursive: true, force: true });
+    if (!leftForPipeline) {
+      const tracked = tryGit(['ls-files', '--', rel], home);
+      if (tracked) tryGit(['rm', '-r', '-q', '--', rel], home);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
     if (backlog) {
       const brel = path.relative(home, backlogFile);
       if (tryGit(['ls-files', '--', brel], home)) tryGit(['rm', '-q', '--', brel], home);
       fs.rmSync(backlogFile, { force: true });
     }
   }
-  return { closed: !dryRun, dryRun, problems, rows, backlog };
+  return { closed: !dryRun, dryRun, problems, rows, backlog, ...(leftForPipeline ? { leftForPipeline: true } : {}) };
 }
 
 if (isMain(import.meta.url)) {
@@ -113,6 +125,7 @@ if (isMain(import.meta.url)) {
   const { root, config } = loadConfig();
   if (flags.check) {
     const files = trackedDeliveryFiles(root, config);
+    if (files.length && strippedOnMerge(config)) { console.log(`Delivery plans in git (${files.length} file(s)): they go with the PR, and the pipeline after the merge takes them out (deliveriesOnMerge: pipeline).`); process.exit(0); }
     if (files.length) { console.error(`Delivery plans are still in git; remove them before the PR (git rm -r --cached):\n${files.join('\n')}`); process.exit(1); }
     console.log('No delivery plan in git.'); process.exit(0);
   }
@@ -125,6 +138,7 @@ if (isMain(import.meta.url)) {
       console.log(`${r.dryRun ? 'Would add' : r.closed ? 'Add' : 'Rows to add later'} these History rows:`);
       for (const x of r.rows) console.log(x.present ? `- ${x.spec}: already has a row for this delivery; do not add it again` : `- ${x.spec}: | ${x.row.join(' | ')} |`);
       if (r.rows.some((x) => x.same && !x.present)) console.log('These rows say the same in every spec: write in each what changed in that subject (or put "Change (<spec>):" and "Reason (<spec>):" lines in the plan).');
+      if (r.leftForPipeline) console.log("The delivery folder stays committed in this branch: the pipeline after the merge takes it out of the base (deliveriesOnMerge: pipeline).");
       if (r.backlog) console.log(`${r.dryRun ? 'Would delete' : r.closed ? 'Deleted' : 'Will delete'} the backlog item ${r.backlog}; commit the deletion with the History rows.`);
     }
     process.exit(r.closed || r.dryRun ? 0 : 1);

@@ -17,6 +17,7 @@ import { loadConfig, configFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { changedFiles } from '../lib/run.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
+import { isUnchecked } from '../lib/unchecked.mjs';
 import { detectDocs } from '../docs/detect-docs.mjs';
 import { resolve as resolveCommits, detectBuffer } from '../commits/commit-convention.mjs';
 import { norm, walk, rel, RECORD, TEST } from './records/files.mjs';
@@ -39,10 +40,12 @@ export { issueKeyOf };
 export function records(root, config, { base } = {}) {
   const start = base || ownBase(root, config);
   const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  // Agent tooling and plugin state (lib/unchecked.mjs: .claude/, .codex/, .gemini/, AGENTS.md...) count as docs: they
+  // owe no spec, changelog or decision record of the code.
   const inDiff = new Set(files);
   const specsDir = norm(config.paths?.specs || 'docs/specs');
   const decisions = norm(config.paths?.decisions || 'docs/adr');
-  const isDoc = (f) => f.startsWith(`${specsDir}/`) || f.startsWith(`${decisions}/`) || RECORD.test(f) || /\.md$/i.test(f) && /(^|\/)(docs|openspec|specs|\.scratch|\.specify)\//.test(f) || f.startsWith('.claude/') || f.startsWith('.agents/');
+  const isDoc = (f) => f.startsWith(`${specsDir}/`) || f.startsWith(`${decisions}/`) || RECORD.test(f) || /\.md$/i.test(f) && /(^|\/)(docs|openspec|specs|\.scratch|\.specify)\//.test(f) || isUnchecked(config, f);
   const code = files.filter((f) => !isDoc(f) && !TEST.test(f));
   const items = [];
   const push = (it) => { if (!items.some((x) => x.kind === it.kind && x.file === it.file && x.project === it.project)) items.push(it); };
