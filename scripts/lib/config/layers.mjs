@@ -25,9 +25,11 @@ export function defaultConfig() {
 // that the hooks and checks enforce (files: unit checks; commits: the message check; reuse: the copy scan), are read
 // only from the project file, so one person's file never changes what the team's hooks run or hold.
 export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'worktree', 'ui', 'mirror', 'files', 'commits', 'reuse'];
-// Inside a project-only object, the keys a person's own file may still set: worktree.dir is where this machine
-// keeps worktrees (a folder outside the repository, such as C:/Dev/worktrees/{repo}).
-export const USER_ALLOWED = { worktree: ['dir'] };
+// Inside a project-only object, the keys a person's own file may still set, with the type each must have: worktree.dir
+// is where this machine keeps worktrees (a folder outside the repository, such as C:/Dev/worktrees/{repo}), and
+// worktree.portShift moves this machine's ports (each WSL distro its own, since the distros share one network).
+export const USER_ALLOWED = { worktree: ['dir', 'portShift'] };
+const USER_TYPES = { 'worktree.dir': (v) => typeof v === 'string', 'worktree.portShift': (v) => Number.isInteger(v) };
 // Inside an object the user file may set, the keys that are still the team's rule: which changed files count as a
 // visual change decides when the exit gate asks for evidence.
 export const PROJECT_ONLY_SUBKEYS = { evidence: ['visualChangeGlobs'] };
@@ -77,7 +79,7 @@ export function userLayer(file = userConfigFile()) {
   const dropped = [];
   for (const [k, v] of Object.entries(raw)) {
     if (PROJECT_ONLY.includes(k)) {
-      const allowed = (USER_ALLOWED[k] || []).filter((s) => isObject(v) && typeof v[s] === 'string');
+      const allowed = (USER_ALLOWED[k] || []).filter((s) => isObject(v) && (USER_TYPES[`${k}.${s}`] || (() => true))(v[s]));
       if (!allowed.length) { dropped.push(k); continue; }
       values[k] = Object.fromEntries(allowed.map((s) => [s, v[s]]));
       if (Object.keys(v).length > allowed.length) dropped.push(`${k} (all but ${allowed.join(', ')})`);

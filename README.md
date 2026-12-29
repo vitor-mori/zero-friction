@@ -94,8 +94,8 @@ stacks/              13 packs setup copies into a project's .claude/skills/: 6 s
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
   setup/             workspace projects, stack packs, add-ons (addons/: one module per add-on, check, plan, apply), auto-update,
-                     permissions, tokens, Codex and Gemini CLI; templates/ for the AGENTS.md block, .worktreeinclude,
-                     zf.mjs and the Gemini extension's hook runner
+                     permissions, tokens, hooks that run on one system only, WSL, Codex and Gemini CLI; templates/ for the
+                     AGENTS.md block, .worktreeinclude, zf.mjs and the Gemini extension's hook runner
   worktree/          wt.mjs: create, list, move, remove, finish, align plugins and set up worktrees in worktree.dir, for any agent
   delivery/          plans, blocks, backlog, records (records/: one producer per kind of record), ready, branches, push
                      with its checks, ports per service, released-or-not, Bitbucket; templates/plan.md, block.md and backlog.md
@@ -113,8 +113,8 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   checks/            9 scripts: affected, full-check, on-base, gates, known-failures, new-units, reinvented, component-home,
                      changed-lines
   evals/             EDD runners for a project's skills and MCP servers
-  lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers);
-                     config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
+  lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers,
+                     platform.mjs for WSL); config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
 dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese

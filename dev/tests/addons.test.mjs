@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, tmp, PLUGIN } from './helpers.mjs';
-import { check, plan, apply, installCommand, removePromptHook, cloudScript } from '../../scripts/setup/addons.mjs';
+import { check, plan, apply, installCommand, removePromptHook, portableCodegraphHooks, isPromptHook, cloudScript } from '../../scripts/setup/addons.mjs';
 import { rewrite, answer } from '../../hooks/rtk-rewrite.mjs';
 import { cloudAddons } from '../../hooks/cloud-addons.mjs';
 import { renderBlock, ensureImport } from '../../scripts/setup/agents-block.mjs';
@@ -117,6 +117,53 @@ test('apply wires codegraph for the project only, drops its prompt hook, turns t
   const keep = normalizeConfig({ addons: { codegraph: { enabled: true, promptHook: true } } });
   assert.equal(removePromptHook(root), false);
   assert.ok(!plan(check(root, keep, env, home), keep, { env }).some((s) => s.fn === 'removePromptHook'));
+});
+
+test('codegraph\'s prompt hook is found and removed in every spelling (codegraph.cmd, .exe, quoted or absolute paths)', () => {
+  for (const c of ['codegraph prompt-hook', 'codegraph.cmd prompt-hook', 'codegraph.exe prompt-hook', '"C:\\Users\\v\\AppData\\Local\\codegraph\\current\\bin\\codegraph.cmd" prompt-hook', '/home/v/.local/bin/codegraph prompt-hook', 'npx @colbymchenry/codegraph prompt-hook']) assert.ok(isPromptHook(c), c);
+  for (const c of ['codegraph serve --mcp', 'mycodegraph prompt-hook', 'echo codegraph']) assert.ok(!isPromptHook(c), c);
+  const root = repo({ version: 1 });
+  const home = tmp('zf-home-');
+  write(root, '.claude/settings.json', JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'codegraph.cmd prompt-hook' }, { type: 'command', command: 'node mine.mjs' }] }] } }));
+  const config = normalizeConfig({ addons: { codegraph: { enabled: true }, plugins: { enabled: false } } });
+  const state = check(root, config, envWith(tmp('zf-empty-'), home), home);
+  assert.equal(state.codegraph.promptHook, true, 'codegraph.cmd prompt-hook counts as the prompt hook');
+  assert.ok(plan(state, config, { platform: 'linux', env: { PATH: '' } }).some((s) => s.fn === 'removePromptHook'));
+  assert.equal(removePromptHook(root), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8')).hooks.UserPromptSubmit[0].hooks.map((h) => h.command), ['node mine.mjs'], 'the person\'s own hook stays');
+});
+
+test('a kept codegraph hook spelled for one system moves to settings.local.json in this machine\'s spelling', () => {
+  const root = repo({ version: 1 });
+  const home = tmp('zf-home-');
+  write(root, '.claude/settings.json', JSON.stringify({ permissions: { allow: ['mcp__codegraph__*'] }, hooks: {
+    UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'codegraph.cmd prompt-hook' }] }],
+    PostToolUse: [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: '"C:\\Tools\\bin\\codegraph.exe" sync --quiet', timeout: 10 }, { type: 'command', command: 'codegraph status' }] }],
+  } }));
+  const keep = normalizeConfig({ addons: { codegraph: { enabled: true, promptHook: true }, plugins: { enabled: false } } });
+  const state = check(root, keep, envWith(tmp('zf-empty-'), home), home);
+  assert.deepEqual(state.codegraph.hooks.map((h) => [h.event, !!h.osSpecific]), [['UserPromptSubmit', true], ['PostToolUse', true], ['PostToolUse', false]]);
+  const step = plan(state, keep, { platform: 'linux', env: { PATH: '' } }).find((s) => s.fn === 'portableCodegraphHooks');
+  assert.ok(step && step.keepPrompt === true);
+  const moved = portableCodegraphHooks(root, { platform: 'linux', keepPrompt: true });
+  assert.equal(moved.length, 2);
+  const committed = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+  assert.deepEqual(committed.hooks, { PostToolUse: [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'codegraph status' }] }] }, 'the portable hook stays committed');
+  assert.deepEqual(committed.permissions.allow, ['mcp__codegraph__*']);
+  const local = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.local.json'), 'utf8'));
+  assert.equal(local.hooks.UserPromptSubmit[0].hooks[0].command, 'codegraph prompt-hook');
+  assert.deepEqual(local.hooks.PostToolUse[0], { matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'codegraph sync --quiet', timeout: 10 }] });
+  assert.match(fs.readFileSync(path.join(root, '.git/info/exclude'), 'utf8'), /^\.claude\/settings\.local\.json$/m);
+  assert.deepEqual(portableCodegraphHooks(root, { platform: 'linux', keepPrompt: true }), [], 'a second run has nothing to move');
+  assert.ok(!check(root, keep, envWith(tmp('zf-empty-'), home), home).codegraph.hooks.some((h) => h.osSpecific), 'nothing left for the plan to move');
+  // Without promptHook the prompt hook is not moved: removePromptHook takes it, in settings.local.json too.
+  assert.equal(removePromptHook(root), true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.local.json'), 'utf8')).hooks.UserPromptSubmit, undefined);
+  const win = repo({ version: 1 });
+  write(win, '.claude/settings.json', JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/home/v/.local/bin/codegraph prompt-hook' }] }] } }));
+  assert.deepEqual(portableCodegraphHooks(win, { platform: 'win32', keepPrompt: false }), [], 'the prompt hook is not kept: left for removePromptHook');
+  portableCodegraphHooks(win, { platform: 'win32', keepPrompt: true });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(win, '.claude/settings.local.json'), 'utf8')).hooks.UserPromptSubmit[0].hooks[0].command, 'codegraph.cmd prompt-hook', 'codegraph\'s own Windows spelling');
 });
 
 test('a different program named rtk is reported and replaced by the real one', () => {

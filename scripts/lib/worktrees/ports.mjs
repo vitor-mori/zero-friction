@@ -17,13 +17,18 @@ export function servicesOf(config = {}) {
   return ok.length ? Object.fromEntries(ok) : DEFAULT_SERVICES;
 }
 
-// Ports for a worktree slot: one per service, in a block of `per` ports from `base`, or in the service's own range.
-export function portsFor(slot, base = 6100, per = 10, services = DEFAULT_SERVICES) {
-  const start = base + slot * per;
-  const named = Object.fromEntries(Object.entries(services).map(([k, v]) => [k, typeof v === 'number' ? start + v : v.base + slot * (v.step || 1)]));
+// Ports for a worktree slot: one per service, in a block of `per` ports from `base`, or in the service's own range,
+// each moved by `shift` (worktree.portShift).
+export function portsFor(slot, base = 6100, per = 10, services = DEFAULT_SERVICES, shift = 0) {
+  const start = base + slot * per + shift;
+  const named = Object.fromEntries(Object.entries(services).map(([k, v]) => [k, typeof v === 'number' ? start + v : v.base + slot * (v.step || 1) + shift]));
   return { ...named, range: [start, start + per - 1] };
 }
-export const portsOf = (slot, config = {}) => portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot, servicesOf(config));
+// worktree.portShift: added to every port this machine computes. WSL distros share one network (one VM), so two
+// distros running the same project, or projects with the same ports, take each other's ports unless each distro's
+// user file sets its own shift (0, 100, 200).
+export const portShiftOf = (config = {}) => (Number.isInteger(config.worktree?.portShift) ? config.worktree.portShift : 0);
+export const portsOf = (slot, config = {}) => portsFor(slot, config.worktree?.portBase, config.worktree?.portsPerSlot, servicesOf(config), portShiftOf(config));
 
 // The ports a test run starts its own servers on, apart from the servers left running for the person (a playground
 // they are trying, an API with keys they typed): each service's port plus worktree.testPortOffset (default 1000).
