@@ -62,3 +62,37 @@ test('open-editor: from WSL, the `code` shell script under /mnt/<drive>/ is not 
   assert.ok(windowsProgram('/mnt/c/Users/v/AppData/Local/Programs/Microsoft VS Code/Code.exe'));
   assert.ok(!windowsProgram('/mnt/c/Program Files/Microsoft VS Code/bin/code'));
 });
+
+test('open-editor in WSL: finds the distro without WSL_DISTRO_NAME, refuses without the WSL extension, waits for the connection', async () => {
+  const { wslDistro } = await import('../../scripts/lib/platform.mjs');
+  const { hasWslExtension, serverPids } = await import('../../scripts/worktree/open-editor.mjs');
+  // A process systemd started has an empty WSL_DISTRO_NAME; wslpath -w / still names the distro.
+  assert.equal(wslDistro({}, { run: () => ({ status: 0, stdout: '\\\\wsl.localhost\\particles\\\n' }) }), 'particles');
+  assert.equal(wslDistro({}, { run: () => ({ status: 0, stdout: '\\\\wsl$\\Ubuntu\\' }) }), 'Ubuntu');
+  assert.equal(wslDistro({}, { run: () => ({ status: 1, stdout: '' }) }), '');
+  assert.equal(wslDistro({ WSL_DISTRO_NAME: 'x' }), 'x');
+  assert.equal(hasWslExtension('/ext', { readdir: () => ['ms-vscode-remote.remote-wsl-0.99.0', 'other'] }), true);
+  assert.equal(hasWslExtension('/ext', { readdir: () => ['ms-python.python-1'] }), false);
+  assert.equal(hasWslExtension('', {}), null);
+  const proc = { '1': 'bash', '20': '/home/v/.vscode-server/bin/abc/node\0server-main.js', 'self': '' };
+  assert.deepEqual([...serverPids({ readdir: () => Object.keys(proc), read: (f) => proc[f.split('/').at(-2)] })], [20]);
+
+  const folder = tmp();
+  const fake = () => { const seen = []; const impl = (cmd, args, opts) => { seen.push({ cmd, args, opts }); const c = new EventEmitter(); c.pid = 7; c.unref = () => {}; setImmediate(() => c.emit('spawn')); return c; }; return { seen, impl }; };
+  // No extension: nothing starts, the reason says it would open as a network folder.
+  const f1 = fake();
+  const miss = await openEditor(folder, {}, { spawnImpl: f1.impl, platform: 'linux', env: {}, wsl: true, distro: 'particles', extension: false });
+  assert.equal(miss.started, false); assert.equal(miss.missingExtension, true); assert.match(miss.error, /network folder/); assert.equal(f1.seen.length, 0);
+  // With the extension: the distro goes to `code` in WSL_DISTRO_NAME, and a new server process means connected.
+  const f2 = fake(); let calls = 0;
+  const ok = await openEditor(folder, {}, { spawnImpl: f2.impl, platform: 'linux', env: { PATH: '/bin' }, wsl: true, distro: 'particles', extension: true, pids: () => new Set(calls++ ? [5, 99] : [5]), pause: async () => {} });
+  assert.equal(ok.connected, true); assert.equal(f2.seen[0].opts.env.WSL_DISTRO_NAME, 'particles');
+  // No new server process in time: started, not connected (never told as connected).
+  const f3 = fake();
+  const late = await openEditor(folder, {}, { spawnImpl: f3.impl, platform: 'linux', env: {}, wsl: true, distro: 'particles', extension: true, waitMs: 5, pids: () => new Set([5]), pause: async () => { await new Promise((r) => setTimeout(r, 2)); } });
+  assert.equal(late.started, true); assert.equal(late.connected, false);
+  // --anyway with no extension starts it, not connected.
+  const f4 = fake();
+  const any = await openEditor(folder, {}, { spawnImpl: f4.impl, platform: 'linux', env: {}, wsl: true, distro: 'p', extension: false, anyway: true });
+  assert.equal(any.started, true); assert.equal(any.connected, false);
+});

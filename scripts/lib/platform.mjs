@@ -12,7 +12,34 @@ export function isWsl({ env = process.env, platform = process.platform, osreleas
   return /microsoft/i.test(text);
 }
 
-export const wslDistro = (env = process.env) => env.WSL_DISTRO_NAME || '';
+// The distro's name. WSL_DISTRO_NAME is set by WSL in a shell it starts, but a process started by systemd (a service
+// such as Claude Code's Remote Control) has an empty one; `wslpath -w /` still answers \\wsl.localhost\<distro>\
+// (\\wsl$\<distro>\ on older builds). Empty when neither says.
+export function wslDistro(env = process.env, { run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000 }) } = {}) {
+  if (env.WSL_DISTRO_NAME) return env.WSL_DISTRO_NAME;
+  let r;
+  try { r = run('wslpath', ['-w', '/']); } catch { return ''; }
+  if (!r || r.error || r.status !== 0) return '';
+  const m = String(r.stdout || '').trim().match(/^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/i);
+  return m ? m[1] : '';
+}
+
+// A WSL path for a Windows one (C:\Users\v → /mnt/c/Users/v), or '' when wslpath cannot say.
+export function wslPathOf(winPath, { run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000 }) } = {}) {
+  if (!winPath) return '';
+  let r;
+  try { r = run('wslpath', ['-u', winPath]); } catch { return ''; }
+  return r && !r.error && r.status === 0 ? String(r.stdout || '').trim() : '';
+}
+
+// A Windows environment variable read from WSL through interop (cmd.exe), or '' when interop is off.
+export function windowsEnv(name, { run = (cmd, args) => spawnSync(cmd, args, { timeout: 5000 }) } = {}) {
+  let r;
+  try { r = run('cmd.exe', ['/d', '/c', `echo %${name}%`]); } catch { return ''; }
+  if (!r || r.error || r.status !== 0) return '';
+  const v = decodeWslOutput(r.stdout).trim();
+  return v && v !== `%${name}%` ? v : '';
+}
 
 // The Windows drive letter of a path WSL mounts from Windows (/mnt/c/Dev/x → "c"), or null.
 export function windowsDrive(p) {
