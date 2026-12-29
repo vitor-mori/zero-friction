@@ -33,12 +33,12 @@ export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
   const errors = validate(schema, raw);
   const warnings = [];
   if (layer === 'user') {
-    // worktree.dir is read from the user file (lib/config.mjs USER_ALLOWED): only the other keys are named.
+    // worktree.dir and worktree.portShift are read from the user file (lib/config.mjs USER_ALLOWED): only the other keys are named.
     for (const k of userIgnoredKeys(raw)) warnings.push(`${k} describes one project or a team rule and is ignored in the user file; set it in the project's .zero-friction/config.json`);
     return { errors, warnings };
   }
   // An empty string in the project file hides the person's own value: omit the key to inherit it.
-  // An empty worktree.dir is the exception: it inherits (lib/config.mjs composeConfig).
+  // An empty worktree.dir and a worktree.portShift of 0 are the exceptions: they inherit (lib/config.mjs composeConfig).
   for (const [k, v] of Object.entries(userRaw || {})) {
     if (PROJECT_ONLY.includes(k) || !v || typeof v !== 'object') continue;
     for (const [sub, uv] of Object.entries(v)) if (raw[k]?.[sub] === '' && uv !== '') warnings.push(`${k}.${sub} is empty in the project file, which hides your user value ${JSON.stringify(uv)}; remove the key to inherit it`);
@@ -107,7 +107,8 @@ if (isMain(import.meta.url)) {
   if (cmd === 'set' || cmd === 'unset') {
     if (!arg || (cmd === 'set' && value === undefined) || flags.user === flags.project) { console.error(`Usage: config.mjs ${cmd} <key>${cmd === 'set' ? ' <value>' : ''} --user|--project`); process.exit(2); }
     const top = arg.split('.')[0];
-    // worktree.dir is where this machine keeps worktrees: the one worktree key the user file holds (lib/config.mjs).
+    // worktree.dir (where this machine keeps worktrees) and worktree.portShift (its ports) are the worktree keys the user
+    // file holds (lib/config.mjs).
     if (flags.user && !userMaySet(arg)) { console.error(`${PROJECT_ONLY.includes(top) ? top : arg} describes one project or a team rule and is read only from the project file; use --project.`); process.exit(1); }
     let file;
     if (flags.user) file = userConfigFile();

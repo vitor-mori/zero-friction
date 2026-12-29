@@ -39,8 +39,10 @@ function composeConfig(root, file, own, userFile) {
     return { root, configured: false, config: normalizeConfig(base), layers };
   }
   // An empty worktree.dir (the template's, copied at setup) means "the default", so it keeps the person's own folder
-  // instead of hiding it; a project that wants Claude Code's folder for everyone writes .claude/worktrees.
-  const ownMerged = own.worktree?.dir === '' ? { ...own, worktree: Object.fromEntries(Object.entries(own.worktree).filter(([k]) => k !== 'dir')) } : own;
+  // instead of hiding it; a project that wants Claude Code's folder for everyone writes .claude/worktrees. A
+  // worktree.portShift of 0 (the template's) keeps the shift of the person's machine the same way.
+  const inherit = (k, v) => (k === 'dir' && v === '') || (k === 'portShift' && v === 0);
+  const ownMerged = own.worktree && Object.entries(own.worktree).some(([k, v]) => inherit(k, v)) ? { ...own, worktree: Object.fromEntries(Object.entries(own.worktree).filter(([k, v]) => !inherit(k, v))) } : own;
   const config = deepMerge(base, ownMerged);
   // Command maps are replaced, not merged, so a project can drop a template command.
   if (own.commands) for (const k of Object.keys(own.commands)) config.commands[k] = own.commands[k];

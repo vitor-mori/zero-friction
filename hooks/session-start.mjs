@@ -18,6 +18,7 @@ import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 import { listItems } from '../scripts/delivery/backlog.mjs';
 import { siblingWork, describeSiblings } from '../scripts/lib/sibling-work.mjs';
 import { outdatedPacks } from '../scripts/setup/install-stack-skills.mjs';
+import { isWsl, windowsDrive } from '../scripts/lib/platform.mjs';
 
 // Claude Code's limit is 10,000 characters; the rest is room for what other text the session start adds.
 export const LIMIT = 9000;
@@ -46,6 +47,12 @@ export function fit(core, lines, keep = '', limit = LIMIT) {
   return text;
 }
 
+// One line when the session runs in WSL on a repository under /mnt/<drive>/ (checking-health has the detail).
+export function wslLine(root, opts = {}) {
+  const drive = windowsDrive(root);
+  return drive && isWsl(opts) ? `- WSL with the repository on Windows drive ${drive.toUpperCase()}: (${root}): slow file access, watchers miss changes. Tell the person once; the fix is a clone inside the distro (~/dev).` : '';
+}
+
 // The project state as lines, each part on its own.
 export function stateLines(cwd, now = Date.now()) {
   let loaded;
@@ -53,6 +60,7 @@ export function stateLines(cwd, now = Date.now()) {
   catch (e) { return [`- The project config is invalid: ${e.message}. Run checking-health.`]; }
   const { root, configured, config } = loaded;
   const lines = [];
+  part('wsl', () => { const l = wslLine(root); if (l) lines.push(l); });
   if (!configured) {
     lines.push('- zero-friction is not set up in this project yet. When the person asks for setup, use the setting-up-projects skill. Until then, follow the base rules and keep docs where the project already keeps them.');
     part('docs detection', () => {

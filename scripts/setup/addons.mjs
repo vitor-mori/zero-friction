@@ -12,8 +12,10 @@
 //              global. Mode "global": `rtk init -g --hook-only --auto-patch`, the hook alone, without RTK's long command
 //              list in ~/.claude. The commands agents read come from the AGENTS.md block, built from the project.
 //   codegraph  code graph and MCP server, wired for this project only (.mcp.json, .claude/settings.json and its
-//              marker block in .claude/CLAUDE.md). Its prompt hook (runs on every prompt) is removed unless
-//              addons.codegraph.promptHook is true, and telemetry is turned off unless addons.codegraph.telemetry is true.
+//              marker block in .claude/CLAUDE.md). Its prompt hook (runs on every prompt; `codegraph.cmd prompt-hook` on
+//              Windows) is removed unless addons.codegraph.promptHook is true, and telemetry is turned off unless
+//              addons.codegraph.telemetry is true. A kept codegraph hook spelled for one system moves to
+//              .claude/settings.local.json in this machine's spelling (portableCodegraphHooks).
 //   ffmpeg     joins evidence video scenes, lays captions and cards, makes mp4 and adds music. Installed with the system's
 //              package manager (winget, Scoop or Chocolatey; Homebrew; apt, dnf, pacman, zypper or apk). Wanted when
 //              addons.ffmpeg.enabled is true, or when it is unset and the project records evidence videos (ui.storybookUrl or
@@ -50,7 +52,7 @@ export { extraBinDirs, which } from './addons/bins.mjs';
 export { DEFAULTS, addonsConfig } from './addons/settings.mjs';
 export { recordsVideo, wantsFfmpeg, ffmpegInstall, FFMPEG_BY_HAND } from './addons/ffmpeg.mjs';
 export { installCommand } from './addons/install-command.mjs';
-export { removePromptHook } from './addons/codegraph.mjs';
+export { removePromptHook, portableCodegraphHooks, isPromptHook, codegraphHooks } from './addons/codegraph.mjs';
 export { check, plan, apply, cloudScript };
 
 if (isMain(import.meta.url)) {
@@ -62,7 +64,7 @@ if (isMain(import.meta.url)) {
   if (cmd === 'check') {
     print(state, [
       `rtk: ${state.rtk.bin ? `${state.rtk.version || 'installed'}${state.rtk.real ? '' : ' (another tool named rtk)'}${state.rtk.rewrite ? ', has rewrite' : ''}` : 'not installed'}${state.rtk.globalHook ? ', global hook on' : ''}`,
-      `codegraph: ${state.codegraph.bin ? state.codegraph.version || 'installed' : 'not installed'}; MCP for this project ${state.codegraph.mcp ? 'on' : 'off'}; index ${state.codegraph.index ? 'built' : 'missing'}${state.codegraph.promptHook ? '; prompt hook on' : ''}`,
+      `codegraph: ${state.codegraph.bin ? state.codegraph.version || 'installed' : 'not installed'}; MCP for this project ${state.codegraph.mcp ? 'on' : 'off'}; index ${state.codegraph.index ? 'built' : 'missing'}${state.codegraph.promptHook ? '; prompt hook on' : ''}${state.codegraph.hooks.filter((h) => h.osSpecific).map((h) => `; hook \`${h.command}\` (${h.event}) runs on one system only`).join('')}`,
       `ffmpeg: ${state.ffmpeg.bin ? `${state.ffmpeg.bin} (${state.ffmpeg.source})` : 'not found'}${wantsFfmpeg(config) ? '' : ', not needed here (no evidence videos)'}${state.ffmpeg.stale.map((x) => `; ${x.from} points to ${x.path}, which no longer exists`).join('')}`,
       ...state.atlassian.map((x) => `${x.name} (Atlassian MCP, ${x.scope} scope): ${x.legacy ? `v1 endpoint ${x.url}, switched to v2 by Atlassian on 2027-03-01; move it now to ${ATLASSIAN_V2}${x.headers ? ' (keeps its auth headers)' : ' (then log in again)'}` : x.url}`),
       ...state.plugins.map((c) => `${c.id}: ${c.installed ? (c.enabled ? 'installed' : 'installed, turned off') : 'not installed'}${addonsConfig(config).plugins.skip.includes(c.id) ? ' (skipped by addons.plugins.skip)' : ''}`),
