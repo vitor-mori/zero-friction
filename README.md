@@ -102,7 +102,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
                      with its checks, ports per service, released-or-not, Bitbucket, a PR's pipeline read once (pr-pipeline.mjs),
                      the delivery folders stripped by a merge pipeline (strip-deliveries.mjs, copied into the repository);
                      templates/plan.md, block.md and backlog.md
-  docs/              spec layout, docs detection and migration; templates/ for spec, subject glossary, glossary, decision
+  docs/              spec layout, docs detection and migration, what was already decided (decided.mjs); templates/ for spec, subject glossary, glossary, decision
   reuse/             reuse scan and generators list
   evidence/          screenshots, video with scenes and music, recorder check, evidence check, note, review page, attach
   ui/                capture, design-token comparison, contrast ratio, axe accessibility scan, serve (serve/: units,
