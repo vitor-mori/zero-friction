@@ -218,14 +218,27 @@ const pushedKey = (branch) => `branch.${branch}.zfPushed`;
 export function lastPushed(root, branch) { return tryGit(['config', '--get', pushedKey(branch)], root) || null; }
 export function recordPushed(root, branch, sha) { if (sha) tryGit(['config', pushedKey(branch), sha], root); }
 
+// True when `branch` took in the commit `sha`: `sha` is in its history (a merge, a rebase onto it), or the branch
+// itself stood on `sha` (its reflog: a reset or a pull onto the fetched remote, then an amend on top). A commit that
+// only reached the tracking ref by a fetch, which the branch never stood on, is not taken in.
+export function incorporated(root, branch, sha) {
+  if (!sha) return false;
+  if (tryGit(['merge-base', '--is-ancestor', sha, branch], root) !== null) return true;
+  const log = tryGit(['log', '-g', '--format=%H', '-n', '200', `refs/heads/${branch}`], root) || '';
+  return log.split('\n').includes(sha);
+}
+
 // The arguments of the plain git push, run without a shell so a branch name never reaches one.
 // --force-with-lease with the expected value: the commit push.mjs itself last pushed for the branch, so a commit
 // someone else put on the remote since (Nx Cloud's Self-Healing, a teammate) refuses the push even after a fetch
 // moved the tracking ref onto it. With no such record, the tracking ref as fetched; a first push leases on "absent".
+// The tracking ref is the lease too when this branch took it in (incorporated): another checkout of the same branch
+// (a worktree on Windows and one in WSL) pushed it, and this one fetched it and built on it.
 export function pushArgs(root, config, branch, force) {
   const remote = remoteName(branch, config);
   const tracked = force ? tryGit(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote}`], root) : null;
-  const sha = force ? lastPushed(root, branch) || tracked : null;
+  const recorded = force ? lastPushed(root, branch) : null;
+  const sha = force ? (recorded && tracked && recorded !== tracked && incorporated(root, branch, tracked) ? tracked : recorded || tracked) : null;
   return ['push', ...(force ? [`--force-with-lease=${remote}:${sha || ''}`] : []), '-u', 'origin', `${branch}:refs/heads/${remote}`];
 }
 
@@ -326,7 +339,7 @@ if (isMain(import.meta.url)) {
   if (flags.json) console.log(JSON.stringify(out, null, 2));
   else {
     process.stdout.write(r.output);
-    if (!r.ok && rejected) console.error(`The remote ${out.remoteBranch} has commits this branch does not have. Fetch and look at them before anything else; do not force over them.`);
+    if (!r.ok && rejected) console.error(`The remote ${out.remoteBranch} has commits this branch does not have. Fetch and look at them before anything else; do not force over them. When they come from another checkout of this branch (a worktree on Windows and one in WSL), build on them (reset onto or rebase over the fetched remote, then amend) and push again: the lease then takes the fetched commit.`);
     else if (!r.ok) console.error('The push failed; the output above says why (access, network, a server hook).');
   }
   process.exit(r.ok ? 0 : 3);

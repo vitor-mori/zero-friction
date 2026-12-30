@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, git, tmp } from './helpers.mjs';
-import { remoteName, pushCommand, branchDeliveries, pushArgs, lastPushed } from '../../scripts/delivery/push.mjs';
+import { remoteName, pushCommand, branchDeliveries, pushArgs, lastPushed, incorporated } from '../../scripts/delivery/push.mjs';
 import { shellQuote } from '../../scripts/lib/run.mjs';
 
 // A repo with a bare origin, the base branch published and a work branch checked out.
@@ -193,4 +193,33 @@ test('push --force leases on the commit push.mjs itself last pushed, so a commit
   const forced = run('delivery/push.mjs', { args: ['--json', '--force'], cwd: root });
   assert.equal(forced.code, 3, forced.stdout);
   assert.equal(git(bare, 'log', '-1', '--format=%s', 'DEV-3'), 'theirs', 'their commit is still there');
+});
+
+test('push --force leases on the fetched remote when this checkout built on it: another checkout of the branch (Windows and WSL) pushed, this one fetched, reset onto it and amended', () => {
+  const root = repo({});
+  const bare = tmp('zf-origin-');
+  git(bare, 'init', '-q', '--bare', '-b', 'main');
+  git(root, 'remote', 'add', 'origin', bare);
+  git(root, 'push', '-q', '-u', 'origin', 'main');
+  git(root, 'checkout', '-q', '-b', 'DEV-3');
+  write(root, 'a.txt', '1\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'a');
+  assert.equal(run('delivery/push.mjs', { args: ['--json'], cwd: root }).code, 0);
+  const mine = git(root, 'rev-parse', 'HEAD');
+  // The other checkout amends the one commit of the branch and pushes it.
+  const other = tmp('zf-other-');
+  git(other, 'clone', '-q', '-b', 'DEV-3', bare, '.');
+  git(other, 'config', 'user.email', 'o@x'); git(other, 'config', 'user.name', 'O');
+  write(other, 'b.txt', 'windows\n'); git(other, 'add', '-A'); git(other, 'commit', '-q', '--amend', '-m', 'a'); git(other, 'push', '-q', '--force', 'origin', 'DEV-3');
+  const theirs = git(other, 'rev-parse', 'HEAD');
+  git(root, 'fetch', '-q', 'origin');
+  assert.equal(incorporated(root, 'DEV-3', theirs), false, 'fetched only: not taken in');
+  assert.equal(pushArgs(root, {}, 'DEV-3', true)[1], `--force-with-lease=DEV-3:${mine}`);
+  git(root, 'reset', '-q', '--hard', 'origin/DEV-3');
+  write(root, 'a.txt', '2\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '--amend', '-m', 'a');
+  assert.equal(incorporated(root, 'DEV-3', theirs), true);
+  assert.equal(pushArgs(root, {}, 'DEV-3', true)[1], `--force-with-lease=DEV-3:${theirs}`);
+  const forced = run('delivery/push.mjs', { args: ['--json', '--force'], cwd: root });
+  assert.equal(forced.code, 0, forced.stdout);
+  assert.equal(git(bare, 'rev-parse', 'DEV-3'), git(root, 'rev-parse', 'HEAD'));
+  assert.equal(git(bare, 'show', 'DEV-3:b.txt'), 'windows', 'the other checkout\'s change is in');
 });
