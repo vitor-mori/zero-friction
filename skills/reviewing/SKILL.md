@@ -48,7 +48,7 @@ Verify each blocker before acting on it: open the file at the line and confirm t
 A request to review and fix ("faça a revisão … e corrija o que encontrar") asks for the change to reach ready, not for a list of what is left. When the review led to fixes, in the same turn:
 
 1. When the fixes changed code, run the `reviewer` again on what they changed, with the same lenses, and fix its blockers.
-2. Carry the change to ready as `delivering` step 1 says: the affected tests, the full check, the records, and for a delivery `ready.mjs <id>` until it exits 0; for a visible change, the evidence (`capturing-evidence`) and the plan's manual test list, with the servers running (`delivering` step 6).
+2. Carry the change to ready as `delivering` step 1 says: the affected tests, the checks the push asks for (`push.mjs --dry-run`), the records, and for a delivery `ready.mjs <id>` until it exits 0; for a visible change, the evidence (`capturing-evidence`) and the plan's manual test list, with the servers running (`delivering` step 6).
 3. Only then report: what the review found, what changed, what each check gave, and last what needs the person (a pending decision, a check only they can do). None of the steps above is a next step to list or to ask leave for (base rule 7).
 
 A review of someone else's PR, or one the person asked for without fixes, stops at the findings.

@@ -3,12 +3,15 @@
 // When they pass, scan the change for repeated code and stop once per new finding with where it repeats.
 // The pieces live in exit-gate/ (which files, the check run, the failure) and exit-gate/notes/ (one note each); this
 // entry reads the hook input and runs them in order.
+import { recordAffectedPass } from '../scripts/checks/affected/pass.mjs';
 import { readInput, block, deny, out, agentName, bumpCounter, resetCounter, readState, writeState, READ_ONLY_AGENTS, READ_ONLY_BUILTIN } from '../scripts/lib/hookio.mjs';
 import { loadConfig } from '../scripts/lib/config.mjs';
 import { changedFiles } from '../scripts/lib/run.mjs';
 import { ownBase } from '../scripts/lib/branch-start.mjs';
 import { sessionBase } from '../scripts/lib/session-work.mjs';
-import { runningDelivery, gateFiles, treeHash, gateSignature } from './exit-gate/scope.mjs';
+import { runningDelivery, gateFiles, treeHash, gateSignature, passMark, samePass } from './exit-gate/scope.mjs';
+import { collector } from './exit-gate/collect.mjs';
+import { versionLine } from './exit-gate/notes/plugin-version.mjs';
 import { runAffected } from './exit-gate/checks.mjs';
 import { failedStop } from './exit-gate/failed.mjs';
 import { commitCheck } from './exit-gate/notes/commit.mjs';
@@ -35,6 +38,9 @@ if ([...READ_ONLY_AGENTS, ...READ_ONLY_BUILTIN].includes(agentName(input))) proc
 const beforeReport = input.hook_event_name === 'PreToolUse';
 if (beforeReport && (input.tool_name !== 'StructuredOutput' || agentName(input) !== 'implementer')) process.exit(0);
 const stop = (reason) => (beforeReport ? deny(reason) : block(reason));
+// Every note of one stop is collected and the stop is held once with all of them: a session once stopped five times in
+// a row, one note each, each stop a full hook run. Each note keeps its own once-per-session bookkeeping.
+const notes = collector();
 // The main session stopping while a run-delivery workflow is still running: the workflow's agents work in their own
 // worktrees and its check and review are still to come, so the stop is let through with a note instead of a block.
 if (!input.agent_id && !beforeReport && runningDelivery(input.background_tasks)) {
@@ -56,11 +62,16 @@ const changed = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBas
 const files = gateFiles({ input, root, changed, beforeReport, config });
 // The PreToolUse run before an implementer's report passed on this very tree: its stop does not run the checks again.
 if (agentId && !beforeReport && readState('report-gate-passed', key, '') === treeHash(root)) process.exit(0);
-const ctx = { input, cwd, root, config, agentId, key, gateBase, files, stop };
+const ctx = { input, cwd, root, config, agentId, key, gateBase, files, stop: notes.add };
 
 // The stop goes through. Before an implementer's report, the tree that passed is kept, so its stop does not run the
 // checks a second time.
+// With notes, the stop is held once with all of them (and, for the session, the line about a newer plugin version).
 function passed() {
+  const version = !agentId && !beforeReport ? versionLine(ctx) : '';
+  const text = notes.text(version);
+  if (text) stop(text);
+  if (version) out({ systemMessage: `zero-friction: ${version}` });
   if (beforeReport && agentId) writeState('report-gate-passed', key, treeHash(root));
   process.exit(0);
 }
@@ -72,13 +83,17 @@ if (!files.length) { commitCheck(ctx); if (changed.some((f) => !isUnchecked(conf
 
 // The checks passed on these very files at an earlier stop of this session or agent: the same read, so not run again.
 const signature = gateSignature(root, config, files, gateBase, { changed });
-const same = readState('gate-passed', key, '') === signature;
+// A pass with accepted known failures is kept too, tied to the records and their earliest end, so a stop that changed
+// nothing does not run the whole check again; a record that ends or changes runs it again.
+const same = samePass(root, readState('gate-passed', key, ''), signature);
 const run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : runAffected(ctx);
-if (!run.failures.length && !run.skipped.length && !run.accepted.length && !same) writeState('gate-passed', key, signature);
+if (!run.failures.length && !run.skipped.length && !same) { writeState('gate-passed', key, passMark(root, signature, run.accepted)); try { recordAffectedPass(root, files); } catch {} }
 if (!run.failures.length) {
   resetCounter('gate', key);
-  commitCheck(ctx); startNote(ctx); knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); gatesCheck(ctx); reuseCheck(ctx); unitsCheck(ctx);
-  recordsCheck(ctx); reinventedCheck(ctx); newComponentCheck(ctx); readyCheck(ctx); fullCheckNote(ctx); finishedCheck(ctx);
+  // The order of the one message: what failed or did not run, then the records, the repeated code, the new units and
+  // the delivery's readiness, then the rest.
+  knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); startNote(ctx); commitCheck(ctx); gatesCheck(ctx);
+  recordsCheck(ctx); reuseCheck(ctx); unitsCheck(ctx); reinventedCheck(ctx); newComponentCheck(ctx); readyCheck(ctx); fullCheckNote(ctx); finishedCheck(ctx);
   passed();
 }
-failedStop(ctx, run);
+failedStop({ ...ctx, stop }, run);

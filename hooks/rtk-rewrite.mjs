@@ -4,8 +4,10 @@
 // hook or its long command list. In Claude Code no permission decision is returned: the changed command goes
 // through the normal permission rules (and auto mode). Codex takes updatedInput only with permissionDecision
 // "allow" and marks the hook failed otherwise (learn.chatgpt.com/docs/hooks, read 2026-12-23); that "allow" may also
-// skip Codex's own approval of the command, so under Codex the hook rewrites nothing. Any failure leaves the
-// command as it was.
+// skip Codex's own approval of the command, so under Codex the hook rewrites nothing. In Claude Code's auto mode
+// (the hook input's permission_mode is "auto", code.claude.com/docs/en/hooks, read 2026-12-30) the classifier sees
+// that a hook changed the call's input and turns it away, and other calls of the same batch fail with it: there the
+// command goes as it is, with a line of context naming the rtk form. Any failure leaves the command as it was.
 import { spawnSync } from 'node:child_process';
 import { isMain } from '../scripts/lib/args.mjs';
 import { readInput, out } from '../scripts/lib/hookio.mjs';
@@ -32,14 +34,16 @@ export function rewrite(input, env = process.env) {
 
 // The hook's answer for a rewritten command, by the tool that runs the hook.
 // None under Codex: its updatedInput needs "allow", which would approve the command for the person.
-export function answer(updated, client = 'claude') {
+// In auto mode, no change to the input: only a line of context.
+export function answer(updated, client = 'claude', mode = '') {
   if (client === 'codex') return null;
+  if (mode === 'auto') return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `rtk could filter this command's output: ${updated.command}` } };
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: updated } };
 }
 
 if (isMain(import.meta.url)) {
   const input = readInput();
   const updated = rewrite(input);
-  const reply = updated && answer(updated, input.client);
+  const reply = updated && answer(updated, input.client, input.permission_mode);
   if (reply) out(reply);
 }

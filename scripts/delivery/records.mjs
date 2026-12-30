@@ -37,9 +37,10 @@ export { historyRowsAdded } from './records/spec-history.mjs';
 export { addedProps } from './records/spec-coverage.mjs';
 export { issueKeyOf };
 
-export function records(root, config, { base } = {}) {
+// `only` (a set of paths) keeps the files one delivery answers for (ready.mjs deliveryFiles), not the whole branch.
+export function records(root, config, { base, only } = {}) {
   const start = base || ownBase(root, config);
-  const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot' && (!only || only.has(f)));
   // Agent tooling and plugin state (lib/unchecked.mjs: .claude/, .codex/, .gemini/, AGENTS.md...) count as docs: they
   // owe no spec, changelog or decision record of the code.
   const inDiff = new Set(files);

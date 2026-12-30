@@ -94,7 +94,7 @@ test('exit gate: with nothing changed since the ready note (told to stop, cannot
 });
 
 test('exit gate: plan items of the delivery are context, shown once; only what the work owes repeats', () => {
-  const root = repo({ commands: { affectedChecks: [] }, files: { unitTests: false } });
+  const root = repo({ commands: { affectedChecks: [], fullCheck: [] }, files: { unitTests: false } });
   git(root, 'checkout', '-q', '-b', 'd1');
   write(root, '.zero-friction/deliveries/d1/plan.md', `${PLAN('- [ ] a (check: x)\n- [ ] b (check: y)')}Reviewed: 2999-01-01T00:00:00Z by reviewer\n`);
   write(root, '.zero-friction/deliveries/d1/main.md', '# Block: main\n\nStatus: implementing\nPending decisions: none\n');
@@ -123,7 +123,7 @@ test('exit gate: a turn that ends on a real question is let through and not coun
 });
 
 test('exit gate: the ready note shows once with only the person\'s items, for another session\'s delivery, or while agents run', () => {
-  const person = repo({ commands: { affectedChecks: [] }, files: { unitTests: false } });
+  const person = repo({ commands: { affectedChecks: [], fullCheck: [] }, files: { unitTests: false } });
   git(person, 'checkout', '-q', '-b', 'd1');
   write(person, '.zero-friction/deliveries/d1/plan.md', `${PLAN('- [x] a (check: x)')}Reviewed: 2999-01-01T00:00:00Z by reviewer\n`);
   write(person, '.zero-friction/deliveries/d1/main.md', '# Block: main\n\nStatus: done\nPublic API changed: yes, removes `old`\nPending decisions: none\n');

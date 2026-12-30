@@ -16,11 +16,17 @@
 // goes to the person with `ready.mjs blocked`. A turn that ends asking the person a question (Stop's
 // last_assistant_message, Claude Code 2.1.47 and later) is let through without counting, unless the question only asks
 // leave for work of the agent's own kinds that the request already covers.
+//
+// Each delivery answers for its own files (ready.mjs deliveryFiles: its `Files:` lines, plus what this session changed
+// since it started that no other delivery names), and an item of the branch's files (a record, a file without a test,
+// the full check) already named for another delivery of the same branch in this session is not named again: three
+// deliveries in one worktree once got the same twenty items eight times.
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { bumpCounter, readState, writeState, pathKey } from '../../../scripts/lib/hookio.mjs';
 import { DELIVERIES, PLUGIN_ROOT as PLUGIN } from '../../../scripts/lib/config.mjs';
-import { tryGit } from '../../../scripts/lib/run.mjs';
+import { tryGit, changedFiles } from '../../../scripts/lib/run.mjs';
+import { ownBase } from '../../../scripts/lib/branch-start.mjs';
 import { listDeliveries } from '../../../scripts/lib/delivery.mjs';
 import { sessionWrites } from '../../../scripts/lib/session-work.mjs';
 import { readiness, byOwner } from '../../../scripts/delivery/ready.mjs';
@@ -28,6 +34,8 @@ import { treeHash } from '../scope.mjs';
 
 // What a finished request owes, whatever it was: these repeat. Plan items and blocks are the delivery's.
 export const OWED = new Set(['review', 'full check', 'record', 'evidence', 'manual test', 'files']);
+// Items that come from the branch's files and read the same for every delivery that answers for them.
+const SHARED = new Set(['record', 'files', 'full check']);
 
 // Asking leave, in the person's words or in English: "Quer que eu faça os itens 1 a 4?", "Posso seguir com o teste
 // manual?", "Want me to run the full check?".
@@ -94,7 +102,7 @@ export const running = (tasks) => Array.isArray(tasks) && tasks.some((t) => t &&
 const item = (i) => `- ${i.kind}: ${i.what} → ${i.fix}`;
 const signature = (items) => crypto.createHash('sha1').update(items.map((i) => `${i.kind}|${i.what}`).join('\n')).digest('hex');
 
-export function readyCheck({ input = {}, agentId, root, config, key, stop }) {
+export function readyCheck({ input = {}, agentId, root, config, key, gateBase, stop }) {
   if (agentId) return;
   let open = [];
   try { open = listDeliveries(path.join(root, DELIVERIES)); } catch { return; }
@@ -105,14 +113,41 @@ export function readyCheck({ input = {}, agentId, root, config, key, stop }) {
   const own = ownWork(input, root);
   const bg = running(input.background_tasks);
   let tree = null;
+  // The session's own start, when it is later than the branch's: the session's changes since then are its own.
+  const since = gateBase && gateBase !== ownBase(root, config) ? gateBase : null;
+  // Items named for another delivery of this branch in this session (kind and text): not named again on the same tree.
+  // Kept per tree, and each with the delivery that named it: after the tree changes they can come back, and one named
+  // for a delivery that is no longer open comes back for the others (the key once had no tree, so a shared item never
+  // came back for any delivery).
+  const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || 'HEAD';
+  const openIds = new Set(open.map((d) => d.id));
+  let seenKey = null;
+  let seen = null;
+  const loadSeen = () => {
+    if (seen) return;
+    tree ??= treeHash(root);
+    seenKey = `${key}-${branch}-${tree}`;
+    const saved = readState('ready-seen', seenKey, []);
+    seen = new Map((Array.isArray(saved) ? saved : []).filter((e) => Array.isArray(e) && openIds.has(e[1])));
+  };
+  // What this session changed since its start: a delivery none of whose files it touched is not its work to finish.
+  const touchedNow = since ? new Set(changedFiles(root, null, since)) : null;
+  // Only what comes from the branch's files is shared; the plan, its review, evidence and manual test are each
+  // delivery's own, so those keep the delivery's id.
+  const sig = (i, id) => (SHARED.has(i.kind) ? `${i.kind}|${i.what}` : `${id}|${i.kind}|${i.what}`);
   for (const d of open) {
     let r;
-    try { r = readiness(root, config, d.id, { dir: d.dir }); } catch { continue; }
+    try { r = readiness(root, config, d.id, { dir: d.dir, since }); } catch { continue; }
     if (r.ready) continue;
+    // Kept for this delivery when it was first named for it; dropped when another delivery named it first.
+    const shownHere = new Set(readState('ready-items', `${key}-${d.id}`, []));
+    loadSeen();
+    r = { ...r, items: r.items.filter((i) => shownHere.has(sig(i, d.id)) || !seen.has(sig(i, d.id)) || seen.get(sig(i, d.id)) === d.id) };
     const { agent, person, checks } = byOwner(r);
+    if (!agent.length && !person.length && !checks.length) continue;
     const owed = agent.filter((i) => OWED.has(i.kind));
     const plan = agent.filter((i) => !OWED.has(i.kind));
-    const mine = owed.length > 0 && own && !bg;
+    const mine = owed.length > 0 && own && !bg && (!touchedNow || (r.files || []).some((f) => touchedNow.has(f)));
     const stateKey = `${key}-${d.id}`;
     tree ??= treeHash(root);
     const now = { tree, items: signature(agent) };
@@ -123,7 +158,10 @@ export function readyCheck({ input = {}, agentId, root, config, key, stop }) {
     const n = bumpCounter('ready', stateKey);
     if (n > (mine ? max : 1)) continue;
     writeState('ready-last', stateKey, now);
-    const ready = `node "${PLUGIN}/scripts/delivery/ready.mjs" ${d.id}`;
+    for (const i of r.items) { if (!seen.has(sig(i, d.id))) seen.set(sig(i, d.id), d.id); shownHere.add(sig(i, d.id)); }
+    writeState('ready-items', `${key}-${d.id}`, [...shownHere]);
+    writeState('ready-seen', seenKey, [...seen.entries()]);
+    const ready = `node "${PLUGIN}/scripts/delivery/ready.mjs" ${d.id}${since ? ` --since ${since.slice(0, 12)}` : ''}`;
     const blocked = `node "${PLUGIN}/scripts/delivery/ready.mjs" blocked ${d.id} "<kind>" --why "<reason>"`;
     const parts = [`Delivery ${d.id} is not ready yet (${mine ? `note ${n} of ${max}: it comes back while work of yours is left and you keep working` : 'this note shows once per delivery'}).`];
     if (owed.length) parts.push(`Yours, owed by the work done here (a script or you can do each one; none needs the person):\n${owed.slice(0, 10).map(item).join('\n')}`);

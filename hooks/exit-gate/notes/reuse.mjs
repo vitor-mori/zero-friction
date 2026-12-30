@@ -5,9 +5,12 @@ import { bumpCounter } from '../../../scripts/lib/hookio.mjs';
 import { scan, describe } from '../../../scripts/reuse/reuse-scan.mjs';
 import { GO_ON } from '../closing.mjs';
 
-export function reuseCheck({ root, config, key, stop }) {
+// Only copies in lines this session or agent changed: since where the session started (gateBase), in the gate's own
+// files. A session once got 29 copies from across the whole branch, other sessions' Java tests among them.
+export function reuseCheck({ root, config, key, gateBase, files, stop }) {
+  if (!files?.length) return;
   let r;
-  try { r = scan(root, config); } catch { return; }
+  try { r = scan(root, config, { since: gateBase, files }); } catch { return; }
   if (!r.hits.length && !r.text) return;
   const pairId = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
   const hits = r.hits.filter((h) => bumpCounter('reuse', `${key}-${pairId([h.file, h.other.file].sort().join('|'))}`) === 1);

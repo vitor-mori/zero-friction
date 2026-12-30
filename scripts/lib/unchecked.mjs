@@ -6,8 +6,10 @@
 // .claude/skills writes "!.claude/skills/**").
 import { matches } from './glob.mjs';
 
+// `.agents/` is not among them: a project may keep files its checks read there (particles keeps CHANGES.md and the
+// release summary under .agents/, and a validate script checks them), so a change there needs its checks.
 export const UNCHECKED_DEFAULTS = [
-  '.claude/**', '.codex/**', '.gemini/**', '.cursor/**', '.agents/**', '.zero-friction/**', '.zf-slot',
+  '.claude/**', '.codex/**', '.gemini/**', '.cursor/**', '.zero-friction/**', '.zf-slot',
   '**/AGENTS.md', '**/CLAUDE.md', '**/GEMINI.md',
 ];
 

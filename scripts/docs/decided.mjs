@@ -5,8 +5,9 @@
 // it already did, is read there instead of asked again (a session once asked whether twenty Java types should be
 // public, which an ADR from the day before had decided).
 //
-// Usage: decided.mjs <term...> [--json] [--max 40]
+// Usage: decided.mjs <term...> [--json] [--max 40] [--visibility]
 //   prints each place a term appears: file:line and the line (commits as commit <sha> <subject>); exit 0 found, 1 none.
+//   --visibility: in decisions and specs, only lines that name the term in code form and speak of visibility or API.
 // Terms are matched whole-word, case-insensitive; a term of two letters or fewer is ignored.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,18 +47,44 @@ export function sources(root, config = {}) {
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// A line that speaks of visibility or API, in English or Portuguese.
+const VISIBILITY = /\b(?:visibility|visible|api|public|publicly|exposed?|exposes|exposing)\b|p[uú]blic[oa]s?\b|visibilidade|\bexp(?:or|ost[oa]s?|õe)\b/i;
+
+// Whether the line names `term` in code form: inside backticks, called (`term(`), or qualified (`Type.term`,
+// `term.member`). A word in a sentence ("the relay can send a message") names no Java member.
+export function inCodeForm(line, term) {
+  const t = escape(term);
+  const word = new RegExp(`(?<![\\w])${t}(?![\\w])`, 'i');
+  for (const m of String(line).matchAll(/`([^`]+)`/g)) if (word.test(m[1])) return true;
+  return new RegExp(`(?<![\\w])${t}\\s*\\(|[\\w)]\\.${t}(?![\\w])|(?<![\\w.])${t}\\.\\w`, 'i').test(line);
+}
+
 // [{ kind, file, line, text, term }] for every line naming a term, decisions first; commits last.
-export function findDecided(root, terms, { config = {}, max = 40, commits = 200 } = {}) {
+// visibility: a decision or spec line counts only when it names the term in code form (inCodeForm) and speaks of
+// visibility or API (VISIBILITY), as records/java-visibility.mjs asks: "the relay can send a message and get the key"
+// once read as the decision that Relay, send and get are public. exclude: paths (repository-relative) whose decision
+// and spec lines do not count, the ones the branch itself added or changed.
+export function findDecided(root, terms, { config = {}, max = 40, commits = 200, visibility = false, exclude = null } = {}) {
   const words = [...new Set(terms.map((t) => String(t).trim()).filter((t) => t.length > 2))];
   if (!words.length) return [];
   const rx = new RegExp(`(?<![\\w])(${words.map(escape).join('|')})(?![\\w])`, 'i');
   const rxAll = new RegExp(rx.source, 'gi');
   const hits = [];
+  const skip = exclude ? new Set([...exclude].map((f) => String(f).replace(/\\/g, '/'))) : null;
   for (const s of sources(root, config)) {
+    const strict = s.kind === 'decision' || s.kind === 'spec';
     for (const f of walkMd(path.join(root, s.dir))) {
+      const rel = path.relative(root, f).split(path.sep).join('/');
+      if (strict && skip?.has(rel)) continue;
       let text; try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
       if (text.length > 2e6) continue;
-      text.split(/\r?\n/).forEach((l, i) => { for (const term of new Set([...l.matchAll(rxAll)].map((m) => m[1]))) hits.push({ kind: s.kind, file: path.relative(root, f).split(path.sep).join('/'), line: i + 1, text: l.trim().slice(0, 200), term }); });
+      text.split(/\r?\n/).forEach((l, i) => {
+        if (strict && visibility && !VISIBILITY.test(l)) return;
+        for (const term of new Set([...l.matchAll(rxAll)].map((m) => m[1]))) {
+          if (strict && visibility && !inCodeForm(l, term)) continue;
+          hits.push({ kind: s.kind, file: rel, line: i + 1, text: l.trim().slice(0, 200), term });
+        }
+      });
     }
   }
   const log = tryGit(['log', `-${commits}`, '--format=%h%x09%s%x09%b%x1e'], root) || '';
@@ -72,11 +99,11 @@ export function findDecided(root, terms, { config = {}, max = 40, commits = 200 
 }
 
 if (isMain(import.meta.url)) {
-  const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
-  if (!_.length) { console.error('Usage: decided.mjs <term...> [--json] [--max 40]'); process.exit(2); }
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'visibility']);
+  if (!_.length) { console.error('Usage: decided.mjs <term...> [--json] [--max 40] [--visibility]'); process.exit(2); }
   let root = process.cwd(); let config = {};
   try { ({ root, config } = loadConfig()); } catch {}
-  const hits = findDecided(root, _, { config, max: Number(flags.max) || 40 });
+  const hits = findDecided(root, _, { config, max: Number(flags.max) || 40, visibility: !!flags.visibility });
   if (flags.json) console.log(JSON.stringify(hits, null, 2));
   else if (!hits.length) console.log(`Nothing recorded about ${_.join(', ')} in decisions, specs, deliveries, changelogs, backlog or the last commits.`);
   else { const seen = new Set(); for (const h of hits) { const k = `${h.file}:${h.line}`; if (seen.has(k)) continue; seen.add(k); console.log(`${h.kind}: ${h.line ? k : h.file}: ${h.text}`); } }

@@ -144,6 +144,7 @@ test('records: public methods of a package-private class are not API, and names 
 
   const root = repo({ ...CFG, paths: { decisions: 'docs/adr' }, projects: [{ name: 'gravitons', path: 'libs/gravitons', type: 'library', tags: ['npm:public'] }] });
   write(root, 'libs/gravitons/src/ai/Base.java', 'package ai;\n\npublic class Base {}\n');
+  write(root, 'docs/adr/0046-ai-proxy.md', '# 0046 AI proxy in the app\n\nStatus: proposed\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base');
   git(root, 'checkout', '-q', '-b', 'DEV-9');
   write(root, 'libs/gravitons/src/ai/AiProxy.java', 'package ai;\n\npublic class AiProxy {\n  public String forward() { return ""; }\n}\n');
@@ -151,7 +152,13 @@ test('records: public methods of a package-private class are not API, and names 
   let v = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout).items.find((i) => i.kind === 'visibility');
   assert.equal(v.status, 'missing');
   assert.match(v.file, /AiProxy/); assert.doesNotMatch(v.file, /readError|retryAfter/, 'methods of a package-private class are not counted');
-  write(root, 'docs/adr/0046-ai-proxy.md', '# 0046 AI proxy in the app\n\nStatus: accepted\n\nThe lib offers the function and the app defines the route, so AiProxy and its forward method are public.\n');
+  // The ADR the branch itself writes is no earlier decision, even in code form.
+  const adr = '# 0046 AI proxy in the app\n\nStatus: accepted\n\nThe lib offers the function and the app defines the route, so `AiProxy` and its `forward()` method are public.\n';
+  write(root, 'docs/adr/0046-ai-proxy.md', adr);
+  v = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout).items.find((i) => i.kind === 'visibility');
+  assert.equal(v.status, 'missing', 'an ADR the branch changed does not decide');
+  // The same ADR on the base before the branch started decides them.
+  git(root, 'checkout', '-q', 'main'); git(root, 'add', 'docs/adr/0046-ai-proxy.md'); git(root, 'commit', '-q', '-m', 'adr'); git(root, 'checkout', '-q', 'DEV-9'); git(root, 'rebase', '-q', 'main');
   v = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout).items.find((i) => i.kind === 'visibility');
   assert.equal(v.status, 'check', JSON.stringify(v));
   assert.match(v.why, /0046-ai-proxy\.md/); assert.match(v.why, /do not ask again/);

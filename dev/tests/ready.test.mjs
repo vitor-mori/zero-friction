@@ -159,7 +159,7 @@ test('close-plan: one row per spec from its own lines; rows that say the same ar
 const PLAN = (items, extra = '') => `# editor-visual Editor visual\n\nSpecs: components/select\nReason: pedido\n\n## Blocks\n\n### main\n${items}\n${extra}\n## State (updated at every stop)\n\nSummary: s\nPending decisions: none\nNext step: n\n`;
 
 test('ready: open items, a break without its recorded OK, no review; then ready once done, decided and reviewed', () => {
-  const root = repo({ commands: { affectedChecks: [] }, files: { unitTests: false } });
+  const root = repo({ commands: { affectedChecks: [], fullCheck: [{ name: 'ok', run: 'node -e "0"' }] }, files: { unitTests: false } });
   git(root, 'checkout', '-q', '-b', 'editor-visual');
   const dir = '.zero-friction/deliveries/editor-visual';
   write(root, `${dir}/plan.md`, PLAN('- [ ] a (check: x)\n- [x] b (check: y)'));
@@ -182,6 +182,9 @@ test('ready: open items, a break without its recorded OK, no review; then ready 
   const plan = fs.readFileSync(path.join(root, dir, 'plan.md'), 'utf8');
   assert.match(plan, /## State[\s\S]*Next step: n\nReviewed: /, 'in the State section');
   assert.ok(reviewedAt(plan));
+  r = run('delivery/ready.mjs', { cwd: root, args: ['editor-visual', '--json'] });
+  assert.equal(r.json.items.find((i) => i.kind === 'full check')?.status, 'missing', 'uncommitted changes with no pass on their tree are not ready');
+  assert.equal(run('checks/full-check.mjs', { cwd: root }).code, 0);
   r = run('delivery/ready.mjs', { cwd: root, args: ['editor-visual', '--json'] });
   assert.equal(r.code, 0, JSON.stringify(r.json));
   markReviewed(path.join(root, dir, 'plan.md'), { by: 'me' });

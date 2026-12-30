@@ -13,20 +13,29 @@
 // review, evidence, manual test and full check listed as "still missing before the PR"). An item of the agent's that
 // cannot be done here (no browser starts, a service it cannot reach) goes to the person with its reason through a
 // "Blocked here:" line in the plan's State, so the exit gate stops asking for it and the next session reads why.
+//
+// The files a delivery answers for are its own, not the whole branch's: those its plan's and blocks' `Files:` lines
+// name, plus what changed on the branch or since `--since` (the commit the session started at; the exit gate passes
+// it) that no open delivery's `Files:` names (a glob that matches nothing in the repository names nothing). A delivery
+// with no `Files:` line takes only the files no other delivery names.
+// Three deliveries in one worktree once got the same twenty items each, eight times over.
 // Usage:
-//   ready.mjs <id> [--dir <delivery folder>] [--json]          exit 1 while an item is missing
+//   ready.mjs <id> [--dir <delivery folder>] [--since <commit>] [--json]          exit 1 while an item is missing
 //   ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <delivery folder>]
 //     records the final review in the plan's State (run-delivery calls it after its review; the main session after
 //     its own reviewer agent)
 //   ready.mjs blocked <id> <kind> --why "<reason>" [--dir <delivery folder>]   (--clear removes it)
 //     the agent's items of that kind (review, full check, record, evidence, manual test, files, plan) cannot be done
 //     here: they become the person's, with the reason
+import { workingTree } from '../checks/full-check/tree.mjs';
+import { pushVerification } from './push.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, deliveryDir, evidenceDir, PLUGIN_ROOT } from '../lib/config.mjs';
-import { readDelivery, lf } from '../lib/delivery.mjs';
-import { changedFiles } from '../lib/run.mjs';
+import { readDelivery, listDeliveries, lf } from '../lib/delivery.mjs';
+import { changedFiles, tryGit } from '../lib/run.mjs';
+import { matches } from '../lib/glob.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
 import { evidenceSettings, visualFiles } from '../lib/evidence.mjs';
 import { records } from './records.mjs';
@@ -38,12 +47,39 @@ import { isUnchecked, onlyUnchecked } from '../lib/unchecked.mjs';
 // A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
 const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
 const REVIEWED = /^Reviewed:[ \t]*(\S+)(.*)$/m;
+// The person did the manual test themselves: "Manual test: done by Vitor (2026-12-28)".
+const MANUAL_DONE = /^\s*[-*]?\s*Manual test:\s*(done|feito|feita|conclu[ií]d[oa])\s+(by|por)\s+\S/im;
+export const manualTestDone = (plan) => MANUAL_DONE.test(lf(plan));
 
 export function reviewedAt(plan) {
   const m = plan.match(REVIEWED);
   if (!m) return null;
   const t = Date.parse(m[1]);
-  return Number.isNaN(t) ? null : { at: t, text: `${m[1]}${m[2]}`.trim() };
+  const tree = (m[2].match(/\btree ([0-9a-f]{40,64})\b/) || [])[1] || '';
+  return Number.isNaN(t) ? null : { at: t, text: `${m[1]}${m[2]}`.trim(), tree };
+}
+
+// The working tree as a git tree object (tracked and untracked files, .gitignore kept), written through a copy of the
+// index so the real one is not touched: what the review saw, compared by content later. Null outside git.
+export function workTree(root) { return workingTree(root); }
+
+// File types where whitespace carries no meaning, so a formatter's change of spaces or line ends is no change after the
+// review. Everywhere else (Python, YAML, Makefiles, Markdown, shell) indentation or a tab is part of the code.
+const WHITESPACE_FREE = /\.(?:[cm]?[jt]sx?|java|css|scss|less|html?|json)$/i;
+
+// Files whose content differs between two trees, whitespace-only changes left out where whitespace means nothing
+// (WHITESPACE_FREE), or null when a tree is gone (git gc removes the unreferenced ones after a while).
+export function changedBetween(root, from, to) {
+  if (!from || !to || tryGit(['cat-file', '-e', `${from}^{tree}`], root) === null) return null;
+  const names = (ws) => {
+    const out = tryGit(['diff', '--numstat', '-z', ...(ws ? ['-w'] : []), '--no-renames', from, to], root);
+    return out === null ? null : out.split('\0').filter(Boolean).map((l) => l.split('\t').slice(2).join('\t')).filter(Boolean);
+  };
+  const all = names(false);
+  const content = names(true);
+  if (all === null || content === null) return null;
+  const real = new Set(content);
+  return new Set(all.filter((f) => real.has(f) || !WHITESPACE_FREE.test(f)));
 }
 
 // Writes, replaces (the first line `match` finds) or, with line null, removes a line of the plan's State section.
@@ -61,8 +97,10 @@ function setStateLine(planFile, match, line) {
 }
 
 // Writes or replaces the plan's "Reviewed:" line in its State section.
-export function markReviewed(planFile, { by = 'reviewer', findings, now = new Date() } = {}) {
-  return setStateLine(planFile, REVIEWED, `Reviewed: ${now.toISOString().replace(/\.\d{3}Z$/, 'Z')} by ${by}${findings !== undefined && findings !== '' ? `, ${findings} finding(s)` : ''}`);
+// `tree` is the reviewed content (workTree), so a later format, amend or install that changes no content does not
+// read as a change after the review (a session once got "924 file(s) changed after the review" from file times).
+export function markReviewed(planFile, { by = 'reviewer', findings, now = new Date(), tree = '' } = {}) {
+  return setStateLine(planFile, REVIEWED, `Reviewed: ${now.toISOString().replace(/\.\d{3}Z$/, 'Z')} by ${by}${findings !== undefined && findings !== '' ? `, ${findings} finding(s)` : ''}${tree ? `, tree ${tree}` : ''}`);
 }
 
 // The kinds of item ready.mjs gives; `blocked` takes one of these.
@@ -90,6 +128,58 @@ export function manualTest(plan) {
   return m ? m[1].split('\n').filter((l) => /^\s*(\d+[.)]|[-*])\s+\S/.test(l)) : [];
 }
 
+// The paths and globs of a delivery's `Files:` lines, in the plan and in its block files (commas inside braces kept).
+export function deliveryGlobs(dir) {
+  const texts = [];
+  try { texts.push(lf(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'))); } catch {}
+  try { for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.md') && n !== 'plan.md')) texts.push(lf(fs.readFileSync(path.join(dir, f), 'utf8'))); } catch {}
+  const out = [];
+  // The colon is required (`Files:`, `**Files:**`, `**Files**:`): a heading or a sentence that starts with "Files" is
+  // no list of paths.
+  for (const t of texts) for (const m of t.matchAll(/^\s*[-*]?\s*(?:\*\*)?Files(?::(?:\*\*)?|\*\*:)[ \t]*(.+)$/gm)) {
+    let depth = 0; let cur = '';
+    for (const ch of `${m[1]},`) {
+      if (ch === '{') depth++; else if (ch === '}') depth--;
+      if (ch === ',' && depth <= 0) { out.push(cur); cur = ''; } else cur += ch;
+    }
+  }
+  return [...new Set(out.map((g) => g.trim().replace(/^[`'"]+|[`'"]+$/g, '').replace(/^\.\//, '').trim())
+    .filter((g) => g && !/^(none|nenhum|-|n\/a)$/i.test(g) && !g.includes('{{') && !/\s/.test(g)))];
+}
+
+// True when one of the globs names the file (a plain path also names what is under it; `dir/*` what is under dir).
+export function globsName(globs, file) {
+  return globs.some((g) => {
+    if (/[*?{]/.test(g)) return matches(g, file) || (/\/\*{1,2}$/.test(g) && file.startsWith(g.replace(/\*+$/, '')));
+    const p = g.replace(/\/+$/, '');
+    return file === p || file.startsWith(`${p}/`);
+  });
+}
+
+// The `Files:` globs that name something in the repository (tracked, untracked and not ignored, or among `known`, the
+// branch's changes, deleted files included): a glob that matches nothing (a typo, a folder that was never made) claims
+// nothing, so it does not hide a file from every delivery.
+export function liveGlobs(root, globs, known = []) {
+  if (!globs.length) return globs;
+  const out = tryGit(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root);
+  if (out === null) return globs;
+  const files = [...new Set([...out.split('\0').filter(Boolean), ...known])];
+  return globs.filter((g) => files.some((f) => globsName([g], f)));
+}
+
+// The files a delivery answers for (see the top of this file): its own `Files:` among the branch's changes, the
+// session's changes since `since` that no other open delivery names, and always the branch's changes no open delivery
+// names (with or without `since`: push.mjs asks without it, and a file the plans leave out still owes its review).
+export function deliveryFiles(root, dir, { branch = [], since = null, others = null } = {}) {
+  const session = since ? changedFiles(root, null, since).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot') : [];
+  const known = [...branch, ...session];
+  const own = liveGlobs(root, deliveryGlobs(dir), known);
+  const rest = (others ?? listDeliveries(path.dirname(dir)).filter((d) => path.resolve(d.dir) !== path.resolve(dir)).map((d) => deliveryGlobs(d.dir))).map((g) => liveGlobs(root, g, known)).filter((g) => g.length);
+  const claimed = (f) => rest.some((g) => globsName(g, f));
+  const mine = (f) => own.length && globsName(own, f);
+  return [...new Set([...branch.filter((f) => mine(f) || !claimed(f)), ...session.filter((f) => mine(f) || !claimed(f))])];
+}
+
 // Spec subjects and decision records the change edits that the plan does not name: [{ what, fix }].
 export function unlisted(config, files, plan, specs = []) {
   const out = [];
@@ -110,7 +200,7 @@ export function unlisted(config, files, plan, specs = []) {
   return out;
 }
 
-export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}) {
+export function readiness(root, config, id, { dir = deliveryDir(root, id), since = null } = {}) {
   const planFile = path.join(dir, 'plan.md');
   if (!fs.existsSync(planFile)) throw new Error(`No delivery ${id} at ${dir}`);
   const plan = fs.readFileSync(planFile, 'utf8');
@@ -127,21 +217,30 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   if (d.blocks.some((b) => b.publicApiChanged) && !BREAK_OK.test(plan)) add('missing', 'decision', 'a block changed the public API and the plan has no "Decided:" line with the person\'s OK for the break', 'ask for the OK (base rule 4), then write "Decided: <what breaks> → OK (<who>, date)" in the plan', 'person');
   const rev = reviewedAt(plan);
   const start = ownBase(root, config);
-  const files = changedFiles(root, null, start || undefined).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  const branch = changedFiles(root, null, start || undefined).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  const files = deliveryFiles(root, dir, { branch, since });
+  const only = new Set(files);
   // A change made only of paths no check reads (agent tooling: settings, instructions, skills) needs a quick look, not
   // the reviewer's full round, and an edit to one of them after the review does not ask for another (lib/unchecked.mjs).
+  // The branch changed, but nothing of this delivery: no review is owed for it (another delivery's files are that one's).
   const tooling = onlyUnchecked(config, files);
-  if (!rev && tooling) add('check', 'review', `only agent tooling changed (${files.slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''})`, `read the diff once yourself; no reviewer round is needed, and ready.mjs reviewed ${id} --by "<who looked>" records the look`);
+  if (!files.length && branch.length) { /* nothing of this delivery to review */ }
+  else if (!rev && tooling) add('check', 'review', `only agent tooling changed (${files.slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''})`, `read the diff once yourself; no reviewer round is needed, and ready.mjs reviewed ${id} --by "<who looked>" records the look`);
   else if (!rev) add('missing', 'review', 'no final review recorded', `run the reviewer on the whole change (reviewing), fix its blockers, then ready.mjs reviewed ${id}`);
   else {
-    const later = files.filter((f) => !isUnchecked(config, f)).filter((f) => { try { return fs.statSync(path.join(root, f)).mtimeMs > rev.at + 1000; } catch { return false; } });
+    // By content when the review recorded its tree; by file time for a record made before 0.45.0.
+    const byContent = changedBetween(root, rev.tree, rev.tree ? workTree(root) : null);
+    const later = files.filter((f) => !isUnchecked(config, f)).filter((f) => {
+      if (byContent) return byContent.has(f);
+      try { return fs.statSync(path.join(root, f)).mtimeMs > rev.at + 1000; } catch { return false; }
+    });
     if (later.length) add('check', 'review', `${later.length} file(s) changed after the review of ${rev.text.split(' ')[0]}: ${later.slice(0, 3).join(', ')}${later.length > 3 ? ', …' : ''}`, 'when more than records changed, review again what changed since (reviewing, the same lenses), fix its blockers, then ready.mjs reviewed');
   }
-  try { for (const r of records(root, config).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
+  try { if (files.length) for (const r of records(root, config, { only }).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
   // The specs and decision records the change edits are named in the plan, so the History rows, the review and the
   // next session see them (a plan once left out an ADR and a spec the work changed, and went stale).
   for (const u of unlisted(config, files, plan, d.specs)) add('missing', 'plan', u.what, u.fix);
-  try { for (const u of newUnits(root, config).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
+  try { if (files.length) for (const u of newUnits(root, config, { only }).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
   const settings = evidenceSettings(config);
   const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
   // The evidence sits beside the plan (or under paths.evidence of the plan's checkout), also when this runs in the
@@ -151,19 +250,25 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
   const visual = visualFiles(files.filter((f) => !isUnchecked(config, f)), settings).length > 0;
   // A visible change reaches the person with its servers running and a test script, before they are asked to validate
   // or commit (a session once asked for the commit and left both to the person).
-  if (ui && visual && !manualTest(plan).length) add('missing', 'manual test', 'the change is visible and the plan has no "## Manual test" list', `start the servers that show it with \`node "${PLUGIN_ROOT}/scripts/ui/serve.mjs"\` and leave them running (never hand the person the commands), then add a "## Manual test" section at the end of plan.md (plans made before 0.34.0 lack it) that starts with their URLs and has one numbered line per change: where to open it, what to do, what to see`);
+  if (ui && visual && !manualTest(plan).length && !manualTestDone(plan)) add('missing', 'manual test', 'the change is visible and the plan has no "## Manual test" list', `start the servers that show it with \`node "${PLUGIN_ROOT}/scripts/ui/serve.mjs"\` and leave them running (never hand the person the commands), then add a "## Manual test" section at the end of plan.md (plans made before 0.34.0 lack it) that starts with their URLs and has one numbered line per change: where to open it, what to do, what to see`);
   if (ui && (visual || fs.existsSync(edir))) {
     for (const e of checkEvidence(edir, settings, { visual }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
   }
-  // The full check on the tree that would be reported: missing on a committed tree it never passed on; a check while
-  // changes are not committed (staged deliveries), where the pass cannot be recorded.
-  if (fullCheckItems(config).length) {
+  // The full check on the tree that would be reported: missing whenever it never passed on that tree, uncommitted
+  // changes included, since full-check.mjs records a pass for them as staged (a dirty tree once read as ready with no
+  // full check); a check only when git cannot write the tree of those changes, so no pass can be recorded.
+  // Only when the push would ask for it (push.mjs pushVerification): with a PR pipeline that runs the full suite and a
+  // change the affected checks cover, the push needs those, which the exit gate and push.mjs run, not the full check.
+  let wantsFull = true;
+  try { wantsFull = pushVerification(root, config, loadConfig(root).layers).full; } catch {}
+  if (fullCheckItems(config).length && wantsFull) {
     try {
       const s = fullCheckStatus(root, config);
       const changes = workingChanges(root);
       const dirty = changes === null || changes.length > 0;
       const untracked = untrackedNote(untrackedFiles(changes));
-      if (!s.stamped) add(dirty ? 'check' : 'missing', 'full check', dirty ? `commands.fullCheck cannot be recorded while changes are not committed${untracked ? ` (${untracked})` : ''}` : 'commands.fullCheck has not passed on this tree', 'run full-check.mjs and report each item by name' + (dirty ? '; say in the report that it ran on uncommitted changes' : ''));
+      const recordable = !dirty || (changes !== null && workingTree(root) !== null);
+      if (!s.stamped) add(recordable ? 'missing' : 'check', 'full check', dirty ? `commands.fullCheck has not passed on these uncommitted changes${untracked ? ` (${untracked})` : ''}${recordable ? ': full-check.mjs records the pass for them as staged, and the commit made from them keeps it' : ': git cannot write their tree, so no pass can be recorded until they are staged'}` : 'commands.fullCheck has not passed on this tree', 'run full-check.mjs and report each item by name' + (dirty ? '; say in the report that it ran on uncommitted changes' : ''));
     } catch {}
   }
   // What the session said it cannot do here goes to the person, with its reason.
@@ -174,7 +279,7 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id) } = {}
     i.what = `${i.what} (cannot be done here: ${blocked.get(i.kind)})`;
     i.fix = `tell the person why and what they can do; once it can be done here, \`ready.mjs blocked ${id} "${i.kind}" --clear\` and do it`;
   }
-  return { id, dir, ready: !items.some((i) => i.status === 'missing'), items };
+  return { id, dir, ready: !items.some((i) => i.status === 'missing'), items, files };
 }
 
 // The items split by who does them: `agent` (missing, done now), `person` (missing, only they can give it) and
@@ -202,7 +307,7 @@ if (isMain(import.meta.url)) {
   const reviewed = _[0] === 'reviewed';
   const blocked = _[0] === 'blocked';
   const id = reviewed || blocked ? _[1] : _[0];
-  if (!id || (blocked && !_[2])) { console.error('Usage: ready.mjs <id> [--dir <folder>] [--json] | ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <folder>] | ready.mjs blocked <id> <kind> --why "<reason>" [--clear] [--dir <folder>]'); process.exit(2); }
+  if (!id || (blocked && !_[2])) { console.error('Usage: ready.mjs <id> [--dir <folder>] [--since <commit>] [--json] | ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <folder>] | ready.mjs blocked <id> <kind> --why "<reason>" [--clear] [--dir <folder>]'); process.exit(2); }
   const dir = typeof flags.dir === 'string' ? path.resolve(flags.dir) : deliveryDir(root, id);
   try {
     if (blocked) {
@@ -211,11 +316,11 @@ if (isMain(import.meta.url)) {
       process.exit(0);
     }
     if (reviewed) {
-      const line = markReviewed(path.join(dir, 'plan.md'), { by: typeof flags.by === 'string' ? flags.by : 'reviewer', findings: flags.findings !== undefined ? String(flags.findings) : undefined });
+      const line = markReviewed(path.join(dir, 'plan.md'), { by: typeof flags.by === 'string' ? flags.by : 'reviewer', findings: flags.findings !== undefined ? String(flags.findings) : undefined, tree: workTree(root) || '' });
       console.log(flags.json ? JSON.stringify({ id, line }) : line);
       process.exit(0);
     }
-    const r = readiness(root, config, id, { dir });
+    const r = readiness(root, config, id, { dir, since: typeof flags.since === 'string' ? flags.since : null });
     console.log(flags.json ? JSON.stringify(r, null, 2) : describeReadiness(r));
     process.exit(r.ready ? 0 : 1);
   } catch (e) { console.error(e.message); process.exit(1); }
