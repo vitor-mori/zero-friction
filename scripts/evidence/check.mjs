@@ -7,7 +7,8 @@
 // and before and after the same image (the shot does not show the change). A delivery once went out with every "dark"
 // shot light, no before, no pair image, no note and no video.
 // Each item is `missing` (make it before saying ready) or `check` (look at it, or say in the report why it is fine).
-// Usage: check.mjs --id <delivery> [--visual] [--json]. --visual: the change is visual (visual-changes.mjs exit 0), so
+// Usage: check.mjs --id <delivery> [--visual] [--single] [--json]. --single: one component's look changed (one screenshot
+// is enough). --visual: the change is visual (visual-changes.mjs exit 0), so
 // an empty folder is missing. Exit 1 when an item is missing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,11 +18,17 @@ import { evidenceSettings, parseShot, shotName, sameBytes } from '../lib/evidenc
 
 const VIDEO = /^(video|flow)--.+\.(mp4|webm|gif|mov|png)$/i;
 
-export function checkEvidence(dir, settings, { visual = false } = {}) {
+// single: the change is one component's look (lib/evidence.mjs confinedVisual): one screenshot is the evidence, with
+// no viewport and theme set, pair image, note or video asked for.
+export function checkEvidence(dir, settings, { visual = false, single = false } = {}) {
   const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   const items = [];
   const add = (status, what, fix) => items.push({ status, what, fix });
   const shots = files.map((f) => ({ f, p: parseShot(f) })).filter((x) => x.p);
+  if (single && visual) {
+    if (!shots.length && !files.some((f) => /\.(png|jpe?g|webp|gif)$/i.test(f))) add('missing', 'no screenshot of the component whose look changed', 'one shot of it after the change (shoot.mjs --id <delivery> --label after --story <story>), and a before only when the base is already served; no video, manual test list or servers for one component\'s look unless the person asks');
+    return { dir, items, targets: [...new Set(shots.map((x) => x.p.target))].sort() };
+  }
   const has = new Set(files);
   if (!shots.length) {
     if (visual && !files.some((f) => VIDEO.test(f))) add('missing', 'no screenshots for a visual change', 'shoot.mjs --label before and --label after for each story or page the change touches');
@@ -83,11 +90,11 @@ export function describeEvidence(r) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json', 'visual']);
-  if (typeof flags.id !== 'string') { console.error('Usage: check.mjs --id <delivery> [--visual] [--json]'); process.exit(2); }
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'visual', 'single']);
+  if (typeof flags.id !== 'string') { console.error('Usage: check.mjs --id <delivery> [--visual] [--single] [--json]'); process.exit(2); }
   const { root, config } = loadConfig();
   const dir = evidenceDir(root, config, flags.id);
-  const r = checkEvidence(dir, evidenceSettings(config), { visual: !!flags.visual });
+  const r = checkEvidence(dir, evidenceSettings(config), { visual: !!flags.visual, single: !!flags.single });
   const out = { ...r, dir: path.relative(root, dir).split(path.sep).join('/') };
   console.log(flags.json ? JSON.stringify(out, null, 2) : describeEvidence(out));
   process.exit(r.items.some((i) => i.status === 'missing') ? 1 : 0);

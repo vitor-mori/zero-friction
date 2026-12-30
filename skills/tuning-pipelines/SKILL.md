@@ -5,7 +5,7 @@ description: Sets up or trims a CI pipeline, cheapest change first (affected-onl
 
 # Tuning pipelines
 
-This skill runs inside the path `handling-requests` chose, never in its place: a change to the CI pipeline or to a workspace-wide file (`nx.json`, the root `package.json`) is never small, so it gets the path line, the questions, a plan, the reviewer and `records.mjs` (a decision record for a new service or a convention) like any medium change. What follows is how to choose and measure the change inside that path.
+This skill runs inside the path `handling-requests` chose, never in its place: a change to what the CI pipeline runs or to how a workspace-wide file (`nx.json`, the root `package.json`) builds, tests or ships (a new step, service, target or dependency) is never small, so it gets the path line, the questions, a plan, the reviewer and `records.mjs` (a decision record for a new service or a convention) like any medium change. A one-key tweak (a cache input, a parallel count, a timeout) stays small, with the checks the push asks for. What follows is how to choose and measure the change inside that path.
 
 A pipeline is tuned with numbers, not with a list of best practices. Measure first, then apply the cheapest change that moves the biggest number, and measure again. The steps are service-agnostic; the git host and its connection come from `gitHost` in `.zero-friction/config.json`.
 

@@ -17,14 +17,15 @@ import { tryGit } from '../lib/run.mjs';
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.nx', '.angular']);
 
-function walkMd(dir, out = [], depth = 0) {
-  if (depth > 6 || !fs.existsSync(dir)) return out;
+function walkMd(dir, out = [], depth = 0, cap = Infinity) {
+  if (depth > 6 || out.length >= cap || !fs.existsSync(dir)) return out;
   let st; try { st = fs.statSync(dir); } catch { return out; }
   if (st.isFile()) { if (/\.(md|mdx|txt|ya?ml)$/i.test(dir)) out.push(dir); return out; }
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (out.length >= cap) break;
     if (SKIP.has(e.name)) continue;
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walkMd(p, out, depth + 1);
+    if (e.isDirectory()) walkMd(p, out, depth + 1, cap);
     else if (/\.(md|mdx|txt|ya?ml)$/i.test(e.name)) out.push(p);
   }
   return out;
@@ -63,17 +64,23 @@ export function inCodeForm(line, term) {
 // visibility: a decision or spec line counts only when it names the term in code form (inCodeForm) and speaks of
 // visibility or API (VISIBILITY), as records/java-visibility.mjs asks: "the relay can send a message and get the key"
 // once read as the decision that Relay, send and get are public. exclude: paths (repository-relative) whose decision
-// and spec lines do not count, the ones the branch itself added or changed.
-export function findDecided(root, terms, { config = {}, max = 40, commits = 200, visibility = false, exclude = null } = {}) {
+// and spec lines do not count, the ones the branch itself added or changed. maxFiles and budgetMs bound the reading
+// (the exit gate looks up the names of a turn's questions on every stop that ends asking): what was read by then counts.
+export function findDecided(root, terms, { config = {}, max = 40, commits = 200, visibility = false, exclude = null, maxFiles = Infinity, budgetMs = Infinity } = {}) {
   const words = [...new Set(terms.map((t) => String(t).trim()).filter((t) => t.length > 2))];
   if (!words.length) return [];
   const rx = new RegExp(`(?<![\\w])(${words.map(escape).join('|')})(?![\\w])`, 'i');
   const rxAll = new RegExp(rx.source, 'gi');
   const hits = [];
   const skip = exclude ? new Set([...exclude].map((f) => String(f).replace(/\\/g, '/'))) : null;
+  const until = Date.now() + budgetMs;
+  let read = 0;
   for (const s of sources(root, config)) {
     const strict = s.kind === 'decision' || s.kind === 'spec';
-    for (const f of walkMd(path.join(root, s.dir))) {
+    if (read >= maxFiles || Date.now() > until) break;
+    for (const f of walkMd(path.join(root, s.dir), [], 0, maxFiles - read)) {
+      if (Date.now() > until) break;
+      read++;
       const rel = path.relative(root, f).split(path.sep).join('/');
       if (strict && skip?.has(rel)) continue;
       let text; try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }

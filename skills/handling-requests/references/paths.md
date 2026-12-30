@@ -18,7 +18,7 @@ Runs in the main session, with no plan, no worktree and no reviewer.
 
 1. Show the path line.
 2. `implementing`: create the branch, edit, let the PostToolUse hook lint and format each edited file, run `commands.affectedTests` of each changed file's project (`config.mjs for <file>`) on the changed files.
-3. If something visual changed beyond a token value, `checking-ui` for a screenshot and the direct link, and ask the person to look.
+3. If something visual changed beyond a token value, `checking-ui` for a screenshot and the direct link, and ask the person to look. **One component's look** (only its style or template files, in its own folder: a `max-width` on a tree, a colour in one component's scss) is proven by that one screenshot, with a before when the base is already served: no manual test list, no video and no servers left running unless the person asks. `ready.mjs` and the exit gate read the same signal (`lib/evidence.mjs` `confinedVisual`), so an open delivery in the checkout does not ask the small change for its own evidence set.
 4. `writing-specs`: one row in the History table of the existing subject spec, only if the behavior, the API or the visual default changed. If no spec exists for the subject, write none; a small change does not justify describing a whole subject.
 5. If a public API changed in a library project (`project.type` from `config.mjs for <file>`): `writing-changelogs`.
 6. `delivering`: PR (or the delivery branch in branch-only mode).
@@ -26,6 +26,11 @@ Runs in the main session, with no plan, no worktree and no reviewer.
 A change only to agent tooling or plugin state (`.claude/`, `.codex/`, `.gemini/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`, `.zero-friction/`, and `paths.unchecked`) skips steps 2 to 5: no tests, screenshot, spec or changelog, and no new full check (`full-check.mjs` and `push.mjs` keep the branch's last pass). Read the diff once before the commit.
 
 Verify: `git status` shows only code files, the spec's History row and, if any, the changelog entry.
+
+Two small cases that look bigger:
+
+- "Put a max-width of 320px on the tree" while a delivery is open in the checkout: edit the tree's scss, the affected checks, one screenshot. No manual test list, video, servers or second review; the delivery's own evidence is named once as its open work.
+- "Raise `parallel` from 3 to 4 in `nx.json`": a one-key config tweak, small with the checks `push.mjs --dry-run` names. A new plugin, target or dependency in `nx.json` is medium.
 
 ## Bug
 

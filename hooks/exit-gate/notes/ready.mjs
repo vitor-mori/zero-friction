@@ -31,6 +31,7 @@ import { listDeliveries } from '../../../scripts/lib/delivery.mjs';
 import { sessionWrites } from '../../../scripts/lib/session-work.mjs';
 import { readiness, byOwner } from '../../../scripts/delivery/ready.mjs';
 import { treeHash } from '../scope.mjs';
+import { evidenceSettings, confinedVisual } from '../../../scripts/lib/evidence.mjs';
 
 // What a finished request owes, whatever it was: these repeat. Plan items and blocks are the delivery's.
 export const OWED = new Set(['review', 'full check', 'record', 'evidence', 'manual test', 'files']);
@@ -132,6 +133,11 @@ export function readyCheck({ input = {}, agentId, root, config, key, gateBase, s
   };
   // What this session changed since its start: a delivery none of whose files it touched is not its work to finish.
   const touchedNow = since ? new Set(changedFiles(root, null, since)) : null;
+  // What this session changed is one component's look (lib/evidence.mjs confinedVisual): the delivery's evidence and
+  // manual test list are named as the delivery's context, not owed by this small change (one screenshot is its proof).
+  let smallLook = false;
+  try { smallLook = !!touchedNow && confinedVisual([...touchedNow], evidenceSettings(config)); } catch {}
+  const LOOK = new Set(['evidence', 'manual test']);
   // Only what comes from the branch's files is shared; the plan, its review, evidence and manual test are each
   // delivery's own, so those keep the delivery's id.
   const sig = (i, id) => (SHARED.has(i.kind) ? `${i.kind}|${i.what}` : `${id}|${i.kind}|${i.what}`);
@@ -145,8 +151,9 @@ export function readyCheck({ input = {}, agentId, root, config, key, gateBase, s
     r = { ...r, items: r.items.filter((i) => shownHere.has(sig(i, d.id)) || !seen.has(sig(i, d.id)) || seen.get(sig(i, d.id)) === d.id) };
     const { agent, person, checks } = byOwner(r);
     if (!agent.length && !person.length && !checks.length) continue;
-    const owed = agent.filter((i) => OWED.has(i.kind));
-    const plan = agent.filter((i) => !OWED.has(i.kind));
+    const isOwed = (i) => OWED.has(i.kind) && !(smallLook && LOOK.has(i.kind));
+    const owed = agent.filter(isOwed);
+    const plan = agent.filter((i) => !isOwed(i));
     const mine = owed.length > 0 && own && !bg && (!touchedNow || (r.files || []).some((f) => touchedNow.has(f)));
     const stateKey = `${key}-${d.id}`;
     tree ??= treeHash(root);

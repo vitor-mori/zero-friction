@@ -19,13 +19,17 @@
 // affected checks do not cover (root and workspace config, a lockfile, CI files, build config, a deleted file, a file
 // whose project lists no affected checks). The report says what was verified and that the pipeline runs the rest
 // (verified; delivering step 4 watches it with pr-pipeline.mjs). Principles: dev/PRINCIPLES.md (parsimony, speed).
-// Usage: push.mjs [--force] [--dry-run] [--json] [--skip-full-check] [--wip]
+// With commits.landing "single" and more than one commit, --squash joins the branch's own commits first (commit.mjs
+// squash, under the first commit's message with the later change lines) and pushes with a lease when the old commits
+// were on the remote; it refuses when a commit has another author (writing-commit-messages, "One commit per branch").
+// Usage: push.mjs [--force] [--squash] [--dry-run] [--json] [--skip-full-check] [--wip]
 // Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { tryGit, sh, shellQuote, spawnCmd } from '../lib/run.mjs';
 import { trackedDeliveryFiles } from './close-plan.mjs';
-import { gateSingle } from '../commits/commit.mjs';
+import { gateSingle, branchCommits, foreignCommits, published } from '../commits/commit.mjs';
+import { PLUGIN_ROOT } from '../lib/config.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
 import { fullCheckItems, fullCheckStatus, describeCarried, uncommittedNote, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
@@ -158,7 +162,7 @@ export function branchDeliveries(root, config, branch) {
   } catch { return []; }
 }
 
-export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false, affected = null, verified = {} } = {}) {
+export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false, affected = null, verified = {}, squashing = false } = {}) {
   const problems = [];
   const base = config.gitHost?.baseBranch || 'main';
   const def = (tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root) || '').replace(/^origin\//, '');
@@ -170,7 +174,7 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   // carries it, and only the PR is held until it is out (close-plan.mjs --check, delivering step 2).
   const plans = config.deliveriesInGit ? [] : trackedDeliveryFiles(root, config);
   if (plans.length) problems.push(`delivery plans are in git (${plans.slice(0, 3).join(', ')}): close-plan.mjs --check says how to take them out`);
-  const single = gateSingle(root, config);
+  const single = squashing ? null : gateSingle(root, config);
   if (single) problems.push(single);
   const frozen = frozenChanges(root, config);
   if (frozen.length) problems.push(`frozen files changed (paths.frozen): ${frozen.join(', ')}; restore them, they belong to a released version`);
@@ -274,13 +278,28 @@ export function runPush(root, config, branch, force) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check', 'wip']);
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check', 'wip', 'squash']);
   const { root, config, layers } = loadConfig();
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
+  // --squash: the branch's own commits joined into one before anything else is checked, so the checks read the
+  // squashed HEAD (its tree is the same). A commit by another author waits for the person.
+  let squashed = null;
+  if (flags.squash && gateSingle(root, config)) {
+    const { commits } = branchCommits(root, config);
+    const foreign = foreignCommits(root, commits);
+    if (foreign.length) { console.error(`Not squashed: ${foreign.length} commit(s) by another author (${foreign.slice(0, 3).map((c) => c.slice(0, 8)).join(', ')}). Ask the person before joining them.`); process.exit(1); }
+    squashed = { commits: commits.length, published: published(root, commits) };
+    if (!flags['dry-run']) {
+      const r = spawnCmd(process.execPath, [`${PLUGIN_ROOT}/scripts/commits/commit.mjs`, 'squash'], { cwd: root, encoding: 'utf8', timeout: 300000 });
+      if (r.status !== 0) { process.stderr.write(`${r.stdout || ''}${r.stderr || ''}`); console.error('Not pushed: the squash failed (above).'); process.exit(1); }
+      if (!flags.json) process.stdout.write(r.stdout || '');
+    }
+    if (squashed.published) flags.force = true;
+  }
   const plan = pushVerification(root, config, layers);
   const fullCheck = plan.full;
   const verified = {};
-  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip, affected: plan.affected ? plan : null, verified });
+  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip, affected: plan.affected ? plan : null, verified, squashing: !!squashed && !!flags['dry-run'] });
   let command = '';
   try { command = pushCommand(root, config, branch, !!flags.force); } catch (e) { problems.push(e.message); }
   // A pass carried over from an earlier tree is said in the report, so the person knows no check ran on this one.
@@ -292,7 +311,7 @@ if (isMain(import.meta.url)) {
   const said = !skipped && !problems.length ? describeVerified(plan, verified) : '';
   const shownVerified = skipped ? { mode: 'skipped', why: flags.wip ? '--wip' : '--skip-full-check' }
     : { mode: plan.affected ? 'affected' : plan.full ? 'full' : 'none', why: plan.why, ...(plan.pipeline ? { pipeline: plan.pipeline } : {}), ...(plan.wide ? { wide: plan.wide } : {}), ...(plan.affected && verified.how ? { how: verified.how, ran: verified.ran } : {}), ...(said ? { summary: said } : {}) };
-  const result = { branch, remoteBranch: remoteName(branch, config), command, problems, verified: shownVerified, ...(carried ? { fullCheckCarried: carried } : {}) };
+  const result = { branch, remoteBranch: remoteName(branch, config), command, problems, verified: shownVerified, ...(carried ? { fullCheckCarried: carried } : {}), ...(squashed ? { squashed: { ...squashed, done: !flags['dry-run'] } } : {}) };
   if (carried && !flags.json) console.log(`Full check: ${describeCarried(carried)}.`);
   if (said && !flags.json) console.log(`Verified before the push: ${said}.`);
   if (problems.length) {

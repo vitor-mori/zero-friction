@@ -47,7 +47,7 @@ Verify each blocker before acting on it: open the file at the line and confirm t
 
 A request to review and fix ("faça a revisão … e corrija o que encontrar") asks for the change to reach ready, not for a list of what is left. When the review led to fixes, in the same turn:
 
-1. When the fixes changed code, run the `reviewer` again on what they changed, with the same lenses, and fix its blockers.
+1. When the fixes changed code, run the `reviewer` again on what they changed, with the same lenses, and fix its blockers. Skip it when the fixes are small and touch only what the findings named: `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/fix-size.mjs" --findings "<path:line>,<path:line>"` (the findings' lines; `--from <commit>` when the fixes are committed) exits 0 for under 20 changed lines, each within 5 lines of a named line, with no new or deleted file. Say in the report that the second review was skipped and why (`fix-size.mjs`: N lines next to the findings). After a skipped review, `ready.mjs reviewed <id>` records the first one, since nothing beyond its findings changed.
 2. Carry the change to ready as `delivering` step 1 says: the affected tests, the checks the push asks for (`push.mjs --dry-run`), the records, and for a delivery `ready.mjs <id>` until it exits 0; for a visible change, the evidence (`capturing-evidence`) and the plan's manual test list, with the servers running (`delivering` step 6).
 3. Only then report: what the review found, what changed, what each check gave, and last what needs the person (a pending decision, a check only they can do). None of the steps above is a next step to list or to ask leave for (base rule 7).
 
@@ -67,10 +67,10 @@ When the PR is not the person's:
 1. "Review my changes" on a medium branch. → One reviewer, four lenses; blockers checked and fixed; no message about the review if nothing was found. Acceptance: one agent call, no "no findings" message.
 2. Large delivery that renames a public input. → Per-block reviews plus a final with four parallel reviewers. Acceptance: four reviewer calls for the final, each with one lens.
 3. "Review PR 431 from Ana." → Draft comments listed for the person, none posted. Acceptance: no write call to the git host.
-4. "Review DEV-1006 and fix what you find." → Findings fixed, a second review of the fixes, the full check, records, evidence and manual test list with servers running, then one report. Acceptance: no "still missing before the PR" list of steps the session could run, and no question asking leave to run them.
+4. "Review DEV-1006 and fix what you find." → Findings fixed, a second review of the fixes (none when `fix-size.mjs` exits 0, said in the report), the full check, records, evidence and manual test list with servers running, then one report. Acceptance: no "still missing before the PR" list of steps the session could run, and no question asking leave to run them.
 
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Entrada e roteamento" (Revisão row), "PR por entrega", "Referência: migração do particles" (4 fixed reviewers → one reviewer with 4 lenses); `agents/reviewer.md`.
-- Date: 2026-12-28 ("After the fixes": a review asked as "review and fix" stopped with the second review, evidence, manual test and full check listed as missing, then asked leave to do them).
+- Date: 2026-12-28 ("After the fixes": a review asked as "review and fix" stopped with the second review, evidence, manual test and full check listed as missing, then asked leave to do them); 2026-12-30, the second review skipped for a small fix confined to the findings (`fix-size.mjs`; dev/PRINCIPLES.md, parsimony and speed). Inside run-delivery the second look still runs after a fix round: the workflow has no step that measures the fix yet.
 - Known limits: the reviewer reads only what it is pointed to; a missing spec in the prompt weakens the correctness and api-docs lenses.
