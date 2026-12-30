@@ -37,7 +37,7 @@ import { readDelivery, listDeliveries, lf } from '../lib/delivery.mjs';
 import { changedFiles, tryGit } from '../lib/run.mjs';
 import { matches } from '../lib/glob.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
-import { evidenceSettings, visualFiles } from '../lib/evidence.mjs';
+import { evidenceSettings, visualFiles, confinedVisual } from '../lib/evidence.mjs';
 import { records } from './records.mjs';
 import { newUnits } from '../checks/new-units.mjs';
 import { checkEvidence } from '../evidence/check.mjs';
@@ -247,12 +247,17 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
   // delivery worktree with --dir pointing at the plan.
   const edir = evidenceDir(path.resolve(dir, '..', '..', '..'), config, id);
   // Agent tooling is never a visible change, whatever its extension (a skill's .html template).
-  const visual = visualFiles(files.filter((f) => !isUnchecked(config, f)), settings).length > 0;
+  const looked = files.filter((f) => !isUnchecked(config, f));
+  const visual = visualFiles(looked, settings).length > 0;
+  // One component's look (styles or template in one folder, lib/evidence.mjs confinedVisual): one screenshot is the
+  // evidence, and no manual test list, video or servers are asked for (a max-width on a tree once took an hour of
+  // evidence, test list and servers).
+  const single = visual && confinedVisual(looked, settings);
   // A visible change reaches the person with its servers running and a test script, before they are asked to validate
   // or commit (a session once asked for the commit and left both to the person).
-  if (ui && visual && !manualTest(plan).length && !manualTestDone(plan)) add('missing', 'manual test', 'the change is visible and the plan has no "## Manual test" list', `start the servers that show it with \`node "${PLUGIN_ROOT}/scripts/ui/serve.mjs"\` and leave them running (never hand the person the commands), then add a "## Manual test" section at the end of plan.md (plans made before 0.34.0 lack it) that starts with their URLs and has one numbered line per change: where to open it, what to do, what to see`);
+  if (ui && visual && !single && !manualTest(plan).length && !manualTestDone(plan)) add('missing', 'manual test', 'the change is visible and the plan has no "## Manual test" list', `start the servers that show it with \`node "${PLUGIN_ROOT}/scripts/ui/serve.mjs"\` and leave them running (never hand the person the commands), then add a "## Manual test" section at the end of plan.md (plans made before 0.34.0 lack it) that starts with their URLs and has one numbered line per change: where to open it, what to do, what to see`);
   if (ui && (visual || fs.existsSync(edir))) {
-    for (const e of checkEvidence(edir, settings, { visual }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
+    for (const e of checkEvidence(edir, settings, { visual, single }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
   }
   // The full check on the tree that would be reported: missing whenever it never passed on that tree, uncommitted
   // changes included, since full-check.mjs records a pass for them as staged (a dirty tree once read as ready with no
@@ -279,7 +284,7 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
     i.what = `${i.what} (cannot be done here: ${blocked.get(i.kind)})`;
     i.fix = `tell the person why and what they can do; once it can be done here, \`ready.mjs blocked ${id} "${i.kind}" --clear\` and do it`;
   }
-  return { id, dir, ready: !items.some((i) => i.status === 'missing'), items, files };
+  return { id, dir, ready: !items.some((i) => i.status === 'missing'), items, files, ...(single ? { smallVisual: true } : {}) };
 }
 
 // The items split by who does them: `agent` (missing, done now), `person` (missing, only they can give it) and

@@ -48,6 +48,7 @@ test('ready.mjs: the manual test hint starts the servers with serve.mjs and leav
   git(root, 'checkout', '-q', '-b', 'v');
   write(root, '.zero-friction/deliveries/d1/plan.md', PLAN('- [x] a (check: x)'));
   write(root, 'src/a.scss', '.a { gap: 16px; }\n');
+  write(root, 'src/b/b.scss', '.b { gap: 8px; }\n'); // two components: one alone asks no list
   const r = run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] });
   const manual = r.json.items.find((i) => i.kind === 'manual test');
   assert.equal(manual.owner, 'agent');
@@ -244,8 +245,9 @@ test('exit gate: a visual change missing its video gets no-video.md as the way o
   git(root, 'checkout', '-q', '-b', 'v');
   write(root, '.zero-friction/deliveries/d1/plan.md', `${PLAN('- [x] a (check: x)')}Reviewed: 2999-01-01T00:00:00Z by reviewer\n\n## Manual test\n\n1. open it\n`);
   write(root, 'src/a.scss', '.a { gap: 16px; }\n');
+  write(root, 'src/b/b.scss', '.b { gap: 8px; }\n'); // two components: one alone owes one screenshot and no video
   const session = sid('video');
-  recordWrite(session, null, [path.join(root, 'src/a.scss')]);
+  recordWrite(session, null, [path.join(root, 'src/a.scss'), path.join(root, 'src/b/b.scss')]);
   // Other notes (the new file's folder) come first, one per stop.
   let note = '';
   for (let i = 0; i < 4 && !/Delivery d1/.test(note); i++) note = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop' } }).json?.reason || '';

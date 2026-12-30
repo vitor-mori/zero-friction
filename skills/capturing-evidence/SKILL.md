@@ -22,6 +22,9 @@ Exit 1 (no file matches `evidence.visualChangeGlobs`): no screenshots or video; 
 | Look changed (variant, layout, default visual) | before and after screenshots of each affected story |
 | A flow changed (steps, navigation, form behavior) | a video of the flow, plus after screenshots |
 | Logic only | none: the test run is the proof |
+| One component's look (only its style or template files, in one folder) | one after screenshot, and a before when the base is already served |
+
+**One component's look.** A `max-width` on a tree, a colour in one component's scss: one screenshot is the evidence. No manual test list, no video or `no-video.md`, no other viewports or themes and no servers left running, unless the person asks for them. `ready.mjs` reads the same signal (`lib/evidence.mjs` `confinedVisual`: every visual file is a style or template file in one folder) and asks only for that one shot (`check.mjs --single`); a change that also touches the component's class, a story or a second folder gets the full set below.
 
 ## 1. Screenshots
 

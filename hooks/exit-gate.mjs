@@ -27,6 +27,8 @@ import { newComponentCheck } from './exit-gate/notes/new-component.mjs';
 import { readyCheck } from './exit-gate/notes/ready.mjs';
 import { fullCheckNote } from './exit-gate/notes/full-check.mjs';
 import { finishedCheck } from './exit-gate/notes/finished-worktrees.mjs';
+import { askedCheck } from './exit-gate/notes/asked-recorded.mjs';
+import { sameFailureReset } from './exit-gate/same-failure.mjs';
 import { isUnchecked } from '../scripts/lib/unchecked.mjs';
 
 const input = readInput();
@@ -79,7 +81,7 @@ function passed() {
 // Only Markdown or paths no check reads changed (a spec, a plan, a usage skill, agent settings): no build or test check.
 // The records the change owes and the open delivery's readiness still apply, unless only agent tooling and plugin
 // state changed (lib/unchecked.mjs), which owe neither.
-if (!files.length) { commitCheck(ctx); if (changed.some((f) => !isUnchecked(config, f))) { recordsCheck(ctx); readyCheck(ctx); } fullCheckNote(ctx); finishedCheck(ctx); passed(); }
+if (!files.length) { askedCheck(ctx); commitCheck(ctx); if (changed.some((f) => !isUnchecked(config, f))) { recordsCheck(ctx); readyCheck(ctx); } fullCheckNote(ctx); finishedCheck(ctx); passed(); }
 
 // The checks passed on these very files at an earlier stop of this session or agent: the same read, so not run again.
 const signature = gateSignature(root, config, files, gateBase, { changed });
@@ -90,9 +92,10 @@ const run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : run
 if (!run.failures.length && !run.skipped.length && !same) { writeState('gate-passed', key, passMark(root, signature, run.accepted)); try { recordAffectedPass(root, files); } catch {} }
 if (!run.failures.length) {
   resetCounter('gate', key);
-  // The order of the one message: what failed or did not run, then the records, the repeated code, the new units and
+  sameFailureReset(ctx);
+  // The order of the one message: a question the records already answer, what failed or did not run, then the records, the repeated code, the new units and
   // the delivery's readiness, then the rest.
-  knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); startNote(ctx); commitCheck(ctx); gatesCheck(ctx);
+  askedCheck(ctx); knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); startNote(ctx); commitCheck(ctx); gatesCheck(ctx);
   recordsCheck(ctx); reuseCheck(ctx); unitsCheck(ctx); reinventedCheck(ctx); newComponentCheck(ctx); readyCheck(ctx); fullCheckNote(ctx); finishedCheck(ctx);
   passed();
 }

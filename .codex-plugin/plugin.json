@@ -1,6 +1,6 @@
 {
   "name": "zero-friction",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "description": "Size-aware delivery flow for coding agents: living specs per subject, delivery plans as the shared state between agents, quality gates in hooks, worktrees with their own ports, and one PR per delivery.",
   "author": { "name": "Vitor" },
   "repository": "https://github.com/vitor-mori/zero-friction",

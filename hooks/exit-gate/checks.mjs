@@ -26,7 +26,7 @@ function chunks(cmd, own) {
 // Each command gets what is left of the hook's time (hooks.json gives the exit gate 600 seconds, the PreToolUse run
 // before a report the same), at most five minutes, so a slow check never makes Claude Code kill the hook with the
 // later checks unrun. A check with no time left, or one that ran out of it, is named, not counted as passed or failed.
-// Returns { failures, accepted, lapsed, skipped }.
+// Returns { failures, accepted, lapsed, skipped, failed }.
 export function runAffected({ root, config, files }) {
   const groups = affectedGroups(config, files);
   const failures = [];
@@ -48,7 +48,7 @@ export function runAffected({ root, config, files }) {
       try { k = classify(root, cmd, r.output); } catch {}
       if (k && !k.unknown.length) { accepted.push(...k.matched); continue; }
       if (k) lapsed.push(...k.stale);
-      raw.push({ check: cmd, output: r.output });
+      raw.push({ check: cmd, output: r.output, files: own });
       failures.push(`$ ${cmd.replaceAll('{files}', own.join(' '))}\n${tail(r.output, 2500)}`);
       break;
     }
@@ -58,8 +58,13 @@ export function runAffected({ root, config, files }) {
   if (!failures.length) {
     try {
       const cl = runChangedLines(root, config);
-      if (cl.findings.length || cl.errors.length) failures.push(tail(describeFindings(cl), 2500));
+      if (cl.findings.length || cl.errors.length) {
+        const text = describeFindings(cl);
+        failures.push(tail(text, 2500));
+        raw.push({ check: 'commands.changedLines', output: text, files });
+      }
     } catch {}
   }
-  return { failures, accepted, lapsed, skipped };
+  // `failed`: each failed check with its output and files, for the count of the same failure (exit-gate/same-failure.mjs).
+  return { failures, accepted, lapsed, skipped, failed: raw };
 }

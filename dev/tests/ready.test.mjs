@@ -213,6 +213,8 @@ test('ready.mjs wants the manual test list for a visible change, and new plans c
   const dir = path.join(root, '.zero-friction/deliveries/d1');
   write(root, '.zero-friction/deliveries/d1/plan.md', plan.replace('Limits: none', 'Limits: no Gemini key → tested with Claude (2026-12-27)'));
   write(root, 'src/a.scss', '.a { gap: 16px; }\n');
+  // Two components' looks: one component's look alone asks one screenshot and no list (small-changes.test.mjs).
+  write(root, 'src/b/b.scss', '.b { gap: 8px; }\n');
   const { readDelivery } = await import('../../scripts/lib/delivery.mjs');
   assert.deepEqual(readDelivery(dir).pending, [], 'Limits is its own field, not a pending decision');
   const r = run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] });

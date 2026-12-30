@@ -113,6 +113,17 @@ export function visualFiles(files, settings) {
   return files.filter((f) => settings.visualChangeGlobs.some((g) => matches(g, f)));
 }
 
+// A visual change confined to one component's look: every visual file is a style or template file, all in one folder
+// (a max-width on a tree, a colour in one component's scss, a class in its template). One screenshot is its evidence
+// (before and after when the base is already served); no manual test list, no video and no servers unless the person
+// asks (principles 3 and 4, dev/PRINCIPLES.md). A change with a script, a story or files in two folders is not.
+const STYLE_OR_TEMPLATE = /\.(css|scss|sass|less|html)$/i;
+export function confinedVisual(files, settings) {
+  const v = visualFiles(files, settings);
+  if (!v.length || !v.every((f) => STYLE_OR_TEMPLATE.test(f))) return false;
+  return new Set(v.map((f) => path.posix.dirname(String(f).replace(/\\/g, '/')))).size === 1;
+}
+
 const LABELS = {
   pt: { before: 'Antes', after: 'Depois', title: 'Evidências', video: 'Vídeo', flow: 'Fluxo passo a passo', sheet: 'Folha de contato', outro: 'Também nesta entrega', theme: { light: 'claro', dark: 'escuro' }, step: { start: 'início', click: 'clique em', fill: 'preenche', press: 'tecla', hover: 'passa o mouse em', check: 'marca', select: 'escolhe' } },
   es: { before: 'Antes', after: 'Después', title: 'Evidencias', video: 'Video', flow: 'Flujo paso a paso', sheet: 'Hoja de contactos', outro: 'También en esta entrega', theme: { light: 'claro', dark: 'oscuro' }, step: { start: 'inicio', click: 'clic en', fill: 'completa', press: 'tecla', hover: 'pasa el mouse sobre', check: 'marca', select: 'elige' } },
