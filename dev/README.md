@@ -3,6 +3,7 @@
 Everything here is for changing zero-friction itself; installed projects never read it.
 
 - `SPEC.md`: the design, in Portuguese.
+- `PRINCIPLES.md`: the mantra and principles every change to the plugin is held against, with the checklist each change answers (Portuguese).
 - `tests/`: `npm test` runs the node test suite for scripts, hooks and the workflow. Before a commit, also run `node scripts/friction/lint-skill.mjs skills agents stacks` and `npm run validate` (`claude plugin validate . --strict`, which fails on warnings too).
 - `evals/`: EDD (eval-driven development) cases, fixtures, the local runner (`run-local.mjs`), `RESULTS.md`, and two helpers: `ran.mjs` (given to shell graders as `$EDD_RAN`: did the run call a tool matching a pattern, and in what order) and `workdir.mjs` (where the work folder below is). [evals/README.md](evals/README.md) explains the cases and the grader types.
 - `agents/`: `real-run.mjs` installs the plugin in the real Codex and Gemini CLI (isolated homes in the work folder) and runs each against a local model server (`mocks.mjs`) that scripts a frozen-file edit, a lint failure and a failing exit check; it checks that each hook's answer reached the model. No account or network needed; a CLI not on PATH is skipped.

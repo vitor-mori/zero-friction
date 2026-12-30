@@ -6,7 +6,7 @@ import { execSync } from 'node:child_process';
 import { repo, write, run, git, tmp } from './helpers.mjs';
 import { integrate } from '../../scripts/delivery/integrate.mjs';
 import { runOnBase } from '../../scripts/checks/on-base.mjs';
-import { runFullCheck, workingChanges } from '../../scripts/checks/full-check.mjs';
+import { runFullCheck, fullCheckStatus, workingChanges } from '../../scripts/checks/full-check.mjs';
 import { pushCommand, pushArgs } from '../../scripts/delivery/push.mjs';
 import { applyMigration } from '../../scripts/docs/migrate-docs.mjs';
 import { squashPlan } from '../../scripts/commits/commit.mjs';
@@ -48,13 +48,18 @@ test('on-base runs on the commit the branch started from, not the base branch\'s
   assert.equal(runOnBase(root, {}, cmd, { base: 'main' }).ok, false, '--base still wins');
 });
 
-test('the full check records no pass while an untracked file sits in the tree', () => {
+test('a pass with an untracked file is recorded for the tree that holds it, not for HEAD', () => {
   const root = repo({});
   const config = { commands: { fullCheck: [{ name: 'ok', run: 'node -e "0"' }] } };
   write(root, 'new-file.js', 'x\n');
   write(root, '.zero-friction/scratch.json', '{}\n');
   assert.deepEqual(workingChanges(root), ['?? new-file.js']);
-  assert.equal(runFullCheck(root, config).stamped, false);
+  const r = runFullCheck(root, config);
+  assert.equal(r.stamped, true); assert.equal(r.uncommitted, true); assert.match(r.note, /git add new-file\.js/);
+  assert.equal(fullCheckStatus(root, config, { committed: true }).stamped, false, 'HEAD lacks the file the checks read');
+  assert.equal(fullCheckStatus(root, config).stamped, true);
+  git(root, 'add', 'new-file.js'); git(root, 'commit', '-qm', 'new');
+  assert.equal(fullCheckStatus(root, config, { committed: true }).stamped, true, 'the commit made from it has the pass');
   fs.rmSync(path.join(root, 'new-file.js'));
   assert.equal(runFullCheck(root, config).stamped, true, 'the plugin folder does not count');
 });

@@ -13,7 +13,7 @@ A private plugin for Claude Code, also installable in Codex and Gemini CLI, that
 - Turns the project's own flow into config (commit convention, push checks, ports per service, frozen files, mirrored folders, what to write on the issue), in three layers: plugin defaults, the person's user file, the project's file.
 - Sets the project up once: stack and domain packs, add-ons (context-mode, codegraph, RTK, ffmpeg, the packs' MCP servers, which give agents tools through the Model Context Protocol), and EDD runners (eval-driven development: measure an AI piece before and after a change) for the project's skills and MCP servers. Skills the plugin writes for a project ship with eval cases.
 
-The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese); every script is in [scripts/README.md](scripts/README.md).
+The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese), and the rule every change to the plugin is held against is [dev/PRINCIPLES.md](dev/PRINCIPLES.md); every script is in [scripts/README.md](scripts/README.md).
 
 ## Install
 
@@ -114,13 +114,15 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
                      check, build, suggest); commit (one commit per branch when the project lands that way) and a local
                      commit-msg hook; templates/changelog-renderer.cjs
   checks/            9 scripts: affected, full-check, on-base, gates, known-failures, new-units, reinvented, component-home,
-                     changed-lines
+                     changed-lines; full-check/ holds its units (the uncommitted tree, nx affected and cache summary,
+                     items skipped after a failed build)
   evals/             EDD runners for a project's skills and MCP servers
   lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers,
                      platform.mjs for WSL, unchecked.mjs for the paths no check reads); config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
 dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese
+  PRINCIPLES.md      the rule every change to the plugin is held against, in Portuguese
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md (README.md explains them)
   agents/            real Codex and Gemini CLI runs against local model servers (real-run.mjs)

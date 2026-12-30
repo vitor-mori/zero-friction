@@ -2,7 +2,7 @@
 // Finds code the current work repeats: blocks of added lines that already exist elsewhere in the project (or twice
 // in the change). The exit gate runs it when a block or a turn ends, so repetition reaches the agent as data
 // instead of depending on it remembering to look.
-//   reuse-scan.mjs [--json] [--base main] [--files a,b]
+//   reuse-scan.mjs [--json] [--base main] [--since <commit>] [--files a,b]
 // Engines (config reuse.scan): builtin (no dependency; line windows), jscpd, cpd (PMD), command, off.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,6 +52,14 @@ export function addedLines(root, from, file) {
   const diff = (from && tryGit(['diff', '-U0', from, '--', file], root)) ?? tryGit(['diff', '-U0', 'HEAD', '--', file], root) ?? '';
   if (/^new file mode/m.test(diff) || (from && tryGit(['cat-file', '-e', `${from}:${file}`], root) == null)) return null;
   return hunkLines(diff);
+}
+
+function touchesChanged(root, from, changed, { file, start, end }) {
+  if (!changed.includes(file)) return false;
+  const added = addedLines(root, from, file);
+  if (!added) return true;
+  for (let n = start; n <= end; n++) if (added.has(n)) return true;
+  return false;
 }
 
 function projectFiles(root, rc) {
@@ -133,17 +141,21 @@ function externalScan(root, rc, changed) {
 }
 
 // { engine, hits: [{ file, start, end, lines, other: { file, start, end } }], text?, error? }
-export function scan(root, config, { base, files } = {}) {
+// `since` (a commit: where the session started) counts only the lines changed after it, so the exit gate names copies
+// in this session's own lines, not the whole branch's.
+export function scan(root, config, { base, files, since } = {}) {
   const rc = { ...(config.reuse || {}) };
   const engine = rc.scan || 'builtin';
   if (engine === 'off') return { engine, hits: [] };
-  const from = base ? workBase(root, base) : ownBase(root, config);
+  const from = since || (base ? workBase(root, base) : ownBase(root, config));
   const changed = files?.length ? files : changedFiles(root, base || config.gitHost?.baseBranch || 'main', from);
   if (!changed.length) return { engine, hits: [] };
   if (engine === 'builtin') return { engine, hits: builtinScan(root, rc, changed, from) };
   const r = externalScan(root, rc, changed);
   if (r.error) return { engine: 'builtin', fallbackFrom: engine, note: r.error, hits: builtinScan(root, rc, changed, from) };
-  return { engine, ...r, hits: r.hits || [] };
+  // With `since`, an engine's finding counts only when one side of it is in lines changed after it.
+  const hits = (r.hits || []).filter((h) => !since || [h, h.other].some((x) => touchesChanged(root, from, changed, x)));
+  return { engine, ...r, hits };
 }
 
 export function describe(result, max = 8) {
@@ -157,7 +169,7 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json']);
   const loaded = loadConfig(flags.root || process.cwd());
   const root = typeof flags.root === 'string' ? path.resolve(flags.root) : loaded.root;
-  const r = scan(root, loaded.config, { base: typeof flags.base === 'string' ? flags.base : undefined, files: list(flags.files) });
+  const r = scan(root, loaded.config, { base: typeof flags.base === 'string' ? flags.base : undefined, since: typeof flags.since === 'string' ? flags.since : undefined, files: list(flags.files) });
   if (flags.json) console.log(JSON.stringify(r, null, 2));
   else console.log(r.hits.length || r.text ? describe(r, 50) : 'No repeated code in the change.');
 }

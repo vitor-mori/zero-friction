@@ -25,8 +25,8 @@ function pushable(config) {
 }
 
 test('unchecked paths: agent tooling and plugin state by default, paths.unchecked adds, "!" takes a default out', () => {
-  for (const f of ['.claude/settings.json', '.codex/config.toml', '.gemini/settings.json', '.cursor/rules/a.mdc', '.agents/skills/x/SKILL.md', '.zero-friction/deliveries/d1/plan.md', 'AGENTS.md', 'libs/ui/CLAUDE.md', '.zf-slot']) assert.ok(isUnchecked({}, f), f);
-  for (const f of ['package.json', 'pnpm-lock.yaml', 'nx.json', 'tsconfig.base.json', '.github/workflows/ci.yml', 'libs/ui/src/a.ts', 'docs/x.md', 'src/.claude-like.ts']) assert.ok(!isUnchecked({}, f), f);
+  for (const f of ['.claude/settings.json', '.codex/config.toml', '.gemini/settings.json', '.cursor/rules/a.mdc', '.zero-friction/deliveries/d1/plan.md', 'AGENTS.md', 'libs/ui/CLAUDE.md', '.zf-slot']) assert.ok(isUnchecked({}, f), f);
+  for (const f of ['.agents/CHANGES.md', '.agents/RELEASE-SUMMARY.md', '.agents/skills/x/SKILL.md', 'package.json', 'pnpm-lock.yaml', 'nx.json', 'tsconfig.base.json', '.github/workflows/ci.yml', 'libs/ui/src/a.ts', 'docs/x.md', 'src/.claude-like.ts']) assert.ok(!isUnchecked({}, f), f);
   const config = { paths: { unchecked: ['tools/notes/**', '!.claude/skills/**'], evidence: 'docs/evidence' } };
   assert.ok(isUnchecked(config, 'tools/notes/a.txt'));
   assert.ok(isUnchecked(config, 'docs/evidence/DEV-1/a.png'));
@@ -204,9 +204,35 @@ test('full-check does not stop at "already passed" while the tree has uncommitte
   write(root, 'src/a.js', '1\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'work');
   assert.equal(run('checks/full-check.mjs', { cwd: root }).code, 0);
   write(root, '.claude/settings.json', '{}\n');
-  assert.match(run('checks/full-check.mjs', { cwd: root }).stdout, /Already passed/, 'agent tooling alone: still passed');
+  assert.match(run('checks/full-check.mjs', { cwd: root }).stdout, /Nothing ran: .*only \.claude\/settings\.json changed since/, 'agent tooling alone: still passed');
   write(root, 'src/a.js', '2\n');
   const r = run('checks/full-check.mjs', { args: ['--json'], cwd: root });
-  assert.equal(r.json.already, undefined); assert.equal(r.json.dirty, true);
+  assert.equal(r.json.already, undefined); assert.equal(r.json.stamped, true); assert.equal(r.json.uncommitted, true);
+  assert.match(r.json.note, /once every one is staged as it is \(git add src\/a\.js, \.claude\/\)/);
+  assert.doesNotMatch(r.json.note, /\bcommit,|then run it again/, 'it never tells the agent to commit');
   assert.deepEqual(ran(log), ['all', 'all']);
+});
+
+test('a pass on staged changes is recorded for the index tree: the commit or amend made from it needs no new run, and push accepts it', () => {
+  const log = path.join(tmp('zf-log-'), 'ran.log');
+  const root = pushable({ commands: { affectedChecks: [], fullCheck: [{ name: 'all', run: logged(log, 'all') }] }, fullCheckBeforePush: true });
+  write(root, 'src/a.js', '1\n'); git(root, 'add', '-A');
+  const fc = run('checks/full-check.mjs', { cwd: root });
+  assert.equal(fc.code, 0, fc.stdout);
+  assert.match(fc.stdout, /recorded for the uncommitted changes \(tree [0-9a-f]{8}\): the pass counts for the commit made from the staged changes as they are/);
+  assert.doesNotMatch(fc.stdout, /commit, then run it again/);
+  const stamp = JSON.parse(fs.readFileSync(path.join(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'zero-friction', 'full-check.json'), 'utf8'))['DEV-9'];
+  assert.equal(stamp.tree, git(root, 'write-tree')); assert.equal(stamp.uncommitted, true); assert.equal(typeof stamp.report.all.ms, 'number');
+  const st = run('checks/full-check.mjs', { args: ['status'], cwd: root });
+  assert.equal(st.code, 0); assert.match(st.stdout, /passed on the uncommitted changes/);
+  assert.equal(run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root }).code, 1, 'push sends HEAD, which lacks the staged change');
+  assert.match(run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root }).json.problems.join(' '), /passed on the uncommitted changes/);
+  git(root, 'commit', '-qm', 'work');
+  assert.match(run('checks/full-check.mjs', { cwd: root }).stdout, /Already passed on this tree/);
+  const push = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
+  assert.equal(push.code, 0, JSON.stringify(push.json));
+  write(root, 'src/a.js', '2\n'); git(root, 'add', '-A'); assert.equal(run('checks/full-check.mjs', { cwd: root }).code, 0);
+  git(root, 'commit', '-q', '--amend', '-m', 'work');
+  assert.equal(run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root }).code, 0, 'the amend has the pass');
+  assert.deepEqual(ran(log), ['all', 'all'], 'one run per tree');
 });

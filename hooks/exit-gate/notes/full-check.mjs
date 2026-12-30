@@ -11,6 +11,8 @@ import { carriesOver, readsWholeRepo } from '../../../scripts/lib/unchecked.mjs'
 import { listDeliveries } from '../../../scripts/lib/delivery.mjs';
 import { fullCheckItems, fullCheckStatus, startPassed, workingChanges, untrackedFiles, untrackedNote } from '../../../scripts/checks/full-check.mjs';
 import { GO_ON } from '../closing.mjs';
+import { loadConfig } from '../../../scripts/lib/config.mjs';
+import { pushVerification } from '../../../scripts/delivery/push.mjs';
 
 export function fullCheckNote({ agentId, root, config, gateBase, key, stop }) {
   if (agentId || !fullCheckItems(config).length) return;
@@ -28,9 +30,12 @@ export function fullCheckNote({ agentId, root, config, gateBase, key, stop }) {
   const mine = zList(tryGit(['diff', '-z', '--name-only', gateBase, 'HEAD'], root));
   const runs = fullCheckItems(config).map((x) => x.run);
   if (mine.length && mine.every((f) => carriesOver(config, f, runs)) && !runs.some(readsWholeRepo) && startPassed(root, config, gateBase)) return;
+  // Only when the push would ask for the full check: with a PR pipeline and a change the affected checks cover, the
+  // exit gate's own checks are what the push needs.
+  try { if (!pushVerification(root, config, loadConfig(root).layers).full) return; } catch {}
   let s;
   try { s = fullCheckStatus(root, config); } catch { return; }
   // Once per session and branch: a test-first commit and its implementation are two trees of the same work.
   if (s.stamped || bumpCounter('full-check-note', `${key}-${s.branch}`) > 1) return;
-  stop(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\n${untracked ? `The ${untracked}; full-check.mjs records a pass only on a tree with none.\n\n` : ''}Before your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name: it needs nothing from the person, so run it now rather than listing it as left; only when it cannot run here, the report says why. ${GO_ON}`);
+  stop(`Everything is committed, but the full check (commands.fullCheck) has not passed on this tree (this note shows once per branch and session):\n\n${untracked ? `The ${untracked}; a pass covers them only once they are staged.\n\n` : ''}Before your report says the work is done, ready, pushed or has nothing pending, run \`node "${PLUGIN}/scripts/checks/full-check.mjs"\` and report each item by name: it needs nothing from the person, so run it now rather than listing it as left; only when it cannot run here, the report says why. ${GO_ON}`);
 }

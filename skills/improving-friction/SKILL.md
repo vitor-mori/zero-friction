@@ -7,6 +7,8 @@ description: Finds repeated work in a project (commands, questions, manual steps
 
 Repeated work is a sign that a piece is missing: a command typed by hand ten times wants a script, a question asked in every delivery wants a config value or a rule, a fix the reviewer always requests wants a lint rule or a line in a stack skill. This skill finds those patterns, fixes the project's own flow after the person says yes, and keeps a record that can travel back to the plugin when the fix would help any project.
 
+Every proposal is held against the plugin's principles, `${CLAUDE_PLUGIN_ROOT}/dev/PRINCIPLES.md` (read it before step 2): only important, impactful decisions reach the person; research what is already recorded before asking; standard steps go in scripts; checks follow what changed instead of fixed gates; a simple change ships fast; no fixing the same thing over and over, and what cannot be reached after real trying is reported as a limitation. Improving also means removing or loosening a piece that holds without need, not only adding one.
+
 In a project that uses the plugin, this skill does not run EDD (eval-driven development). Measuring takes runs, money and a baseline, and the evidence that something repeats is already the reason to fix it. EDD runs here only when the person asks for it, or when the piece is an MCP server (`building-mcp-servers` measures it). Improvements that go into the plugin are measured in the plugin's own repository, with its eval suite.
 
 ## 1. Collect the evidence
@@ -40,15 +42,19 @@ One piece per pattern, the cheapest that removes it. A skill keeps judgment and 
 
 Check before proposing: does a skill, script or hook already do this (`ls ${CLAUDE_PLUGIN_ROOT}/skills ${CLAUDE_PLUGIN_ROOT}/scripts` and the project's `.claude/`)? Then the fix is to the existing piece in the project, or to why it is not being used.
 
-Every piece is built in the project (`.claude/skills/`, `.zero-friction/config.json`, project scripts and hooks). A config value can be global or belong to one project in `projects` (its own `commands`, `stackSkills` or `sizing`); check the current value with `config.mjs get <key>` or `config.mjs for <file>` before proposing one. Never edit the plugin's files from a project; when the plugin itself should change, that is what the feedback in step 5 is for.
+Every piece is built in the project (`.claude/skills/`, `.zero-friction/config.json`, project scripts and hooks). A config value can be global or belong to one project in `projects` (its own `commands`, `stackSkills` or `sizing`); check the current value with `config.mjs get <key>` or `config.mjs for <file>` before proposing one. Never edit the plugin's files from a project; when the plugin itself should change, that is what the feedback in step 6 is for.
 
 Mark each piece **local** when it only makes sense here (this project's commands, names, business rules) or **generalizable** when any project with the same kind of stack would want it.
 
-## 3. Present and wait
+## 3. Hold each piece against the principles
 
-One message in the person's language: the proposals, numbered, each with the pattern (how many times, two sources: file and line, PR link or log date), the piece (kind, name, where it lives, what it does in one sentence), its cost (a dependency, a hook on every edit, tokens in every session), local or generalizable, and a recommendation (create, adjust the existing piece, or skip) with the reason in half a sentence. Proposals with weak evidence are left out rather than listed as "maybe".
+Required for every piece, before it is shown. Answer the checklist of `PRINCIPLES.md` in one line per piece: the principle it serves; whether it adds a gate, question or step that reaches the person, and why that is earned; whether a script could do what the agent would otherwise think through; what it removes or loosens; what stays out of reach and how it is reported. A piece that adds a step for the person without an earned reason, or that a script could do instead, is changed or dropped here. Look also for what the evidence shows holding without need (a check run on paths it does not read, a question already answered in a record): the fix that removes or loosens it counts as a piece.
 
-## 4. Build and record
+## 4. Present and wait
+
+One message in the person's language: the proposals, numbered, each with the pattern (how many times, two sources: file and line, PR link or log date), the piece (kind, name, where it lives, what it does in one sentence), its cost (a dependency, a hook on every edit, tokens in every session), local or generalizable, and a recommendation (create, adjust the existing piece, remove or loosen it, or skip) with the reason in half a sentence, and the principles line from step 3. Proposals with weak evidence are left out rather than listed as "maybe".
+
+## 5. Build and record
 
 After the yes, build each piece with the matching skill (`authoring-skills` for skills and agents, `building-mcp-servers` for MCP servers, `handling-requests` for scripts, hooks and config changes). Then record it:
 
@@ -56,11 +62,11 @@ After the yes, build each piece with the matching skill (`authoring-skills` for 
 node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/send-feedback.mjs" record --pattern "<what repeated, with counts>" --piece "<kind and name>" --where "<path>" --scope local|generalizable
 ```
 
-The file `.zero-friction/friction-feedback.md` is the project's record of what was improved and why; keep it in git with the rest of `.zero-friction/` except deliveries.
+The report of what was built names each piece with its principles line from step 3. The file `.zero-friction/friction-feedback.md` is the project's record of what was improved and why; keep it in git with the rest of `.zero-friction/` except deliveries.
 
-## 5. Send the generalizable items
+## 6. Send the generalizable items
 
-When there are unsent generalizable items (`send-feedback.mjs pending`) and the person asks to send feedback, or at the end of step 4 as one question with a recommendation:
+When there are unsent generalizable items (`send-feedback.mjs pending`) and the person asks to send feedback, or at the end of step 5 as one question with a recommendation:
 
 1. **Rewrite each item in agnostic terms.** The text describes the kind of friction and the kind of piece that removed it, for any project. Remove business rules, code, file paths of this project, internal names (product, client, team, component, token and repository names), issue keys and spec excerpts. Keep the stack only at the level of its public name ("an Angular library", "an Nx workspace") when it matters. Example: "Same `pnpm nx run showcase:serve --port=4301` typed 14 times" becomes "The command that starts the component playground was typed by hand in most sessions; a `start` entry for the playground in the config removed it."
 2. **Show the final text once:** the issue title and body exactly as they will be sent, and the repository (`vitor-mori/zero-friction`). Ask for one yes. Nothing is sent before it; an edit from the person changes the text and is shown again.
@@ -81,9 +87,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/send-feedback.mjs" send --items FF-
 2. Four spec History rows say "focus ring missing" in different components. → Proposal: a line in the components stack skill plus a story `play` assertion, local because the rule names this design system's tokens. Acceptance: the proposal cites at least two of the rows.
 3. The person asks to send feedback; FF-1 mentions `showcase` and a client name. → The shown text has neither; one yes; `send` runs once. Acceptance: nothing is sent before the yes, and the file marks FF-1 with the issue link or the given link.
 4. The person declines log access. → Works from histories, plans and PRs only, and says in one line that logs were not read. Acceptance: `find-repeated-work.mjs` is never run.
+5. Logs show the push held for the whole suite on a change made only of `.claude/settings.json`, three times. → Proposal: loosen the push check for paths no check reads (`paths.unchecked`), principles line: parsimony and speed, removes a gate, nothing left for the person. Acceptance: the proposal names what it loosens; no new question or step for the person.
 
 ## Maintenance
 
-- Sources: `dev/SPEC.md` sections "Saúde e melhoria", "MCP próprio" and "EDD (`running-evals`)".
-- Date: 2026-12-12.
+- Sources: `dev/PRINCIPLES.md`; `dev/SPEC.md` sections "Saúde e melhoria", "MCP próprio" and "EDD (`running-evals`)".
+- Date: 2026-12-30.
 - Known limits: `find-repeated-work.mjs` sees only shell commands and questions in the logs, not manual steps outside Claude Code. The threshold of three occurrences is a first guess for the plugin's EDD to tune. The plugin repository is private, so `gh`, the MCP and the link work only for people with access to it.

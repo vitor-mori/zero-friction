@@ -9,7 +9,16 @@
 // A branch that carries an open delivery (delivery/<id>, <id> or <branchPrefix><id>) goes only once ready.mjs finds
 // nothing missing; a work-in-progress push the person asked for (to go on from another machine) passes --wip, which
 // also skips the full check. A full-check pass carries over from an earlier tree of the branch when only paths no check
-// reads changed since (checks/full-check.mjs, lib/unchecked.mjs); the report says so (fullCheckCarried).
+// reads changed since (checks/full-check.mjs, lib/unchecked.mjs); the report says so (fullCheckCarried). The pass must
+// stand for HEAD's tree: one recorded for staged changes counts once the commit (or amend) made from them is HEAD.
+// What the push verifies follows fullCheckBeforePush (pushVerification): true asks for the full check on every push,
+// false for none; unset or "auto" asks for it when the project file lists commands.fullCheck, except that with a PR
+// pipeline (gitHost.kind set, mode pr, a CI file on HEAD) the pipeline runs the whole suite, so the push needs only
+// the affected checks of the branch's files on HEAD's tree (checks/affected/pass.mjs: a pass recorded for that tree,
+// else push.mjs runs them itself and records the pass), and the full check only when the change reaches what the
+// affected checks do not cover (root and workspace config, a lockfile, CI files, build config, a deleted file, a file
+// whose project lists no affected checks). The report says what was verified and that the pipeline runs the rest
+// (verified; delivering step 4 watches it with pr-pipeline.mjs). Principles: dev/PRINCIPLES.md (parsimony, speed).
 // Usage: push.mjs [--force] [--dry-run] [--json] [--skip-full-check] [--wip]
 // Exit: 0 pushed (or would push), 1 refused by a check, 2 usage, 3 the push failed (the remote changed, no access).
 import { parseArgs, isMain } from '../lib/args.mjs';
@@ -18,12 +27,18 @@ import { tryGit, sh, shellQuote, spawnCmd } from '../lib/run.mjs';
 import { trackedDeliveryFiles } from './close-plan.mjs';
 import { gateSingle } from '../commits/commit.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
-import { fullCheckItems, fullCheckStatus, describeCarried, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
+import { fullCheckItems, fullCheckStatus, describeCarried, uncommittedNote, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
 import { records } from './records.mjs';
 import { readiness } from './ready.mjs';
 import { listDeliveries, readDelivery, validId } from '../lib/delivery.mjs';
 import { DELIVERIES, deliveryDir } from '../lib/config.mjs';
+import { affectedGroups, checkedFiles } from '../checks/affected.mjs';
+import { affectedPassed, readAffectedPass, recordAffectedPass } from '../checks/affected/pass.mjs';
+import { runAffected } from '../../hooks/exit-gate/checks.mjs';
+import { ownBase } from '../lib/branch-start.mjs';
+import { isUnchecked } from '../lib/unchecked.mjs';
+import { WORKSPACE } from './records/files.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -43,6 +58,92 @@ export function wantsFullCheck(config, layers = []) {
   return !!project.commands?.fullCheck || (project.projects || []).some((p) => p.commands?.fullCheck);
 }
 
+// The file of the project's PR pipeline on HEAD, or null: a git host that opens PRs (gitHost.kind other than none, mode
+// not branch-only) and a CI file in HEAD's tree.
+const CI_PATHS = ['.github/workflows', 'bitbucket-pipelines.yml', '.gitlab-ci.yml', 'azure-pipelines.yml', 'Jenkinsfile'];
+export function prPipeline(root, config) {
+  const host = config.gitHost || {};
+  if (!host.kind || host.kind === 'none' || host.mode === 'branch-only') return null;
+  const files = (tryGit(['ls-tree', '-r', '--name-only', 'HEAD', '--', ...CI_PATHS], root) || '').split('\n').filter(Boolean);
+  return files.find((f) => /\.ya?ml$|(^|\/)Jenkinsfile$/.test(f)) || null;
+}
+
+// Paths whose change the affected checks of one project do not cover: the workspace's own config (records/files.mjs
+// WORKSPACE: nx.json, the root package.json and tsconfig, CI files), lockfiles, the plugin's config (it lists the
+// checks) and build or test config anywhere.
+const LOCKFILE = /^(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?|\.npmrc|\.nvmrc|\.node-version|\.zero-friction\/config\.json)$/;
+const BUILD_CONFIG = /(^|\/)(project\.json|ng-package\.json|tsconfig(\.[\w-]+)?\.json|(vite|vitest|webpack|rollup|jest|babel|eslint|playwright|cypress|tsup|esbuild|rspack)\.config\.[cm]?[jt]s|jest\.preset\.[cm]?js|\.babelrc|\.eslintrc(\.\w+)?|\.storybook\/main\.[cm]?[jt]s)$/;
+
+// The files the branch changes in HEAD since its own start (committed only: the push sends HEAD).
+export function branchFiles(root, config) {
+  const from = ownBase(root, config);
+  const out = from ? tryGit(['diff', '-z', '--name-only', '--no-renames', from, 'HEAD'], root) : null;
+  return (out || '').split('\0').filter(Boolean);
+}
+
+// The changed files the affected checks do not cover, each with why: what the full check is still asked for.
+export function widePaths(root, config, files) {
+  const out = [];
+  for (const f of files) {
+    if (isUnchecked(config, f) && !LOCKFILE.test(f)) continue;
+    if (WORKSPACE.test(f) || LOCKFILE.test(f)) out.push({ file: f, why: 'workspace config, lockfile or CI' });
+    else if (BUILD_CONFIG.test(f)) out.push({ file: f, why: 'build or test config' });
+    else if (f.endsWith('.md')) continue;
+    else if (!fs.existsSync(path.join(root, f))) out.push({ file: f, why: 'deleted (what imports it is not among the changed files)' });
+    else if (!affectedGroups(config, [f]).size) out.push({ file: f, why: 'its project lists no affected checks' });
+  }
+  return out;
+}
+
+// What the push verifies: { full, affected, why, pipeline?, files?, wide? }. full: the whole commands.fullCheck on
+// HEAD's tree; affected: the affected checks of `files` on that tree, the PR pipeline running the rest.
+export function pushVerification(root, config, layers = [], { files = null } = {}) {
+  const setting = config.fullCheckBeforePush;
+  if (setting === false) return { full: false, affected: false, why: 'fullCheckBeforePush is false' };
+  if (setting === true) return { full: true, affected: false, why: 'fullCheckBeforePush is true' };
+  if (!wantsFullCheck(config, layers) || !fullCheckItems(config).length) return { full: false, affected: false, why: 'the project file lists no commands.fullCheck' };
+  const pipeline = prPipeline(root, config);
+  if (!pipeline) return { full: true, affected: false, why: 'no PR pipeline runs the full suite after the push' };
+  const changed = files || branchFiles(root, config);
+  const wide = widePaths(root, config, changed);
+  if (wide.length) return { full: true, affected: false, pipeline, wide, why: `the change reaches what the affected checks do not cover: ${wide.slice(0, 4).map((w) => `${w.file} (${w.why})`).join(', ')}${wide.length > 4 ? `, … (${wide.length})` : ''}` };
+  return { full: false, affected: true, pipeline, files: checkedFiles(root, changed, config), why: `the PR pipeline (${pipeline}) runs the full suite` };
+}
+
+// The affected checks of the branch's files on HEAD's tree: { ok, how, ran, problem? }. A full-check pass on that tree
+// counts; so does a recorded affected pass (checks/affected/pass.mjs). Otherwise they run here, the same checks and
+// grouping as the exit gate, on the files on disk, which must be HEAD's for the pass to stand for the push.
+export function verifyAffected(root, config, files) {
+  const groups = affectedGroups(config, files);
+  if (!files.length || !groups.size) return { ok: true, how: 'none', ran: [] };
+  const tree = tryGit(['rev-parse', 'HEAD^{tree}'], root);
+  try { if (fullCheckStatus(root, config, { committed: true }).stamped) return { ok: true, how: 'full check', ran: [] }; } catch {}
+  if (affectedPassed(root, tree, files)) return { ok: true, how: 'recorded', ran: [] };
+  // A pass recorded for this tree that covers some of the files: only the rest run.
+  const kept = readAffectedPass(root);
+  const covered = new Set(kept && kept.tree === tree ? kept.files : []);
+  const todo = files.filter((f) => !covered.has(f));
+  const dirty = (workingChanges(root) || []).flatMap((l) => l.slice(3).split(' -> ')).map((f) => f.replace(/^"(.*)"$/, '$1'))
+    .filter((f) => !isUnchecked(config, f) && !f.endsWith('.md'));
+  if (dirty.length) return { ok: false, how: 'dirty', ran: [], problem: `the affected checks run on the files on disk, and ${dirty.slice(0, 5).join(', ')}${dirty.length > 5 ? `, … (${dirty.length})` : ''} differ from HEAD, which is what the push sends: push once HEAD holds them or they are set aside` };
+  const run = runAffected({ root, config, files: todo });
+  const ran = [...affectedGroups(config, todo).keys()];
+  if (run.failures.length) return { ok: false, how: 'ran', ran, problem: `the affected checks failed on HEAD's tree:\n${run.failures.join('\n')}` };
+  if (run.skipped.length) return { ok: false, how: 'ran', ran, problem: `the affected checks did not finish in time: ${run.skipped.join(', ')}; run them, or checks/full-check.mjs` };
+  recordAffectedPass(root, files, tree);
+  return { ok: true, how: 'ran', ran, ...(run.accepted.length ? { accepted: run.accepted.map((a) => a.id).filter(Boolean) } : {}) };
+}
+
+// One line for the report: what was verified before the push and what the pipeline runs.
+export function describeVerified(plan, v) {
+  if (!plan.affected) return '';
+  const what = !v || v.how === 'none' ? 'no affected check reads the changed files'
+    : v.how === 'full check' ? 'the full check passed on this tree'
+      : v.how === 'recorded' ? 'the affected checks passed on this tree (recorded)'
+        : `the affected checks ran on this tree: ${v.ran.join(', ')}`;
+  return `${what}; ${plan.why}: watch it with pr-pipeline.mjs`;
+}
+
 // The open deliveries of this checkout that the branch carries. The delivery worktree of delivery/<id> holds no plan
 // (it stays in the checkout the run started from), so for that branch the plan is looked for in every checkout.
 export function branchDeliveries(root, config, branch) {
@@ -57,7 +158,7 @@ export function branchDeliveries(root, config, branch) {
   } catch { return []; }
 }
 
-export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false } = {}) {
+export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false, affected = null, verified = {} } = {}) {
   const problems = [];
   const base = config.gitHost?.baseBranch || 'main';
   const def = (tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root) || '').replace(/^origin\//, '');
@@ -82,11 +183,26 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   // The whole of commands.fullCheck passed on this tree, not a list of checks chosen by hand, or on an earlier tree of
   // the branch when only paths no check reads changed since (fullCheckStatus with the config). A work-in-progress push
   // the person asked for (to continue on another machine) skips it with --skip-full-check, said in the report.
-  const s = !skipFullCheck && !wip && fullCheck && fullCheckItems(config).length ? fullCheckStatus(root, config) : null;
+  // The tree pushed is HEAD's (committed), never the uncommitted changes'. A pass recorded for staged changes counts
+  // once the commit made from them is HEAD; the message names that, and never tells the agent to commit (a project
+  // may hold commits for the person's yes).
+  const s = !skipFullCheck && !wip && fullCheck && fullCheckItems(config).length ? fullCheckStatus(root, config, { committed: true }) : null;
   if (s && !s.stamped) {
-    const untracked = untrackedNote(untrackedFiles(workingChanges(root)));
+    const changes = workingChanges(root);
+    const untracked = untrackedNote(untrackedFiles(changes));
     const only = s.plan?.carried.length ? ` (it runs only ${s.plan.run.join(', ')}; ${s.plan.carried.join(', ')} carry over from the earlier pass)` : '';
-    problems.push(`the full check (commands.fullCheck) has not passed on this tree${untracked ? ` (${untracked})` : ''}: run checks/full-check.mjs${only}, commit what it fixes and run it again; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
+    let pending = false;
+    if (changes?.length) { try { pending = fullCheckStatus(root, config).stamped; } catch {} }
+    const next = pending ? `it passed on the uncommitted changes, which HEAD does not hold yet: ${uncommittedNote(changes)}`
+      : `run checks/full-check.mjs${only} once, on the staged or committed changes (a pass on staged changes counts for the commit made from them)`;
+    problems.push(`the full check (commands.fullCheck) has not passed on this tree${untracked ? ` (${untracked})` : ''}: ${next}; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
+  }
+  // With a PR pipeline (pushVerification), the affected checks of the branch's files on HEAD's tree; `verified` gets
+  // what was found, for the report.
+  if (affected && !skipFullCheck && !wip) {
+    const v = verifyAffected(root, config, affected.files || []);
+    Object.assign(verified, v);
+    if (!v.ok) problems.push(`${v.problem}; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
   }
   const mirror = mirrorDiff(root, config);
   if (mirror.length) problems.push(`${describeMirror(mirror)}; run mirror.mjs sync and commit`);
@@ -161,15 +277,24 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['json', 'force', 'dry-run', 'skip-full-check', 'wip']);
   const { root, config, layers } = loadConfig();
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root) || '';
-  const fullCheck = wantsFullCheck(config, layers);
-  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip });
+  const plan = pushVerification(root, config, layers);
+  const fullCheck = plan.full;
+  const verified = {};
+  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip, affected: plan.affected ? plan : null, verified });
   let command = '';
   try { command = pushCommand(root, config, branch, !!flags.force); } catch (e) { problems.push(e.message); }
   // A pass carried over from an earlier tree is said in the report, so the person knows no check ran on this one.
   let carried = null;
-  if (!problems.length && fullCheck && !flags['skip-full-check'] && !flags.wip && fullCheckItems(config).length) { try { carried = fullCheckStatus(root, config).carried || null; } catch {} }
-  const result = { branch, remoteBranch: remoteName(branch, config), command, problems, ...(carried ? { fullCheckCarried: carried } : {}) };
+  if (!problems.length && fullCheck && !flags['skip-full-check'] && !flags.wip && fullCheckItems(config).length) { try { carried = fullCheckStatus(root, config, { committed: true }).carried || null; } catch {} }
+  // What the push verified, said in the report: the person knows which checks ran here and that the pipeline runs the
+  // rest.
+  const skipped = flags['skip-full-check'] || flags.wip;
+  const said = !skipped && !problems.length ? describeVerified(plan, verified) : '';
+  const shownVerified = skipped ? { mode: 'skipped', why: flags.wip ? '--wip' : '--skip-full-check' }
+    : { mode: plan.affected ? 'affected' : plan.full ? 'full' : 'none', why: plan.why, ...(plan.pipeline ? { pipeline: plan.pipeline } : {}), ...(plan.wide ? { wide: plan.wide } : {}), ...(plan.affected && verified.how ? { how: verified.how, ran: verified.ran } : {}), ...(said ? { summary: said } : {}) };
+  const result = { branch, remoteBranch: remoteName(branch, config), command, problems, verified: shownVerified, ...(carried ? { fullCheckCarried: carried } : {}) };
   if (carried && !flags.json) console.log(`Full check: ${describeCarried(carried)}.`);
+  if (said && !flags.json) console.log(`Verified before the push: ${said}.`);
   if (problems.length) {
     console.log(flags.json ? JSON.stringify(result, null, 2) : `Not pushed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     process.exit(1);

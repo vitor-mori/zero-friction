@@ -155,16 +155,18 @@ test('push.mjs holds delivery/<id> in its delivery worktree, whose plan lives in
   assert.deepEqual(branchDeliveries(wt, {}, 'other'), [], 'only a delivery/<id> branch looks in other checkouts');
 });
 
-test('push.mjs and full-check.mjs name the untracked files that keep the full check from being recorded', () => {
+test('push.mjs and full-check.mjs name the untracked files a pass counted and HEAD lacks, without telling the agent to commit', () => {
   const { root } = withOrigin({ commands: { fullCheck: [{ name: 'ok', run: 'node -e "0"' }] }, fullCheckBeforePush: true }, 'DEV-6');
   commit(root, 'a.txt', 'work');
   write(root, 'stray.log', 'x\n');
   const fc = run('checks/full-check.mjs', { cwd: root });
   assert.equal(fc.code, 0);
-  assert.match(fc.stdout, /untracked files stray\.log block the record: commit, ignore or remove them/);
+  assert.match(fc.stdout, /recorded for the uncommitted changes .*once every one is staged as it is \(git add stray\.log\)/);
   const p = run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
   assert.equal(p.code, 1);
-  assert.match(p.json.problems.join(' '), /has not passed on this tree \(untracked files stray\.log block the record/);
+  const text = p.json.problems.join(' ');
+  assert.match(text, /has not passed on this tree \(untracked files stray\.log are not in the commit: stage \(git add\), ignore or remove them\): it passed on the uncommitted changes/);
+  assert.doesNotMatch(text, /commit what it fixes|run it again/);
 });
 
 test('push --force leases on the commit push.mjs itself last pushed, so a commit someone else put on the remote is not overwritten after a fetch', () => {

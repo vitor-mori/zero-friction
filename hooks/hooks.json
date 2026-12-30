@@ -16,7 +16,8 @@
       { "matcher": "StructuredOutput", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600, "statusMessage": "zero-friction: checking the block before its report" }] }
     ],
     "PostToolUse": [
-      { "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120, "statusMessage": "zero-friction: formatting and linting the file" }] }
+      { "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120, "statusMessage": "zero-friction: formatting and linting the file" }] },
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600, "statusMessage": "zero-friction: running the checks for what changed" }] }

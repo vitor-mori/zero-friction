@@ -2,15 +2,18 @@
 // types or methods in a published library are API: the person decides (a split of one package into ai/relay and
 // ai/catalog once made a relay's key lookup public, against the project's own visibility rules). Only what consumers
 // can reach counts: a public method of a class that is itself package-private is not API, and a name a decision record
-// (ADR) or spec already names was decided there (a session once asked about twenty "new public" names: an ADR from the
-// day before had decided five of them, and the rest were methods of package-private classes).
+// (ADR) or a spec from before the branch names in code form on a line about visibility or API, or a delivery plan's
+// `Decided:` line names, was decided there (a session once asked about twenty "new public" names: an ADR from the day
+// before had decided five of them, and the rest were methods of package-private classes; a spec sentence "the relay can
+// send a message and get the key" once counted as deciding Relay, send and get).
 import fs from 'node:fs';
 import path from 'node:path';
-import { tryGit } from '../../lib/run.mjs';
+import { tryGit, changedFiles } from '../../lib/run.mjs';
 import { untrackedOf } from './files.mjs';
 import { findDecided } from '../../docs/decided.mjs';
 
 const JAVA_PUBLIC = /^\s*public\s+(?:(?:static|final|abstract|sealed|non-sealed|default|synchronized)\s+)*(?:(class|interface|record|enum)\s+(\w+)|[\w<>?,.\[\]\s]+?\s+(\w+)\s*\()/;
+const DECIDED_LINE = /^\s*[-*]?\s*\**Decided:/i;
 const TYPE_DECL = /^\s*((?:(?:public|protected|private|static|final|abstract|sealed|non-sealed|strictfp)\s+)*)(class|interface|record|enum|@interface)\s+\w+/;
 
 // Lines (1-based) of a Java source whose declaration consumers can reach: every type around it is public, or an
@@ -86,7 +89,13 @@ export function javaVisibility(ctx, name, g) {
   if (!widened.length) return;
   const names = [...new Set(widened.map((w) => w.name))];
   let hits = [];
-  try { hits = findDecided(ctx.root, names, { config: ctx.config || {}, commits: 0 }).filter((h) => h.kind === 'decision' || h.kind === 'spec'); } catch {}
+  // A delivery plan's "Decided:" line counts as well as an ADR: the person's answer, recorded where the next session
+  // reads it ("Decided: public API of ai/relay ... → OK (Vitor, 2026-12-25)").
+  // An ADR or spec counts only where it names the type or member in code form on a line about visibility or API, and
+  // only when the branch did not add or change it itself (a record the same work wrote is no earlier decision; the
+  // person's answer on this branch goes on the plan's Decided line).
+  const own = changedFiles(ctx.root, null, ctx.start || undefined);
+  try { hits = findDecided(ctx.root, names, { config: ctx.config || {}, commits: 0, max: 400, visibility: true, exclude: own }).filter((h) => h.kind === 'decision' || h.kind === 'spec' || (h.kind === 'delivery' && DECIDED_LINE.test(h.text))); } catch {}
   const where = new Map();
   for (const h of hits) if (!where.has(h.term.toLowerCase())) where.set(h.term.toLowerCase(), `${h.file}:${h.line}`);
   const decided = names.filter((x) => where.has(x.toLowerCase()));

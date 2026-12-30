@@ -10,6 +10,7 @@ import { changedLinesChecks } from '../../scripts/checks/changed-lines.mjs';
 import { agentWrites, markAgentStopped, runningAgentWrites } from '../../scripts/lib/session-work.mjs';
 import { linkedWorktreeOf } from '../../scripts/lib/worktree-paths.mjs';
 import { isUnchecked } from '../../scripts/lib/unchecked.mjs';
+import { storeFile } from '../../scripts/checks/known-failures.mjs';
 
 // The main session stopping while a run-delivery workflow is still running (Stop input's background_tasks, Claude
 // Code 2.1.145 and later).
@@ -72,4 +73,27 @@ export function gateSignature(root, config, files, gateBase, { changed = null, l
     for (const f of changedFiles(root, config.gitHost?.baseBranch || 'main', from).sort()) h.update(`|${f}:${content(f)}`);
   }
   return h.digest('hex');
+}
+
+// What the gate keeps for a pass: the signature alone, or, when the checks failed only with failures the person
+// accepted (checks/known-failures.mjs), the signature with a hash of the records and their earliest end, so the pass
+// stops counting the moment a record ends, changes or is removed.
+export function passMark(root, signature, accepted = []) {
+  if (!accepted.length) return signature;
+  const until = accepted.map((a) => a.expires).filter(Boolean).sort()[0] || '';
+  return { signature, known: knownHash(root), until };
+}
+
+// True when what was kept for the last pass still stands for this signature.
+export function samePass(root, kept, signature, now = Date.now()) {
+  if (typeof kept === 'string') return kept === signature;
+  if (!kept || kept.signature !== signature || kept.known !== knownHash(root)) return false;
+  // A record lasts through its end date (known-failures.mjs reads expires as that day's start: past it, expired).
+  return !kept.until || Date.parse(kept.until) >= now;
+}
+
+function knownHash(root) {
+  let text = '';
+  try { text = fs.readFileSync(storeFile(root), 'utf8'); } catch {}
+  return crypto.createHash('sha1').update(text).digest('hex');
 }

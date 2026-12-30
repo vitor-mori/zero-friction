@@ -118,7 +118,7 @@ test('a committed tree the full check never passed on is named before the work i
   assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'once per branch and session, not again for the next commit');
   const other = run('hooks/exit-gate.mjs', { input: { ...input, session_id: `fc-other-${Date.now()}` } });
   assert.match(other.json?.reason || '', /full check/, 'an untracked scratch file does not hide it');
-  assert.match(other.json?.reason || '', /untracked files scratch\.txt block the record: commit, ignore or remove them/, 'and the note names it, as full-check.mjs counts it');
+  assert.match(other.json?.reason || '', /untracked files scratch\.txt are not in the commit: stage \(git add\), ignore or remove them/, 'and the note names it, as full-check.mjs counts it');
   write(root, 'src/a.js', 'export const a = 2;\n');
   assert.equal(run('hooks/exit-gate.mjs', { input: { ...input, session_id: `fc-tracked-${Date.now()}` } }).json?.reason?.includes('full check (commands.fullCheck) has not passed') ?? false, false, 'a tracked change is work under way: no note');
   git(root, 'checkout', '-q', '--', 'src/a.js');

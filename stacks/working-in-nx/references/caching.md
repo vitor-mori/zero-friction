@@ -103,6 +103,8 @@ Pick one command that matters (for example `npx nx run-many -t build` or `npx nx
 
 `npx nx report` prints the Nx, plugin and OS versions; include it with the numbers so a later comparison is on the same setup. When Nx detects an AI agent it uses the `summary` output style (task counts and failure log paths only); pass `--outputStyle=static` when you need the full logs.
 
+**The plugin's full check reports it per item.** `full-check.mjs` prints each `commands.fullCheck` item's time and Nx's summary lines ("Successfully ran target ...", the cache line above, how many tasks came from the local and the remote cache), also when it passes, in `--json` and in its stamp, so whether the cache helps on the full check is read from the run, not guessed. After a pass, an item `nx run-many -t <targets>` with no projects named runs as `nx affected -t <targets>` from the tree that passed (`fullCheckAffected: false` turns that off). Read 2026-12-30 in the `nx` 24.2.1 package (`dist/src/utils/command-line-utils.js`, the latest on npm that day): `--base` alone takes `base..HEAD` plus the uncommitted and untracked files, `--base` with `--head` takes only `base..head`, and the base is replaced by `git merge-base <base> <head>`, so a base off HEAD's history (a commit an amend replaced) widens the run to the whole branch; the plugin then passes two commit objects made for the two trees. The summary lines and the `[local cache]` and `[remote cache]` marks come from `tasks-runner/life-cycles/` of the same package.
+
 ## Debugging a cache miss
 
 1. Is the target cacheable? `npx nx show project <name>` (add `--web` for the browser view) shows "Cacheable" and where `cache` came from.
