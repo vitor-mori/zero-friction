@@ -2,7 +2,7 @@ import test from 'node:test';
 import { createRequire } from 'node:module';
 const require_ = createRequire(import.meta.url);
 import assert from 'node:assert/strict';
-import { repo, write, run, git, tmp } from './helpers.mjs';
+import { repo, write, run, git, tmp, DATA } from './helpers.mjs';
 
 const CFG = {
   gitHost: { baseBranch: 'main', kind: 'none', mode: 'branch-only' },
@@ -85,10 +85,12 @@ test('records: a spec format kept as reference is named as such, not to be writt
   assert.match(item.why, /kept as reference/);
 });
 
-test('records: the exit gate names the missing ones once, after the checks pass, and only for the session', () => {
+test('records: the exit gate names the missing ones once, after the checks pass, and only for the session', async () => {
+  process.env.CLAUDE_PLUGIN_DATA = DATA;
+  const { recordWrite } = await import('../../scripts/lib/session-work.mjs');
   const root = workspace();
-  write(root, 'libs/hadrons/index.ts', 'export const a = 2;\n');
   const input = { cwd: root, session_id: `rec-${Date.now()}`, hook_event_name: 'Stop' };
+  recordWrite(input.session_id, null, [write(root, 'libs/hadrons/index.ts', 'export const a = 2;\n')]);
   const first = run('hooks/exit-gate.mjs', { input });
   assert.equal(first.json?.decision, 'block', first.stdout + first.stderr);
   assert.match(first.json.reason, /owes records[\s\S]*spec: docs\/specs\/packages\/hadrons\/spec\.md/);

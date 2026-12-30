@@ -147,14 +147,15 @@ export function clientNote(client, root = PLUGIN_ROOT) {
 // gives it 15 seconds, and a part that would start after `budgetMs` is left for the next session start. The sweep and
 // the list of finished worktrees also stop between worktrees once the time is up (one slow removal once ran past the
 // limit), and say so in `skipped`.
-export function worktreeUpkeep(cwd, sessionId, { budgetMs = 8000, steps, started = Date.now() } = {}) {
-  const deadline = started + budgetMs;
+// Without `started`, the budget counts from after the session start record (HEAD and one `git status`).
+export function worktreeUpkeep(cwd, sessionId, { budgetMs = 8000, steps, started } = {}) {
   const res = { swept: [], adopted: [], plugins: { aligned: [], dropped: [] }, finished: [], skipped: [] };
   let loaded;
   try { loaded = loadConfig(cwd); } catch { return res; }
   const { root, configured, config } = loaded;
   if (!configured) return res;
   part('session start record', () => recordSessionStart(root, sessionId));
+  const deadline = (started ?? Date.now()) + budgetMs;
   const list = steps || [
     ['swept', 'sweep', () => sweepWorktrees(root, Date.now(), 6, config, { current: cwd, deadline })],
     ['adopted', 'adopt', () => adoptWorktrees(root, config)],

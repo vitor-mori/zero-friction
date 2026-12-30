@@ -123,7 +123,7 @@ test('exit gate: a turn that ends on a real question is let through and not coun
   assert.match(leave.json.reason, /asks leave for work of your own that the request already covers[\s\S]*not a question[\s\S]*commit, push, PR, merge, a break or a cost is the person's call/);
 });
 
-test('exit gate: the ready note shows once with only the person\'s items, for another session\'s delivery, or while agents run', () => {
+test('exit gate: the ready note shows once with only the person\'s items or while agents run; another session\'s delivery holds no stop', () => {
   const person = repo({ commands: { affectedChecks: [], fullCheck: [] }, files: { unitTests: false } });
   git(person, 'checkout', '-q', '-b', 'd1');
   write(person, '.zero-friction/deliveries/d1/plan.md', `${PLAN('- [x] a (check: x)')}Reviewed: 2999-01-01T00:00:00Z by reviewer\n`);
@@ -138,11 +138,11 @@ test('exit gate: the ready note shows once with only the person\'s items, for an
   write(person, 'docs/note.md', '# n\n\nmore\n');
   assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '');
 
+  // A session that changed nothing here gets no ready note: the delivery is not its work (one line of context only
+  // beside a note that holds the stop anyway).
   const other = delivery();
   input = { cwd: other, session_id: sid('other'), hook_event_name: 'Stop' };
-  assert.match(run('hooks/exit-gate.mjs', { input }).json?.reason || '', /may be another session's work/);
-  write(other, 'docs/note.md', '# n\n\nmore\n');
-  assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'not this session\'s work: once');
+  assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'not this session\'s work: no stop');
 
   s = sid('bg');
   recordWrite(s, null, [path.join(other, 'docs/note.md')]);

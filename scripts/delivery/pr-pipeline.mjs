@@ -30,6 +30,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { client as bitbucketClient, repoOf as bitbucketRepo } from './bitbucket.mjs';
 import { remoteName } from './push.mjs';
+import { nxCloudConnected } from '../checks/cache-flags.mjs';
 
 const FIX_ID = /\bnx(?:-cloud)?\s+apply-locally\s+([A-Za-z0-9_-]{3,64})(?![A-Za-z0-9_-])/;
 const NX_CLOUD_AUTHOR = /nx[\s-]?cloud/i;
@@ -53,10 +54,8 @@ export function selfHealing(comments, { since = '' } = {}) {
   return { available: !!id && !stale, comment: true, id, stale, updated: c.updated || '', ...(id ? { command: `npx nx-cloud apply-locally ${id}` } : {}), ...(id && unverified ? { unverified: true } : {}) };
 }
 
-// Whether nx.json connects the workspace to Nx Cloud (nxCloudId, or the older nxCloudAccessToken).
-export function nxCloudConnected(root) {
-  try { const nx = JSON.parse(fs.readFileSync(path.join(root, 'nx.json'), 'utf8')); return !!(nx.nxCloudId || nx.nxCloudAccessToken); } catch { return false; }
-}
+// Whether nx.json connects the workspace to Nx Cloud (checks/cache-flags.mjs).
+export { nxCloudConnected };
 
 // pending wins while anything still runs (failing ones are listed already, so their logs can be read); then failed.
 export function overall(items) {

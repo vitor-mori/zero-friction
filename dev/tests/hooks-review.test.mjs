@@ -177,12 +177,16 @@ test('the main session stopping while run-delivery runs gets a note, not a block
   assert.equal(done.json?.decision, 'block', 'a finished workflow does not hold the checks back');
 });
 
-test('a Markdown-only change still hears that the open delivery is not ready', () => {
+test('a Markdown-only change still hears that the open delivery is not ready', async () => {
+  process.env.CLAUDE_PLUGIN_DATA = DATA;
+  const { recordWrite } = await import('../../scripts/lib/session-work.mjs');
   const root = project();
   write(root, '.zero-friction/deliveries/X/plan.md', '# X t\n\n- [ ] open item\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'plan');
-  write(root, 'docs/specs/a/b/spec.md', '# spec\n');
-  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: sid('md'), hook_event_name: 'Stop' } });
+  const spec = write(root, 'docs/specs/a/b/spec.md', '# spec\n');
+  const session = sid('md');
+  recordWrite(session, null, [spec]);
+  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop' } });
   assert.match(r.json?.reason || '', /Delivery X is not ready yet/);
 });
 

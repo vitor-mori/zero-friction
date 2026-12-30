@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo, write, run, git, tmp, PLUGIN } from './helpers.mjs';
+import { repo, write, run, git, tmp, PLUGIN, DATA } from './helpers.mjs';
 import { evidenceSettings, themeUrl, themeValue, applyTheme } from '../../scripts/lib/evidence.mjs';
 import { sameThemeWidths } from '../../scripts/evidence/shoot.mjs';
 import { checkEvidence } from '../../scripts/evidence/check.mjs';
@@ -158,7 +158,7 @@ test('close-plan: one row per spec from its own lines; rows that say the same ar
 
 const PLAN = (items, extra = '') => `# editor-visual Editor visual\n\nSpecs: components/select\nReason: pedido\n\n## Blocks\n\n### main\n${items}\n${extra}\n## State (updated at every stop)\n\nSummary: s\nPending decisions: none\nNext step: n\n`;
 
-test('ready: open items, a break without its recorded OK, no review; then ready once done, decided and reviewed', () => {
+test('ready: open items, a break without its recorded OK, no review; then ready once done, decided and reviewed', async () => {
   const root = repo({ commands: { affectedChecks: [], fullCheck: [{ name: 'ok', run: 'node -e "0"' }] }, files: { unitTests: false } });
   git(root, 'checkout', '-q', '-b', 'editor-visual');
   const dir = '.zero-friction/deliveries/editor-visual';
@@ -173,6 +173,8 @@ test('ready: open items, a break without its recorded OK, no review; then ready 
   assert.match(kinds, /review: no final review recorded/);
 
   const gate = { cwd: root, session_id: `ready-${Date.now()}`, hook_event_name: 'Stop' };
+  process.env.CLAUDE_PLUGIN_DATA = DATA;
+  (await import('../../scripts/lib/session-work.mjs')).recordWrite(gate.session_id, null, [path.join(root, 'src/a.js')]);
   const first = run('hooks/exit-gate.mjs', { input: gate });
   assert.match(first.json?.reason || '', /Delivery editor-visual is not ready yet[\s\S]*ready\.mjs" editor-visual/);
   assert.equal(run('hooks/exit-gate.mjs', { input: gate }).stdout, '', 'once per delivery and session');
