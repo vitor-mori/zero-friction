@@ -44,12 +44,15 @@ test('collector: a note that declares its own closing (the implementer\'s commit
   assert.equal(alone.text(), 'Not committed.\n\nThen return your report.');
 });
 
-test('exit gate: records, new units and the delivery note come in one block, in that order', () => {
+test('exit gate: records, new units and the delivery note come in one block, in that order', async () => {
   const root = repo({ commands: { affectedChecks: [] }, files: { unitFolders: false } });
   git(root, 'checkout', '-q', '-b', 'feat');
   write(root, '.zero-friction/deliveries/d1/plan.md', '# d1 T\n\n- [ ] a (check: x)\n\n## State\n\nSummary: s\nPending decisions: none\nNext step: n\n');
-  write(root, 'src/helper/helper.js', 'export function helper() { return 1; }\n');
-  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `one-${Date.now()}`, hook_event_name: 'Stop' } });
+  const helper = write(root, 'src/helper/helper.js', 'export function helper() { return 1; }\n');
+  const session = `one-${process.pid}-${Date.now()}`;
+  process.env.CLAUDE_PLUGIN_DATA = DATA;
+  (await import('../../scripts/lib/session-work.mjs')).recordWrite(session, null, [helper]);
+  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop' } });
   assert.equal(r.json?.decision, 'block');
   const reason = r.json.reason;
   assert.match(reason, /notes for this stop/);
@@ -140,15 +143,18 @@ test('ready: a Files glob that matches nothing claims nothing, "Files" needs its
   assert.ok(r.items.some((i) => i.kind === 'review' && /libs\/other\/o\.js/.test(i.what)), JSON.stringify(r.items));
 });
 
-test('exit gate: an item already named for one delivery of the branch is not named again for another', () => {
+test('exit gate: an item already named for one delivery of the branch is not named again for another', async () => {
   const root = repo({ commands: { affectedChecks: [], fullCheck: ['node -e "process.exit(0)"'] }, files: { unitFolders: false } });
   git(root, 'checkout', '-q', '-b', 'two');
   const d = '.zero-friction/deliveries';
   const plan = (id) => `# ${id}\n\n### main\nFiles: src/**\n\n## State\n\nSummary: s\nPending decisions: none\nNext step: n\n`;
   write(root, `${d}/a/plan.md`, plan('a'));
   write(root, `${d}/b/plan.md`, plan('b'));
-  write(root, 'src/helper/helper.js', 'export function helper() { return 1; }\n');
-  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: `dd-${Date.now()}`, hook_event_name: 'Stop' } });
+  const helper = write(root, 'src/helper/helper.js', 'export function helper() { return 1; }\n');
+  const session = `dd-${process.pid}-${Date.now()}`;
+  process.env.CLAUDE_PLUGIN_DATA = DATA;
+  (await import('../../scripts/lib/session-work.mjs')).recordWrite(session, null, [helper]);
+  const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop' } });
   const reason = r.json?.reason || '';
   assert.match(reason, /Delivery a is not ready/);
   const ready = reason.slice(reason.indexOf('Delivery a is not ready'));

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PostToolUse on Edit/Write/MultiEdit: format and lint only the edited file. On Bash: only after a command let through
-// with ZF_EDIT_REASON, the files it changed.
+// with ZF_EDIT_REASON, the files it changed; and, for any command, the count of flags that turn Nx's cache off
+// (checks/cache-flags.mjs), which adds one line of context once per session from the third.
 import path from 'node:path';
 import fs from 'node:fs';
 import { readInput, tail, out } from '../scripts/lib/hookio.mjs';
@@ -9,6 +10,7 @@ import { matches } from '../scripts/lib/glob.mjs';
 import { shCheck, shellQuote } from '../scripts/lib/run.mjs';
 import { recordWrite } from '../scripts/lib/session-work.mjs';
 import { reasonedFiles } from './write-guard/reason-edits.mjs';
+import { cacheFlagNote } from '../scripts/checks/cache-flags.mjs';
 
 // hooks.json gives this hook 120 seconds; each command gets what is left (a formatter and a linter that each took
 // the full 120 seconds let Claude Code kill the hook with nothing reported).
@@ -18,13 +20,18 @@ const cwd = input.cwd || process.cwd();
 // A shell command let through with its reason (ZF_EDIT_REASON, write-guard/reason-edits.mjs): the files it changed.
 // Any other shell command: nothing to do.
 const reasoned = input.tool_name === 'Bash' ? reasonedFiles(input) : null;
-if (input.tool_name === 'Bash' && !reasoned?.files.length) process.exit(0);
+let cacheNote = null;
+if (input.tool_name === 'Bash') { try { cacheNote = cacheFlagNote(input); } catch {} }
+if (input.tool_name === 'Bash' && !reasoned?.files.length) {
+  if (cacheNote) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: cacheNote } });
+  process.exit(0);
+}
 const targets = reasoned ? reasoned.files.map((f) => path.join(reasoned.root, f)) : input.files.map((f) => path.resolve(cwd, f));
 // One call can write several files (a Codex apply_patch): each one is formatted and linted.
 // The exit gate checks each agent on the files it wrote (session-work.mjs).
 try { recordWrite(input.session_id, input.agent_id, targets); } catch {}
 const failures = [];
-const notes = [];
+const notes = cacheNote ? [cacheNote] : [];
 if (reasoned?.more) notes.push(`The command changed ${reasoned.files.length + reasoned.more} files; ${reasoned.files.length} were formatted and linted here: run the project's lint on the other ${reasoned.more}.`);
 for (const file of targets) failures.push(...lintOne(file));
 if (failures.length) {

@@ -200,7 +200,11 @@ export function unlisted(config, files, plan, specs = []) {
   return out;
 }
 
-export function readiness(root, config, id, { dir = deliveryDir(root, id), since = null } = {}) {
+// `scope` (a set of paths), when given, narrows the items that come from the branch's files (records, Java visibility
+// among them, new files without a folder or test, specs and decision records the plan does not list) to those paths:
+// the exit gate passes what the session changed when the session only touched one of the delivery's files, so a small
+// fix there is not charged with what other sessions left in the same branch commit.
+export function readiness(root, config, id, { dir = deliveryDir(root, id), since = null, scope = null } = {}) {
   const planFile = path.join(dir, 'plan.md');
   if (!fs.existsSync(planFile)) throw new Error(`No delivery ${id} at ${dir}`);
   const plan = fs.readFileSync(planFile, 'utf8');
@@ -219,7 +223,8 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
   const start = ownBase(root, config);
   const branch = changedFiles(root, null, start || undefined).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
   const files = deliveryFiles(root, dir, { branch, since });
-  const only = new Set(files);
+  const own = scope ? files.filter((f) => scope.has(f)) : files;
+  const only = new Set(own);
   // A change made only of paths no check reads (agent tooling: settings, instructions, skills) needs a quick look, not
   // the reviewer's full round, and an edit to one of them after the review does not ask for another (lib/unchecked.mjs).
   // The branch changed, but nothing of this delivery: no review is owed for it (another delivery's files are that one's).
@@ -236,11 +241,11 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
     });
     if (later.length) add('check', 'review', `${later.length} file(s) changed after the review of ${rev.text.split(' ')[0]}: ${later.slice(0, 3).join(', ')}${later.length > 3 ? ', …' : ''}`, 'when more than records changed, review again what changed since (reviewing, the same lenses), fix its blockers, then ready.mjs reviewed');
   }
-  try { if (files.length) for (const r of records(root, config, { only }).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
+  try { if (own.length) for (const r of records(root, config, { only }).items.filter((x) => x.status === 'missing')) add('missing', 'record', `${r.kind}: ${r.file}`, r.why); } catch {}
   // The specs and decision records the change edits are named in the plan, so the History rows, the review and the
   // next session see them (a plan once left out an ADR and a spec the work changed, and went stale).
-  for (const u of unlisted(config, files, plan, d.specs)) add('missing', 'plan', u.what, u.fix);
-  try { if (files.length) for (const u of newUnits(root, config, { only }).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
+  for (const u of unlisted(config, own, plan, d.specs)) add('missing', 'plan', u.what, u.fix);
+  try { if (own.length) for (const u of newUnits(root, config, { only }).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
   const settings = evidenceSettings(config);
   const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
   // The evidence sits beside the plan (or under paths.evidence of the plan's checkout), also when this runs in the

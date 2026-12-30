@@ -2,6 +2,7 @@
 // wrote with the edit tools. On a branch with no recorded start (an issue branch such as DEV-1006, made by hand), the
 // gate otherwise counted everything since the merge-base with the default branch, 22 projects that this session never
 // touched; and several agents in one checkout each got blocked by the others' files.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tryGit } from './run.mjs';
@@ -10,14 +11,57 @@ import { readState, writeState, stateFile, stateDir, keyHash, pathKey } from './
 const RUNNING_FOR_MS = 30 * 60e3; // an agent that wrote nothing for this long is not counted as running
 const sid = (s) => s || 'nosession';
 
-// Called at session start: keeps the first HEAD this session saw (a resume keeps the record of the start).
+const MAX_DIRTY = 5000;
+
+// The working tree as `git status` shows it, in one call: the changed and untracked paths with their modification
+// time (null for a deleted one), and a fingerprint of the whole (the status lines and those times). Null outside git.
+// Shell work (nx g, a codemod, git apply) writes no edit-tool record, but changes the fingerprint.
+export function workingTree(root) {
+  const out = tryGit(['status', '--porcelain=v2', '-z', '--untracked-files=all'], root);
+  if (out === null) return null;
+  const entries = out.split('\0');
+  const dirty = {};
+  let n = 0;
+  for (let i = 0; i < entries.length && n < MAX_DIRTY; i++) {
+    const e = entries[i];
+    let p = null;
+    if (e.startsWith('? ')) p = e.slice(2);
+    else if (e.startsWith('1 ')) p = e.split(' ').slice(8).join(' ');
+    else if (e.startsWith('2 ')) { p = e.split(' ').slice(9).join(' '); i++; }
+    else if (e.startsWith('u ')) p = e.split(' ').slice(10).join(' ');
+    if (!p) continue;
+    let m = null;
+    try { m = fs.statSync(path.join(root, p)).mtimeMs; } catch {}
+    dirty[p] = m;
+    n++;
+  }
+  const fp = crypto.createHash('sha1').update(out).update(JSON.stringify(dirty)).digest('hex');
+  return { fp, dirty };
+}
+
+// Called at session start: keeps the first HEAD this session saw and the working tree then (a resume keeps the record
+// of the start).
 export function recordSessionStart(root, sessionId) {
   if (!sessionId || readState('session-start', sid(sessionId))) return null;
   const head = tryGit(['rev-parse', 'HEAD'], root);
   if (!head) return null;
-  const rec = { head, root: path.resolve(root), at: new Date().toISOString() };
+  const tree = workingTree(root);
+  const rec = { head, root: path.resolve(root), at: new Date().toISOString(), ...(tree ? { tree: tree.fp, dirty: tree.dirty } : {}) };
   writeState('session-start', sid(sessionId), rec);
   return rec;
+}
+
+// Of `files` (relative to root), those the session changed: a path that was already changed or untracked at the
+// session's start and still has the same modification time (or is still gone) is left out.
+export function sinceStart(root, sessionId, files) {
+  const rec = readState('session-start', sid(sessionId));
+  if (!rec?.dirty || pathKey(rec.root || '') !== pathKey(root)) return files;
+  return files.filter((f) => {
+    if (!Object.prototype.hasOwnProperty.call(rec.dirty, f)) return true;
+    let m = null;
+    try { m = fs.statSync(path.join(root, f)).mtimeMs; } catch {}
+    return m !== rec.dirty[f];
+  });
 }
 
 const isAncestor = (root, a, b) => tryGit(['merge-base', '--is-ancestor', a, b], root) !== null;

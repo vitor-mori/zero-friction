@@ -56,9 +56,10 @@ export function records(root, config, { base, only } = {}) {
   for (const f of code) {
     const c = configFor(config, f, matches, root);
     const name = c.project?.name || '(workspace)';
-    if (!byProject.has(name)) byProject.set(name, { project: c.project, files: [], specs: new Set() });
+    if (!byProject.has(name)) byProject.set(name, { project: c.project, files: [], specs: new Set(), specsOf: new Map() });
     const g = byProject.get(name);
     g.files.push(f);
+    g.specsOf.set(f, (c.specs || []).map((s) => s.spec));
     for (const s of c.specs || []) g.specs.add(s.spec);
   }
   let commits = null;
@@ -74,8 +75,8 @@ export function records(root, config, { base, only } = {}) {
 
   bufferSummaries(ctx);
   for (const [name, g] of byProject) {
-    const { names, specs } = subjectSpecs(ctx, g);
-    specHistory(ctx, name, g, specs);
+    const { names, specs, covers } = subjectSpecs(ctx, g);
+    specHistory(ctx, name, g, specs, covers);
     specCoverage(ctx, name, g, specs);
     otherFormats(ctx, name, g, names);
     libraryRecords(ctx, name, g);

@@ -64,7 +64,7 @@ const changed = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBas
 const files = gateFiles({ input, root, changed, beforeReport, config });
 // The PreToolUse run before an implementer's report passed on this very tree: its stop does not run the checks again.
 if (agentId && !beforeReport && readState('report-gate-passed', key, '') === treeHash(root)) process.exit(0);
-const ctx = { input, cwd, root, config, agentId, key, gateBase, files, stop: notes.add };
+const ctx = { input, cwd, root, config, agentId, key, gateBase, changed, files, stop: notes.add, context: notes.context };
 
 // The stop goes through. Before an implementer's report, the tree that passed is kept, so its stop does not run the
 // checks a second time.
