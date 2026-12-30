@@ -10,8 +10,18 @@ import { samePath, normPath as norm } from './worktree-paths.mjs';
 
 export { samePath };
 
+const versionParts = (v) => String(v || '').replace(/^v/, '').split(/[.+-]/).slice(0, 3).map((n) => Number.parseInt(n, 10) || 0);
+// -1, 0 or 1, by major, minor and patch.
+export function compareVersions(a, b) {
+  const x = versionParts(a); const y = versionParts(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
+
+// Claude Code's plugins folder: CLAUDE_CODE_PLUGIN_CACHE_DIR, else plugins/ in CLAUDE_CONFIG_DIR, else ~/.claude/plugins
+// (Claude Code 2.1.358 writes there with CLAUDE_CONFIG_DIR set, tested 2026-12-30).
 export function pluginsRoot(env = process.env) {
-  return env.CLAUDE_CODE_PLUGIN_CACHE_DIR || path.join(os.homedir(), '.claude', 'plugins');
+  return env.CLAUDE_CODE_PLUGIN_CACHE_DIR || path.join(env.CLAUDE_CONFIG_DIR ? path.resolve(env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), '.claude'), 'plugins');
 }
 
 export function readInstalled(root = pluginsRoot()) {
@@ -23,6 +33,9 @@ export function readInstalled(root = pluginsRoot()) {
 export function canonicalPath(p) {
   try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
 }
+
+// True when `id` is one of `ids` (a full id or the plugin's name), or `ids` is empty.
+function wanted(id, ids) { return !ids.length || ids.some((x) => id === x || id.split('@')[0] === x); }
 
 function records(entry) { return Array.isArray(entry) ? entry : entry && typeof entry === 'object' ? [entry] : []; }
 
@@ -57,7 +70,7 @@ function claudeUpdate(id, scope, cwd) {
 export function updateFromMain(root, { ids = [], installed = readInstalled(), run = claudeUpdate, platform = process.platform } = {}) {
   const out = [];
   for (const [id, entry] of Object.entries(installed?.plugins || {})) {
-    if (ids.length && !ids.some((x) => id === x || id.split('@')[0] === x)) continue;
+    if (!wanted(id, ids)) continue;
     for (const scope of ['project', 'local']) {
       if (!records(entry).some((r) => r.scope === scope && samePath(r.projectPath, root, platform))) continue;
       out.push({ id, scope, ...run(id, scope, root) });
@@ -66,7 +79,7 @@ export function updateFromMain(root, { ids = [], installed = readInstalled(), ru
   return out;
 }
 
-const installedFile = () => path.join(pluginsRoot(), 'installed_plugins.json');
+export const installedFile = (env = process.env) => path.join(pluginsRoot(env), 'installed_plugins.json');
 
 // A lock beside the record (run.mjs mkdirLock), so worktrees created at the same time (a workflow starting several
 // implementers) do not read the record together and each write back without the others' change. The wait is short
@@ -171,10 +184,11 @@ export function dropInstalls(wt, { file = installedFile(), platform = process.pl
 // answer "already at the latest version" (it compares with the newest install anywhere) and leave the worktree's
 // record behind, and an update in the main checkout never reaches the worktrees. Only records whose main copy is still
 // on disk are copied. Returns [{ wt, id, scope, from, to }] for each record added or changed.
-export function alignInstalls(root, wts, { file = installedFile(), platform = process.platform, now = new Date() } = {}) {
+export function alignInstalls(root, wts, { file = installedFile(), platform = process.platform, now = new Date(), ids = [] } = {}) {
   const changed = [];
   editInstalled(file, (data) => {
     for (const [id, entry] of Object.entries(data.plugins || {})) {
+      if (!wanted(id, ids)) continue;
       let list = records(entry);
       for (const scope of ['project', 'local']) {
         // The record spelled like the folder on disk wins over a duplicate in another letter case.
@@ -201,11 +215,12 @@ export function alignInstalls(root, wts, { file = installedFile(), platform = pr
 // Drops project and local records of folders that no longer exist inside `dirs` (the worktree folders), left by a
 // worktree removed or moved before the plugin cleaned up after itself. Folders elsewhere are never touched: a record
 // for a path that is not there may be a drive not mounted now. Returns [{ id, path }].
-export function dropStaleInstalls(dirs, { file = installedFile(), platform = process.platform, exists = fs.existsSync } = {}) {
+export function dropStaleInstalls(dirs, { file = installedFile(), platform = process.platform, exists = fs.existsSync, ids = [] } = {}) {
   const dropped = [];
   const inside = (p) => dirs.some((d) => norm(p, platform).startsWith(norm(d, platform) + '/'));
   editInstalled(file, (data) => {
     for (const [id, entry] of Object.entries(data.plugins || {})) {
+      if (!wanted(id, ids)) continue;
       const list = records(entry);
       const keep = list.filter((r) => {
         const stale = (r.scope === 'project' || r.scope === 'local') && r.projectPath && inside(r.projectPath) && !exists(r.projectPath);
@@ -243,4 +258,19 @@ export function dropMisspelledInstalls(folders, { file = installedFile(), platfo
     return dropped.length > 0;
   });
   return dropped;
+}
+
+// Points the `scope` record of `id` for the folder `projectPath` at `source`'s copy on disk (its installPath, version
+// and commit), keeping that record's folder and install time. For a record the CLI cannot update: `claude plugin
+// update` from a worktree answers for the main checkout's record. Returns true when the record was rewritten.
+export function adoptRecord(id, scope, projectPath, source, { file = installedFile(), platform = process.platform, now = new Date() } = {}) {
+  return editInstalled(file, (data) => {
+    const entry = data.plugins?.[id];
+    const list = records(entry);
+    const i = list.findIndex((r) => r.scope === scope && samePath(r.projectPath, projectPath, platform));
+    if (i < 0 || (list[i].version === source.version && list[i].installPath === source.installPath)) return false;
+    const rec = { ...source, scope, projectPath: list[i].projectPath, installedAt: list[i].installedAt || now.toISOString(), lastUpdated: now.toISOString() };
+    data.plugins[id] = Array.isArray(entry) ? list.map((r, j) => (j === i ? rec : r)) : rec;
+    return true;
+  });
 }
