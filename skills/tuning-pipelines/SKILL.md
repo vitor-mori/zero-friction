@@ -25,6 +25,7 @@ When there are no runs to read (no access, a new pipeline) or the person says no
 
 Pick from this ladder only the steps whose stage is expensive in the table:
 
+0. **Stop runs a newer push replaced.** Free, and it frees minutes and workers on every busy PR. GitHub Actions: `concurrency: { group: "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}", cancel-in-progress: true }` on the PR workflow (never on the release one). Bitbucket Pipelines has no such option (BCLOUD-23526 "Gathering Interest", read 2026-12-31); a first step that calls `POST /pipelines/{uuid}/stopPipeline` for the branch's older running pipelines does it, with a repository access token (`pipeline:write`) in a secured variable, which is a cost and access question. Without either, `pr-pipeline.mjs` stops them when the agent reads the PR's pipeline.
 1. **Run only what changed.** `nx affected` or the build tool's equivalent, with the right base commit for PRs and for the main branch.
 2. **Remote cache** for task outputs and dependencies, so a task that already ran with the same inputs is not run again.
 3. **Fail early.** Lint and type checks before builds and long tests, so a typo fails in one minute instead of twenty.

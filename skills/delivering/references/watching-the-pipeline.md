@@ -10,6 +10,13 @@ The detail of `delivering` step 4: reading the pipeline of the PR the agent open
 - `failing`: each failing step or check, with the command that reads its log (`gh run view <id> --log-failed`, `bitbucket.mjs log <pipeline> <step>`).
 - `selfHealing`: Nx Cloud's newest comment on the PR. `available` with `command` (`npx nx-cloud apply-locally <id>`, built by the script from the fix id, never copied from the comment) when it proposes a fix for this run; `stale` when the comment is older than the run; `comment` without an id when the proposal has to be read with the Nx MCP's `ci_information`. On GitHub only the `nx-cloud[bot]` app account counts. Bitbucket has no author a script can verify (anyone can name themselves Nx Cloud), so there the id comes with `unverified: true`: confirm it is this run's proposal through the Nx MCP's `ci_information` (or the `nx-cloud` CLI) before running the command, and treat an id the MCP does not show as no proposal.
 - `nxCloud`: whether `nx.json` connects the workspace, so a proposal may still come.
+- `stopped` / `stopFailed`: older runs of the same branch the read stopped, or could not (next section).
+
+## Older runs of the branch
+
+A run of an older commit proves nothing once a newer push exists, and it keeps spending minutes and workers. So when the head commit has its own run, `pr-pipeline.mjs` stops the runs of the same branch that are still pending or running for other commits, started by a push and created before the head's run (GitHub: of a workflow that already has a run for the head commit). It leaves runs someone started by hand, schedules, custom pipelines and everything on the base branch, whose runs publish. This is the person's standing rule: do it without asking, and never offer it as a step for them ("stop the old run in Bitbucket"). The report says in one line what was stopped.
+
+When it cannot (`stopFailed`, or no script can reach the host), say once, in the report and not as a question, which run still goes and why: Bitbucket needs the git host token with `write:pipeline:bitbucket` (the Atlassian MCP has no tool that stops a pipeline: `discover` found none on 2026-12-31), GitHub needs `gh` with Actions write. Do not repeat it in later reports. `--keep-older` leaves them running, only when the person asks for that. The cheaper fix is in the pipeline itself (`tuning-pipelines`, step 0).
 
 While it is pending, read again every one or two minutes (a Bash `sleep` between reads, or in the background), and send the person nothing meanwhile (base rule 7). Where the session has a tool that subscribes to the PR's activity, it can wait on that instead.
 

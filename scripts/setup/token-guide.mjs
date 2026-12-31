@@ -16,7 +16,7 @@ const GUIDES = {
   github: {
     token: 'fine-grained personal access token',
     create: 'https://github.com/settings/personal-access-tokens/new',
-    permissions: ['Repository access: only this repository', 'Pull requests: read and write', 'Contents: read and write (merge)', 'Checks and Commit statuses: read', 'Actions: read (pipeline logs); write only to rerun'],
+    permissions: ['Repository access: only this repository', 'Pull requests: read and write', 'Contents: read and write (merge)', 'Checks and Commit statuses: read', 'Actions: read (pipeline logs); write to rerun and to cancel the runs a newer push replaced'],
     user: false,
     cli: 'gh auth login',
   },
@@ -30,7 +30,7 @@ const GUIDES = {
   bitbucket: {
     token: 'Atlassian API token with scopes, app Bitbucket (app passwords were removed on 2026-07-28)',
     create: 'https://id.atlassian.com/manage-profile/security/api-tokens',
-    permissions: ['read:repository:bitbucket', 'read:pullrequest:bitbucket and write:pullrequest:bitbucket', 'read:pipeline:bitbucket (write:pipeline:bitbucket only to rerun)'],
+    permissions: ['read:repository:bitbucket', 'read:pullrequest:bitbucket and write:pullrequest:bitbucket', 'read:pipeline:bitbucket (write:pipeline:bitbucket to rerun and to stop the pipelines a newer push replaced)'],
     user: true,
     cli: '',
   },

@@ -82,6 +82,27 @@ export function changedBetween(root, from, to) {
   return new Set(all.filter((f) => real.has(f) || !WHITESPACE_FREE.test(f)));
 }
 
+// The ignore rule that keeps a delivery's evidence folder out of git ("<file>:<line>: <pattern>"), or '' when git takes
+// it (or the folder is outside this repository).
+export function evidenceIgnored(root, edir) {
+  const rel = path.relative(root, path.join(edir, 'x.mp4'));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return '';
+  const out = tryGit(['check-ignore', '-v', '--no-index', '--', rel.split(path.sep).join('/')], root);
+  const m = (out || '').match(/^([^:]+):(\d+):(\S+)\t/);
+  return m && !m[3].startsWith('!') ? `${m[1]}:${m[2]}: ${m[3]}` : '';
+}
+
+// The commit HEAD stood on at `at` (ms), from HEAD's reflog (newest first), or null when the reflog does not reach
+// back that far.
+export function headAt(root, at) {
+  const out = tryGit(['reflog', 'show', '--date=unix', '--format=%H %gd', 'HEAD'], root);
+  for (const line of (out || '').split('\n')) {
+    const m = line.match(/^([0-9a-f]{40,64}) \S*@\{(\d+)\}/);
+    if (m && Number(m[2]) <= Math.floor(at / 1000)) return m[1];
+  }
+  return null;
+}
+
 // Writes, replaces (the first line `match` finds) or, with line null, removes a line of the plan's State section.
 function setStateLine(planFile, match, line) {
   const raw = fs.readFileSync(planFile, 'utf8');
@@ -233,8 +254,12 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
   else if (!rev && tooling) add('check', 'review', `only agent tooling changed (${files.slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''})`, `read the diff once yourself; no reviewer round is needed, and ready.mjs reviewed ${id} --by "<who looked>" records the look`);
   else if (!rev) add('missing', 'review', 'no final review recorded', `run the reviewer on the whole change (reviewing), fix its blockers, then ready.mjs reviewed ${id}`);
   else {
-    // By content when the review recorded its tree; by file time for a record made before 0.45.0.
-    const byContent = changedBetween(root, rev.tree, rev.tree ? workTree(root) : null);
+    // By content when the review recorded its tree; else (a record made before 0.45.0, or a tree git removed since)
+    // by content against the commit HEAD stood on at the review's time (headAt); by file time only when the reflog
+    // has none. File times alone once counted 680 files after a review that 103 had changed since: a rebuild and
+    // the checkouts of a restart touch every file.
+    const now = workTree(root);
+    const byContent = changedBetween(root, rev.tree, rev.tree ? now : null) || changedBetween(root, headAt(root, rev.at), now);
     const later = files.filter((f) => !isUnchecked(config, f)).filter((f) => {
       if (byContent) return byContent.has(f);
       try { return fs.statSync(path.join(root, f)).mtimeMs > rev.at + 1000; } catch { return false; }
@@ -264,6 +289,10 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
   if (ui && (visual || fs.existsSync(edir))) {
     for (const e of checkEvidence(edir, settings, { visual, single }).items) add(e.status, 'evidence', e.what, e.fix.replaceAll('<delivery>', id));
   }
+  // With deliveriesInGit the plan travels to the other machine, and its evidence must go with it: a .gitignore line
+  // once kept the videos of one machine out, and the session on the other had none (evidenceIgnored).
+  const ignored = config.deliveriesInGit ? evidenceIgnored(root, edir) : '';
+  if (ignored) add('check', 'evidence', `the evidence folder is ignored by git (${ignored}), so it does not travel with the plan (deliveriesInGit)`, 'take that line out of the ignore file, so the evidence goes with the plan and the pipeline strips both after the merge');
   // The full check on the tree that would be reported: missing whenever it never passed on that tree, uncommitted
   // changes included, since full-check.mjs records a pass for them as staged (a dirty tree once read as ready with no
   // full check); a check only when git cannot write the tree of those changes, so no pass can be recorded.

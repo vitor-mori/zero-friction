@@ -23,6 +23,7 @@ Replace `<pr>` with the PR number or URL. Check flags with `gh <command> --help`
 | 4. Wait for checks | `gh pr checks <pr> --watch --fail-fast` (exit code is non-zero when a check fails) |
 | 4. Failed log | `gh run list --branch <branch> --limit 5`, then `gh run view <run-id> --log-failed` |
 | 4. Rerun failed jobs | `gh run rerun <run-id> --failed` |
+| 4. Stop older runs | `pr-pipeline.mjs` cancels them on each read once the head commit's workflow has a run (`POST /repos/{o}/{r}/actions/runs/{id}/cancel`, Actions write, read 2026-12-31); a `concurrency` group with `cancel-in-progress: true` in the workflow does it in the pipeline itself |
 | 5. Comments | `gh pr view <pr> --json reviews,comments` for the conversation; `gh api repos/{owner}/{repo}/pulls/<number>/comments` for comments on lines |
 | 8. Mergeability | `gh pr view <pr> --json mergeable,mergeStateStatus` (`BEHIND` → rebase; `DIRTY` → conflicts) |
 | 8. Allowed methods | `gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed` |

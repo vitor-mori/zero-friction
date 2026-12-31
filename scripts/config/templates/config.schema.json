@@ -394,6 +394,12 @@
       "description": "The person's editor, for scripts/worktree/open-editor.mjs when they ask to see a branch's changes; usually set in the user file, since it describes the machine",
       "properties": { "command": { "type": "string", "description": "The command that opens a folder, with {path} where the folder goes (code {path}, cursor {path}, idea {path}); empty: VS Code's code, with --remote wsl+<distro> from WSL when the command is Windows' own" } }
     },
+    "browser": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's browser, for scripts/ui/open-page.mjs when they ask to see a page; usually set in the user file, since it describes the machine",
+      "properties": { "command": { "type": "string", "description": "The command that opens an address, with {url} where it goes (firefox {url}); empty: the default browser (Windows' from WSL)" } }
+    },
     "docsKeptAsReference": { "type": "array", "items": { "type": "string" }, "description": "Docs formats (as detect-docs names them: openspec, mattpocock, speckit, custom) the person chose to keep as reference or leave alone; SessionStart and checking-health do not offer them again" }
   }
 }

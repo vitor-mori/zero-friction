@@ -47,6 +47,34 @@ export function validateSteps(steps, where = '') {
   return null;
 }
 
+// A scene's answers for the requests its page makes, so a flow that talks to a server (a model's streamed reply, an
+// API that needs a key) records without one: [{ url, method?, status?, contentType?, headers?, body? | files? }].
+// url is a Playwright glob (**/models/**); files are read from the script's folder and served one per request in
+// order, the last one again after that. Two sessions on particles wrote a recorder of their own for this, since the
+// e2e suite simulated the model with page.route and record.mjs could not.
+export function validateMocks(mocks, where = '') {
+  if (mocks === undefined) return null;
+  if (!Array.isArray(mocks)) return `${where}mocks is a list of { "url", "body" or "files" }`;
+  for (const [i, m] of mocks.entries()) {
+    const at = `${where}mock ${i + 1}: `;
+    if (!m || typeof m.url !== 'string' || !m.url) return `${at}needs "url" (a glob such as **/api/chat/**)`;
+    if (m.body === undefined && !(Array.isArray(m.files) && m.files.length && m.files.every((f) => typeof f === 'string' && f))) return `${at}needs "body" (text or JSON) or "files" (paths next to the script)`;
+    if (m.status !== undefined && !(Number.isInteger(Number(m.status)) && Number(m.status) >= 100 && Number(m.status) < 600)) return `${at}status is an HTTP status`;
+    if (m.files?.some((f) => /(^|[\\/])\.\.([\\/]|$)/.test(f) || /^([a-z]:)?[\\/]/i.test(f))) return `${at}files are paths inside the script's folder`;
+  }
+  return null;
+}
+
+// The answer to the n-th request (0-based) a mock caught: { status, contentType, headers, body }. bodies: the text of
+// its files, or [its body]. Any origin may read it (the page and the server it mocks are on different ports).
+export const MOCK_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+export function mockAnswer(mock, bodies, n) {
+  const body = bodies[Math.min(n, bodies.length - 1)];
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  const contentType = mock.contentType || (typeof body === 'string' ? (/^\s*(event|data):/m.test(text) ? 'text/event-stream' : 'text/plain') : 'application/json');
+  return { status: Number(mock.status) || 200, contentType, headers: { ...MOCK_CORS, ...(mock.headers || {}) }, body: text };
+}
+
 // A script is either the older list of steps (one scene on the target given on the command line) or
 // { title, scenes: [{ title, description, say, story | url, theme, viewport, steps }], outro: ["..."] }.
 // Returns { script, error }.
@@ -61,8 +89,10 @@ export function normalizeScript(input, { story, url, name } = {}) {
     const target = sc.story ? { story: String(sc.story) } : sc.url ? { url: String(sc.url) } : story ? { story } : url ? { url } : null;
     if (!target) return { error: `${where}no target: give the scene "story" or "url", or pass --story / --url` };
     if (sc.theme && !['light', 'dark'].includes(sc.theme)) return { error: `${where}theme is light or dark` };
+    const badMocks = validateMocks(sc.mocks, where);
+    if (badMocks) return { error: badMocks };
     scenes.push({ title: sc.title ? String(sc.title) : '', description: sc.description ? String(sc.description) : '',
-      ...target, theme: sc.theme || '', viewport: Number(sc.viewport) || 0, steps: sc.steps });
+      ...target, theme: sc.theme || '', viewport: Number(sc.viewport) || 0, steps: sc.steps, ...(sc.mocks?.length ? { mocks: sc.mocks } : {}) });
   }
   const outro = Array.isArray(raw.outro) ? raw.outro.map(String).filter(Boolean) : [];
   const ring = raw.ring && typeof raw.ring === 'object' ? { ...raw.ring } : undefined; // this recording's ring, over evidence.video.ring

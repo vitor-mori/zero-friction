@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { readState, writeState } from '../../../scripts/lib/hookio.mjs';
 import { changedFiles } from '../../../scripts/lib/run.mjs';
 import { ownBase } from '../../../scripts/lib/branch-start.mjs';
-import { findDecided } from '../../../scripts/docs/decided.mjs';
+import { findDecided, inCodeForm } from '../../../scripts/docs/decided.mjs';
 import { endsAsking } from './ready.mjs';
 
 const MAX_NAMES = 12;
@@ -72,7 +72,11 @@ export function recordedHits(root, config, names, { message = '', own = [] } = {
   const skip = new Set(own);
   let hits = [];
   try { hits = findDecided(root, names, { config, commits: 0, max: 200, maxFiles: MAX_FILES, budgetMs: BUDGET_MS }); } catch { return []; }
+  // A plain word in backticks (`inputs`, `Elements`) is a decision's or spec's answer only where it writes the word as
+  // code too: in a sentence it is another thing of the same name (Angular inputs for a question on Nx cache inputs,
+  // once). A plan's Decided line counts as written.
   return hits.filter((h) => (h.kind === 'decision' || h.kind === 'spec') ? !skip.has(h.file) : h.kind === 'delivery' && PLAN_RECORD.test(h.text))
+    .filter((h) => h.kind === 'delivery' || !/^[A-Za-z]+$/.test(h.term || '') || inCodeForm(h.text, h.term))
     .filter((h) => !String(message).includes(h.file) && !String(message).includes(h.file.split('/').pop()));
 }
 

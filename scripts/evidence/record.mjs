@@ -10,7 +10,9 @@
 // Usage: record.mjs --id <delivery> (--script <script.json> | --steps <steps.json> (--story <id> | --url <url> | --playground <name>))
 //                   [--base <story server url>] [--name <short name>] [--note "..."] [--json]
 // script.json: { "title": "...", "scenes": [{ "title", "description", "story" | "url", "theme", "viewport",
-//                "steps": [{ "click": "<selector>", "label": "...", "say": "..." }, ...] }], "outro": ["..."] }
+//                "steps": [{ "click": "<selector>", "label": "...", "say": "..." }, ...],
+//                "mocks": [{ "url": "<glob>", "files": ["reply-1.sse", ...] | "body": ..., "status", "contentType" }] }],
+//                "outro": ["..."] }   (mocks answer the page's requests in order: a model's reply without a key)
 // steps.json (one scene): [{ "click": "<selector>" }, { "fill": ["<selector>", "text"] }, { "press": "Enter" },
 //                { "hover": "<selector>" }, { "check": "<selector>" }, { "select": ["<selector>", "value"] },
 //                { "waitFor": "<selector>" }, { "wait": 500 }]
@@ -22,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, evidenceDir } from '../lib/config.mjs';
 import { evidenceSettings, labelsFor, slug, loadPlaywright, launchBrowser, contentClip, NO_ANIMATIONS_CSS } from '../lib/evidence.mjs';
-import { STEP_KINDS, stepLabel, validateSteps, normalizeScript, beatFor, cardMs, overlayScript, placeOnTimeline, composeArgs, convertArgs, captionHtml, cardHtml, CAPTION_BAND, VIDEO_BAND } from '../lib/video-script.mjs';
+import { STEP_KINDS, stepLabel, validateSteps, mockAnswer, MOCK_CORS, normalizeScript, beatFor, cardMs, overlayScript, placeOnTimeline, composeArgs, convertArgs, captionHtml, cardHtml, CAPTION_BAND, VIDEO_BAND } from '../lib/video-script.mjs';
 import { storyUrls, resolveBase, resolvePage } from '../ui/capture.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { fillPorts } from '../lib/worktrees.mjs';
@@ -82,12 +84,33 @@ const box = async (page, sel) => {
 };
 const ov = (page, fn, ...a) => page.evaluate(([f, args]) => window.__zfEvidence?.[f]?.(...args), [fn, a]).catch(() => {});
 
+// Answers the scene's requests that its mocks name (video-script.mjs validateMocks), each with the next of its bodies;
+// a CORS preflight gets an empty 204. bodies: one list per mock.
+export async function routeMocks(page, mocks = [], bodies = []) {
+  for (const [i, m] of mocks.entries()) {
+    let n = 0;
+    await page.route(m.url, async (route) => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: MOCK_CORS });
+      if (m.method && req.method() !== String(m.method).toUpperCase()) return route.fallback();
+      const a = mockAnswer(m, bodies[i], n++);
+      return route.fulfill({ status: a.status, contentType: a.contentType, headers: a.headers, body: a.body });
+    });
+  }
+}
+
+// The text each mock serves: its files read from the script's folder, or its body. Throws when a file is missing.
+export function mockBodies(mocks = [], dir = '.') {
+  return mocks.map((m) => (Array.isArray(m.files) && m.files.length ? m.files.map((f) => fs.readFileSync(path.resolve(dir, f), 'utf8')) : [m.body]));
+}
+
 // The area a scene uses: the union of the content box after load and after each step, so the video frames only
 // that area (scaled up so a small component stays sharp). Null when nothing is measured.
-async function sceneBox(browser, target, steps, viewport, theme, settings) {
+async function sceneBox(browser, target, steps, viewport, theme, settings, mocks = [], bodies = []) {
   const ctx = await browser.newContext({ viewport, colorScheme: theme });
   try {
     const page = await ctx.newPage();
+    await routeMocks(page, mocks, bodies);
     await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
     if (settings.disableAnimations) await page.addStyleTag({ content: NO_ANIMATIONS_CSS });
     let r = await contentClip(page, 24);
@@ -155,6 +178,8 @@ if (isMain(import.meta.url)) {
   const url = typeof flags.url === 'string' || typeof flags.playground === 'string' ? resolvePage(flags, config, ports) : undefined;
   const { script, error } = normalizeScript(input, { story, url, name: typeof flags.name === 'string' ? flags.name : undefined });
   if (error) { console.error(error); process.exit(2); }
+  let bodiesOf;
+  try { bodiesOf = script.scenes.map((sc) => mockBodies(sc.mocks, path.dirname(path.resolve(flags.script || flags.steps)))); } catch (e) { console.error(`Cannot read a mock's file: ${e.message}`); process.exit(2); }
   if (script.ring) V.ring = { ...V.ring, ...script.ring }; // the script's ring wins over the config's
   const name = slug(typeof flags.name === 'string' ? flags.name : script.title || story || (url && new URL(url).pathname.split('/').filter(Boolean).pop()) || 'flow');
   const base = typeof flags.base === 'string' ? flags.base : resolveBase(config.ui?.storybookUrl, ports);
@@ -187,7 +212,7 @@ if (isMain(import.meta.url)) {
       const width = sc.viewport || widest;
       let size = { width, height: 800 }; let zoom = 1;
       if (settings.crop === 'content') {
-        const b = await sceneBox(browser, target, sc.steps, { width, height: 800 }, theme, settings);
+        const b = await sceneBox(browser, target, sc.steps, { width, height: 800 }, theme, settings, sc.mocks, bodiesOf[i]);
         // On the page only when the caption is drawn there: room under the content so it never covers it.
         const room = !laid && V.captions ? CAPTION_BAND : 0;
         const stageH = V.height - band;
@@ -198,6 +223,7 @@ if (isMain(import.meta.url)) {
       const rec = await openRecorder(browser, { size, theme, zoom, tmpDir, index: i, ring: V.ring });
       mode = mode && mode !== rec.mode ? 'mixed' : rec.mode;
       const { page } = rec;
+      await routeMocks(page, sc.mocks, bodiesOf[i]);
       const t0 = Date.now();
       const at = () => Date.now() - t0;
       await page.goto(target, { waitUntil: 'networkidle', timeout: 30000 });
