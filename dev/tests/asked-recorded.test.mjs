@@ -87,3 +87,11 @@ test('exit gate: the third identical failure on a branch asks for research and a
   write(root, 'src/c.js', 'ERR two\n');
   assert.doesNotMatch(run('hooks/exit-gate.mjs', { input: input(6) }).json.reason, NOTE, 'a pass resets the count');
 });
+
+test('recordedHits: a plain word in backticks matches a decision only where the decision writes it as code too', () => {
+  const root = repo({});
+  write(root, 'docs/adr/0003-params.md', '# Params\n\n**Os inputs de params são uma diretiva, não uma classe base.**\n');
+  write(root, 'docs/adr/0048-cache.md', '# Cache\n\nUm aviso corrige os `inputs` da tarefa.\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'adr');
+  assert.deepEqual(recordedHits(root, {}, ['inputs']).map((h) => h.file), ['docs/adr/0048-cache.md']);
+});

@@ -120,5 +120,6 @@
   },
   "evals": { "pluginsOff": ["context-mode@context-mode", "caveman@caveman", "ponytail@ponytail", "mattpocock-skills@claude-plugins-official"], "coreRules": true },
   "editor": { "command": "" },
+  "browser": { "command": "" },
   "docsKeptAsReference": []
 }

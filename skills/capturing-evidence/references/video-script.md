@@ -36,6 +36,7 @@
 | `scenes[].theme`, `viewport` | `light` or `dark`; a width in px. Default: the first theme in the settings and the widest viewport |
 | `steps[]` | one action each: `click`, `fill` `["<selector>", "value"]`, `press` (a key), `hover`, `check`, `select` `["<selector>", "value"]`, `waitFor` (a selector), `wait` (ms) |
 | `steps[].label` | the caption and the contact sheet line; without it the step reads as `clique em "Aumentar"`. A `wait` or `waitFor` without a label is only a pause, with no caption |
+| `scenes[].mocks` | answers for the requests the page makes, so a flow that calls a server (a model's streamed reply, an API that needs a key) records without one: `[{ "url": "**/models/**", "files": ["reply-1.sse", "reply-2.sse"], "method": "POST", "status": 200, "contentType": "text/event-stream" }]`. `url` is a Playwright glob; the files sit next to the script and answer one request each, in order (the last one again after that); `body` (text or JSON) instead of `files` for one fixed answer. Take them from the e2e test that already simulates the server (its `page.route` bodies). A preflight gets an empty 204, and every answer allows any origin. Say in the comment that the answers are simulated |
 | `outro` | what else the delivery changed that the video does not show, as the closing card |
 | `ring` | the ring for this recording, over `evidence.video.ring`: `color`, `width`, `radius`, `offset`, `dim`. Take them from the design system's focus tokens; a CSS variable of the page works, with a fallback |
 

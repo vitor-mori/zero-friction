@@ -25,9 +25,26 @@ Claude Code's shortcut that creates a worktree from a PR does not work with Bitb
 | 4. Pipelines of the branch | `pipelines --branch <branch>` (compare the commit with the branch head) | `GET /pipelines?target.branch=<branch>&sort=-created_on` |
 | 4. Failed step log | `steps <pipeline uuid>`, then `log <pipeline uuid> <step uuid>` | `GET /pipelines/{uuid}/steps`, `GET .../steps/{step}/log` |
 | 4. Rerun | `rerun --branch <branch>` (a new pipeline with a new uuid) | `POST /pipelines` with `target` of type `pipeline_ref_target` |
+| 4. Stop older runs | `pr-pipeline.mjs` does it on each read once the head commit has a run; by hand `stop <pipeline uuid>` | `POST /pipelines/{uuid}/stopPipeline` (204; 400 when it already finished; scope `write:pipeline:bitbucket`, checked in the OpenAPI description 2026-12-31) |
 | 5. Comments | `comments <id>` (inline ones carry file and line) | `GET /pullrequests/{id}/comments` |
 | 7. Evidence | `attach.mjs` posts the note as a comment (no files: the API has none on comments) | `POST /pullrequests/{id}/comments` with `content.raw` |
 | 8. Merge | `merge <id> --strategy <s> --close-source` (after the person's OK); `<s>` follows `commits.landing`: `squash` for squash, `merge_commit` for single or merge | `POST /pullrequests/{id}/merge` with `merge_strategy` and `close_source_branch` |
+
+## MCP per step
+
+With `gitHost.connection` `mcp:atlassian` and no REST token, the scripts above cannot run; call the v2 tools by name, without a `discover` first (names and inputs as the server listed them on 2026-12-30). Every call takes `workspaceId` and `repoId` (the workspace and repository slugs from `bitbucket.mjs repo`).
+
+| Step | Tool (through) | Inputs |
+|---|---|---|
+| 3. Find, open the PR | `listBitbucketRepoPullRequests` (`executeRead`), `createBitbucketRepoPullRequest` (`executeWrite`) | `state: "OPEN"`; `title`, `sourceBranch`, `targetBranch`, `description` |
+| 4. Pipelines of the branch | `listBitbucketRepoPipelines` (`executeRead`) | `targetBranch`, `sort: "-created_on"`, `pagelen`. A PR pipeline comes back with an empty `target`: tell the runs apart by `build_number` and `created_on`, and the head's by `getBitbucketRepoPipeline` |
+| 4. Steps, log | `listBitbucketRepoPipelineSteps`, `getBitbucketRepoPipelineStepLog` (`executeRead`) | `pipelineId` (the build number), `stepUuid`. A long log comes back saved to a file: `bitbucket.mjs tail <that file>` prints its last lines without colour codes |
+| 4. Build statuses | `listBitbucketRepoCommitReports` (`executeRead`) | `commitHash` |
+| 4. Rerun | `runBitbucketRepoPipeline` (`executeWrite`) | `target` |
+| 4. Stop older runs | none: the MCP has no stop tool. With the REST token set, `pr-pipeline.mjs` (or `bitbucket.mjs stop`) does it; without it, the limitation line of `watching-the-pipeline.md` ("Older runs of the branch"), once | |
+| 5. Comments | `listBitbucketRepoPullRequestComments` (`executeRead`), `addBitbucketRepoPullRequestComment` (`executeWrite`) | `prId`; `content` |
+| 8. Merge | `getBitbucketRepoPullRequestMergeability` (`executeRead`), then `mergeBitbucketRepoPullRequest` (`executeDestructive`, after the OK) | `prId`; `mergeStrategy`, `message` |
+| 7. Evidence on Jira | `uploadAttachmentToJiraIssue` (`executeWrite`): phase 1 with `filePath` gives an `uploadCommand` to run; then embed the file in the comment, or phase 2 attaches it (not both) | `issueIdOrKey`, `filePath` |
 
 ## Notes
 

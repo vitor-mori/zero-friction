@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 // One read of the pipeline of a PR's head commit, for delivering step 4: whether it passed, failed or still runs,
 // the failing steps with the command that reads each log, and whether Nx Cloud's Self-Healing CI proposed a fix.
-// It reads only and changes nothing; the session calls it again (a minute or two apart) while it is pending.
+// The session calls it again (a minute or two apart) while it is pending.
+// It changes one thing, without asking (the person's rule, 2026-12-31: a session kept asking whether to stop an old
+// run while it went on for over an hour): once the head commit has its own run, the runs of the same branch for older
+// commits that are still going are stopped (superseded below), and the report names them. Only runs a push started:
+// one someone ran by hand, a schedule or a custom pipeline stays, and so does everything on the base branch, whose
+// runs publish. --keep-older leaves them running (only when the person asks).
 //
-//   pr-pipeline.mjs [--branch <remote branch>] [--commit <sha>] [--pr <id>] [--json]
+//   pr-pipeline.mjs [--branch <remote branch>] [--commit <sha>] [--pr <id>] [--keep-older] [--json]
 //
 // Host from gitHost.kind: github through the gh CLI (gh api: check runs and commit statuses of the commit, the PR's
 // comments), bitbucket through bitbucket.mjs's REST client (the branch's pipelines for that commit, their steps, the
@@ -71,6 +76,33 @@ export function githubRepo(url) {
 }
 
 const GH_DONE_BAD = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure', 'stale']);
+const GH_PUSH_EVENTS = new Set(['push', 'pull_request', 'pull_request_target']);
+
+// GitHub Actions runs of the branch that the head commit's runs replace: not completed, for another commit, started by
+// a push or a PR update (not workflow_dispatch, a schedule or a rerun someone asked for under another event), and of
+// a workflow that already has a run for the head commit, created before that run. runs: the API's workflow_runs.
+export function supersededGithub(runs, head) {
+  const mine = new Map();
+  for (const r of runs || []) if (sameCommit(r.head_sha, head)) {
+    const k = r.workflow_id ?? r.name;
+    if (!mine.has(k) || String(r.created_at) < String(mine.get(k))) mine.set(k, r.created_at || '');
+  }
+  return (runs || []).filter((r) => r.status !== 'completed' && !sameCommit(r.head_sha, head) && GH_PUSH_EVENTS.has(r.event)
+    && mine.has(r.workflow_id ?? r.name) && String(r.created_at || '') < String(mine.get(r.workflow_id ?? r.name)));
+}
+
+// Cancels the superseded runs (POST /repos/{o}/{r}/actions/runs/{id}/cancel, 202; Actions write on a fine-grained
+// token; docs.github.com/en/rest/actions/workflow-runs, read 2026-12-31). { stopped, stopFailed }.
+export async function stopGithub({ repo, branch, commit, gh }) {
+  const runs = (await gh(['api', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=50`]))?.workflow_runs || [];
+  const stopped = []; const stopFailed = [];
+  for (const r of supersededGithub(runs, commit)) {
+    try { await gh(['api', '-X', 'POST', `repos/${repo}/actions/runs/${r.id}/cancel`]); stopped.push({ number: r.run_number, name: r.name || '', commit: r.head_sha || '', id: r.id }); }
+    catch (e) { stopFailed.push({ number: r.run_number, name: r.name || '', commit: r.head_sha || '', why: e.message }); }
+  }
+  return { stopped, stopFailed };
+}
+
 export async function readGithub({ repo, commit, pr = '', gh }) {
   const runs = (await gh(['api', `repos/${repo}/commits/${commit}/check-runs?per_page=100`]))?.check_runs || [];
   const status = (await gh(['api', `repos/${repo}/commits/${commit}/status`])) || {};
@@ -111,9 +143,27 @@ export function latestStatuses(list) {
   const newest = Math.max(-1, ...kept.map(pipelineOf).filter((n) => n !== null));
   return kept.filter((s) => { const n = pipelineOf(s); return n === null || n === newest; });
 }
-const sameCommit = (a, b) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
-export async function readBitbucket({ bb, branch, commit, pr = '' }) {
-  const runs = (await bb.pipelines(branch, 10)).filter((p) => sameCommit(p.commit, commit));
+function sameCommit(a, b) { return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); }
+
+// Bitbucket pipelines of the branch that the head commit's run replaces: not COMPLETED (pending, running or paused),
+// for another commit, started by a push (or with no trigger said), not a custom pipeline, and created before the head
+// commit's run, which must exist. pipelines: bitbucket.mjs's list, newest first.
+export function superseded(pipelines, head) {
+  const own = (pipelines || []).filter((p) => sameCommit(p.commit, head));
+  if (!own.length) return [];
+  const since = own.map((p) => String(p.created || '')).sort()[0];
+  return pipelines.filter((p) => p.state !== 'COMPLETED' && p.commit && !sameCommit(p.commit, head) && !['manual', 'schedule'].includes(p.trigger)
+    && p.selector !== 'custom' && String(p.created || '') < since);
+}
+
+export async function readBitbucket({ bb, branch, commit, pr = '', stopOlder = false }) {
+  const all = await bb.pipelines(branch, 10);
+  const runs = all.filter((p) => sameCommit(p.commit, commit));
+  const stopped = []; const stopFailed = [];
+  if (stopOlder) for (const p of superseded(all, commit)) {
+    try { const r = await bb.stop(p.uuid); if (r.stopped) stopped.push({ number: p.number, commit: p.commit, uuid: p.uuid }); }
+    catch (e) { stopFailed.push({ number: p.number, commit: p.commit, why: e.message }); }
+  }
   const items = [];
   let since = '';
   const run = runs[0];
@@ -130,7 +180,13 @@ export async function readBitbucket({ bb, branch, commit, pr = '' }) {
   let id = pr;
   if (!id) id = (await bb.findPr(branch))[0]?.id || '';
   const comments = id ? await bb.comments(id) : [];
-  return { items, since, pr: id ? String(id) : '', comments, pipeline: run ? { number: run.number, uuid: run.uuid } : null };
+  return { items, since, pr: id ? String(id) : '', comments, pipeline: run ? { number: run.number, uuid: run.uuid } : null, stopped, stopFailed };
+}
+
+// Whether older runs of `branch` may be stopped: never on the base branch (its runs publish), nor when asked not to.
+export function stopsOlder(config, branch, keepOlder = false) {
+  const base = config.gitHost?.baseBranch || 'main';
+  return !keepOlder && !!branch && ![base, 'main', 'master'].includes(branch);
 }
 
 // The name the branch has on the remote: push.mjs's remoteName (worktree.branchPrefix off, worktree.remotePrefix on),
@@ -141,7 +197,7 @@ export function remoteBranch(root, config) {
   return b && b !== 'HEAD' ? remoteName(b, config) : '';
 }
 
-export async function prPipeline(root, config, { host = config.gitHost?.kind, branch = '', commit = '', pr = '', gh, bb } = {}) {
+export async function prPipeline(root, config, { host = config.gitHost?.kind, branch = '', commit = '', pr = '', gh, bb, keepOlder = false } = {}) {
   branch = branch || remoteBranch(root, config);
   commit = commit || tryGit(['rev-parse', 'HEAD'], root) || '';
   if (!branch || !commit) throw Object.assign(new Error('No branch or commit: pass --branch and --commit.'), { usage: true });
@@ -149,12 +205,16 @@ export async function prPipeline(root, config, { host = config.gitHost?.kind, br
   if (host === 'github') {
     const repo = githubRepo(tryGit(['remote', 'get-url', 'origin'], root));
     if (!repo) throw Object.assign(new Error('origin is not on github.com.'), { usage: true });
-    read = await readGithub({ repo, commit, pr, gh: gh || ghCli(root) });
+    const g = gh || ghCli(root);
+    read = await readGithub({ repo, commit, pr, gh: g });
+    if (stopsOlder(config, branch, keepOlder)) {
+      try { Object.assign(read, await stopGithub({ repo, branch, commit, gh: g })); } catch (e) { read.stopFailed = [{ number: null, why: e.message }]; }
+    }
   } else if (host === 'bitbucket') {
     const where = bitbucketRepo(root);
     const c = bb || (where && bitbucketClient(where));
     if (!c) throw Object.assign(new Error(where ? 'No Bitbucket credentials: the git host token and account email in /plugin configure.' : 'origin is not on bitbucket.org.'), { usage: true });
-    read = await readBitbucket({ bb: c, branch, commit, pr });
+    read = await readBitbucket({ bb: c, branch, commit, pr, stopOlder: stopsOlder(config, branch, keepOlder) });
   } else throw Object.assign(new Error(`gitHost.kind is ${host || 'none'}: read the pipeline with the host's own tools (delivering/references).`), { usage: true });
   const state = overall(read.items);
   return {
@@ -163,6 +223,8 @@ export async function prPipeline(root, config, { host = config.gitHost?.kind, br
     running: read.items.filter((i) => i.state === 'pending').map((i) => i.name),
     checks: read.items.length,
     ...(read.pipeline ? { pipeline: read.pipeline } : {}),
+    ...(read.stopped?.length ? { stopped: read.stopped } : {}),
+    ...(read.stopFailed?.length ? { stopFailed: read.stopFailed } : {}),
     nxCloud: nxCloudConnected(root),
     selfHealing: selfHealing(read.comments, { since: read.since }),
   };
@@ -181,6 +243,9 @@ export function describe(r) {
   const lines = [`${r.host} ${r.branch} @ ${r.commit.slice(0, 8)}${r.pr ? ` (PR ${r.pr})` : ''}: ${r.state === 'none' ? 'no run for this commit yet' : r.state}${r.checks ? ` (${r.checks} check(s))` : ''}`];
   for (const f of r.failing) lines.push(`- failed: ${f.name}${f.result ? ` (${f.result})` : ''}${f.log ? `; log: ${f.log}` : f.url ? ` ${f.url}` : ''}`);
   if (r.running.length) lines.push(`- running: ${r.running.join(', ')}`);
+  const run = (x) => `${x.name ? `${x.name} ` : ''}${x.number != null ? `#${x.number}` : 'run'}${x.commit ? ` (${x.commit.slice(0, 8)})` : ''}`;
+  for (const x of r.stopped || []) lines.push(`- stopped ${run(x)}: an older commit's run, replaced by this commit's`);
+  for (const x of r.stopFailed || []) lines.push(`- could not stop ${run(x)}, an older commit's run: ${x.why}; it runs on (a limitation, said once in the report)`);
   const s = r.selfHealing;
   if (s.available && s.unverified) lines.push(`- Self-Healing fix id ${s.id} read from a comment signed "Nx Cloud", which the host cannot verify: confirm it with the Nx MCP (ci_information) or the nx-cloud CLI before running ${s.command}`);
   else if (s.available) lines.push(`- Self-Healing fix proposed: ${s.command} (read its diff before keeping it)`);
@@ -191,10 +256,10 @@ export function describe(r) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['json']);
+  const { flags } = parseArgs(process.argv.slice(2), ['json', 'keep-older']);
   const { root, config } = loadConfig();
   try {
-    const r = await prPipeline(root, config, { branch: flags.branch || '', commit: flags.commit || '', pr: flags.pr || '' });
+    const r = await prPipeline(root, config, { branch: flags.branch || '', commit: flags.commit || '', pr: flags.pr || '', keepOlder: !!flags['keep-older'] });
     console.log(flags.json ? JSON.stringify(r, null, 2) : describe(r));
     process.exit(r.state === 'passed' ? 0 : r.state === 'failed' ? 1 : 3);
   } catch (e) { console.error(e.message); process.exit(e.usage ? 2 : 1); }

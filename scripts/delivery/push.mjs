@@ -335,10 +335,13 @@ if (isMain(import.meta.url)) {
   const r = runPush(root, config, branch, !!flags.force);
   if (r.ok) recordPushed(root, branch, tryGit(['rev-parse', 'HEAD'], root));
   const rejected = /\b(rejected|stale info|non-fast-forward|fetch first)\b/i.test(r.output);
-  const out = { ...result, pushed: r.ok, output: r.output.trim().split('\n').slice(-8).join('\n'), ...(rejected ? { remoteChanged: true } : {}) };
+  // With a PR pipeline, the next read of it also stops the runs of the branch's older commits (pr-pipeline.mjs).
+  const next = r.ok && prPipeline(root, config) ? 'pr-pipeline.mjs --json: reads this commit\'s run and, once it exists, stops the runs of the branch\'s older commits' : '';
+  const out = { ...result, pushed: r.ok, output: r.output.trim().split('\n').slice(-8).join('\n'), ...(rejected ? { remoteChanged: true } : {}), ...(next ? { next } : {}) };
   if (flags.json) console.log(JSON.stringify(out, null, 2));
   else {
     process.stdout.write(r.output);
+    if (next) console.log(`Next: ${next}.`);
     if (!r.ok && rejected) console.error(`The remote ${out.remoteBranch} has commits this branch does not have. Fetch and look at them before anything else; do not force over them. When they come from another checkout of this branch (a worktree on Windows and one in WSL), build on them (reset onto or rebase over the fetched remote, then amend) and push again: the lease then takes the fetched commit.`);
     else if (!r.ok) console.error('The push failed; the output above says why (access, network, a server hook).');
   }

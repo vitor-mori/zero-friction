@@ -88,6 +88,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 - **Bitbucket PR:** Bitbucket's API has no attachments on PR comments. With the git host token, `attach.mjs` posts the note as a PR comment (`bitbucket-rest`) and, when the files went to the tracker issue, says so in the comment; without it, `bitbucket-mcp`: post that comment with the Atlassian MCP's `addBitbucketRepoPullRequestComment`. With no tracker taking the files, they are listed for the person.
 - **Other trackers and hosts, `attachTo: none`, no connection:** the note and the file list, for the person.
 - Sending is visible to other people, so the dry run's list and targets go in the delivery's OK, and the real run waits for the yes. A rerun does not post twice (`--again` to send once more).
+- **Replacing a video already sent:** edit the comment that carries it rather than posting another, then read the issue's attachment list before saying anything about the old files (Jira drops an inline file the edited comment no longer embeds). Remove only what you uploaded for this delivery and no comment uses, without asking, and say it in the report; never another person's file. A session once asked whether to delete two old videos that were already gone.
 - **Not kept** (`kept: false`, the default folder inside the delivery): the comment is the only lasting copy; `delivering` says the local evidence is deleted with the plan. **Kept** (`paths.evidence` outside the deliveries folder): link the kept files instead of attaching them.
 
 ## When something is missing

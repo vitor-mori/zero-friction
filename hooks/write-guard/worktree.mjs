@@ -1,5 +1,7 @@
 // A session isolated in a worktree writes only inside it, except in the delivery folders of the repository's
-// checkouts and, for the run-delivery fix round, in the delivery's own worktree.
+// checkouts and, for the run-delivery fix round, in the delivery's own worktree. A path in no git checkout at all
+// (the session's scratchpad in the system's temporary folder, a draft of a commit message) changes no checkout and
+// goes through: two sessions on particles were stopped writing a recorder script and a message draft there.
 import fs from 'node:fs';
 import path from 'node:path';
 import { deny, pathKey } from '../../scripts/lib/hookio.mjs';
@@ -42,6 +44,7 @@ export function worktreeRule(cwd, agent, abs) {
   // their block file there.
   const mainRoot = mainCheckoutRoot(wt);
   const target = checkoutOf(abs);
+  if (!target) return true;
   if (target && pathKey(target.main) === pathKey(mainRoot)) {
     const shared = path.relative(path.join(target.top, '.zero-friction', 'deliveries'), abs);
     if (!shared.startsWith('..') && !path.isAbsolute(shared)) return true;

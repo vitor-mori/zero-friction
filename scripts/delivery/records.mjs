@@ -40,10 +40,14 @@ export { issueKeyOf };
 // `only` (a set of paths) keeps the files one delivery answers for (ready.mjs deliveryFiles), not the whole branch.
 export function records(root, config, { base, only } = {}) {
   const start = base || ownBase(root, config);
-  const files = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot' && (!only || only.has(f)));
+  const branch = changedFiles(root, null, start || undefined).map(norm).filter((f) => !f.startsWith('.zero-friction/') && f !== '.zf-slot');
+  const files = only ? branch.filter((f) => only.has(f)) : branch;
   // Agent tooling and plugin state (lib/unchecked.mjs: .claude/, .codex/, .gemini/, AGENTS.md...) count as docs: they
   // owe no spec, changelog or decision record of the code.
-  const inDiff = new Set(files);
+  // What the change brings is read from the whole branch: `only` narrows the files that owe records, not the records
+  // that answer them. A delivery whose Files: lines name only code once read every spec History row the branch added
+  // as missing, three stops in a row.
+  const inDiff = new Set(branch);
   const specsDir = norm(config.paths?.specs || 'docs/specs');
   const decisions = norm(config.paths?.decisions || 'docs/adr');
   const isDoc = (f) => f.startsWith(`${specsDir}/`) || f.startsWith(`${decisions}/`) || RECORD.test(f) || /\.md$/i.test(f) && /(^|\/)(docs|openspec|specs|\.scratch|\.specify)\//.test(f) || isUnchecked(config, f);

@@ -35,7 +35,7 @@ import { currentBranch, ownBase } from '../lib/branch-start.mjs';
 import { classify } from './known-failures.mjs';
 import { projectFor } from '../lib/config/project.mjs';
 import { carriesOver, readsWholeRepo } from '../lib/unchecked.mjs';
-import { workingTree } from './full-check/tree.mjs';
+import { workingTree, treeError } from './full-check/tree.mjs';
 import { affectedRun, affectedEnabled, affectedRange, nxSummary, outsideNxProjects } from './full-check/nx.mjs';
 import { skippedBy } from './full-check/skip.mjs';
 
@@ -236,6 +236,7 @@ export function runFullCheck(root, config, { timeoutMs = 3600e3, all = false, ke
   // The tree this run stands for (null: git cannot write it, so the run's plan reaches the working tree and nothing is
   // recorded).
   const tree = standsFor(root, head);
+  const whyNoTree = tree ? '' : treeError();
   const startCommit = tryGit(['rev-parse', 'HEAD'], root);
   // Already passed on this tree, or carried over to it: nothing runs unless --all.
   if (!all && items.length && tree) {
@@ -292,7 +293,8 @@ export function runFullCheck(root, config, { timeoutMs = 3600e3, all = false, ke
       stamped = true;
     }
   }
-  return { passed, stamped, ...(moved ? { moved: true, tree, note: MOVED_NOTE } : {}), ...(stamped && tree !== head ? { uncommitted: true, tree, note: uncommittedNote(changes) } : {}), dirty: passed && !stamped && !moved, untracked, ...(carried?.items.length ? { carried } : {}), results };
+  const dirty = passed && !stamped && !moved;
+  return { passed, stamped, ...(moved ? { moved: true, tree, note: MOVED_NOTE } : {}), ...(stamped && tree !== head ? { uncommitted: true, tree, note: uncommittedNote(changes) } : {}), dirty, ...(dirty && !tree ? { treeError: whyNoTree } : {}), untracked, ...(carried?.items.length ? { carried } : {}), results };
 }
 
 // One line per item: its verdict, name, time and command (the affected one in place of run-many), then Nx's summary.
@@ -324,7 +326,7 @@ if (isMain(import.meta.url)) {
   else {
     for (const x of r.results) console.log(itemLine(x));
     if (r.carried) console.log(`Carried over: ${describeCarried(r.carried)}.`);
-    if (r.dirty) console.log('All passed, but git could not write the tree of the uncommitted changes, so the pass is not recorded: stage them (git add) and run it again.');
+    if (r.dirty) console.log(`All passed, but git could not write the tree of the uncommitted changes${r.treeError ? ` (${r.treeError})` : ''}, so the pass is not recorded: fix what git says, then run it again (only what changed runs).`);
     if (r.moved) console.log(`All passed, but ${r.note}.`);
     else if (r.stamped) console.log(r.uncommitted ? `All passed; recorded for the uncommitted changes (tree ${r.tree.slice(0, 8)}): ${r.note}.` : 'All passed; recorded for this tree.');
   }

@@ -11,6 +11,8 @@ Start them right before the OK message with `node "${CLAUDE_PLUGIN_ROOT}/scripts
 
 Never send the person the commands to start them: leaving them running is your step.
 
+When the person asks to see the page, open it with `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/open-page.mjs" <url>`: their own default browser (Windows' from WSL), one tab. Close any browser you tested in (Playwright, an app's built-in browser pane) before it, and never open the page there for them as well: a second window pops up over theirs and the tab in their browser goes unseen. Say in the report which browser it opened in (the script's `browser`).
+
 ## Example
 
 A change to a select's dropdown, with Storybook on port 6106 in this worktree. → `serve.mjs --json` exits 3 with Storybook `starting`; `serve.mjs status` a minute later shows it answering, and the OK message carries its URL and the manual test lines. Acceptance: no start command in the message, and the URL answers when the person opens it.
