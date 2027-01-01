@@ -35,12 +35,13 @@ function engine(on: any, { commands = [] as { name: string; count: number }[], p
   on('state.set', (_: unknown, e: any) => { seen.effort = e.value; return { value: { isSet: true, version: 2 } } as any })
   on('process.run', (_: unknown, e: any) => {
     const isFacts = e.argv[1].endsWith('/facts.mjs'); seen.scripts.push(isFacts ? 'facts' : 'top-commands')
+    if ((e.cwd ?? e.init?.cwd ?? e.options?.cwd) === '/p/wt') return { value: { exitCode: 0, stdout: JSON.stringify({ ...facts, branch: 'block-1', worktree: 'block-1' }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     return { value: { exitCode: seen.isBroken ? 1 : 0, stdout: JSON.stringify(isFacts ? facts : commands), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.toast', (_: unknown, e: any) => { seen.toasts.push(e.text); return { value: undefined } })
   on('prompt.fill', (_: unknown, e: any) => { seen.filled.push(e.text); return { isFilled: true, text: e.text, cursor: 0 } })
   on('config.set', (_: unknown, e: any) => { seen.set.push({ key: e.key, value: e.value }); return { value: e.value } })
-  return Object.assign(seen, { tick: () => clock.advance(1) })
+  return Object.assign(seen, { tick: () => clock.advance(1), wait: (ms: number) => clock.advance(ms) })
 }
 const START = { cwd: '/p', surface: 'desktop', isInteractive: true } as const
 const words = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('|')
@@ -52,7 +53,8 @@ for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     await tick()
     const ui = await $.ui.mount({ ...BAND, surface })
     const said = (await words(ui)).replace(/\|/g, '')
-    for (const part of ['5h ████░░░░░░ 42%', '7d █████████░ 91% ↻ 1d 1h', 'Context ██████░░░░ 126k/200k 63%', 'Delivery DEV-1 2/5, 1 to decide', 'feat/x (worktree x)', 'Model Opus']) expect(said).toContain(part)
+    for (const part of ['5h ████░░░░░░ 42%', '7d █████████░ 91% ↻ 1d 1h', 'Context ██████░░░░ 126k/200k 63%', 'Delivery DEV-1 2/5, 1 to decide']) expect(said).toContain(part)
+    for (const part of ['feat/x (worktree x)', 'Model Opus', 'Effort']) expect(said.includes(part)).toBe(surface !== 'desktop')
     expect(said).not.toContain('$1.50')
     await ui.unmount()
   })
@@ -301,4 +303,38 @@ test('without $.state the lines still draw, with the effort of the settings', as
   expect(said).toContain('Context')
   expect(said).toContain('Effort default')
   await ui.unmount()
+})
+
+test('the last reading of the limits stands in until a reply, and its time moves in an idle session', async ($, on) => {
+  const stored = { limits: [{ kind: 'seven_day', percentUsed: 29, resetsAt: new Date(2 * 3600000).toISOString() }] } as Record<string, unknown>
+  const seen = engine(on, { stored })
+  on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }) as any)
+  const full = seen.usage
+  seen.usage = { ...full, rateLimits: [] }
+  await $.session.start(START)
+  await seen.tick()
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const said = async () => (await words(ui)).replace(/\|/g, '')
+  expect(await said()).toContain('~29% ↻ 2h 00m')
+  await seen.wait(60000)
+  expect(await said()).toContain('~29% ↻ 1h 59m')
+  seen.usage = full
+  await $.session.measure({ ...full, changed: ['rateLimits'] } as any)
+  expect(await said()).toContain('91%')
+  expect(await said()).not.toContain('~')
+  await ui.unmount()
+})
+
+test('with an agent of another worktree on screen the branch is the agent\'s', async ($, on) => {
+  const seen = engine(on)
+  on('turn.start', (_: unknown, e: any) => ({ turnId: e.turnId }) as any)
+  await $.session.start(START)
+  await seen.tick()
+  seen.agents = [{ id: 'a1', status: 'running', cwd: '/p/wt' }, { id: 'a2', status: 'running', cwd: '/p' }]
+  const draw = async (agentId?: string) => { const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, ...(agentId && { view: { agentId } }) } } as any); const t = (await words(ui)).replace(/\|/g, ''); await ui.unmount(); return t }
+  expect(await draw('a1')).not.toContain('Branch')
+  await $.turn.start({ agentId: 'a1', turnId: 't1' } as any)
+  await seen.tick()
+  expect(await draw('a1')).toContain('Branch block-1 (worktree)')
+  for (const id of ['a2', undefined]) expect(await draw(id)).toContain('Branch feat/x (worktree x)')
 })

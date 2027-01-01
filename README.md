@@ -85,15 +85,15 @@ A press on a part opens what it talks about, with the mouse or from the keyboard
 | Item (`userConfig` field) | Default | Shows | A press opens |
 |---|---|---|---|
 | `mods_failed_plugins` | on | Plugins, and the MCP servers they bring, that failed to load (needs Claude Code 2.1.333) | `/plugin errors` |
-| `mods_usage` | on | Share used of the 5-hour and 7-day limits and the time to the reset; a model's own weekly limit is only in `/usage` | The details pane |
+| `mods_usage` | on | Share used of the 5-hour and 7-day limits and the time to the reset; a model's own weekly limit is only in `/usage`. `~` marks the last reading of any session, shown until this one gets a reply | The details pane |
 | `mods_context` | on | Context in use, its size and share, measured as `/context` does | The details pane, which breaks it down by category without adding to the chat |
 | `mods_flow` | on | The delivery open in this checkout (items done, decisions waiting for you) and the agents running | The details pane; an agent's conversation, then the next one's, then back |
-| `mods_branch` | on | Branch and worktree | |
+| `mods_branch` | on | Branch and worktree; with an agent's conversation on screen, the agent's | |
 | `mods_model` | on | Model and effort | `/model`, `/effort` |
 | `mods_cost` | off | The session's cost, an estimate at API prices and not a charge on a subscription; always in the details pane | |
 | `mods_suggestions` | on | At most one notice a week, never twice for the same command: a command you run often is already on the lines, or could be a mod (needs 2.1.333). Off, the prompt history is not read and `/zf` has no list of commands | |
 
-Shares are green, yellow from 75% and red from 90%; model and effort go from green (light) to orange or red (heavy); a delivery is yellow when it waits for you. The effort comes from your settings until the first reply, `default` when nothing is set there; a pick that changes nothing in the settings, such as one for this session alone, shows with the next reply. A model without effort shows none.
+Shares are green, yellow from 75% and red from 90%; model and effort go from green (light) to orange or red (heavy); a delivery is yellow when it waits for you. The desktop app shows branch, model and effort itself, so the lines leave them out there. The effort comes from your settings until the first reply, `default` when nothing is set there; a pick that changes nothing in the settings, such as one for this session alone, shows with the next reply. A model without effort shows none.
 
 `/zf` opens the settings: each item, and your most used commands, which a press writes in the prompt box. It opens with the keyboard when the prompt box is empty: arrows, Enter and Esc. `/zf details` opens the details pane. The items are in `/config` too, and a change holds at once and for every session. Where no pane can open (`claude -p`), `/zf` answers in text. Your own status line is not touched. An item with nothing to say takes no room; a narrow window loses the bars first, then the labels, then whole items, and with one row to spare both lines share it. With every item off, only `/zf` is left.
 

@@ -7,8 +7,8 @@ export const ITEMS = [
   { key: 'mods_usage', label: 'Plan limits (5-hour, 7-day)', on: true },
   { key: 'mods_context', label: 'Context window (as /context)', on: true },
   { key: 'mods_flow', label: 'Open delivery and running agents', on: true },
-  { key: 'mods_branch', label: 'Branch and worktree', on: true },
-  { key: 'mods_model', label: 'Model and effort', on: true },
+  { key: 'mods_branch', label: 'Branch and worktree (not in the desktop app)', on: true },
+  { key: 'mods_model', label: 'Model and effort (not in the desktop app)', on: true },
   { key: 'mods_cost', label: 'Session cost (estimate)', on: false },
   { key: 'mods_suggestions', label: 'Suggestions from your most used commands', on: true },
 ];
@@ -24,6 +24,17 @@ export const windowName = (kind) => WINDOWS[kind] || String(kind).replace(/_/g, 
 // Theme color of a share: green below 75%, then yellow, then red from 90%.
 // Rounded once, so the figure, its color and its reset never disagree.
 export const usedOf = (w) => Math.round(w.percentUsed);
+// The limits to show. Claude Code knows them only once a reply came in, and forgets them when its process starts again,
+// so a window it does not report comes from the last reading of any session (`saved`, marked isOld) until it resets. A
+// window past its reset is left out: its figure is of the one before.
+export function limitsOf(live, saved, now) {
+  const open = (w) => !w.resetsAt || Date.parse(w.resetsAt) > now;
+  const kinds = new Set((live || []).map((w) => w.kind));
+  const old = (saved || []).filter((w) => w.resetsAt && !kinds.has(w.kind)).map((w) => ({ ...w, isOld: true }));
+  return [...(live || []), ...old].filter(open).sort((a, b) => a.kind.localeCompare(b.kind));
+}
+export const shareText = (w) => `${w.isOld ? '~' : ''}${usedOf(w)}%`;
+
 export const level = (percent) => (percent >= 90 ? 'error' : percent >= 75 ? 'warning' : 'success');
 
 // Model and effort go from light to heavy on the plan's limits, on one scale; an unknown one has no color.
@@ -93,16 +104,16 @@ const short = (text, max) => ([...text].length > max ? `${[...text].slice(0, max
 // The two lines: [[part], [part]]. The figures that move go first, what the session works on second. A part is
 // { key, action, rank, forms }: `forms` are its cells from roomy to tight, and the highest rank leaves first. A part
 // with nothing to say is left out, never a zero. `agents` are the ones running, `viewed` the one on screen.
-export function rows({ options, usage, measured, facts, failed = [], model, effort, agents = [], viewed, now }) {
+export function rows({ options, usage, limits = usage?.rateLimits, measured, facts, failed = [], model, effort, agents = [], viewed, now }) {
   const top = []; const bottom = [];
   const add = (row, item, part) => { if (isOn(options, item)) row.push({ key: item, ...part }); };
   if (failed.length) {
     const all = `${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ` +${failed.length - 2}` : ''} failed to load`;
     add(top, 'mods_failed_plugins', { action: 'plugins', rank: 0, forms: [[{ text: all, color: 'error' }], [{ text: all, color: 'error' }], [{ text: `${failed.length} failed`, color: 'error' }]] });
   }
-  for (const w of usage?.rateLimits || []) {
+  for (const w of limits || []) {
     const used = usedOf(w); const left = timeLeft(w.resetsAt, now);
-    const figure = { text: `${used}%`, color: level(used) }; const name = dim(`${windowName(w.kind)} `); const reset = left ? [dim(` ↻ ${left}`)] : [];
+    const figure = { text: shareText(w), color: level(used) }; const name = dim(`${windowName(w.kind)} `); const reset = left ? [dim(` ↻ ${left}`)] : [];
     add(top, 'mods_usage', { key: w.kind, action: 'details', rank: 1, forms: [[name, ...bar(used), { text: ' ' }, figure, ...reset], [name, figure, ...reset], [name, figure, ...(used >= 75 ? reset : [])]] });
   }
   const ctx = contextOf(usage?.context, measured);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN, repo, write, git, run, tmp } from './helpers.mjs';
-import { ITEMS, isOn, tokens, timeLeft, rows, layout, SEP, nextView, modelColor, effortColor, effortOf, failures, suggestion, contextOf, contextRows, branchText, COVERED } from '../../hooks/mods/format.mjs';
+import { ITEMS, isOn, tokens, timeLeft, rows, layout, SEP, limitsOf, nextView, modelColor, effortColor, effortOf, failures, suggestion, contextOf, contextRows, branchText, COVERED } from '../../hooks/mods/format.mjs';
 import { topCommands, historyFile } from '../../scripts/mods/top-commands.mjs';
 import { facts, effort } from '../../scripts/mods/facts.mjs';
 
@@ -138,4 +138,15 @@ test('effort: what the settings hold for the model, the later file first, and de
   assert.equal(effortOf(effort(tmp(), { CLAUDE_CONFIG_DIR: tmp() }), 'claude-opus-5-6'), 'default');
   assert.equal(effortOf(effort(root, { ...env, CLAUDE_CODE_EFFORT_LEVEL: 'auto' }), 'claude-opus-5-6'), 'default');
   assert.equal(effortOf(undefined, 'x'), undefined, 'not read yet');
+});
+
+test('limits Claude Code does not know yet come from the last reading, until they reset', () => {
+  const now = Date.parse('2027-01-01T00:00:00Z'); const at = (h) => new Date(now + h * 3600000).toISOString();
+  const saved = [{ kind: 'seven_day', percentUsed: 29, resetsAt: at(16) }, { kind: 'five_hour', percentUsed: 80, resetsAt: at(-1) }];
+  const live = [{ kind: 'five_hour', percentUsed: 2, resetsAt: at(4) }];
+  const line = (given) => said({ limits: limitsOf(given, saved, now), now });
+  assert.deepEqual(line([]), ['7d ███░░░░░░░ ~29% ↻ 16h 00m'], 'the 5-hour one has reset since');
+  assert.deepEqual(line(live), ['5h █░░░░░░░░░ 2% ↻ 4h 00m' + SEP + '7d ███░░░░░░░ ~29% ↻ 16h 00m']);
+  assert.deepEqual(limitsOf([{ ...live[0], resetsAt: at(-1) }], [], now), [], 'a window past its reset');
+  assert.deepEqual(limitsOf(undefined, undefined, now), []);
 });
