@@ -162,7 +162,8 @@ export function runSetup(config = {}, { on = [], coreRules } = {}) {
   const core = coreRules ?? config.evals?.coreRules ?? true;
   return {
     settings: JSON.stringify({ enabledPlugins: Object.fromEntries(off.map((id) => [id, false])) }),
-    env: core === false ? { ZF_CORE_RULES: 'off' } : {},
+    // An eval run is not the person's work: its failures stay out of the opt-in failure report.
+    env: { ZF_TELEMETRY: 'off', ...(core === false ? { ZF_CORE_RULES: 'off' } : {}) },
     off, coreRules: core !== false,
   };
 }

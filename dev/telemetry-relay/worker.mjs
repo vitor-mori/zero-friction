@@ -1,0 +1,78 @@
+// The relay for failure reports from people who have no GitHub account signed in on their machine (or would rather
+// not open issues under their own name): a Cloudflare Worker that takes the same payload as the gh path, checks it
+// again, and opens or comments on the issue with its own token. Deploying it is the author's step (README.md here).
+//
+// Bindings: GITHUB_TOKEN (secret; a fine-grained token with Issues read and write on the plugin repository only),
+// SEEN (KV namespace, required: one report per group per day, the issue of each group, and a daily cap on new
+// issues and comments for the whole relay), REPO (optional, default vitor-mori/zero-friction), LIMITER (optional
+// Workers rate limit binding, keyed by client address). vocab.json (build.mjs) holds the plugin's files and words:
+// a report must name one of those files and keep only those words.
+import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
+import { deliver, REPO } from '../../scripts/telemetry/telemetry/github.mjs';
+
+export const MAX_BODY = 32 * 1024;
+export const MAX_REPORTS = 5;
+// For the whole relay, per day: what a flood of made-up reports can cost at most.
+export const DAILY_CAP = { issue: 10, comment: 50 };
+// Approximate: see under() below.
+
+const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+async function fingerprint({ kind, source, signature }) {
+  const data = new TextEncoder().encode(`${kind}|${source}|${signature}`);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 12);
+}
+
+export function githubApi(token, fetchImpl = fetch) {
+  const call = async (method, path, { query, body } = {}) => {
+    const url = new URL(`https://api.github.com/${path}`);
+    for (const [k, v] of Object.entries(query || {})) url.searchParams.set(k, v);
+    const res = await fetchImpl(url, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'zero-friction-telemetry-relay', 'x-github-api-version': '2022-11-28', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return res.ok ? res.json().catch(() => ({})) : null;
+  };
+  const safe = (fn) => async (...a) => { try { return await fn(...a); } catch { return null; } };
+  return { get: safe((path, query) => call('GET', path, { query })), post: safe((path, body) => call('POST', path, { body })) };
+}
+
+// The cap is counted in KV, which is eventually consistent: requests at the same moment can pass it by a few. It is
+// charged only for what reached GitHub.
+const under = async (env, key, cap) => Number(await env.SEEN.get(key) || 0) < cap;
+async function bump(env, key) {
+  await env.SEEN.put(key, String(Number(await env.SEEN.get(key) || 0) + 1), { expirationTtl: 172800 });
+}
+
+export async function handle(request, env, { fetchImpl = fetch, today = new Date().toISOString().slice(0, 10), vocab } = {}) {
+  if (request.method !== 'POST') return reply(405, { error: 'POST only' });
+  if (!env.GITHUB_TOKEN || !env.SEEN || !vocab) return reply(503, { error: 'relay not configured' });
+  if (env.LIMITER) {
+    const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') || 'unknown' });
+    if (!success) return reply(429, { error: 'too many reports' });
+  }
+  if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return reply(413, { error: 'too large' });
+  const text = await request.text();
+  if (text.length > MAX_BODY) return reply(413, { error: 'too large' });
+  let body;
+  try { body = JSON.parse(text); } catch { return reply(400, { error: 'not JSON' }); }
+  if (body?.schema !== 1 || !Array.isArray(body.reports) || !body.reports.length || body.reports.length > MAX_REPORTS) return reply(400, { error: 'schema 1 with 1 to 5 reports' });
+  const api = githubApi(env.GITHUB_TOKEN, fetchImpl);
+  const results = [];
+  // Each report is judged alone: one that names a file of another release than the relay's is refused, the rest go.
+  for (const r of body.reports) {
+    const bad = checkReport(r, { vocab }) || (await fingerprint(r) !== r.fp ? 'fp' : null);
+    if (bad) { results.push({ fp: typeof r?.fp === 'string' ? r.fp.slice(0, 12) : '', error: `report refused: ${bad}` }); continue; }
+    const known = JSON.parse(await env.SEEN.get(r.fp) || '{}');
+    // A group already reported today gets its issue back as a success, so the sender records it and moves on.
+    if (await env.SEEN.get(`${r.fp}:${today}`)) { results.push(known.url ? { fp: r.fp, action: 'known', number: known.number, url: known.url } : { fp: r.fp, error: 'already reported today' }); continue; }
+    const capKey = `cap:${known.number ? 'comment' : 'issue'}:${today}`;
+    if (!await under(env, capKey, known.number ? DAILY_CAP.comment : DAILY_CAP.issue)) { results.push({ fp: r.fp, error: 'daily cap reached' }); continue; }
+    const out = await deliver(r, api, { repo: env.REPO || REPO, known });
+    if (out.url) {
+      await bump(env, capKey);
+      await env.SEEN.put(`${r.fp}:${today}`, '1', { expirationTtl: 172800 });
+      await env.SEEN.put(r.fp, JSON.stringify({ number: out.number, url: out.url }));
+    }
+    results.push({ fp: r.fp, ...out });
+  }
+  return reply(200, { results });
+}

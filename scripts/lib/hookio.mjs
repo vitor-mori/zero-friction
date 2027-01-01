@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { watchCrashes } from '../telemetry/telemetry/record.mjs';
 
 const GEMINI_EVENTS = { BeforeTool: 'PreToolUse', AfterTool: 'PostToolUse', AfterAgent: 'Stop', BeforeAgent: 'UserPromptSubmit', PreCompress: 'PreCompact' };
 const GEMINI_TOOLS = { write_file: 'Write', replace: 'Edit', run_shell_command: 'Bash', read_file: 'Read' };
@@ -67,6 +68,8 @@ export function readInput() {
     raw = text.trim() ? JSON.parse(text) : {};
   } catch { raw = {}; }
   current = normalizeInput(raw);
+  // A crash of the hook is recorded for the opt-in failure report (scripts/telemetry/telemetry.mjs).
+  if (process.argv[1]) watchCrashes(process.argv[1], { cwd: current.cwd || process.cwd(), session: () => current.session_id, client: current.client });
   return current;
 }
 

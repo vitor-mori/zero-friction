@@ -67,6 +67,10 @@ Where things end up:
 - The code lands as one PR per delivery on the git host, opened after the checks, `records.mjs` and `ready.mjs` pass; the merge waits for your OK. Without a connected git host, the work waits on branch `delivery/<id>` and `integrate.mjs` takes it onto the base after your OK. Ask for it "staged on this branch" and it lands as staged changes, with no commit.
 - Screenshots and videos go to the delivery's `evidence/` folder and are attached to the issue or the PR at the end.
 
+## Failure reports (opt-in)
+
+Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. A project's committed config can only turn it off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) with paths, names, links, quoted values, keys, numbers and every word the plugin's own code does not use removed as they are recorded, and at most once a day sends a summary per failure as an issue to this repository: through your signed-in `gh` (the issue is under your GitHub account), or through a relay with its own token once one is set (`telemetry.endpoint`). Nothing shows in the chat. It sends no usage or install counts. `scripts/telemetry/telemetry.mjs status` says whether it is on and how it would send, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` turns it off for one process. The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
+
 ## Troubleshooting
 
 - **A worktree has an older or newer plugin than the main checkout.** Worktrees get the main checkout's version of each plugin installed per folder, never a newer one, because context-mode keeps one `context.db` for all checkouts of a repository and migrates it forward: an older copy then refuses it ("context.db schema is version 9, expected 6"). Update in the main checkout (`claude plugin update` run inside a worktree can answer "already at the latest version" and leave it behind), or from any checkout with `wt.mjs plugins --update`, which runs it there and then aligns the worktrees. Use the scope the plugin has there (`claude plugin list` shows `project` or `local`). The worktrees catch up at their next session start, or with `zf.mjs wt plugins`. The database does not go back: to recover, update context-mode in the main checkout, as context-mode's own `ctx_doctor` says. To try another plugin version in one worktree, use `claude --plugin-dir`, or `worktree.plugins: false`. A session in a worktree loads the main checkout's record, and the worktree's own only when the main checkout has none (Claude Code 2.1.358 on Linux, tested 2026-12-30), so a record left behind in a worktree is not what runs; a main checkout behind a worktree is. `scripts/setup/plugin-sync.mjs` lists zero-friction's records across the checkouts, and `--apply` brings them all to the newest installed one (the CLI's update in the main checkout, the records it cannot reach pointed at the newest copy).
@@ -85,7 +89,7 @@ Grouped by context. The first five folders are where Claude Code looks for plugi
 agents/              implementer, reviewer, researcher
 skills/              28 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
-hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start and, by
+hooks/               hooks.json, the hook scripts (telemetry.mjs records the opt-in failure report) and core.md (base rules injected at session start and, by
                      subagent-start.mjs, into each subagent); write-guard/ holds one module per write rule, exit-gate/
                      the files it answers for, the check run and notes/ with one module per note
 stacks/              16 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
@@ -119,12 +123,15 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
                      changed-lines; full-check/ holds its units (the uncommitted tree, nx affected and cache summary,
                      items skipped after a failed build)
   evals/             EDD runners for a project's skills and MCP servers
+  telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge); telemetry/ holds its units
+                     (consent, sanitize, record, classify, store, report, payload, github, send)
   lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers,
                      platform.mjs for WSL, unchecked.mjs for the paths no check reads); config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
 dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese
-  adr/               the plugin's own decision records (frontmatter fields, 0001), in Portuguese
+  adr/               the plugin's own decision records (frontmatter fields, 0001; failure reports, 0002), in Portuguese
+  telemetry-relay/   the Cloudflare Worker that opens failure-report issues for people without gh (not deployed)
   PRINCIPLES.md      the rule every change to the plugin is held against, in Portuguese
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md (README.md explains them)

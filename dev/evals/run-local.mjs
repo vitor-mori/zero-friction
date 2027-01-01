@@ -304,7 +304,7 @@ function prepare() {
       if (fs.existsSync(mockFile)) fs.copyFileSync(mockFile, path.join(dir, '.edd/mock.json'));
       fs.writeFileSync(path.join(dir, '.edd/hook.sh'), `#!/bin/bash
 # Runs the plugin's real hooks with the JSON a Claude Code session would send.
-export CLAUDE_PROJECT_DIR="${dir}" CLAUDE_PLUGIN_ROOT="${PLUGIN}" CLAUDE_PLUGIN_DATA="${dir}/.edd/data"
+export CLAUDE_PROJECT_DIR="${dir}" CLAUDE_PLUGIN_ROOT="${PLUGIN}" CLAUDE_PLUGIN_DATA="${dir}/.edd/data" ZF_TELEMETRY=off
 cd "${dir}"
 case "$1" in
   write) printf '{"hook_event_name":"PreToolUse","session_id":"edd","tool_name":"Write","tool_input":{"file_path":"%s","content":""},"cwd":"%s"}' "$(realpath -m "$2")" "${dir}" | node "${PLUGIN}/hooks/write-guard.mjs" ;;

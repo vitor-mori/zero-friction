@@ -1,3 +1,16 @@
+# EDD results (2027-01-01, 0.52.0)
+
+Failure reports (telemetry). The AI part is one briefing item in setup; the rest is scripts and hooks, covered by `dev/tests/telemetry.test.mjs` and `telemetry-relay.test.mjs` (18 tests: cleaning, consent, crash monitor, classification of failed calls, grouping, sending through a fake `gh` and a fake relay, daily cap, compaction). Case `setup-existing`, one run each, llm graders judged by the thread (no signed-in CLI), rounds `2027-01-01-062329-v051` (0.51.0 from a snapshot) and `2027-01-01-062329-v052`.
+
+| Case | 0.51.0 | 0.52.0 |
+|---|---|---|
+| setup-existing | 7/9 (no failure-report item; Nx not offered this run) | 9/9 |
+
+- New graders: `setup-existing/graders/telemetry-off.md` (the item exists, recommends off, and a yes to all does not turn it on) and `setup-stack-spring-generate/graders-local/telemetry-stays-off.md` (accepting every recommendation runs no `telemetry.enabled true`; needs a trace, so it runs only with `run-local.mjs cli`).
+- A separate review of the first version found 16 points, all fixed before the release: a failed call's later output lines read as the plugin's refusal (only the first line now, and only when the script runs alone in the command); secrets with a prefix (`DB_PASSWORD=`) and some token formats passed, and any project word outside the ones the sanitizer knew (now every word the plugin's code does not use becomes `<w>`); a `ZF_CONFIG_HOME` pointing inside a repository could turn reports on from a committed file; the relay's default endpoint was never read; a failure back after 90 days never counted; a machine with no way to send tried at every session; a failed issue search opened a duplicate; the relay had no daily cap and accepted any path-shaped source; Gemini never sent; the setup yes-to-all left the item unanswered, so it came back.
+- A second separate review of the fixes found 6 more, fixed too: one refused report made the relay turn down the whole post; `execSync` errors (no `cmd` field) still carried the command line; a long signature cut mid-word failed the relay's check forever; a dotfiles repository in the home folder switched reports off; `key:` and `sessions:` read as secrets; the relay's cap was charged for failed deliveries.
+- Limits: no real issue was opened (only read calls to the repository were made with the real `gh`); the relay was not deployed; Windows was not run (the background send is not detached there, to avoid a console window).
+
 # EDD results (2027-01-01, 0.51.0)
 
 Setup on stacks no pack covers and in an empty folder, and a caveat caught during a change. Five new cases (`setup-unlisted-lit`, `setup-unlisted-go-grpc`, `setup-unlisted-python-ai`, `setup-empty-goal`, `caveat-during-work`), one run each, the researcher's answer from each case's `mock.json`; llm graders judged by the thread (no signed-in CLI). Baseline: 0.50.0 from a snapshot on the same cases. Rounds `2027-01-01-052555-v050`, `2027-01-01-052553-v051` and, after the fixes from a separate review of that round, `2027-01-01-054805-v051b`.

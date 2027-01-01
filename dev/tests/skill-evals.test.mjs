@@ -84,7 +84,7 @@ test('eval runs turn off the plugins in evals.pluginsOff in every arm, and can l
   assert.ok(PLUGINS_OFF.includes('context-mode@context-mode'));
   assert.deepEqual(JSON.parse(runSetup({ evals: { pluginsOff: ['a@b', 'c@d'] } }, { on: ['c@d'] }).settings), { enabledPlugins: { 'a@b': false } }, 'the project or user list replaces the default; --plugins-on keeps one');
   assert.deepEqual(runSetup({ evals: { pluginsOff: [] } }).off, [], 'an empty list turns nothing off');
-  assert.deepEqual(runSetup({ evals: { coreRules: false } }).env, { ZF_CORE_RULES: 'off' });
+  assert.deepEqual(runSetup({ evals: { coreRules: false } }).env, { ZF_TELEMETRY: 'off', ZF_CORE_RULES: 'off' });
 
   const root = repo({ version: 1, evals: { pluginsOff: ['my-style@market'], coreRules: false } });
   write(root, '.claude/skills/using-acme-button/SKILL.md', SKILL);

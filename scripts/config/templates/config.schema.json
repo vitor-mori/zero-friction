@@ -107,6 +107,16 @@
         "unchecked": { "type": "array", "items": { "type": "string" }, "description": "Globs of files no check reads, added to the plugin's own list (scripts/lib/unchecked.mjs: .claude/**, .codex/**, .gemini/**, .cursor/**, .zero-friction/**, AGENTS.md, CLAUDE.md, GEMINI.md, paths.evidence). A change made only of these runs no affected check, owes no record, evidence, manual test or reviewer round, and carries an earlier full-check pass over to the new tree. An entry starting with ! takes a default out, for a project whose checks read it (\"!.claude/skills/**\")" }
       }
     },
+    "telemetry": {
+      "type": "object",
+      "description": "Opt-in failure reports to the plugin's repository (scripts/telemetry/telemetry.mjs, dev/adr/0002-failure-telemetry.md). Only the user file turns them on; the project file can only turn them off",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "description": "User file: true sends cleaned summaries of the plugin's own crashes, refused calls and gates that gave up. Project file: only false counts (off for everyone in this project)" },
+        "via": { "enum": ["auto", "gh", "relay", "local"], "description": "auto: the relay when endpoint is set, else the signed-in gh CLI (issues under the person's account); local: record on this machine, never send" },
+        "endpoint": { "type": "string", "description": "An https relay that opens the issues with its own token (dev/telemetry-relay/), so no GitHub account of the person's is used" }
+      }
+    },
     "mirror": { "type": "array", "description": "Folders kept as exact copies of another, such as .agents/skills -> .claude/skills (scripts/friction/mirror.mjs). push.mjs refuses a branch whose copy differs", "items": { "type": "object", "required": ["from", "to"], "additionalProperties": false, "properties": { "from": { "type": "string" }, "to": { "type": "string" } } } },
     "deliveriesInGit": { "type": "boolean" },
     "deliveriesOnMerge": { "enum": ["before-pr", "pipeline"], "description": "With deliveriesInGit on: before-pr (default) takes the delivery folder out of the branch in a last commit before the PR; pipeline keeps it in the PR and the pipeline that runs after the merge takes it out of the base (.zero-friction/bin/strip-deliveries.mjs, copied by scripts/delivery/strip-deliveries.mjs --install)" },

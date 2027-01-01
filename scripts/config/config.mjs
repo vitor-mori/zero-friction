@@ -44,6 +44,8 @@ export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
     for (const [sub, uv] of Object.entries(v)) if (raw[k]?.[sub] === '' && uv !== '') warnings.push(`${k}.${sub} is empty in the project file, which hides your user value ${JSON.stringify(uv)}; remove the key to inherit it`);
   }
   if (raw.paths?.deliveries && raw.paths.deliveries.replace(/\/+$/, '') !== '.zero-friction/deliveries') warnings.push(`paths.deliveries is no longer read; plans always live in .zero-friction/deliveries (${raw.paths.deliveries} is ignored)`);
+  if (raw.telemetry?.enabled === true) warnings.push('telemetry.enabled true in the project file is ignored: failure reports are each person\'s choice, in their user file (config.mjs set telemetry.enabled true --user); the project file can only turn them off');
+  for (const k of ['via', 'endpoint']) if (raw.telemetry?.[k] !== undefined) warnings.push(`telemetry.${k} is read only from the user file; the project file can only set telemetry.enabled false`);
   if (raw.projectType) warnings.push('projectType is an older field; projects[].type replaces it');
   if (raw.tracker?.project !== undefined) warnings.push('tracker.project is not read; tracker.issuePattern names the issue keys (remove the key)');
   if (raw.orchestration?.workflowMinBlocks !== undefined || raw.orchestration?.workflowMinRequests !== undefined) warnings.push('orchestration.workflowMinBlocks/workflowMinRequests are older fields; they are read as mode "auto" with minIndependentBlocks');
