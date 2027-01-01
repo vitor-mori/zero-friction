@@ -1,3 +1,9 @@
+# EDD results (2027-01-01, 0.58.0)
+
+- Routing with the new skill in the listing (185 cases, one seed, answered by an agent that saw only the listing): 184/185; should trigger 135/135, opening-prs 3/3, its two near misses included in the 34/35.
+- The script: `dev/tests/open-pr.test.mjs` (9 tests, a local origin, a real server), and a real run on a GitHub pull request in WSL with the editor and the page as dry runs.
+- Limits: the skill's text was not measured on a real request; no real run on Bitbucket, or with a project's Storybook.
+
 # EDD and routing results (2027-01-01, 0.57.0)
 
 Mods for Claude Code and the `making-mods` skill. The line and the pane are code, covered by `dev/tests/mods.test.mjs` (15 tests) and `dev/tests/mods-engine.test.tsx` (25, in the engine's own host). The skill has the case `cov-making-mods`, run with `run-local.mjs cli`, 2 runs per arm.

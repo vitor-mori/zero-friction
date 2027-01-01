@@ -80,7 +80,7 @@ export function client({ workspace, repo }, env = withCredentials(process.env), 
     if (!r.ok) throw Object.assign(new Error(`Bitbucket answered HTTP ${r.status}${data?.error?.message ? `: ${data.error.message}` : ''}`), { status: r.status });
     return data;
   };
-  const pr = (x) => ({ id: x.id, title: x.title, state: x.state, url: x.links?.html?.href || '', source: x.source?.branch?.name, destination: x.destination?.branch?.name });
+  const pr = (x) => ({ id: x.id, title: x.title, state: x.state, url: x.links?.html?.href || '', source: x.source?.branch?.name, sourceRepo: x.source?.repository?.full_name || '', destination: x.destination?.branch?.name });
   return {
     async findPr(source) {
       const q = encodeURIComponent(`source.branch.name="${bbqString(source)}" AND state="OPEN"`);
