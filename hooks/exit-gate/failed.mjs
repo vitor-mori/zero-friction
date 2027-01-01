@@ -5,8 +5,9 @@ import { configFor, PLUGIN_ROOT as PLUGIN } from '../../scripts/lib/config.mjs';
 import { matches } from '../../scripts/lib/glob.mjs';
 import { countFailures, sameFailureNote, REPEAT } from './same-failure.mjs';
 import { record } from '../../scripts/telemetry/telemetry/record.mjs';
+import { trackGateBlock } from '../../scripts/telemetry/telemetry/flow.mjs';
 
-export function failedStop({ root, config, key, files, stop }, { failures, lapsed, failed = [] }) {
+export function failedStop({ root, config, key, files, stop, input = {} }, { failures, lapsed, failed = [] }) {
   const attempt = bumpCounter('gate', key);
   const max = config.maxGateAttempts ?? 3;
   // The same check, file and first error line, stop after stop on this branch (exit-gate/same-failure.mjs).
@@ -19,6 +20,8 @@ export function failedStop({ root, config, key, files, stop }, { failures, lapse
     process.stderr.write(`zero-friction: checks still failing after ${max} attempts; stopping anyway. Say so in your report.${same ? ` ${sameFailureNote(repeated)}` : ''}\n`);
     process.exit(0);
   }
+  // The opt-in report counts the blocks of this gate and the same failure coming back (flow.mjs).
+  trackGateBlock({ key, repeated, sameAt: REPEAT, cwd: root, session: input.session_id, client: input.client });
   // A failure outside what the change touches (a shared file such as nx.json widened what the check reaches, or this
   // checkout lacks a build output the main one has) is not a reason to edit another project: two sessions once removed
   // a tool's tsconfig reference to pass this gate. Name the projects the change touches, so the session can tell.

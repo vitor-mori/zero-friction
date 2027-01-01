@@ -30,6 +30,7 @@ import { finishedCheck } from './exit-gate/notes/finished-worktrees.mjs';
 import { askedCheck } from './exit-gate/notes/asked-recorded.mjs';
 import { sameFailureReset } from './exit-gate/same-failure.mjs';
 import { isUnchecked } from '../scripts/lib/unchecked.mjs';
+import { gateStarted } from '../scripts/telemetry/telemetry/flow.mjs';
 
 // Any error of the gate itself (a broken record, an unreadable file) ends the hook with one line on stderr and lets
 // the stop through: a broken gate must never hold a session.
@@ -96,7 +97,10 @@ function main() {
   // A pass with accepted known failures is kept too, tied to the records and their earliest end, so a stop that changed
   // nothing does not run the whole check again; a record that ends or changes runs it again.
   const same = samePass(root, readState('gate-passed', key, ''), signature);
-  const run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : runAffected(ctx);
+  // The opt-in report's mark of a run in progress: a run cut off by the time limit or an interrupt leaves it (flow.mjs).
+  const ran = same ? () => {} : gateStarted({ key, cwd: root, session: input.session_id, client: input.client });
+  let run;
+  try { run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : runAffected(ctx); } finally { ran(); }
   if (!run.failures.length && !run.skipped.length && !same) { writeState('gate-passed', key, passMark(root, signature, run.accepted)); try { recordAffectedPass(root, files); } catch {} }
   if (!run.failures.length) {
     resetCounter('gate', key);

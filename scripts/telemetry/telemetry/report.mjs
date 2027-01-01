@@ -9,9 +9,17 @@ export const RULES = {
   crash: { sessions: 1 },
   usage: { sessions: 2 },
   'gave-up': { sessions: 2 },
+  // Friction in the flow (flow.mjs): one session can be a person's own way of working; two make a pattern.
+  repeat: { sessions: 2 },
+  loop: { sessions: 2 },
+  manual: { sessions: 2 },
+  'cut-short': { sessions: 2 },
   exit: null,
 };
 export const MAX_PER_SEND = 5;
+// Which groups go first when more are due than one send takes: what broke, then the plugin refusing or giving up, then
+// the friction in the flow, which comes back in nearly every session and would otherwise take every place.
+export const PRIORITY = { crash: 0, usage: 1, 'gave-up': 1, loop: 2, 'cut-short': 2, repeat: 3, manual: 3 };
 // The counts a report carries are capped, so one failure in a loop cannot make a number that means nothing.
 export const MAX_COUNT = 1000;
 export const MARKER = 'zf-telemetry-';
@@ -38,13 +46,14 @@ export function groupEvents(events) {
   }));
 }
 
-// The groups that meet their rule and have something new since the last report, newest first, at most `limit`. A
+// The groups that meet their rule and have something new since the last report, by PRIORITY and then newest first,
+// at most `limit`. A
 // group whose issue was closed as not planned (stopped) is not reported again.
 export function reportable(groups, state = { groups: {} }, { limit = MAX_PER_SEND } = {}) {
   return groups
     .filter((g) => RULES[g.kind] && g.sessions >= RULES[g.kind].sessions && looksClean(g.signature) && !state.groups?.[g.fp]?.stopped)
     .filter((g) => g.count > (state.groups?.[g.fp]?.reported || 0))
-    .sort((a, b) => (b.lastSeen > a.lastSeen ? 1 : b.lastSeen < a.lastSeen ? -1 : b.count - a.count))
+    .sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9) || (b.lastSeen > a.lastSeen ? 1 : b.lastSeen < a.lastSeen ? -1 : b.count - a.count))
     .slice(0, limit);
 }
 
@@ -60,7 +69,7 @@ export function payloadOf(g, state = { groups: {} }) {
   };
 }
 
-const KIND_TEXT = { crash: 'crash', usage: 'refused call', 'gave-up': 'gate gave up' };
+const KIND_TEXT = { crash: 'crash', usage: 'refused call', 'gave-up': 'gate gave up', repeat: 'repeated call', loop: 'guard or gate in a loop', manual: 'step done by hand', 'cut-short': 'gate cut short' };
 
 // What GitHub would act on in text it renders: a mention, a link to an issue, a cell of a table. The signature has
 // none of these already (scrub, looksClean); this holds for the title whatever it is given.
@@ -87,7 +96,7 @@ function table(p) {
   ].join('\n');
 }
 
-const FOOTER = 'Sent by zero-friction\'s opt-in failure report (`scripts/telemetry/telemetry.mjs`). Paths, names, links, quoted values, keys and numbers are removed on the sending machine before anything leaves it.';
+const FOOTER = 'Sent by zero-friction\'s opt-in failure and friction report (`scripts/telemetry/telemetry.mjs`). Paths, names, links, quoted values, keys and numbers are removed on the sending machine before anything leaves it.';
 
 export function issueBody(p, { regressionOf = '' } = {}) {
   return `${regressionOf ? `Seen again after ${regressionOf} was closed.\n\n` : ''}${table(p)}\n\n${FOOTER}\n\nGroup: \`${MARKER}${p.fp}\`\n`;

@@ -11,6 +11,7 @@ import { shCheck, shellQuote } from '../scripts/lib/run.mjs';
 import { recordWrite } from '../scripts/lib/session-work.mjs';
 import { reasonedFiles } from './write-guard/reason-edits.mjs';
 import { cacheFlagNote } from '../scripts/checks/cache-flags.mjs';
+import { trackCall } from '../scripts/telemetry/telemetry/flow.mjs';
 
 // hooks.json gives this hook 120 seconds; each command gets what is left (a formatter and a linter that each took
 // the full 120 seconds let Claude Code kill the hook with nothing reported).
@@ -30,6 +31,8 @@ function main() {
   const reasoned = input.tool_name === 'Bash' ? reasonedFiles(input) : null;
   let cacheNote = null;
   if (input.tool_name === 'Bash') { try { cacheNote = cacheFlagNote(input); } catch {} }
+  // The opt-in report's count of repeated plugin calls and steps typed by hand (flow.mjs; nothing when reports are off).
+  if (input.tool_name === 'Bash') trackCall({ command: input.tool_input?.command, ok: true, output: () => outputOf(input.tool_response), cwd, session: input.session_id, agent: input.agent_id, client: input.client });
   if (input.tool_name === 'Bash' && !reasoned?.files.length) {
     if (cacheNote) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: cacheNote } });
     process.exit(0);
@@ -47,6 +50,14 @@ function main() {
     process.exit(2);
   }
   if (notes.length) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: notes.join('\n') } });
+}
+
+// What a shell call printed, whatever shape the agent sends it in.
+function outputOf(res) {
+  if (res == null) return '';
+  if (typeof res === 'string') return res;
+  if (typeof res.stdout === 'string' || typeof res.stderr === 'string') return `${res.stdout || ''}\n${res.stderr || ''}`;
+  try { return JSON.stringify(res); } catch { return ''; }
 }
 
 function run(cmd, rel, root) {
