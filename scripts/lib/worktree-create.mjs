@@ -95,6 +95,10 @@ export function ownStart(root, ref, config = {}) {
   return authors.every((a) => a === me);
 }
 
+// Git options that keep the repository's hooks from running: a relative core.hooksPath (.husky, .githooks) is read from
+// the checked out branch itself, so someone else's post-checkout would run before anyone read it.
+export const hooksOff = (own) => (own ? [] : ['-c', 'core.hooksPath=/dev/null']);
+
 // The worktree's code graph, built when the project uses codegraph (an index in the main checkout, or
 // worktree.codegraph true); worktree.codegraph false turns it off.
 export function wantsIndex(root, config) {
@@ -220,8 +224,9 @@ function startRecord(root, start, config) {
 }
 
 // `deadline` (epoch ms): the steps share it (hooks.json gives WorktreeCreate 900 seconds), so the network calls, the
-// install and the code graph together end before Claude Code stops the hook.
-export function createWorktree(name, cwd, { base, deadline = Date.now() + 840000 } = {}) {
+// install and the code graph together end before Claude Code stops the hook. open-pr.mjs passes `branch` (the pull
+// request's own, instead of the name with its prefix), `own` (whose code it is, when the git host said) and install false.
+export function createWorktree(name, cwd, { base, branch: as, own: said, install = true, deadline = Date.now() + 840000 } = {}) {
   let startNoteFor = '';
   if (!/^[\w.-]+$/.test(name)) throw new Error(`Invalid worktree name: ${name}`);
   const root = gitRoot(cwd);
@@ -234,27 +239,27 @@ export function createWorktree(name, cwd, { base, deadline = Date.now() + 840000
   if (fs.existsSync(path.join(wt, '.git'))) return canonicalPath(wt);
   fs.mkdirSync(dir, { recursive: true });
   excludeDir(main, dir);
-  const branch = `${config.worktree?.branchPrefix || ''}${name}`;
+  const branch = as || `${config.worktree?.branchPrefix || ''}${name}`;
   const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root);
   // Whether the worktree's code, and the config read from a ref, are the person's own (ownStart).
-  let own = configFrom === null || configFrom === 'checkout' || ownStart(root, configFrom, config);
+  let own = said ?? (configFrom === null || configFrom === 'checkout' || ownStart(root, configFrom, config));
   if (exists) {
     const elsewhere = listWorktreeEntries(root).find((e) => e.branch === branch);
     if (elsewhere) {
       const at = elsewhere.path;
       throw new Error(`branch ${branch} is already checked out in ${at}; ${path.basename(at) === name ? `move it with wt.mjs move ${name}, or ` : ''}pick another worktree name`);
     }
-    git(['worktree', 'add', wt, branch], root);
+    git([...hooksOff(own), 'worktree', 'add', wt, branch], root);
   } else {
-    const start = base ? namedStart(root, base) : startPoint(root, name, config);
+    const start = base ? { ...namedStart(root, base), resume: !!as } : startPoint(root, name, config);
     const stale = base ? null : staleBase(root);
     if (stale) process.stderr.write(`zero-friction: ${stale}.\n`);
     if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
     if (start.from) process.stderr.write(`zero-friction: ${branch} starts from ${start.from}.\n`);
     startNoteFor = [start.note, stale].filter(Boolean).join('; ');
-    if (!ownStart(root, start.ref, config)) own = false;
+    if (!(said ?? ownStart(root, start.ref, config))) own = false;
     const rec = startRecord(root, start, config);
-    git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
+    git([...hooksOff(own), 'worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
     if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
     if (rec) { try { recordStart(root, branch, rec.ref, rec.commit); } catch { /* without a record the counting falls back to gitHost.baseBranch */ } }
   }
@@ -273,7 +278,7 @@ export function createWorktree(name, cwd, { base, deadline = Date.now() + 840000
   try {
     if (own && copyTrust([root, main], wt) === 'copied') process.stderr.write(`zero-friction: Claude Code's trust of ${root === main ? root : `${root} (or ${main})`} given to ${wt}.\n`);
   } catch { /* trust is a convenience: the session can still ask for it */ }
-  prepareWorktree(root, wt, config, { note: startNoteFor, install: own, deadline });
+  prepareWorktree(root, wt, config, { note: startNoteFor, install: own && install, deadline });
   return wt;
 }
 

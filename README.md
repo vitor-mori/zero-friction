@@ -62,6 +62,7 @@ Talk to Claude as you would to a teammate; the plugin picks the skill.
 - **"Pick up DEV-123"** (a key or a link): the issue is the request. Its key names the delivery, and the issue gets a comment, the PR link or a new status only as the project chose, asked first unless it chose otherwise (`updating-issues`).
 - **"What's assigned to me?"** lists your issues that have no spec, plan or PR yet, with a recommendation for each (`picking-up-issues`).
 - **"Plan it for later"** writes a backlog item in `docs/backlog/` and stops; "start the backlog item X" opens it as a delivery.
+- **"Open PR 123 here"** (`/zero-friction:opening-prs 123`; a number, a URL or a branch): a pull request made in the cloud opens on your machine. Its branch goes to a worktree, the dependencies are installed, VS Code opens on the folder, and the playground or Storybook starts and opens in your browser; from WSL, the Windows ones. Your own checkout stays as it is, and code someone else wrote runs only after your yes.
 
 Where things end up:
 
@@ -102,7 +103,7 @@ CREDITS.md           ideas it builds on, and the licenses of the tools it instal
 .codex-plugin/       plugin.json for Codex
 .claude/CLAUDE.md    rules for sessions that work on this repository
 agents/              implementer, reviewer, researcher
-skills/              28 skills: flow, quality and docs, building, project
+skills/              29 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts (telemetry.mjs records the opt-in failure report) and core.md (base rules injected at session start and, by
                      subagent-start.mjs, into each subagent); write-guard/ holds one module per write rule, exit-gate/

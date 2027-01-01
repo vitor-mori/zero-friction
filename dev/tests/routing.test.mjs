@@ -128,7 +128,7 @@ test('cli: grade and compare a fake answers file over the real cases; prompt wri
   assert.equal(g.status, 0, g.stderr);
   const graded = JSON.parse(g.stdout);
   assert.equal(graded.overall.rate, 1);
-  assert.equal(Object.keys(graded.perSkill).length, 44);
+  assert.equal(Object.keys(graded.perSkill).length, 45);
   const c = spawnSync(process.execPath, [ROUTE, 'compare', '--before', a, '--after', b], { encoding: 'utf8', env });
   assert.equal(c.status, 0, c.stderr);
   assert.match(c.stdout, /Skills whose hits dropped: .*reviewing 3\/3 -> 0\/3/);
@@ -160,7 +160,7 @@ test('cases.json: every skill and stack pack has three should-trigger cases, ids
     assert.equal(own.length, 3, n);
     assert.ok(own.some((c) => c.lang === 'pt'), `${n}: one case in Portuguese`);
   }
-  assert.equal(cases.filter((c) => c.kind === 'near-miss').length, 33);
+  assert.equal(cases.filter((c) => c.kind === 'near-miss').length, 35);
   assert.equal(cases.filter((c) => c.kind === 'none').length, 15);
   const held = cases.filter((c) => c.heldOut).length / cases.length;
   assert.ok(held > 0.15 && held < 0.25, `held out share ${held}`);

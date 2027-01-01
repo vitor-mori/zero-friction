@@ -207,6 +207,12 @@ Domain packs and proactive research. Runner and judge subagents (`run-local.mjs 
 - cov-researching-proactive: the answer (enum, record, service) came first; the one unasked suggestion was `designing-apis` for enum evolution, marked optional with its cost.
 - Regression: Spring briefings now also offer `designing-apis` and `securing-services` (recommended) and `instrumenting-services` (later); Nx+Angular offer the two UI packs and leave `keeping-pages-fast` for later.
 
+## 2027-01-01, 0.58.0: opening-prs
+
+- Routing with the new skill in the listing (185 cases, one seed, answered by an agent that saw only the listing): 184/185; should trigger 135/135, opening-prs 3/3, its two near misses included in the 34/35.
+- The script: `dev/tests/open-pr.test.mjs` (9 tests, a local origin, a real server), and a real run on a GitHub pull request in WSL with the editor and the page as dry runs.
+- Limits: the skill's text was not measured on a real request; no real run on Bitbucket, or with a project's Storybook.
+
 ## What failed and what changed
 
 - First round: setup-stack-spring run2 and setup-stack-nx-angular run1 failed `suggestions-are-choices`: suggestions recommended for later came without a cost, and the longer briefings listed up to six. `references/briefing.md` item 12 now asks for the cost of every suggestion, the later ones included, and four or five at most. Second round: 4/4 runs pass.
