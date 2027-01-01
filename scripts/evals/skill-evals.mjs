@@ -19,8 +19,8 @@
 //   skill-evals.mjs compare <baseline round> <candidate round> --skill <name> [--margin 0.05] [--json]
 //   skill-evals.mjs rounds <name>
 // Each run uses a fresh git worktree, project settings only (--setting-sources project), so the person's own plugins
-// and memory stay out of the measurement, and the plugins in evals.pluginsOff (context-mode, caveman, ponytail,
-// mattpocock's skills by default) are turned off in every arm with --settings; evals.coreRules false (or
+// and memory stay out of the measurement, and the plugins in evals.pluginsOff (context-mode by default, plus
+// any style plugins the person lists) are turned off in every arm with --settings; evals.coreRules false (or
 // --core-rules off) leaves out zero-friction's base rules. Rounds go to <ZF_WORK_DIR or temp>/zero-friction/evals/<project>/skill-<name>/.
 import fs from 'node:fs';
 import os from 'node:os';

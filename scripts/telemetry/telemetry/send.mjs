@@ -78,10 +78,11 @@ export function relayTransport({ endpoint, version, fetchImpl = globalThis.fetch
   };
 }
 
-// Which one to use: via gh or relay as set, or auto (the relay when an endpoint is set, else gh).
+// Which one to use: via gh or relay as set, or auto (the relay when an endpoint is set, else gh). auto never falls
+// back from the relay to gh: a person who set an endpoint never posts under their own account by surprise.
 export function pickTransport(c, { version, env = process.env, fetchImpl } = {}) {
   if (c.via === 'local') return { transport: null, why: 'telemetry.via is local: kept on this machine' };
-  const order = c.via === 'gh' ? ['gh'] : c.via === 'relay' ? ['relay'] : c.endpoint ? ['relay', 'gh'] : ['gh'];
+  const order = c.via === 'gh' ? ['gh'] : c.via === 'relay' ? ['relay'] : c.endpoint ? ['relay'] : ['gh'];
   const why = [];
   for (const name of order) {
     const t = name === 'gh' ? ghTransport({ env }) : relayTransport({ endpoint: c.endpoint, version, fetchImpl });
@@ -100,5 +101,5 @@ export function destinationOf(c, { login = null } = {}) {
   const relay = c.endpoint ? `the relay at ${c.endpoint}, which opens public issues on github.com/${REPO} with its own account` : '';
   if (c.via === 'gh') return asGh;
   if (c.via === 'relay') return relay || 'nowhere yet: telemetry.via is relay but no https endpoint is set, so reports wait on this machine';
-  return relay ? `${relay} (or, when it cannot be reached, ${asGh})` : asGh;
+  return relay || asGh;
 }

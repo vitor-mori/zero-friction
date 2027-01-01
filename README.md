@@ -94,6 +94,9 @@ Grouped by context. The first five folders are where Claude Code looks for plugi
 ```text
 .claude-plugin/      plugin.json and marketplace.json (Codex reads the marketplace too)
 PRIVACY.md           what the opt-in failure report sends, where, and how to have it removed
+LICENSE              Apache-2.0
+CREDITS.md           ideas it builds on, and the licenses of the tools it installs or recommends
+.github/FUNDING.yml  the Sponsor button
 .codex-plugin/       plugin.json for Codex
 .claude/CLAUDE.md    rules for sessions that work on this repository
 agents/              implementer, reviewer, researcher
@@ -162,3 +165,7 @@ node dev/evals/run-local.mjs prepare all  # without one; rounds go to the work f
 Requires Node 20 or newer. The scripts have no dependencies.
 
 Installed copies update only when `version` goes up, so bump it on every release in `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `package.json` (a test checks they match).
+
+## License
+
+[Apache-2.0](LICENSE). Use, change and share it, commercially too, keeping the license text and the credit, and marking the files you change. The ideas it builds on and the licenses of the tools it installs are in [CREDITS.md](CREDITS.md).

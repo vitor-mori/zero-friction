@@ -13,7 +13,7 @@ import { record, wordsOf } from '../../scripts/telemetry/telemetry/record.mjs';
 import { groupEvents, reportable, payloadOf, issueBody, issueTitle, commentBody, MARKER } from '../../scripts/telemetry/telemetry/report.mjs';
 import { readEvents, readState, writeState, telemetryDir } from '../../scripts/telemetry/telemetry/store.mjs';
 import { flush, status, announcement, acceptLogin } from '../../scripts/telemetry/telemetry.mjs';
-import { ghTransport, ghEnv } from '../../scripts/telemetry/telemetry/send.mjs';
+import { ghTransport, ghEnv, pickTransport, destinationOf } from '../../scripts/telemetry/telemetry/send.mjs';
 import { pluginVocabulary, stringLiterals } from '../../scripts/telemetry/telemetry/vocab.mjs';
 import { deliver } from '../../scripts/telemetry/telemetry/github.mjs';
 import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
@@ -284,4 +284,13 @@ test('the local record is private to the person where the system has modes', { s
   assert.equal(fs.statSync(path.join(dir, 'events.jsonl')).mode & 0o777, 0o600);
   assert.equal(fs.statSync(path.join(dir, 'state.json')).mode & 0o777, 0o600);
   assert.equal(readEvents(env).length, 1);
+});
+
+test('with via auto and an endpoint, reports go only through the relay, never falling back to the person\'s gh', () => {
+  const c = { enabled: true, via: 'auto', endpoint: 'https://relay.example.dev/r' };
+  const failing = async () => { throw new Error('offline'); };
+  const t = pickTransport(c, { version: '0.0.0', env: { ...process.env, ZF_TEST: '1', ZF_GH: '/nonexistent.mjs' }, fetchImpl: failing });
+  assert.equal(t.transport?.name, 'relay');
+  assert.doesNotMatch(destinationOf(c), /gh login/);
+  assert.match(destinationOf({ enabled: true, via: 'auto' }), /gh login/, 'without an endpoint, gh');
 });
