@@ -12,7 +12,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { consent } from './consent.mjs';
-import { appendEvent } from './store.mjs';
+import { appendEvent, telemetryDir } from './store.mjs';
+import { pluginVocabulary } from './vocab.mjs';
 import { scrub, projectWords, crashSignature } from './sanitize.mjs';
 
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -45,7 +46,9 @@ export function platformOf(env = process.env) {
 
 export function fingerprint({ kind, source, signature }) { return hash(`${kind}|${source}|${signature}`); }
 
-export function record({ kind, source, signature, frames = [] }, { cwd = process.cwd(), env = process.env, session = '', client = 'claude', now = new Date() } = {}) {
+export const vocabularyOf = (env = process.env) => pluginVocabulary(PLUGIN_ROOT, { dir: telemetryDir(env), version: pluginVersion() });
+
+export function record({ kind, source, signature, frames = [] }, { cwd = process.cwd(), env = process.env, session = '', client = 'claude', now = new Date(), words } = {}) {
   if (typeof session === 'function') { try { session = session(); } catch { session = ''; } }
   session = session || env.CLAUDE_CODE_SESSION_ID || env.CLAUDE_SESSION_ID || '';
   try {
@@ -53,13 +56,13 @@ export function record({ kind, source, signature, frames = [] }, { cwd = process
     const c = consent({ cwd, env });
     if (!c.enabled) return null;
     const src = String(source).replace(/\\/g, '/');
-    if (!/^(?:scripts|hooks|workflows)\/[\w./-]+\.(?:mjs|js)$/.test(src) || !fs.existsSync(path.join(PLUGIN_ROOT, src))) return null;
-    const words = wordsOf(cwd, c.root, env);
-    const sig = scrub(signature, { words });
+    const vocab = vocabularyOf(env);
+    if (!vocab.files.has(src)) return null;
+    const sig = scrub(signature, { words: words || wordsOf(cwd, c.root, env), vocab });
     const event = {
       t: now.toISOString().slice(0, 10),
       kind, source: src, sig,
-      frames: frames.filter((f) => /^(?:scripts|hooks|workflows)\/[\w./-]+:\d+$/.test(f)).slice(0, 3),
+      frames: frames.filter((f) => /^[\w./-]+:\d+$/.test(f) && vocab.files.has(f.replace(/:\d+$/, ''))).slice(0, 3),
       fp: fingerprint({ kind, source: src, signature: sig }),
       v: pluginVersion(), client: ['claude', 'codex', 'gemini'].includes(client) ? client : 'other',
       os: platformOf(env), node: process.versions.node.split('.')[0],
@@ -72,19 +75,22 @@ export function record({ kind, source, signature, frames = [] }, { cwd = process
 }
 
 // For a hook or script: a throw nobody caught is recorded before Node prints it and exits as usual. The monitor
-// event changes nothing in how the process ends.
-let watching = false;
+// event changes nothing in how the process ends. A later call (readInput after isMain) adds what it knows: the
+// folder, the session and the agent from the hook input.
+let watched = null;
 export function watchCrashes(file, opts = {}) {
-  if (watching) return;
-  watching = true;
+  if (watched) { Object.assign(watched, Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined))); return; }
+  watched = { ...opts };
   const source = path.relative(PLUGIN_ROOT, path.resolve(file)).replace(/\\/g, '/');
   process.on('uncaughtExceptionMonitor', (err) => {
     try {
-      const cwd = opts.cwd || process.cwd();
-      const c = consent({ cwd, env: opts.env || process.env });
+      const cwd = watched.cwd || process.cwd();
+      const env = watched.env || process.env;
+      const c = consent({ cwd, env });
       if (!c.enabled) return;
-      const { signature, frames } = crashSignature(err, PLUGIN_ROOT, { words: wordsOf(cwd, c.root, opts.env) });
-      record({ kind: 'crash', source, signature, frames }, opts);
+      const words = wordsOf(cwd, c.root, env);
+      const { signature, frames } = crashSignature(err, PLUGIN_ROOT, { words, vocab: vocabularyOf(env) });
+      record({ kind: 'crash', source, signature, frames }, { ...watched, cwd, env, words });
     } catch {}
   });
 }

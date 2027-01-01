@@ -11,6 +11,9 @@ import { groupEvents, reportable, payloadOf, issueBody, issueTitle, MARKER } fro
 import { readEvents, readState } from '../../scripts/telemetry/telemetry/store.mjs';
 import { flush, spawnIfDue } from '../../scripts/telemetry/telemetry.mjs';
 import { relayTransport } from '../../scripts/telemetry/telemetry/send.mjs';
+import { pluginVocabulary } from '../../scripts/telemetry/telemetry/vocab.mjs';
+import { deliver } from '../../scripts/telemetry/telemetry/github.mjs';
+import { compact } from '../../scripts/telemetry/telemetry/store.mjs';
 
 // A user file and a telemetry folder of the test's own, with reports on unless `on` is false.
 function machine({ on = true, user = {} } = {}) {
@@ -50,6 +53,19 @@ test('scrub leaves the plugin\'s wording and nothing of the project', () => {
   assert.equal(scrub('Missing --items.'), 'Missing --items.');
   assert.ok(!looksClean('path src/acme/app.ts'));
   assert.ok(scrub('x'.repeat(500)).length <= 240);
+  assert.equal(scrub('DB_PASSWORD=hunter2 and secret_key: abc'), 'DB_PASSWORD=<secret> and secret_key=<secret>');
+  assert.equal(scrub('token budget reached'), 'token budget reached', 'a key name without : or = is the plugin\'s own wording');
+  for (const t of ['sk_live_51Habcdefghijklmn', 'Bearer eyJhbGciOiJIUzI1NiJ9', '-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----']) assert.match(scrub(t), /<secret>/, t);
+});
+
+test('with the plugin\'s vocabulary, only its own words and files are left', () => {
+  const vocab = pluginVocabulary(PLUGIN);
+  assert.equal(scrub('error: Environment variable PETROBRAS_DB_URL is required', { vocab }), 'error: Environment variable <w> is required');
+  assert.equal(scrub('Cannot find module scripts/clients/petrobras/run.mjs', { vocab }), 'Cannot find module <path>');
+  assert.equal(scrub('failed in scripts/delivery/push.mjs:12', { vocab }), 'failed in scripts/delivery/push.mjs:12');
+  assert.equal(scrub('scripts/../../../etc/passwd', { vocab }), '<path>');
+  const child = Object.assign(new Error('Command failed: git checkout petrobras-hotfix\nfatal: x'), { cmd: 'git checkout petrobras-hotfix', status: 128 });
+  assert.equal(crashSignature(child, PLUGIN, { vocab }).signature, 'Error: Command failed: git (exit <n>)'.replace('<n>', '128'));
 });
 
 test('a crash keeps its class, a cleaned message and only the plugin\'s own frames', () => {
@@ -72,6 +88,13 @@ test('only the person\'s user file turns reports on; a project can only turn the
   assert.equal(consent({ cwd: off, env: { ...machine(), ZF_TELEMETRY: 'off' } }).enabled, false);
   const v = run('config/config.mjs', { args: ['validate', '--json'], cwd: team });
   assert.match(v.stdout, /telemetry\.enabled true in the project file is ignored/);
+  assert.equal(run('config/config.mjs', { args: ['get', 'telemetry.enabled'], cwd: team, env: machine({ on: null }) }).stdout.trim(), 'false', 'the resolved config says what counts');
+  // A "user file" a project could commit (ZF_CONFIG_HOME pointing inside a checkout) does not count.
+  const inRepo = repo();
+  write(inRepo, '.zf-user/config.json', JSON.stringify({ telemetry: { enabled: true } }));
+  const c2 = consent({ cwd: inRepo, env: { ZF_CONFIG_HOME: path.join(inRepo, '.zf-user') } });
+  assert.equal(c2.enabled, false);
+  assert.match(c2.why, /inside a repository/);
 });
 
 test('record writes nothing when off, and only cleaned events from plugin files when on', () => {
@@ -120,6 +143,9 @@ test('a failed shell call is read for the plugin script it ran and how it failed
   assert.deepEqual(classifyFailure('Exit code 1\nMissing --items.'), { kind: 'usage', signature: 'Missing --items.', code: '1' });
   assert.equal(classifyFailure('Exit code 1\nKey not found: paths.x').kind, 'exit');
   assert.equal(classifyFailure('Exit code 1\nError: x\n    at f (/p/scripts/a.mjs:1:2)'), null, 'crashes are the script\'s own to record');
+  assert.equal(classifyFailure('Exit code 1\nRunning lint...\nerror: Environment variable X is required').kind, 'exit', 'only the first line counts');
+  assert.equal(classifyFailure('Exit code 1\nMissing --items.', 'node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/full-check.mjs" && pnpm build').kind, 'exit', 'another program chained around it');
+  assert.equal(classifyFailure('Exit code 1\nMissing --items.', 'cd /x && node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/send-feedback.mjs" send').kind, 'usage');
 });
 
 test('the hook records a refused plugin call in silence and ignores everything else', () => {
@@ -191,6 +217,36 @@ test('with no way to send, the reports wait on the machine and say why', async (
   assert.equal(s.json.pending, 1);
   assert.equal(s.json.transport, null);
   assert.equal(spawnIfDue({ cwd: root, env: { ...env, ZF_TELEMETRY: 'off' } }), false);
+  assert.equal(spawnIfDue({ cwd: root, env }), false, 'a try that could not send waits a day too');
+});
+
+test('a failed issue search opens nothing, so the group\'s issue is never duplicated', async () => {
+  const calls = [];
+  const api = { get: async () => null, post: async (p) => { calls.push(p); return { number: 1 }; } };
+  const r = await deliver({ fp: 'abc', kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x', frames: [], count: 1, newSince: 1, sessions: 1, projects: 1, versions: ['1'], clients: ['claude'], platforms: ['linux'], firstSeen: '2027-01-01', lastSeen: '2027-01-01' }, api);
+  assert.equal(r.error, 'issue search failed');
+  assert.deepEqual(calls, []);
+});
+
+test('a failure that comes back after its old events expired counts as new again', async () => {
+  const root = repo();
+  const dir = tmp();
+  const env = { ...process.env, ...machine(), ZF_GH: fakeGh(dir), FAKE_GH_LOG: path.join(dir, 'gh.json') };
+  const rec = (s, now) => record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x' }, { cwd: root, env, session: s, now: new Date(now) });
+  const day = 86400000; const t0 = Date.parse('2027-01-01T10:00:00Z');
+  for (const s of ['a', 'b', 'c']) rec(s, t0);
+  assert.equal((await flush({ cwd: root, env, now: t0 })).sent.length, 1);
+  rec('d', t0 + 100 * day);
+  const r = await flush({ cwd: root, env, now: t0 + 100 * day });
+  assert.deepEqual(r.sent.map((x) => x.action), ['comment'], 'three old events dropped, one new one reported');
+  assert.equal(readState(env).groups[r.sent[0].fp].reported, 1);
+  assert.deepEqual(compact(env, t0 + 100 * day), {});
+});
+
+test('the plugin\'s default endpoint is used unless the person sets one', () => {
+  const root = repo();
+  assert.equal(consent({ cwd: root, env: machine() }).endpoint, '', 'no relay until one is deployed');
+  assert.equal(consent({ cwd: root, env: machine({ user: { endpoint: 'https://mine.example.dev' } }) }).endpoint, 'https://mine.example.dev');
 });
 
 test('the relay gets the same payload as gh would and its links are kept', async () => {

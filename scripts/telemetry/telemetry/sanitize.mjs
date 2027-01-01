@@ -3,8 +3,9 @@
 //
 // The approach is to remove, not to pick out: every path, link, address, quoted value, key, hash, long number and
 // word that names the project or the machine becomes a placeholder, then anything that is not plain ASCII goes too.
-// What is left is the plugin's own wording, such as "Missing --items." or "TypeError: cannot read properties of
-// undefined (reading <str>)".
+// With a vocabulary (vocab.mjs), every word the plugin's own code never uses becomes <w> as well, and a path is kept
+// only when it is one of the plugin's files. What is left is the plugin's own wording, such as "Missing --items." or
+// "TypeError: Cannot read properties of undefined (reading <str>)".
 
 // Words too common to hide: hiding them would only blur the plugin's own messages.
 const COMMON = new Set(['main', 'master', 'develop', 'dev', 'src', 'app', 'apps', 'lib', 'libs', 'test', 'tests', 'feature', 'features', 'fix', 'delivery', 'deliveries', 'release', 'claude', 'zero', 'friction', 'zero-friction', 'node', 'user', 'users', 'home', 'root', 'work', 'code', 'project', 'projects', 'plugin', 'plugins', 'config', 'docs', 'spec', 'specs', 'packages', 'package', 'local', 'localhost', 'origin', 'head', 'true', 'false', 'none', 'null']);
@@ -12,8 +13,11 @@ const COMMON = new Set(['main', 'master', 'develop', 'dev', 'src', 'app', 'apps'
 // Names that are the plugin's or a tool's, not the project's, kept when a file name would otherwise be hidden.
 const KEEP_FILES = new Set(['package.json', 'nx.json', 'tsconfig.json', 'config.json', 'hooks.json', 'plugin.json', 'plan.md', 'spec.md', 'glossary.md', 'SKILL.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'CHANGES.md', 'CHANGELOG.md', 'settings.json', 'marketplace.json', 'friction-feedback.md', 'known-failures.json']);
 
-const SECRET = /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|sk-[\w-]{16,}|AKIA[0-9A-Z]{16}|ATATT[\w=-]{16,}|AIza[\w-]{20,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,})/g;
-const SECRET_PAIR = /\b(token|password|passwd|pwd|secret|api[_-]?key|authorization|auth|cookie|session)\b(\s*[:=]\s*|\s+)(bearer\s+|basic\s+)?[^\s,;]+/gi;
+const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
+const SECRET = /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|sk-[\w-]{16,}|sk_(?:live|test)_\w{10,}|[rp]k_(?:live|test)_\w{10,}|npm_\w{20,}|hf_\w{20,}|AKIA[0-9A-Z]{16}|ATATT[\w=-]{16,}|AIza[\w-]{20,}|eyJ[\w-]{8,}(?:\.[\w-]{4,}){0,2})/g;
+const BEARER = /\b(bearer|basic)\s+[^\s,;]+/gi;
+// A key=value or key: value pair whose key names a secret, also inside a longer name (DB_PASSWORD, secret_key).
+const SECRET_PAIR = /(?<![A-Za-z0-9])([A-Za-z0-9]*[_-])?(token|password|passwd|pwd|secret|api[_-]?key|key|authorization|auth|cookie|session|credentials?)([A-Za-z0-9_-]*)(\s*[:=]\s*)[^\s,;]+/gi;
 const URL = /\b[a-z][\w+.-]*:\/\/[^\s'"`)<>\]]+/gi;
 const SSH = /\b[\w.-]+@[\w.-]+:[\w./~-]+/g;
 const EMAIL = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g;
@@ -28,7 +32,8 @@ const HASH = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,64}\b/gi;
 const IP = /\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g;
 const ISSUE_KEY = /\b[A-Z][A-Z0-9]{1,9}-\d+\b/g;
 const LONG_NUMBER = /\b\d{4,}\b/g;
-const PLUGIN_PATH = /^(?:scripts|hooks|skills|agents|stacks|workflows|dev)\/[\w./-]+$/;
+const PLUGIN_PATH = /^(?:scripts|hooks|workflows)\/[\w./-]+$/;
+const isPluginPath = (m, vocab) => { const f = m.replace(/:\d+$/, ''); return PLUGIN_PATH.test(f) && !f.includes('..') && (!vocab || vocab.files.has(f)); };
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -46,39 +51,43 @@ export function projectWords(parts = []) {
 }
 
 // One line of text with nothing of the project left. `words` come from projectWords; `max` bounds the result.
-export function scrub(text, { words = [], max = 240 } = {}) {
-  let s = String(text ?? '').replace(/\r?\n+/g, ' ');
-  s = s.replace(SECRET, '<secret>').replace(SECRET_PAIR, (_, k) => `${k}=<secret>`);
+export function scrub(text, { words = [], vocab = null, max = 240 } = {}) {
+  let s = String(text ?? '').replace(PRIVATE_KEY, '<secret>').replace(/\r?\n+/g, ' ');
+  s = s.replace(SECRET, '<secret>').replace(BEARER, '$1 <secret>').replace(SECRET_PAIR, (_, pre = '', k, post = '') => `${pre}${k}${post}=<secret>`);
   s = s.replace(URL, '<url>').replace(SSH, '<url>').replace(EMAIL, '<email>');
   s = s.replace(QUOTED, '<str>');
   s = s.replace(UNC_PATH, '<path>').replace(WIN_PATH, '<path>').replace(ABS_PATH, (_, pre) => `${pre}<path>`);
-  s = s.replace(REL_PATH, (m) => (PLUGIN_PATH.test(m) ? m : '<path>'));
+  s = s.replace(REL_PATH, (m) => (isPluginPath(m, vocab) ? m : '<path>'));
   s = s.replace(FILE, (m) => (KEEP_FILES.has(m) || /\.mjs$/.test(m) && /^[a-z][\w-]*\.mjs$/.test(m) ? m : '<file>'));
   for (const w of words) s = s.replace(new RegExp(`(?<![\\w-])${escape(w)}(?![\\w-])`, 'gi'), '<name>');
   s = s.replace(UUID, '<id>').replace(IP, '<ip>').replace(ISSUE_KEY, '<key>').replace(HASH, '<hash>').replace(LONG_NUMBER, '<n>');
   s = s.replace(/[^\s]*[^\x00-\x7e][^\s]*/g, '<x>').replace(/[\x00-\x1f\x7f]+/g, ' ');
+  if (vocab) s = s.split(/(<\w+>|\b(?:scripts|hooks|workflows)\/[\w./-]+)/).map((part, i) => (i % 2 ? part : part.replace(/[A-Za-z][A-Za-z0-9_]*/g, (w) => (w.split('_').every((x) => x.length <= 2 || /^\d+$/.test(x) || vocab.words.has(x.toLowerCase())) ? w : '<w>')))).join('');
   s = s.replace(/(<(\w+)>)(?:[\s,]*<\2>)+/g, '$1').replace(/\s+/g, ' ').trim();
   return s.length > max ? `${s.slice(0, max - 1)}…`.replace(/[^\x20-\x7e]/g, '') : s;
 }
 
 // Only what scrub can leave: printable ASCII, no quote marks, no path separator run outside a plugin path.
-export function looksClean(s) {
+export function looksClean(s, { vocab = null } = {}) {
   if (typeof s !== 'string' || s.length > 240 || /[^\x20-\x7e]/.test(s) || /["'`]/.test(s) || /@[\w-]+\./.test(s)) return false;
-  return !s.split(/\s+/).some((t) => /[\\/]/.test(t) && !PLUGIN_PATH.test(t.replace(/[):,.;]+$/, '').replace(/:\d+$/, '')) && !/^<\w+>$/.test(t) && t !== '/' && !/^--?[\w/-]+$/.test(t));
+  return !s.split(/\s+/).some((t) => /[\\/]/.test(t) && !isPluginPath(t.replace(/[():,.;]+$/, '').replace(/^\(/, ''), vocab) && !/^<\w+>[.,;:)]*$/.test(t) && t !== '/');
 }
 
 // A JS error as the plugin sees it: its class, its cleaned message and the plugin's own frames (file:line), which
 // are public code. Frames outside the plugin are dropped.
 export function crashSignature(err, pluginRoot, opts = {}) {
   const name = err?.name || 'Error';
-  const message = scrub(err?.message ?? String(err), { ...opts, max: 160 });
+  // A failed child process carries its whole command line and output in the message: keep only the program and code.
+  const program = err && (err.cmd || err.spawnargs) ? String(err.spawnargs?.[0] || err.path || String(err.cmd).split(/\s+/)[0]).split(/[\\/]/).pop() : null;
+  const raw = program ? `Command failed: ${program}${err.status != null ? ` (exit ${err.status})` : err.code ? ` (${err.code})` : ''}` : err?.message ?? String(err);
+  const message = scrub(raw, { ...opts, max: 160 });
   const root = String(pluginRoot || '').replace(/\\/g, '/').replace(/\/+$/, '');
   const frames = [];
   for (const line of String(err?.stack || '').split('\n').slice(1)) {
     const m = line.replace(/\\/g, '/').match(/\(?(?:file:\/\/)?([^()\s]+?):(\d+):\d+\)?\s*$/);
     if (!m || !root) continue;
     const file = m[1].startsWith(root + '/') ? m[1].slice(root.length + 1) : null;
-    if (file && PLUGIN_PATH.test(file)) frames.push(`${file}:${m[2]}`);
+    if (file && isPluginPath(file, opts.vocab)) frames.push(`${file}:${m[2]}`);
     if (frames.length >= 3) break;
   }
   return { signature: scrub(`${name}: ${message}`, opts), frames };

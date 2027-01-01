@@ -4,3 +4,5 @@ dev/evals/.runs/
 dev/evals/cases/results/
 .edd/
 *.log
+dev/telemetry-relay/vocab.json
+dev/telemetry-relay/wrangler.toml

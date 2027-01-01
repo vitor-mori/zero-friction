@@ -43,7 +43,9 @@ function composeConfig(root, file, own, userFile) {
   // worktree.portShift of 0 (the template's) keeps the shift of the person's machine the same way.
   const inherit = (k, v) => (k === 'dir' && v === '') || (k === 'portShift' && v === 0);
   const ownMerged = own.worktree && Object.entries(own.worktree).some(([k, v]) => inherit(k, v)) ? { ...own, worktree: Object.fromEntries(Object.entries(own.worktree).filter(([k, v]) => !inherit(k, v))) } : own;
-  const config = deepMerge(base, ownMerged);
+  // Failure reports are each person's choice: the project file can only turn them off (scripts/telemetry/).
+  const ownTelemetry = ownMerged.telemetry ? { ...ownMerged, telemetry: ownMerged.telemetry.enabled === false ? { enabled: false } : {} } : ownMerged;
+  const config = deepMerge(base, ownTelemetry);
   // Command maps are replaced, not merged, so a project can drop a template command.
   if (own.commands) for (const k of Object.keys(own.commands)) config.commands[k] = own.commands[k];
   // The template's example projects and sources never apply to a project that set its own config.

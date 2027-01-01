@@ -23,7 +23,8 @@ export function pluginScriptOf(command, root = PLUGIN_ROOT) {
   const cmd = String(command || '').replace(/\\/g, '/');
   const r = String(root).replace(/\\/g, '/').replace(/\/+$/, '');
   const escaped = r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const direct = new RegExp(`(?:\\$\\{?CLAUDE_PLUGIN_ROOT\\}?|\\$\\{?PLUGIN_ROOT\\}?|${escaped})/((?:scripts|hooks|workflows)/[\\w./-]+?\\.m?js)\\b`).exec(cmd);
+  const flags = process.platform === 'win32' || process.platform === 'darwin' ? 'i' : '';
+  const direct = new RegExp(`(?:\\$\\{?CLAUDE_PLUGIN_ROOT\\}?|\\$\\{?PLUGIN_ROOT\\}?|${escaped})/((?:scripts|hooks|workflows)/[\\w./-]+?\\.m?js)\\b`, flags).exec(cmd);
   let rel = direct?.[1];
   if (!rel) {
     const zf = /\.zero-friction\/bin\/zf\.mjs["']?\s+([\w./-]+)/.exec(cmd);
@@ -32,14 +33,21 @@ export function pluginScriptOf(command, root = PLUGIN_ROOT) {
   return rel && fs.existsSync(path.join(root, rel)) ? rel : null;
 }
 
-// { kind, signature } for a failed call's error text, or null when there is nothing to record.
-export function classifyFailure(error) {
+// True when the command runs the plugin script alone: a cd before it is fine, another program chained around it is
+// not, because its output would then be read as the script's.
+export function runsAlone(command) {
+  const parts = String(command || '').replace(/'[^']*'|"[^"]*"/g, 'Q').split(/&&|\|\||;|\||\n/).map((p) => p.trim()).filter(Boolean);
+  return parts.filter((p) => !/^cd\s/.test(p) && !/^(?:export\s+)?\w+=\S*$/.test(p)).length === 1;
+}
+
+// { kind, signature } for a failed call's error text, or null when there is nothing to record. Only the first line
+// counts: the plugin's refusals are one line, and a later line is another program's output the script passed on.
+export function classifyFailure(error, command = '') {
   const text = String(error || '');
   if (!text.trim() || STACK.test(text)) return null;
   const code = (/\bexit(?:ed with)? code:?\s*(\d+)/i.exec(text) || [])[1];
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^exit(?:ed with)? code/i.test(l));
-  const usage = lines.find((l) => USAGE.test(l));
-  if (usage) return { kind: 'usage', signature: usage, code };
   if (!lines.length) return null;
+  if (USAGE.test(lines[0]) && (!command || runsAlone(command))) return { kind: 'usage', signature: lines[0], code };
   return { kind: 'exit', signature: `${lines[0]}${code ? ` (exit ${code})` : ''}`, code };
 }

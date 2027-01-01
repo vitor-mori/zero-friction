@@ -1,6 +1,6 @@
-# Copy to wrangler.toml, then: npx wrangler deploy (README.md has the whole list).
+# Copy to wrangler.toml, run build.mjs, then: npx wrangler deploy (README.md has the whole list).
 name = "zero-friction-telemetry"
-main = "worker.mjs"
+main = "entry.mjs"
 compatibility_date = "2026-12-01"
 
 # Optional: at most 10 posts a minute from one address.
@@ -9,10 +9,10 @@ name = "LIMITER"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }
 
-# Optional: one comment per group per day, and the issue each group opened.
-# [[kv_namespaces]]
-# binding = "SEEN"
-# id = "<id printed by: npx wrangler kv namespace create SEEN>"
+# Required: one report per group per day, the issue of each group, the daily cap on new issues and comments.
+[[kv_namespaces]]
+binding = "SEEN"
+id = "<id printed by: npx wrangler kv namespace create SEEN>"
 
 [vars]
 REPO = "vitor-mori/zero-friction"

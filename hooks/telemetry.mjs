@@ -15,7 +15,7 @@ try {
   if (consent({ cwd }).enabled) {
     if (input.hook_event_name === 'PostToolUseFailure') {
       const source = !input.is_interrupt && input.tool_name === 'Bash' ? pluginScriptOf(input.tool_input?.command) : null;
-      const found = source ? classifyFailure(input.error) : null;
+      const found = source ? classifyFailure(input.error, input.tool_input?.command) : null;
       if (found) record({ kind: found.kind, source, signature: found.signature }, { cwd, session: input.session_id, client: input.client });
     } else if (input.hook_event_name === 'SessionStart' || input.hook_event_name === 'SessionEnd') {
       spawnIfDue({ cwd });

@@ -16,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { consent } from './telemetry/consent.mjs';
 import { readEvents, readState, writeState, compact, takeLock, purge, telemetryDir } from './telemetry/store.mjs';
-import { groupEvents, reportable, payloadOf, issueTitle, issueBody, commentBody } from './telemetry/report.mjs';
+import { groupEvents, reportable, payloadOf, issueTitle, issueBody, commentBody, MAX_PER_SEND } from './telemetry/report.mjs';
 import { pickTransport, REPO } from './telemetry/send.mjs';
-import { pluginVersion } from './telemetry/record.mjs';
+import { pluginVersion, vocabularyOf } from './telemetry/record.mjs';
 import { checkReport } from './telemetry/payload.mjs';
 
 export const INTERVAL_MS = 24 * 3600 * 1000;
@@ -26,10 +26,17 @@ export const INTERVAL_MS = 24 * 3600 * 1000;
 export function pending({ env = process.env } = {}) {
   const state = readState(env);
   const groups = groupEvents(readEvents(env));
-  return { state, groups, due: reportable(groups, state).map((g) => payloadOf(g, state)).filter((p) => !checkReport(p)) };
+  const vocab = vocabularyOf(env);
+  const due = reportable(groups, state, { limit: Infinity }).map((g) => payloadOf(g, state)).filter((p) => !checkReport(p, { vocab })).slice(0, MAX_PER_SEND);
+  return { state, groups, due };
 }
 
-export const isDue = (state, now = Date.now()) => !state.lastSend || now - Date.parse(state.lastSend) >= INTERVAL_MS;
+// Once a day, counted from the last send or the last try that could not send, so a machine with no way to send does
+// not try at every session.
+export const isDue = (state, now = Date.now()) => {
+  const last = Math.max(Date.parse(state.lastSend || '') || 0, state.lastTryFailed ? Date.parse(state.lastTry || '') || 0 : 0);
+  return now - last >= INTERVAL_MS;
+};
 
 export function status({ cwd = process.cwd(), env = process.env, fetchImpl } = {}) {
   const c = consent({ cwd, env });
@@ -49,12 +56,18 @@ export async function flush({ cwd = process.cwd(), env = process.env, force = fa
   const release = takeLock(env, now);
   if (!release) return { sent: [], skipped: 'another send is running' };
   try {
-    compact(env, now);
+    const dropped = compact(env, now);
+    if (Object.keys(dropped).length) {
+      // What was reported shrinks with the events compaction dropped, so a failure that comes back still counts as new.
+      const st = readState(env);
+      for (const [fp, n] of Object.entries(dropped)) if (st.groups[fp]) st.groups[fp].reported = Math.max(0, (st.groups[fp].reported || 0) - n);
+      writeState(st, env);
+    }
     const { state, due } = pending({ env });
     if (!force && !isDue(state, now)) return { sent: [], skipped: 'sent less than a day ago' };
     if (!due.length) return { sent: [], skipped: 'nothing to report' };
     const { transport, why } = pickTransport(c, { version: pluginVersion(), env, fetchImpl });
-    if (!transport) { writeState({ ...state, lastTry: new Date(now).toISOString(), lastTryWhy: why }, env); return { sent: [], skipped: why, pending: due.length }; }
+    if (!transport) { writeState({ ...state, lastTry: new Date(now).toISOString(), lastTryFailed: true, lastTryWhy: why }, env); return { sent: [], skipped: why, pending: due.length }; }
     let results = [];
     if (transport.sendAll) results = await transport.sendAll(due);
     else for (const p of due) results.push(await transport.send(p, state.groups[p.fp] || {}).catch((e) => ({ error: e.message })));
@@ -67,7 +80,7 @@ export async function flush({ cwd = process.cwd(), env = process.env, force = fa
       sent.push({ fp: p.fp, action: r.action || 'sent', url: r.url });
     });
     if (sent.length) state.lastSend = new Date(now).toISOString();
-    writeState({ ...state, lastTry: new Date(now).toISOString(), lastTryWhy: errors.length ? errors.map((e) => e.error).join('; ').slice(0, 300) : null }, env);
+    writeState({ ...state, lastTry: new Date(now).toISOString(), lastTryFailed: !sent.length, lastTryWhy: errors.length ? errors.map((e) => e.error).join('; ').slice(0, 300) : null }, env);
     return { via: transport.name, sent, errors };
   } finally { release(); }
 }
@@ -79,7 +92,8 @@ export function spawnIfDue({ cwd = process.cwd(), env = process.env, now = Date.
   if (!c.enabled || c.via === 'local') return false;
   const { state, due } = pending({ env });
   if (!due.length || !isDue(state, now)) return false;
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'flush'], { cwd, env, detached: true, stdio: 'ignore', windowsHide: true });
+  // On Windows a detached child ignores windowsHide and flashes a console window, so it is not detached there.
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'flush'], { cwd, env, detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true });
   child.on('error', () => {});
   child.unref();
   return true;
@@ -122,7 +136,7 @@ if (isMain(import.meta.url)) {
     case 'purge': purge(); console.log('Deleted the recorded failures on this machine.'); break;
     case 'spawn-if-due': spawnIfDue(); break;
     default:
-      console.error('Usage: telemetry.mjs status|preview|flush|purge (see the top of this file).');
+      console.error('Usage: telemetry.mjs status|preview|list|flush|purge (see the top of this file).');
       process.exit(2);
   }
 }

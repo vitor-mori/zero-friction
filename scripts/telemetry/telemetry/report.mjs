@@ -36,13 +36,13 @@ export function groupEvents(events) {
   }));
 }
 
-// The groups that meet their rule and have something new since the last report, newest first, at most MAX_PER_SEND.
-export function reportable(groups, state = { groups: {} }) {
+// The groups that meet their rule and have something new since the last report, newest first, at most `limit`.
+export function reportable(groups, state = { groups: {} }, { limit = MAX_PER_SEND } = {}) {
   return groups
     .filter((g) => RULES[g.kind] && g.sessions >= RULES[g.kind].sessions && looksClean(g.signature))
     .filter((g) => g.count > (state.groups?.[g.fp]?.reported || 0))
     .sort((a, b) => (b.lastSeen > a.lastSeen ? 1 : b.lastSeen < a.lastSeen ? -1 : b.count - a.count))
-    .slice(0, MAX_PER_SEND);
+    .slice(0, limit);
 }
 
 // The one shape that leaves the machine, for gh and for the relay alike.

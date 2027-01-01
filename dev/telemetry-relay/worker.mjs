@@ -3,13 +3,17 @@
 // again, and opens or comments on the issue with its own token. Deploying it is the author's step (README.md here).
 //
 // Bindings: GITHUB_TOKEN (secret; a fine-grained token with Issues read and write on the plugin repository only),
-// REPO (optional, default vitor-mori/zero-friction), LIMITER (optional Workers rate limit binding, keyed by client
-// address), SEEN (optional KV namespace: one comment per group per day at most).
+// SEEN (KV namespace, required: one report per group per day, the issue of each group, and a daily cap on new
+// issues and comments for the whole relay), REPO (optional, default vitor-mori/zero-friction), LIMITER (optional
+// Workers rate limit binding, keyed by client address). vocab.json (build.mjs) holds the plugin's files and words:
+// a report must name one of those files and keep only those words.
 import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
 import { deliver, REPO } from '../../scripts/telemetry/telemetry/github.mjs';
 
 export const MAX_BODY = 32 * 1024;
 export const MAX_REPORTS = 5;
+// For the whole relay, per day: what a flood of made-up reports can cost at most.
+export const DAILY_CAP = { issue: 10, comment: 50 };
 
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -26,37 +30,45 @@ export function githubApi(token, fetchImpl = fetch) {
     const res = await fetchImpl(url, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'zero-friction-telemetry-relay', 'x-github-api-version': '2022-11-28', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return res.ok ? res.json().catch(() => ({})) : null;
   };
-  return { get: (path, query) => call('GET', path, { query }), post: (path, body) => call('POST', path, { body }) };
+  const safe = (fn) => async (...a) => { try { return await fn(...a); } catch { return null; } };
+  return { get: safe((path, query) => call('GET', path, { query })), post: safe((path, body) => call('POST', path, { body })) };
 }
 
-export async function handle(request, env, { fetchImpl = fetch, today = new Date().toISOString().slice(0, 10) } = {}) {
+async function bump(env, key, cap) {
+  const n = Number(await env.SEEN.get(key) || 0);
+  if (n >= cap) return false;
+  await env.SEEN.put(key, String(n + 1), { expirationTtl: 172800 });
+  return true;
+}
+
+export async function handle(request, env, { fetchImpl = fetch, today = new Date().toISOString().slice(0, 10), vocab } = {}) {
   if (request.method !== 'POST') return reply(405, { error: 'POST only' });
-  if (!env.GITHUB_TOKEN) return reply(503, { error: 'relay not configured' });
+  if (!env.GITHUB_TOKEN || !env.SEEN || !vocab) return reply(503, { error: 'relay not configured' });
   if (env.LIMITER) {
     const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') || 'unknown' });
     if (!success) return reply(429, { error: 'too many reports' });
   }
+  if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return reply(413, { error: 'too large' });
   const text = await request.text();
   if (text.length > MAX_BODY) return reply(413, { error: 'too large' });
   let body;
   try { body = JSON.parse(text); } catch { return reply(400, { error: 'not JSON' }); }
   if (body?.schema !== 1 || !Array.isArray(body.reports) || !body.reports.length || body.reports.length > MAX_REPORTS) return reply(400, { error: 'schema 1 with 1 to 5 reports' });
   for (const r of body.reports) {
-    const bad = checkReport(r);
+    const bad = checkReport(r, { vocab });
     if (bad) return reply(400, { error: `report refused: ${bad}` });
     if (await fingerprint(r) !== r.fp) return reply(400, { error: 'report refused: fp' });
   }
   const api = githubApi(env.GITHUB_TOKEN, fetchImpl);
   const results = [];
   for (const r of body.reports) {
-    const seenKey = `${r.fp}:${today}`;
-    if (env.SEEN && await env.SEEN.get(seenKey)) { results.push({ fp: r.fp, error: 'already reported today' }); continue; }
-    const known = env.SEEN ? JSON.parse(await env.SEEN.get(r.fp) || '{}') : {};
+    const known = JSON.parse(await env.SEEN.get(r.fp) || '{}');
+    // A group already reported today gets its issue back as a success, so the sender records it and moves on.
+    if (await env.SEEN.get(`${r.fp}:${today}`)) { results.push(known.url ? { fp: r.fp, action: 'known', number: known.number, url: known.url } : { fp: r.fp, error: 'already reported today' }); continue; }
+    if (!await bump(env, `cap:${known.number ? 'comment' : 'issue'}:${today}`, known.number ? DAILY_CAP.comment : DAILY_CAP.issue)) { results.push({ fp: r.fp, error: 'daily cap reached' }); continue; }
     const out = await deliver(r, api, { repo: env.REPO || REPO, known });
-    if (out.url && env.SEEN) { await env.SEEN.put(seenKey, '1', { expirationTtl: 172800 }); await env.SEEN.put(r.fp, JSON.stringify({ number: out.number })); }
+    if (out.url) { await env.SEEN.put(`${r.fp}:${today}`, '1', { expirationTtl: 172800 }); await env.SEEN.put(r.fp, JSON.stringify({ number: out.number, url: out.url })); }
     results.push({ fp: r.fp, ...out });
   }
   return reply(200, { results });
 }
-
-export default { fetch: (request, env) => handle(request, env) };

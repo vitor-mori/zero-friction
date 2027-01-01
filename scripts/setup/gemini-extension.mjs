@@ -21,9 +21,10 @@ export const DEFAULT_DIR = path.join(os.homedir(), '.zero-friction', 'gemini', '
 
 const hook = (name, timeoutSec) => ({ type: 'command', command: `node "\${extensionPath}\${/}run-hook.mjs" ${name}`, timeout: timeoutSec * 1000 });
 
-// The plugin's four main hooks in Gemini CLI's events and tool names (its `hooks migrate --from-claude` table).
+// The plugin's four main hooks in Gemini CLI's events and tool names (its `hooks migrate --from-claude` table), and
+// the failure report's background send at session start (it does nothing while reports are off).
 export const GEMINI_HOOKS = {
-  SessionStart: [{ hooks: [{ name: 'zero-friction-session-start', ...hook('session-start', 15) }] }],
+  SessionStart: [{ hooks: [{ name: 'zero-friction-session-start', ...hook('session-start', 15) }, { name: 'zero-friction-telemetry', ...hook('telemetry', 10) }] }],
   BeforeTool: [{ matcher: 'write_file|replace|run_shell_command', hooks: [{ name: 'zero-friction-write-guard', ...hook('write-guard', 30) }] }],
   AfterTool: [{ matcher: 'write_file|replace', hooks: [{ name: 'zero-friction-lint-file', ...hook('lint-file', 120) }] }],
   AfterAgent: [{ hooks: [{ name: 'zero-friction-exit-gate', ...hook('exit-gate', 600) }] }],

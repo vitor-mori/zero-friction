@@ -29,14 +29,28 @@ export function readEvents(env = process.env) {
   return out;
 }
 
-// Drops events older than KEEP_DAYS and, past MAX_BYTES, the oldest ones.
+// Drops events older than KEEP_DAYS and, past MAX_BYTES, the oldest ones; rewrites the file only when it drops
+// something, through a temporary file and a rename. Returns how many events of each group it dropped, so what was
+// already reported can be lowered to match.
 export function compact(env = process.env, now = Date.now()) {
   const cut = new Date(now - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
-  let events = readEvents(env).filter((e) => (e.t || '') >= cut);
+  const all = readEvents(env);
+  let events = all.filter((e) => (e.t || '') >= cut);
   let text = events.map((e) => JSON.stringify(e)).join('\n');
   while (text.length > MAX_BYTES && events.length) { events = events.slice(Math.ceil(events.length / 10)); text = events.map((e) => JSON.stringify(e)).join('\n'); }
-  try { fs.mkdirSync(telemetryDir(env), { recursive: true }); fs.writeFileSync(eventsFile(env), text ? `${text}\n` : ''); } catch {}
-  return events.length;
+  const dropped = {};
+  if (events.length === all.length) return dropped;
+  const kept = new Set(events);
+  for (const e of all) if (!kept.has(e) && e.fp) dropped[e.fp] = (dropped[e.fp] || 0) + 1;
+  const file = eventsFile(env);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    // Events appended while this ran are read again and kept.
+    const late = readEvents(env).slice(all.length);
+    fs.writeFileSync(tmp, [...events, ...late].map((e) => `${JSON.stringify(e)}\n`).join(''));
+    fs.renameSync(tmp, file);
+  } catch { try { fs.unlinkSync(tmp); } catch {} return {}; }
+  return dropped;
 }
 
 export function readState(env = process.env) {
@@ -48,7 +62,8 @@ export function writeState(state, env = process.env) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-  fs.renameSync(tmp, file);
+  // On Windows a rename over a file another process is reading can fail with EPERM for a moment.
+  try { fs.renameSync(tmp, file); } catch { try { fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch {} } }
 }
 
 // One send at a time across sessions; a lock older than ten minutes is from a send that died.

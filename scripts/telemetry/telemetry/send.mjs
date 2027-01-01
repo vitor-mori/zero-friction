@@ -20,7 +20,7 @@ const json = (s) => { try { return JSON.parse(s); } catch { return null; } };
 export function ghTransport({ repo = REPO, env = process.env } = {}) {
   const api = {
     get: async (p, query = {}) => json(gh(['api', '-X', 'GET', p, ...Object.entries(query).flatMap(([k, v]) => ['-f', `${k}=${v}`])], env).out),
-    post: async (p, body = {}) => { const r = gh(['api', p, ...Object.entries(body).flatMap(([k, v]) => ['-f', `${k}=${v}`])], env); return r.ok ? json(r.out) || {} : null; },
+    post: async (p, body = {}) => { const r = gh(['api', p, ...Object.entries(body).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => ['-f', `${k}[]=${x}`]).flat() : ['-f', `${k}=${v}`]))], env); return r.ok ? json(r.out) || {} : null; },
   };
   return {
     name: 'gh',

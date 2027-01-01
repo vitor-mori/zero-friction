@@ -12,15 +12,17 @@ const count = (n, max = 100000) => Number.isInteger(n) && n >= 0 && n <= max;
 const list = (xs, ok, max = 20) => Array.isArray(xs) && xs.length <= max && xs.every(ok);
 
 // null when the report is fine, else the first reason it is not.
-export function checkReport(r) {
+// With a vocabulary (vocab.mjs), the source and the frames must be files of the plugin and the signature must keep
+// only its words.
+export function checkReport(r, { vocab = null } = {}) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return 'not an object';
   const keys = Object.keys(r).sort();
   if (keys.join() !== FIELDS.join()) return `fields must be exactly ${FIELDS.join(', ')}`;
   if (!/^[0-9a-f]{12}$/.test(r.fp)) return 'fp';
   if (!KINDS.includes(r.kind)) return 'kind';
-  if (typeof r.source !== 'string' || !/^(?:scripts|hooks|workflows)\/[\w./-]{1,120}\.(?:mjs|js)$/.test(r.source) || r.source.includes('..')) return 'source';
-  if (typeof r.signature !== 'string' || !r.signature || scrub(r.signature) !== r.signature || !looksClean(r.signature)) return 'signature';
-  if (!list(r.frames, (f) => typeof f === 'string' && /^(?:scripts|hooks|workflows)\/[\w./-]{1,120}:\d{1,6}$/.test(f) && !f.includes('..'), 3)) return 'frames';
+  if (typeof r.source !== 'string' || !/^(?:scripts|hooks|workflows)\/[\w./-]{1,120}\.(?:mjs|js)$/.test(r.source) || r.source.includes('..') || (vocab && !vocab.files.has(r.source))) return 'source';
+  if (typeof r.signature !== 'string' || !r.signature || scrub(r.signature, { vocab }) !== r.signature || !looksClean(r.signature, { vocab })) return 'signature';
+  if (!list(r.frames, (f) => typeof f === 'string' && /^(?:scripts|hooks|workflows)\/[\w./-]{1,120}:\d{1,6}$/.test(f) && !f.includes('..') && (!vocab || vocab.files.has(f.replace(/:\d+$/, ''))), 3)) return 'frames';
   for (const k of ['count', 'newSince', 'sessions', 'projects']) if (!count(r[k])) return k;
   if (r.newSince > r.count || r.count < 1) return 'counts';
   if (!list(r.versions, (v) => typeof v === 'string' && /^\d{1,4}(?:\.\d{1,4}){0,2}(?:-[\w.]{1,20})?$/.test(v))) return 'versions';
