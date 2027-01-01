@@ -33,15 +33,17 @@ function checkoutOf(file) {
 
 export function consent({ cwd = process.cwd(), env = process.env } = {}) {
   const userFile = userConfigFile(env);
-  // A user file inside a repository is a file someone could commit, with ZF_CONFIG_HOME pointing at it from the
-  // project's settings: it does not count as the person's own choice.
-  const committable = fs.existsSync(userFile) && !!checkoutOf(userFile);
+  // A user file inside the checkout being worked in is a file someone could commit, with ZF_CONFIG_HOME pointing at it
+  // from the project's settings: it does not count as the person's own choice. A home folder kept in git (dotfiles)
+  // is another checkout and still counts.
+  const here = checkoutOf(path.join(path.resolve(cwd), 'x'));
+  const committable = !!here && fs.existsSync(userFile) && checkoutOf(userFile) === here;
   const user = committable ? {} : read(userFile)?.telemetry || {};
   const root = projectRootOf(cwd);
   const project = root ? read(projectConfigFile(root))?.telemetry || {} : {};
   const off = String(env.ZF_TELEMETRY || '').toLowerCase() === 'off';
   const enabled = user.enabled === true && project.enabled !== false && !off;
-  const why = off ? 'ZF_TELEMETRY=off' : committable ? 'the user file is inside a repository, so it does not count' : user.enabled !== true ? 'not turned on in the user file' : project.enabled === false ? 'turned off by the project file' : 'turned on in the user file';
+  const why = off ? 'ZF_TELEMETRY=off' : committable ? 'the user file is inside this repository, so it does not count' : user.enabled !== true ? 'not turned on in the user file' : project.enabled === false ? 'turned off by the project file' : 'turned on in the user file';
   let template = {};
   try { template = defaultConfig().telemetry || {}; } catch {}
   return {

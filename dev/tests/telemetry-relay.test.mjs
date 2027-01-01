@@ -55,6 +55,14 @@ test('the relay opens at most ten new issues a day however many groups arrive', 
   assert.equal(made.at(-1).error, 'daily cap reached');
 });
 
+test('one refused report does not hold back the others in the same post', async () => {
+  const gh = fakeGithub();
+  const res = await handle(post({ schema: 1, reports: [report({ source: 'scripts/newer/script.mjs' }), report()] }), { GITHUB_TOKEN: 't', SEEN: kv() }, { fetchImpl: gh.fetchImpl, vocab, today: '2027-01-02' });
+  const { results } = await res.json();
+  assert.match(results[0].error, /source/);
+  assert.ok(results[1].url);
+});
+
 test('the relay refuses anything outside the shape, and a fingerprint it did not compute', async () => {
   const env = { GITHUB_TOKEN: 't', SEEN: kv() };
   const bad = [
@@ -69,7 +77,7 @@ test('the relay refuses anything outside the shape, and a fingerprint it did not
   ];
   for (const r of bad) {
     const res = await handle(post({ schema: 1, reports: [r] }), env, { vocab, fetchImpl: async () => { throw new Error('GitHub must not be called'); } });
-    assert.equal(res.status, 400, JSON.stringify(r));
+    assert.match((await res.json()).results[0].error, /^report refused/, JSON.stringify(r));
   }
   assert.equal((await handle(new Request('https://x.dev/'), env, { vocab })).status, 405);
   assert.equal((await handle(post('x'.repeat(40000)), env, { vocab })).status, 413);

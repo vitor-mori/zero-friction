@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync, execFileSync } from 'node:child_process';
 import { PLUGIN, repo, write, run, tmp } from './helpers.mjs';
 import { scrub, projectWords, looksClean, crashSignature } from '../../scripts/telemetry/telemetry/sanitize.mjs';
 import { consent } from '../../scripts/telemetry/telemetry/consent.mjs';
@@ -64,8 +65,17 @@ test('with the plugin\'s vocabulary, only its own words and files are left', () 
   assert.equal(scrub('Cannot find module scripts/clients/petrobras/run.mjs', { vocab }), 'Cannot find module <path>');
   assert.equal(scrub('failed in scripts/delivery/push.mjs:12', { vocab }), 'failed in scripts/delivery/push.mjs:12');
   assert.equal(scrub('scripts/../../../etc/passwd', { vocab }), '<path>');
-  const child = Object.assign(new Error('Command failed: git checkout petrobras-hotfix\nfatal: x'), { cmd: 'git checkout petrobras-hotfix', status: 128 });
-  assert.equal(crashSignature(child, PLUGIN, { vocab }).signature, 'Error: Command failed: git (exit <n>)'.replace('<n>', '128'));
+  let real;
+  try { execSync('ACME_TOKEN=abc git push acme-client', { stdio: 'pipe', cwd: tmp() }); } catch (e) { real = e; }
+  assert.match(crashSignature(real, PLUGIN, { vocab }).signature, /^Error: Command failed: git \(exit \d+\)$/, 'execSync errors have no cmd field');
+  let missing;
+  try { execFileSync('/no/such/tool', ['arg1']); } catch (e) { missing = e; }
+  assert.equal(crashSignature(missing, PLUGIN, { vocab }).signature, 'Error: Command failed: tool (ENOENT)');
+  // Cutting a long text leaves what cleaning again keeps as it is, so the relay's check passes.
+  const long = 'the checks still failing after the last attempt and the report is missing sections '.repeat(5);
+  for (let i = 0; i < 40; i++) { const a = scrub('x '.repeat(i) + long, { vocab }); assert.equal(scrub(a, { vocab }), a); }
+  assert.equal(scrub('Unknown key: worktree.dir sessions: 3', { vocab }), 'Unknown key: <file> sessions: 3');
+  assert.equal(scrub('session_id: 99 --token abc password hunter2x'), 'session_id=<secret> --token <secret> password=<secret>');
 });
 
 test('a crash keeps its class, a cleaned message and only the plugin\'s own frames', () => {
@@ -94,7 +104,11 @@ test('only the person\'s user file turns reports on; a project can only turn the
   write(inRepo, '.zf-user/config.json', JSON.stringify({ telemetry: { enabled: true } }));
   const c2 = consent({ cwd: inRepo, env: { ZF_CONFIG_HOME: path.join(inRepo, '.zf-user') } });
   assert.equal(c2.enabled, false);
-  assert.match(c2.why, /inside a repository/);
+  assert.match(c2.why, /inside this repository/);
+  // A home folder kept in git (dotfiles) is another checkout: its user file still counts.
+  const home = repo();
+  write(home, 'cfg/config.json', JSON.stringify({ telemetry: { enabled: true } }));
+  assert.equal(consent({ cwd: repo(), env: { ZF_CONFIG_HOME: path.join(home, 'cfg') } }).enabled, true);
 });
 
 test('record writes nothing when off, and only cleaned events from plugin files when on', () => {

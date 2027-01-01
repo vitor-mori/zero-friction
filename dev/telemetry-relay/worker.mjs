@@ -14,6 +14,7 @@ export const MAX_BODY = 32 * 1024;
 export const MAX_REPORTS = 5;
 // For the whole relay, per day: what a flood of made-up reports can cost at most.
 export const DAILY_CAP = { issue: 10, comment: 50 };
+// Approximate: see under() below.
 
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -34,11 +35,11 @@ export function githubApi(token, fetchImpl = fetch) {
   return { get: safe((path, query) => call('GET', path, { query })), post: safe((path, body) => call('POST', path, { body })) };
 }
 
-async function bump(env, key, cap) {
-  const n = Number(await env.SEEN.get(key) || 0);
-  if (n >= cap) return false;
-  await env.SEEN.put(key, String(n + 1), { expirationTtl: 172800 });
-  return true;
+// The cap is counted in KV, which is eventually consistent: requests at the same moment can pass it by a few. It is
+// charged only for what reached GitHub.
+const under = async (env, key, cap) => Number(await env.SEEN.get(key) || 0) < cap;
+async function bump(env, key) {
+  await env.SEEN.put(key, String(Number(await env.SEEN.get(key) || 0) + 1), { expirationTtl: 172800 });
 }
 
 export async function handle(request, env, { fetchImpl = fetch, today = new Date().toISOString().slice(0, 10), vocab } = {}) {
@@ -54,20 +55,23 @@ export async function handle(request, env, { fetchImpl = fetch, today = new Date
   let body;
   try { body = JSON.parse(text); } catch { return reply(400, { error: 'not JSON' }); }
   if (body?.schema !== 1 || !Array.isArray(body.reports) || !body.reports.length || body.reports.length > MAX_REPORTS) return reply(400, { error: 'schema 1 with 1 to 5 reports' });
-  for (const r of body.reports) {
-    const bad = checkReport(r, { vocab });
-    if (bad) return reply(400, { error: `report refused: ${bad}` });
-    if (await fingerprint(r) !== r.fp) return reply(400, { error: 'report refused: fp' });
-  }
   const api = githubApi(env.GITHUB_TOKEN, fetchImpl);
   const results = [];
+  // Each report is judged alone: one that names a file of another release than the relay's is refused, the rest go.
   for (const r of body.reports) {
+    const bad = checkReport(r, { vocab }) || (await fingerprint(r) !== r.fp ? 'fp' : null);
+    if (bad) { results.push({ fp: typeof r?.fp === 'string' ? r.fp.slice(0, 12) : '', error: `report refused: ${bad}` }); continue; }
     const known = JSON.parse(await env.SEEN.get(r.fp) || '{}');
     // A group already reported today gets its issue back as a success, so the sender records it and moves on.
     if (await env.SEEN.get(`${r.fp}:${today}`)) { results.push(known.url ? { fp: r.fp, action: 'known', number: known.number, url: known.url } : { fp: r.fp, error: 'already reported today' }); continue; }
-    if (!await bump(env, `cap:${known.number ? 'comment' : 'issue'}:${today}`, known.number ? DAILY_CAP.comment : DAILY_CAP.issue)) { results.push({ fp: r.fp, error: 'daily cap reached' }); continue; }
+    const capKey = `cap:${known.number ? 'comment' : 'issue'}:${today}`;
+    if (!await under(env, capKey, known.number ? DAILY_CAP.comment : DAILY_CAP.issue)) { results.push({ fp: r.fp, error: 'daily cap reached' }); continue; }
     const out = await deliver(r, api, { repo: env.REPO || REPO, known });
-    if (out.url) { await env.SEEN.put(`${r.fp}:${today}`, '1', { expirationTtl: 172800 }); await env.SEEN.put(r.fp, JSON.stringify({ number: out.number, url: out.url })); }
+    if (out.url) {
+      await bump(env, capKey);
+      await env.SEEN.put(`${r.fp}:${today}`, '1', { expirationTtl: 172800 });
+      await env.SEEN.put(r.fp, JSON.stringify({ number: out.number, url: out.url }));
+    }
     results.push({ fp: r.fp, ...out });
   }
   return reply(200, { results });

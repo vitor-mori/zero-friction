@@ -16,8 +16,13 @@ const KEEP_FILES = new Set(['package.json', 'nx.json', 'tsconfig.json', 'config.
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
 const SECRET = /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|sk-[\w-]{16,}|sk_(?:live|test)_\w{10,}|[rp]k_(?:live|test)_\w{10,}|npm_\w{20,}|hf_\w{20,}|AKIA[0-9A-Z]{16}|ATATT[\w=-]{16,}|AIza[\w-]{20,}|eyJ[\w-]{8,}(?:\.[\w-]{4,}){0,2})/g;
 const BEARER = /\b(bearer|basic)\s+[^\s,;]+/gi;
-// A key=value or key: value pair whose key names a secret, also inside a longer name (DB_PASSWORD, secret_key).
-const SECRET_PAIR = /(?<![A-Za-z0-9])([A-Za-z0-9]*[_-])?(token|password|passwd|pwd|secret|api[_-]?key|key|authorization|auth|cookie|session|credentials?)([A-Za-z0-9_-]*)(\s*[:=]\s*)[^\s,;]+/gi;
+// A key and its value where the key names a secret: the key alone (password: x, token hunter2x, with a value that
+// looks made up: a digit or 16 characters), or inside a longer name with : or = (DB_PASSWORD=x, session_id: x), or a
+// flag (--token x). "token budget reached" and "sessions: 3" stay, being the plugin's own wording.
+const SECRET_PAIR = /(?<![A-Za-z0-9_-])(token|password|passwd|pwd|secret|api[_-]?key|authorization|credentials?)\s+(?=\S*\d|\S{16,})[^\s,;<]+/gi;
+const SECRET_NAMED = /(?<![A-Za-z0-9])([A-Za-z0-9_-]*(?:token|password|passwd|pwd|secret|key|session|auth|cookie|credential)[A-Za-z0-9_-]*)\s*[:=]\s*[^\s,;]+/gi;
+const SECRET_NAME = /[_-]|^(?:token|password|passwd|pwd|secret|apikey|authorization|credentials?)$/i;
+const SECRET_FLAG = /(--[\w-]*(?:token|password|passwd|secret|key|auth))(?:\s+|=)(?!-)[^\s,;]+/gi;
 const URL = /\b[a-z][\w+.-]*:\/\/[^\s'"`)<>\]]+/gi;
 const SSH = /\b[\w.-]+@[\w.-]+:[\w./~-]+/g;
 const EMAIL = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g;
@@ -53,7 +58,7 @@ export function projectWords(parts = []) {
 // One line of text with nothing of the project left. `words` come from projectWords; `max` bounds the result.
 export function scrub(text, { words = [], vocab = null, max = 240 } = {}) {
   let s = String(text ?? '').replace(PRIVATE_KEY, '<secret>').replace(/\r?\n+/g, ' ');
-  s = s.replace(SECRET, '<secret>').replace(BEARER, '$1 <secret>').replace(SECRET_PAIR, (_, pre = '', k, post = '') => `${pre}${k}${post}=<secret>`);
+  s = s.replace(SECRET, '<secret>').replace(BEARER, '$1 <secret>').replace(SECRET_FLAG, '$1 <secret>').replace(SECRET_NAMED, (m, name) => (SECRET_NAME.test(name) ? `${name}=<secret>` : m)).replace(SECRET_PAIR, (_, k) => `${k}=<secret>`);
   s = s.replace(URL, '<url>').replace(SSH, '<url>').replace(EMAIL, '<email>');
   s = s.replace(QUOTED, '<str>');
   s = s.replace(UNC_PATH, '<path>').replace(WIN_PATH, '<path>').replace(ABS_PATH, (_, pre) => `${pre}<path>`);
@@ -64,7 +69,9 @@ export function scrub(text, { words = [], vocab = null, max = 240 } = {}) {
   s = s.replace(/[^\s]*[^\x00-\x7e][^\s]*/g, '<x>').replace(/[\x00-\x1f\x7f]+/g, ' ');
   if (vocab) s = s.split(/(<\w+>|\b(?:scripts|hooks|workflows)\/[\w./-]+)/).map((part, i) => (i % 2 ? part : part.replace(/[A-Za-z][A-Za-z0-9_]*/g, (w) => (w.split('_').every((x) => x.length <= 2 || /^\d+$/.test(x) || vocab.words.has(x.toLowerCase())) ? w : '<w>')))).join('');
   s = s.replace(/(<(\w+)>)(?:[\s,]*<\2>)+/g, '$1').replace(/\s+/g, ' ').trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…`.replace(/[^\x20-\x7e]/g, '') : s;
+  // Cut at a word boundary, so cleaning the result again leaves it as it is (the relay checks that).
+  if (s.length > max) { s = s.slice(0, max); const i = s.lastIndexOf(' '); if (i > max / 2) s = s.slice(0, i); s = s.replace(/[\s<][^\s>]*$/, (m) => (m.includes('>') ? m : '')).trim(); }
+  return s;
 }
 
 // Only what scrub can leave: printable ASCII, no quote marks, no path separator run outside a plugin path.
@@ -78,7 +85,9 @@ export function looksClean(s, { vocab = null } = {}) {
 export function crashSignature(err, pluginRoot, opts = {}) {
   const name = err?.name || 'Error';
   // A failed child process carries its whole command line and output in the message: keep only the program and code.
-  const program = err && (err.cmd || err.spawnargs) ? String(err.spawnargs?.[0] || err.path || String(err.cmd).split(/\s+/)[0]).split(/[\\/]/).pop() : null;
+  const child = err && (Array.isArray(err.output) || err.cmd || err.spawnargs || /^spawn/.test(err.syscall || ''));
+  const firstProgram = (line) => String(line || '').trim().split(/\s+/).find((t) => t && !/^\w+=/.test(t)) || '';
+  const program = child ? (err.path || err.spawnfile || firstProgram(err.cmd) || firstProgram(String(err.message || '').replace(/^Command failed:\s*/, '').split('\n')[0]) || 'a command').split(/[\\/]/).pop() : null;
   const raw = program ? `Command failed: ${program}${err.status != null ? ` (exit ${err.status})` : err.code ? ` (${err.code})` : ''}` : err?.message ?? String(err);
   const message = scrub(raw, { ...opts, max: 160 });
   const root = String(pluginRoot || '').replace(/\\/g, '/').replace(/\/+$/, '');
