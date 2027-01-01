@@ -9,7 +9,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchCrashes } from '../telemetry/telemetry/record.mjs';
+import { watchCrashes, PLUGIN_ROOT as TELEMETRY_ROOT } from '../telemetry/telemetry/record.mjs';
+import { trackDenial } from '../telemetry/telemetry/flow.mjs';
 
 const GEMINI_EVENTS = { BeforeTool: 'PreToolUse', AfterTool: 'PostToolUse', AfterAgent: 'Stop', BeforeAgent: 'UserPromptSubmit', PreCompress: 'PreCompact' };
 const GEMINI_TOOLS = { write_file: 'Write', replace: 'Edit', run_shell_command: 'Bash', read_file: 'Read' };
@@ -77,6 +78,11 @@ export function out(obj) { process.stdout.write(JSON.stringify(obj)); }
 
 // Stops a tool call before it runs. Claude Code and Codex read hookSpecificOutput; Gemini CLI reads decision.
 export function deny(reason) {
+  // The opt-in report counts a guard denying the same thing again and again (flow.mjs); the exit gate counts its own.
+  try {
+    const source = process.argv[1] ? path.relative(TELEMETRY_ROOT, path.resolve(process.argv[1])).replace(/\\/g, '/') : '';
+    if (source && source !== 'hooks/exit-gate.mjs') trackDenial({ source, reason, cwd: current.cwd || process.cwd(), session: current.session_id, client: current.client });
+  } catch {}
   if (current.client === 'gemini') out({ decision: 'deny', reason });
   else out({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
   process.exit(0);

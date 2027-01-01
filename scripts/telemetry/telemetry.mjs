@@ -23,6 +23,7 @@ import { groupEvents, reportable, payloadOf, issueTitle, issueBody, commentBody,
 import { pickTransport, destinationOf, REPO } from './telemetry/send.mjs';
 import { pluginVersion, vocabularyOf } from './telemetry/record.mjs';
 import { checkReport } from './telemetry/payload.mjs';
+import { sweepFlow } from './telemetry/flow.mjs';
 
 export const INTERVAL_MS = 24 * 3600 * 1000;
 
@@ -60,6 +61,7 @@ export async function flush({ cwd = process.cwd(), env = process.env, force = fa
   if (!release) return { sent: [], skipped: 'another send is running' };
   try {
     const dropped = compact(env, now);
+    sweepFlow(env, now);
     if (Object.keys(dropped).length) {
       // What was reported shrinks with the events compaction dropped, so a failure that comes back still counts as new.
       const st = readState(env);

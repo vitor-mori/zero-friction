@@ -5,14 +5,16 @@ import { configFor, PLUGIN_ROOT as PLUGIN } from '../../scripts/lib/config.mjs';
 import { matches } from '../../scripts/lib/glob.mjs';
 import { countFailures, sameFailureNote, REPEAT } from './same-failure.mjs';
 import { record } from '../../scripts/telemetry/telemetry/record.mjs';
+import { trackGateBlock } from '../../scripts/telemetry/telemetry/flow.mjs';
 
-export function failedStop({ root, config, key, files, stop }, { failures, lapsed, failed = [] }) {
+export function failedStop({ root, config, key, files, stop, input = {} }, { failures, lapsed, failed = [] }) {
   const attempt = bumpCounter('gate', key);
   const max = config.maxGateAttempts ?? 3;
   // The same check, file and first error line, stop after stop on this branch (exit-gate/same-failure.mjs).
   let repeated = 0;
   try { repeated = countFailures(root, failed); } catch {}
   const same = repeated >= REPEAT ? `\n\n${sameFailureNote(repeated)}` : '';
+  trackGateBlock({ repeated, sameAt: REPEAT, cwd: root, session: input.session_id, client: input.client });
   if (attempt > max) {
     resetCounter('gate', key);
     record({ kind: 'gave-up', source: 'hooks/exit-gate.mjs', signature: `exit checks still failing after ${max} attempts${same ? ', same failure each time' : ''}` }, { cwd: root, session: key });

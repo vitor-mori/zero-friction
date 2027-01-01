@@ -9,6 +9,11 @@ export const RULES = {
   crash: { sessions: 1 },
   usage: { sessions: 2 },
   'gave-up': { sessions: 2 },
+  // Friction in the flow (flow.mjs): one session can be a person's own way of working; two make a pattern.
+  repeat: { sessions: 2 },
+  loop: { sessions: 2 },
+  manual: { sessions: 2 },
+  'cut-short': { sessions: 2 },
   exit: null,
 };
 export const MAX_PER_SEND = 5;
@@ -60,7 +65,7 @@ export function payloadOf(g, state = { groups: {} }) {
   };
 }
 
-const KIND_TEXT = { crash: 'crash', usage: 'refused call', 'gave-up': 'gate gave up' };
+const KIND_TEXT = { crash: 'crash', usage: 'refused call', 'gave-up': 'gate gave up', repeat: 'repeated call', loop: 'guard or gate in a loop', manual: 'step done by hand', 'cut-short': 'gate cut short' };
 
 // What GitHub would act on in text it renders: a mention, a link to an issue, a cell of a table. The signature has
 // none of these already (scrub, looksClean); this holds for the title whatever it is given.
@@ -87,7 +92,7 @@ function table(p) {
   ].join('\n');
 }
 
-const FOOTER = 'Sent by zero-friction\'s opt-in failure report (`scripts/telemetry/telemetry.mjs`). Paths, names, links, quoted values, keys and numbers are removed on the sending machine before anything leaves it.';
+const FOOTER = 'Sent by zero-friction\'s opt-in failure and friction report (`scripts/telemetry/telemetry.mjs`). Paths, names, links, quoted values, keys and numbers are removed on the sending machine before anything leaves it.';
 
 export function issueBody(p, { regressionOf = '' } = {}) {
   return `${regressionOf ? `Seen again after ${regressionOf} was closed.\n\n` : ''}${table(p)}\n\n${FOOTER}\n\nGroup: \`${MARKER}${p.fp}\`\n`;

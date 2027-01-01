@@ -5,7 +5,7 @@ import { scrub, looksClean } from './sanitize.mjs';
 import { MAX_COUNT } from './report.mjs';
 
 export const FIELDS = ['clients', 'count', 'firstSeen', 'fp', 'frames', 'kind', 'lastSeen', 'newSince', 'platforms', 'projects', 'sessions', 'signature', 'source', 'versions'];
-const KINDS = ['crash', 'usage', 'gave-up'];
+const KINDS = ['crash', 'usage', 'gave-up', 'repeat', 'loop', 'manual', 'cut-short'];
 const CLIENTS = ['claude', 'codex', 'gemini', 'other'];
 const PLATFORMS = ['linux', 'darwin', 'win32', 'wsl', 'freebsd', 'openbsd', 'aix', 'sunos', 'android'];
 const DAY = /^\d{4}-\d\d-\d\d$/;

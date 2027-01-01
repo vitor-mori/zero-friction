@@ -2,7 +2,8 @@
 // throws and never writes to stdout or stderr: a report must not change what the hook or script was doing.
 //
 //   kind       crash (a script or hook threw), usage (a script refused how it was called), gave-up (a gate let the
-//              turn end after its last attempt), exit (a script ended with another error; kept here only)
+//              turn end after its last attempt), exit (a script ended with another error; kept here only), and the
+//              friction in the flow that flow.mjs counts: repeat, loop, manual, cut-short
 //   source     the plugin file, relative to the plugin (scripts/delivery/push.mjs, hooks/exit-gate.mjs)
 //   signature  what went wrong; cleaned again here whatever the caller passed
 import crypto from 'node:crypto';
@@ -17,7 +18,7 @@ import { pluginVocabulary } from './vocab.mjs';
 import { scrub, projectWords, crashSignature } from './sanitize.mjs';
 
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const KINDS = ['crash', 'usage', 'gave-up', 'exit'];
+export const KINDS = ['crash', 'usage', 'gave-up', 'exit', 'repeat', 'loop', 'manual', 'cut-short'];
 
 const hash = (s, n = 12) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, n);
 
