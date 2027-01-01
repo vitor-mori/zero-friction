@@ -6,6 +6,7 @@
   "description": "Claude Code plugin: size-aware delivery flow with living specs, delivery plans and quality hooks.",
   "scripts": {
     "test": "node --test dev/tests/*.test.mjs",
+    "test:mods": "claude plugin test .",
     "lint:skills": "node scripts/friction/lint-skill.mjs skills agents stacks",
     "validate": "claude plugin validate . --strict"
   },

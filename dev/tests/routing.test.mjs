@@ -128,7 +128,7 @@ test('cli: grade and compare a fake answers file over the real cases; prompt wri
   assert.equal(g.status, 0, g.stderr);
   const graded = JSON.parse(g.stdout);
   assert.equal(graded.overall.rate, 1);
-  assert.equal(Object.keys(graded.perSkill).length, 45);
+  assert.equal(Object.keys(graded.perSkill).length, 46);
   const c = spawnSync(process.execPath, [ROUTE, 'compare', '--before', a, '--after', b], { encoding: 'utf8', env });
   assert.equal(c.status, 0, c.stderr);
   assert.match(c.stdout, /Skills whose hits dropped: .*reviewing 3\/3 -> 0\/3/);
