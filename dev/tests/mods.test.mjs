@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN, repo, write, git, run, tmp } from './helpers.mjs';
-import { ITEMS, isOn, tokens, timeLeft, parts, fit, failures, rowsOf, suggestion, contextPercent, contextRows, branchText, COVERED } from '../../hooks/mods/format.mjs';
+import { ITEMS, isOn, tokens, timeLeft, rows, layout, SEP, nextView, modelColor, effortColor, effortOf, failures, suggestion, contextOf, contextRows, branchText, COVERED } from '../../hooks/mods/format.mjs';
 import { topCommands, historyFile } from '../../scripts/mods/top-commands.mjs';
-import { facts } from '../../scripts/mods/facts.mjs';
+import { facts, effort } from '../../scripts/mods/facts.mjs';
 
 const json = (rel) => JSON.parse(fs.readFileSync(path.join(PLUGIN, rel), 'utf8'));
 const DAY = 86400000;
+const said = (given, columns = 200, maxRows = 2) => layout(rows({ options: {}, now: 0, ...given }), columns, maxRows).map((l) => l.map((p) => p.cells.map((c) => c.text).join('')).join(SEP));
 
 test('the hooks module stays out of hooks.json: Codex drops every hook of a file with a `modules` key', () => {
   assert.equal(json('hooks/hooks.json').modules, undefined);
@@ -29,19 +30,31 @@ test('an item off is left out, and one never set follows its default', () => {
   assert.equal(isOn({}, 'mods_usage'), true);
   assert.equal(isOn({}, 'mods_cost'), false);
   assert.equal(isOn({ mods_usage: false }, 'mods_usage'), false);
-  const usage = { context: { percent: 50 }, rateLimits: [{ kind: 'five_hour', percentUsed: 10 }], cost: { usd: 2 } };
-  assert.deepEqual(parts({ options: { mods_usage: false }, usage, now: 0 }).map((p) => p.text), ['ctx 50%']);
-  assert.deepEqual(parts({ options: { mods_cost: true }, usage, now: 0 }).map((p) => p.text), ['5h 10%', 'ctx 50%', '~$2.00']);
-  assert.deepEqual(parts({ options: {}, usage: undefined, now: 0 }), [], 'no figure is never a zero');
+  const usage = { context: { window: 200, tokens: 100 }, rateLimits: [{ kind: 'five_hour', percentUsed: 10 }], cost: { usd: 2 } };
+  assert.deepEqual(said({ options: { mods_usage: false }, usage }), ['Context █████░░░░░ 100/200 50%']);
+  assert.deepEqual(said({ options: { mods_cost: true }, usage }), ['5h █░░░░░░░░░ 10%' + SEP + 'Context █████░░░░░ 100/200 50%', 'Cost ~$2.00']);
+  assert.deepEqual(said({ usage: undefined }), [], 'no figure is never a zero');
 });
 
-test('limits turn to warning at 75% and error at 90%, and only then say when they reset', () => {
+test('limits are green, yellow from 75%, red from 90%, and the figure and its color agree', () => {
   const now = Date.parse('2027-01-01T00:00:00Z');
-  const at = (percentUsed) => parts({ options: {}, usage: { rateLimits: [{ kind: 'five_hour', percentUsed, resetsAt: '2027-01-01T01:05:00Z' }] }, now })[0];
-  assert.deepEqual(at(74), { key: 'mods_usage', text: '5h 74%', color: undefined });
-  assert.deepEqual(at(75), { key: 'mods_usage', text: '5h 75% (1h 05m)', color: 'warning' });
-  assert.equal(at(90).color, 'error');
-  assert.deepEqual([at(89.6).text, at(89.6).color, at(74.6).text], ['5h 90% (1h 05m)', 'error', '5h 75% (1h 05m)'], 'the figure and the color agree');
+  const at = (percentUsed) => { const cells = layout(rows({ options: {}, usage: { rateLimits: [{ kind: 'five_hour', percentUsed, resetsAt: '2027-01-01T01:05:00Z' }] }, now }), 200)[0][0].cells; const i = cells.findIndex((c) => /%$/.test(c.text)); return [cells[i].text, cells[i].color, cells[1].color, cells.at(-1).text]; };
+  assert.deepEqual(at(74), ['74%', 'success', 'success', ' ↻ 1h 05m']);
+  assert.deepEqual(at(74.6).slice(0, 2), ['75%', 'warning']);
+  assert.deepEqual(at(89.6).slice(0, 2), ['90%', 'error']);
+});
+
+test('model and effort share one scale, from light to heavy', () => {
+  assert.deepEqual(['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2', 'other', undefined].map(modelColor), ['success', 'suggestion', 'warning', 'claude', undefined, undefined]);
+  assert.deepEqual(['low', 'medium', 'high', 'xhigh', 'max', undefined].map(effortColor), ['success', 'suggestion', 'warning', 'claude', 'error', undefined]);
+  assert.deepEqual(said({ model: 'claude-opus-5-6' }), ['Model opus-5-6'], 'an effort not known is no empty label');
+  assert.deepEqual(said({ model: 'claude-haiku-5-5', effort: 'none' }), ['Model haiku-5-5']);
+});
+
+test('a press on the agents goes through the ones running and back to the main session', () => {
+  const agents = [{ id: 'a' }, { id: 'b' }];
+  assert.deepEqual([nextView(agents), nextView(agents, 'a'), nextView(agents, 'b'), nextView([], 'gone')], [{ agentId: 'a' }, { agentId: 'b' }, {}, {}]);
+  assert.deepEqual(['a', 'b'].map((viewed) => said({ agents, viewed })), [['Next agent'], ['Back to the main session']], 'the label says where the press goes');
 });
 
 test('figures read short', () => {
@@ -53,28 +66,25 @@ test('figures read short', () => {
   assert.equal(branchText({ branch: 'DEV-9', worktree: 'DEV-9' }), 'DEV-9 (worktree)');
   assert.equal(branchText({ branch: 'DEV-9', worktree: 'clear' }), 'DEV-9 (worktree clear)');
   assert.equal(branchText({ branch: null, worktree: null }), '');
-  assert.deepEqual([rowsOf(null), rowsOf('a'), rowsOf('a\nb\n')], [0, 1, 2]);
 });
 
 test('the context share is measured against the window /context uses, when known', () => {
-  assert.equal(contextPercent({ tokens: 45000, percent: 5, window: 1e6 }, { window: 1e6, tokens: 400000 }), 11);
-  assert.equal(contextPercent({ tokens: 45000, percent: 5 }, null), 5);
-  assert.equal(contextPercent({ window: 1e6 }, { window: 1e6, tokens: 400000 }), undefined, 'before the first reply');
-  assert.equal(contextPercent({ tokens: 3e5, percent: 30, window: 1e6 }, { window: 2e5, tokens: 2e5 }), 30, 'the model was switched');
-  const rows = contextRows({ categories: [{ name: 'A', tokens: 1, kind: 'used' }, { name: 'Free space', tokens: 9, kind: 'free' }, { name: 'B', tokens: 2, kind: 'used' }] });
-  assert.deepEqual(rows.map((r) => r.name), ['B', 'A']);
+  const m = { window: 1e6, max: 400000, used: 43000 };
+  assert.deepEqual(contextOf({ tokens: 45000, window: 1e6 }, m), { used: 45000, max: 400000, percent: 11 });
+  assert.equal(contextOf({ tokens: 45000, window: 1e6 }, null).percent, 5);
+  assert.deepEqual(contextOf({ window: 1e6 }, m), { used: 43000, max: 400000, percent: 11 }, 'before the first reply: the estimate');
+  assert.equal(contextOf({ tokens: 3e5, window: 1e6 }, { window: 2e5, max: 2e5, used: 1 }).percent, 30, 'the model was switched');
+  assert.equal(contextOf({ window: 1e6 }, null), null);
+  const list = contextRows({ categories: [{ name: 'A', tokens: 1, kind: 'used' }, { name: 'Free space', tokens: 9, kind: 'free' }, { name: 'B', tokens: 2, kind: 'used' }] });
+  assert.deepEqual(list.map((r) => r.name), ['B', 'A']);
 });
 
-test('the line drops whole parts from the end when it does not fit', () => {
-  const list = [{ text: 'aaaa' }, { text: 'bbbb' }, { text: 'cc' }];
-  assert.equal(fit(list, 100).length, 3);
-  assert.equal(fit(list, 11).length, 2);
-  assert.equal(fit(list, 10).length, 1);
-  assert.equal(fit(list, 3).length, 0);
-  const all = parts({ options: {}, usage: { rateLimits: [{ kind: 'five_hour', percentUsed: 42 }], context: { percent: 63 } }, facts: { branch: 'main' }, failed: ['chrome-devtools-mcp', 'context-mode-server (MCP)'], now: 0 });
-  const said = (columns) => fit(all, columns).map((p) => p.text).join(' · ');
-  assert.equal(said(48), '2 failed (/zf) · 5h 42% · ctx 63% · main', 'names give way to the limits and the context');
-  assert.match(said(75), /^failed: chrome-devtools-mcp, context-mode-server \(MCP\) · 5h 42% · ctx 63%$/, 'the branch goes before the names');
+test('a narrow window loses bars, then labels, then whole parts; the limits, the context and the failures stay longest', () => {
+  const given = { usage: { rateLimits: [{ kind: 'five_hour', percentUsed: 42, resetsAt: '1970-01-01T01:00:00Z' }], context: { window: 200000, tokens: 126000 }, cost: { usd: 1 } }, options: { mods_cost: true }, facts: { branch: 'main', delivery: { id: 'DEV-9', done: 1, total: 3, pendingDecisions: 1, more: 0 } }, failed: ['chrome-devtools-mcp', 'context-mode-server (MCP)'], model: 'claude-opus-5-6', effort: 'high' };
+  assert.deepEqual(said(given), ['chrome-devtools-mcp, context-mode-server (MCP) failed to load │ 5h ████░░░░░░ 42% ↻ 1h 00m │ Context ██████░░░░ 126k/200k 63%', 'Branch main │ Model opus-5-6 │ Effort high │ Delivery DEV-9 1/3, 1 to decide │ Cost ~$1.00']);
+  assert.deepEqual(said(given, 48), ['2 failed │ 5h 42% │ ctx 63%', 'main │ opus-5-6 │ high │ DEV-9 1/3, 1 to decide']);
+  assert.equal(said(given, 200, 1).length, 1);
+  for (let w = 1; w < 200; w += 7) for (const l of said(given, w)) assert.ok([...l].length <= w, `${w}: ${l}`);
 });
 
 test('failures: plugins marked failed and the failed MCP servers plugins bring', () => {
@@ -85,7 +95,7 @@ test('failures: plugins marked failed and the failed MCP servers plugins bring',
 test('one suggestion a week at most, never the same command twice, and only for a command run often', () => {
   const now = 100 * DAY; const commands = [{ name: 'usage', count: 40 }, { name: 'to-spec', count: 20 }, { name: 'rare', count: 3 }];
   const ask = (seen, options = {}) => suggestion({ options, commands, seen, now });
-  assert.match(ask(undefined).text, /line already shows its main figures/);
+  assert.match(ask(undefined).text, /line above the prompt already shows its main figures/);
   assert.match(ask(undefined, { mods_usage: false }).text, /turn on "Plan limits/);
   assert.equal(ask({ at: now - DAY, commands: [] }), null);
   assert.match(ask({ at: now - 8 * DAY, commands: ['usage'] }).text, /make a mod for \/to-spec/);
@@ -114,4 +124,18 @@ test('facts: the branch, the worktree and the delivery touched last in this chec
   assert.deepEqual(f.delivery, { id: 'DEV-9', title: 'Clear button', done: 1, total: 2, pendingDecisions: 1, next: 'write the test', more: 0 });
   const out = run('mods/facts.mjs', { args: ['--json'], cwd: tmp() });
   assert.equal(out.code, 0, 'outside git'); assert.equal(out.json.branch, null);
+});
+
+test('effort: what the settings hold for the model, the later file first, and default when nothing does', () => {
+  const root = repo({}); const user = tmp();
+  write(user, 'settings.json', JSON.stringify({ effortLevel: 'low', modelSettings: { 'claude-opus-5-6': { effortLevel: 'high' } } }));
+  const env = { CLAUDE_CONFIG_DIR: user };
+  assert.equal(effortOf(effort(root, env), 'claude-opus-5-6[1m]'), 'high');
+  assert.equal(effortOf(effort(root, env), 'claude-haiku-5-5'), 'low');
+  write(root, '.claude/settings.local.json', JSON.stringify({ modelSettings: { 'claude-opus-5-6': { effortLevel: 'max' } } }));
+  assert.equal(effortOf(effort(root, env), 'claude-opus-5-6'), 'max');
+  assert.equal(effortOf(effort(root, { ...env, CLAUDE_CODE_EFFORT_LEVEL: 'medium' }), 'claude-opus-5-6'), 'medium');
+  assert.equal(effortOf(effort(tmp(), { CLAUDE_CONFIG_DIR: tmp() }), 'claude-opus-5-6'), 'default');
+  assert.equal(effortOf(effort(root, { ...env, CLAUDE_CODE_EFFORT_LEVEL: 'auto' }), 'claude-opus-5-6'), 'default');
+  assert.equal(effortOf(undefined, 'x'), undefined, 'not read yet');
 });

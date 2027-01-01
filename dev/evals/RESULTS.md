@@ -1,6 +1,6 @@
 # EDD and routing results (2027-01-01, 0.57.0)
 
-Mods for Claude Code and the `making-mods` skill. The line and the pane are code, covered by `dev/tests/mods.test.mjs` (11 tests) and `dev/tests/mods-engine.test.tsx` (18, in the engine's own host). The skill has the case `cov-making-mods`, run with `run-local.mjs cli`, 2 runs per arm.
+Mods for Claude Code and the `making-mods` skill. The line and the pane are code, covered by `dev/tests/mods.test.mjs` (14 tests) and `dev/tests/mods-engine.test.tsx` (23, in the engine's own host). The skill has the case `cov-making-mods`, run with `run-local.mjs cli`, 2 runs per arm.
 
 | Case | Without the plugin | 0.57.0 |
 |---|---|---|
@@ -12,7 +12,7 @@ Mods for Claude Code and the `making-mods` skill. The line and the pane are code
 - Routing (`dev/evals/routing`, 183 cases, one judge per half): 181/183, should-trigger 135/135, near misses 31/33, none 15/15; `making-mods` 3/3. No round of 0.56.0 was run to compare.
 - Real CLIs (`dev/agents/real-run.mjs`, WSL, Codex 0.180.0 and Gemini 0.74.1): 6/6 each. With `modules` inside `hooks/hooks.json`, Codex fell to 1/6.
 - A separate review found 12 points, all fixed before the release; the ones a person would have seen: a wrong context share after a model switch, suggestions dead when they were the only item on, and long plugin names hiding the limits.
-- Limits: the line and the pane were seen in a real terminal in WSL; the desktop app, VS Code, mobile and a Windows terminal were only tested in the engine's host, and so was the suggestion. On Windows `npm test` fails the same 27 tests as 0.56.0 on this machine.
+- Limits: the lines, the panes and every press but the one on failed plugins were tried in a real terminal in WSL; the desktop app, VS Code, mobile and a Windows terminal were only tested in the engine's host, and so was the suggestion. On Windows `npm test` fails the same 27 tests as 0.56.0 on this machine.
 
 # EDD results (2027-01-01, 0.52.0)
 

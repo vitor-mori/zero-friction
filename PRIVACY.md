@@ -37,7 +37,7 @@ The plugin's other features reach the network only when you use them or approve 
 
 ## Read on your machine only
 
-The [mods](README.md#mods-claude-code-only) count the slash commands you typed in Claude Code, from its prompt history on this machine, to show your most used ones: names and counts, never arguments. `mods_suggestions` off stops this read. They keep only the names already suggested to you and when the last one was shown, in Claude Code's own plugin storage, and send nothing.
+The [mods](README.md#mods-claude-code-only) count the slash commands you typed in Claude Code, from its prompt history on this machine, to show your most used ones: names and counts, never arguments. `mods_suggestions` off stops this read. They keep only the names already suggested to you and when the last one was shown, in Claude Code's own plugin storage. They read the effort level, and nothing else, from Claude Code's settings files. They send nothing.
 
 ## Contact
 

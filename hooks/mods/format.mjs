@@ -1,14 +1,14 @@
-// What the line and the /zf pane say, as plain data: no engine, no Node, so the node tests read it directly.
+// What the two lines and the panes say, as plain data: no engine, no Node, so the node tests read it directly.
 
-// The items a person turns on and off, in the order the line shows them. `key` is the userConfig field in plugin.json
+// The items a person turns on and off, in the order the settings pane lists them. `key` is the userConfig field in plugin.json
 // (a test checks that both lists and the defaults match).
 export const ITEMS = [
   { key: 'mods_failed_plugins', label: 'Plugins that failed to load', on: true },
   { key: 'mods_usage', label: 'Plan limits (5-hour, 7-day)', on: true },
   { key: 'mods_context', label: 'Context window (as /context)', on: true },
-  { key: 'mods_flow', label: 'Open delivery', on: true },
+  { key: 'mods_flow', label: 'Open delivery and running agents', on: true },
   { key: 'mods_branch', label: 'Branch and worktree', on: true },
-  { key: 'mods_model', label: 'Model', on: false },
+  { key: 'mods_model', label: 'Model and effort', on: true },
   { key: 'mods_cost', label: 'Session cost (estimate)', on: false },
   { key: 'mods_suggestions', label: 'Suggestions from your most used commands', on: true },
 ];
@@ -21,10 +21,18 @@ export const isOn = (options, key) => {
 const WINDOWS = { five_hour: '5h', seven_day: '7d', spend_limit: 'spend' };
 export const windowName = (kind) => WINDOWS[kind] || String(kind).replace(/_/g, ' ');
 
-// Theme color of a share: none below 75%, then warning, then error from 90%.
+// Theme color of a share: green below 75%, then yellow, then red from 90%.
 // Rounded once, so the figure, its color and its reset never disagree.
 export const usedOf = (w) => Math.round(w.percentUsed);
-export const level = (percent) => (percent >= 90 ? 'error' : percent >= 75 ? 'warning' : undefined);
+export const level = (percent) => (percent >= 90 ? 'error' : percent >= 75 ? 'warning' : 'success');
+
+// Model and effort go from light to heavy on the plan's limits, on one scale; an unknown one has no color.
+export const modelColor = (m) => [[/haiku/i, 'success'], [/sonnet/i, 'suggestion'], [/opus/i, 'warning'], [/fable|mythos/i, 'claude']].find(([re]) => re.test(m ?? ''))?.[1];
+export const effortColor = (e) => ({ low: 'success', medium: 'suggestion', high: 'warning', xhigh: 'claude', max: 'error' })[e];
+
+// The effort before the first request says it: what the settings hold for this model (facts.mjs), or 'default'.
+// 'auto' and 'unset' in the environment name no level.
+export const effortOf = (saved, model) => (saved ? (/^(auto|unset)$/i.test(saved.env) ? 'default' : saved.env) || saved.byModel[String(model).replace(/\[.*\]$/, '')] || saved.all || 'default' : undefined);
 
 export function tokens(n) {
   if (!Number.isFinite(n)) return '?';
@@ -64,52 +72,87 @@ export function branchText(g) {
   return g.worktree ? `${name} (worktree${g.worktree === g.branch ? '' : ` ${g.worktree}`})` : name;
 }
 
-// Share of the window in use, against the window /context uses when known, so the line and the pane agree. `measured` is
-// { window, tokens }: what /context used while the model's window was `window`; after a switch it no longer counts.
-export function contextPercent(context, measured) {
-  if (measured?.tokens > 0 && measured.window === context?.window && Number.isFinite(context?.tokens)) return Math.round((context.tokens / measured.tokens) * 100);
-  return context?.percent;
+// The context in use: { used, max, percent }, or null. `measured` is { window, max, used }, what /context's breakdown
+// said while the model's window was `window`: its `max` counts compaction, its `used` is an estimate for before the
+// first reply. After a model switch it no longer counts.
+export function contextOf(context, measured) {
+  const m = measured?.window === context?.window ? measured : null;
+  const used = context?.tokens ?? m?.used; const max = m?.max || context?.window;
+  return used > 0 && max > 0 ? { used, max, percent: Math.round((used / max) * 100) } : null;
 }
 
-// The parts of the line, in order: [{ key, text, color, short }]. A part with nothing to say is left out, never a zero.
-export function parts({ options, usage, measured, facts, failed = [], model, now }) {
-  const out = [];
-  const add = (key, text, color, short) => { if (text && isOn(options, key)) out.push({ key, text, color, ...(short && { short }) }); };
-  if (failed.length) add('mods_failed_plugins', `failed: ${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ` +${failed.length - 2}` : ''}`, 'error', `${failed.length} failed (/zf)`);
+const BAR = 10;
+// A bar as two cells; anything above zero fills at least one.
+const bar = (percent) => {
+  const n = percent > 0 ? Math.min(BAR, Math.max(1, Math.round((percent / 100) * BAR))) : 0;
+  return [{ text: '█'.repeat(n), color: level(percent) }, { text: '░'.repeat(BAR - n), dim: true }].filter((c) => c.text);
+};
+const dim = (text) => ({ text, dim: true });
+const short = (text, max) => ([...text].length > max ? `${[...text].slice(0, max - 1).join('')}…` : text);
+
+// The two lines: [[part], [part]]. The figures that move go first, what the session works on second. A part is
+// { key, action, rank, forms }: `forms` are its cells from roomy to tight, and the highest rank leaves first. A part
+// with nothing to say is left out, never a zero. `agents` are the ones running, `viewed` the one on screen.
+export function rows({ options, usage, measured, facts, failed = [], model, effort, agents = [], viewed, now }) {
+  const top = []; const bottom = [];
+  const add = (row, item, part) => { if (isOn(options, item)) row.push({ key: item, ...part }); };
+  if (failed.length) {
+    const all = `${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ` +${failed.length - 2}` : ''} failed to load`;
+    add(top, 'mods_failed_plugins', { action: 'plugins', rank: 0, forms: [[{ text: all, color: 'error' }], [{ text: all, color: 'error' }], [{ text: `${failed.length} failed`, color: 'error' }]] });
+  }
   for (const w of usage?.rateLimits || []) {
-    const used = usedOf(w); const left = used >= 75 ? timeLeft(w.resetsAt, now) : '';
-    add('mods_usage', `${windowName(w.kind)} ${used}%${left ? ` (${left})` : ''}`, level(used));
+    const used = usedOf(w); const left = timeLeft(w.resetsAt, now);
+    const figure = { text: `${used}%`, color: level(used) }; const name = dim(`${windowName(w.kind)} `); const reset = left ? [dim(` ↻ ${left}`)] : [];
+    add(top, 'mods_usage', { key: w.kind, action: 'details', rank: 1, forms: [[name, ...bar(used), { text: ' ' }, figure, ...reset], [name, figure, ...reset], [name, figure, ...(used >= 75 ? reset : [])]] });
   }
-  const ctx = contextPercent(usage?.context, measured);
-  if (Number.isFinite(ctx)) add('mods_context', `ctx ${ctx}%`, level(ctx));
-  add('mods_flow', deliveryText(facts?.delivery), facts?.delivery?.pendingDecisions ? 'warning' : undefined);
-  add('mods_branch', branchText(facts));
-  add('mods_model', model);
-  if (usage?.cost?.usd > 0) add('mods_cost', costText(usage.cost));
-  return out;
+  const ctx = contextOf(usage?.context, measured);
+  if (ctx) {
+    const figure = { text: `${ctx.percent}%`, color: level(ctx.percent) }; const size = { text: `${tokens(ctx.used)}/${tokens(ctx.max)} ` };
+    add(top, 'mods_context', { action: 'details', rank: 1, forms: [[dim('Context '), ...bar(ctx.percent), { text: ' ' }, size, figure], [dim('Context '), size, figure], [dim('ctx '), figure]] });
+  }
+  const branch = branchText(facts);
+  if (branch) add(bottom, 'mods_branch', { rank: 4, forms: [[dim('Branch '), { text: branch }], [{ text: short(branch, 32) }], [{ text: short(branch, 20) }]] });
+  if (model) {
+    const name = { text: model.replace(/^claude-/, ''), color: modelColor(model) };
+    add(bottom, 'mods_model', { action: 'model', rank: 3, forms: [[dim('Model '), name], [name], [name]] });
+    const e = { text: String(effort), color: effortColor(effort) };
+    if (effort && effort !== 'none') add(bottom, 'mods_model', { key: 'effort', action: 'effort', rank: 3, forms: [[dim('Effort '), e], [e], [e]] });
+  }
+  const d = facts?.delivery;
+  if (d) {
+    const text = { text: deliveryText(d), color: d.pendingDecisions ? 'warning' : d.total && d.done === d.total ? 'success' : 'suggestion' };
+    add(bottom, 'mods_flow', { action: 'details', rank: 2, forms: [[dim('Delivery '), text], [text], [text]] });
+  }
+  if (viewed) add(bottom, 'mods_flow', { key: 'agents', action: 'agent', rank: 2, forms: Array(3).fill([{ text: nextView(agents, viewed).agentId ? 'Next agent' : 'Back to the main session', color: 'suggestion' }]) });
+  else if (agents.length) {
+    const many = `${agents.length} agent${agents.length > 1 ? 's' : ''}`;
+    add(bottom, 'mods_flow', { key: 'agents', action: 'agent', rank: 2, forms: [[dim('Running '), { text: agents.length === 1 ? short(agents[0].description || many, 30) : many, color: 'suggestion' }], [{ text: many, color: 'suggestion' }], [{ text: many, color: 'suggestion' }]] });
+  }
+  if (usage?.cost?.usd > 0) add(bottom, 'mods_cost', { rank: 5, forms: [[dim('Cost '), { text: costText(usage.cost) }], [{ text: costText(usage.cost) }], [{ text: costText(usage.cost) }]] });
+  return [top, bottom].filter((r) => r.length);
 }
 
-// Parts that fit in `columns`, a whole part at a time: the last ones go first. Long names of failed plugins give way to
-// their count before the limits or the context go.
-const SEP = 3;
-const CORE = ['mods_usage', 'mods_context'];
-export function fit(list, columns) {
-  const whole = head(list, columns);
-  if (list.every((p) => !CORE.includes(p.key) || whole.includes(p))) return whole;
-  return head(list.map((p) => (p.short ? { ...p, text: p.short } : p)), columns);
-}
-function head(list, columns) {
-  const out = []; let used = 0;
-  for (const p of list) {
-    const need = [...p.text].length + (out.length ? SEP : 0);
-    if (used + need > columns) break;
-    out.push(p); used += need;
-  }
-  return out;
+// Whose transcript a press on the agents part opens: the one after the agent on screen, or the main session ({}).
+export function nextView(agents, viewed) {
+  const next = agents[viewed ? agents.findIndex((a) => a.id === viewed) + 1 : 0];
+  return next ? { agentId: next.id } : {};
 }
 
-// Rows an own status line already takes under the prompt.
-export const rowsOf = (text) => (text ? String(text).replace(/\n+$/, '').split('\n').length : 0);
+export const SEP = ' │ ';
+const width = (cells) => cells.reduce((n, c) => n + [...c.text].length, 0);
+// Each line in the roomiest form that fits `columns`; past the tightest, whole parts leave. With room for one line, both
+// share it.
+export function layout(list, columns, maxRows = 2) {
+  const lines = list.length > maxRows ? [list.flat()] : list;
+  return lines.map((line) => {
+    let parts = line;
+    const at = (i) => parts.map(({ forms, ...p }) => ({ ...p, cells: forms[i] }));
+    const fits = (l) => l.reduce((n, p) => n + width(p.cells), 0) + SEP.length * (l.length - 1) <= columns;
+    for (let i = 0; i < 3; i++) if (fits(at(i))) return at(i);
+    while (parts.length && !fits(at(2))) { const worst = Math.max(...parts.map((p) => p.rank)); const i = parts.findLastIndex((p) => p.rank === worst); parts = parts.filter((_, k) => k !== i); }
+    return at(2);
+  }).filter((l) => l.length);
+}
 
 // Items of the line that answer a built-in command, so the suggestion is to look at the line instead.
 export const COVERED = { usage: 'mods_usage', cost: 'mods_cost', context: 'mods_context', plugins: 'mods_failed_plugins' };
@@ -124,7 +167,7 @@ export function suggestion({ options, commands, seen, now, min = 15 }) {
     const item = COVERED[c.name];
     if (item) {
       const has = isOn(options, item);
-      return { command: c.name, text: `/${c.name} ran ${c.count} times in 30 days. ${has ? 'The zero-friction line already shows its main figures; /zf has the details.' : `/zf can show it on the line: turn on "${ITEMS.find((i) => i.key === item).label}".`}` };
+      return { command: c.name, text: `/${c.name} ran ${c.count} times in 30 days. ${has ? 'The zero-friction line above the prompt already shows its main figures; a click on it, or /zf details, shows the rest.' : `/zf can show it on the line: turn on "${ITEMS.find((i) => i.key === item).label}".`}` };
     }
     return { command: c.name, text: `/${c.name} ran ${c.count} times in 30 days. /zf puts it one press away, or ask Claude "make a mod for /${c.name}".` };
   }

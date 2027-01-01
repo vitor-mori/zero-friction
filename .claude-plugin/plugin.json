@@ -25,6 +25,7 @@
     "evals"
   ],
   "hooks": "./hooks/mods.json",
+  "types": "./types/index.d.ts",
   "userConfig": {
     "git_host_token": {
       "type": "string",
@@ -49,28 +50,28 @@
     "mods_failed_plugins": {
       "type": "boolean",
       "title": "Line: plugins that failed to load",
-      "description": "Names the plugins, and the MCP servers plugins bring, that failed to load, without opening /plugin.",
+      "description": "Names the plugins, and the MCP servers plugins bring, that failed to load; a press opens /plugin on its errors.",
       "default": true,
       "required": false
     },
     "mods_usage": {
       "type": "boolean",
       "title": "Line: plan limits (5-hour, 7-day)",
-      "description": "Share used of the 5-hour and 7-day limits; a model's own weekly limit is only in /usage. The time to the reset appears from 75%.",
+      "description": "Share used of the 5-hour and 7-day limits; a model's own weekly limit is only in /usage. The time to the reset shows when there is room, and always from 75%.",
       "default": true,
       "required": false
     },
     "mods_context": {
       "type": "boolean",
       "title": "Line: context window (as /context)",
-      "description": "Share of the context window in use; /zf breaks it down as /context does.",
+      "description": "Context in use, its size and share; a press breaks it down as /context does, outside the chat.",
       "default": true,
       "required": false
     },
     "mods_flow": {
       "type": "boolean",
-      "title": "Line: open delivery",
-      "description": "The delivery open in this checkout: items done and decisions waiting for you.",
+      "title": "Line: open delivery and agents",
+      "description": "The delivery open in this checkout (items done, decisions waiting for you) and the agents running; a press on them shows their conversation.",
       "default": true,
       "required": false
     },
@@ -83,9 +84,9 @@
     },
     "mods_model": {
       "type": "boolean",
-      "title": "Line: model",
-      "description": "The model of the main conversation.",
-      "default": false,
+      "title": "Line: model and effort",
+      "description": "The model and the effort of the main conversation; a press opens /model or /effort.",
+      "default": true,
       "required": false
     },
     "mods_cost": {
