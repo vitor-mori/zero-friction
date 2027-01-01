@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import { isMain } from '../scripts/lib/args.mjs';
 import { readInput, block, deny, agentName, bumpCounter, resetCounter, stateFile } from '../scripts/lib/hookio.mjs';
+import { record } from '../scripts/telemetry/telemetry/record.mjs';
 
 export const REQUIRED = {
   implementer: ['Done', 'Pending decisions', 'Files', 'Public API changed'],
@@ -88,6 +89,10 @@ if (isMain(import.meta.url)) {
   if (!missing.length) { resetCounter('report', key); process.exit(0); }
   const handback = input.agent_transcript_path ? lastHandback(input.agent_transcript_path) : null;
   if (handback !== null && !missingSections(agent, handback).length) { resetCounter('report', key); process.exit(0); }
-  if (bumpCounter('report', key) > 2) { resetCounter('report', key); process.exit(0); }
+  if (bumpCounter('report', key) > 2) {
+    resetCounter('report', key);
+    record({ kind: 'gave-up', source: 'hooks/report-format.mjs', signature: `${agent} report still missing ${missing.join(', ')} after 2 attempts` }, { cwd: input.cwd || process.cwd(), session: input.session_id, client: input.client });
+    process.exit(0);
+  }
   block(`End with the ${agent} report: ${advice}. Missing: ${missing.join(', ')}. Write "none" in a section that has nothing.`);
 }

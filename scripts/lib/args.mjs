@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { watchCrashes } from '../telemetry/telemetry/record.mjs';
 // Tiny argv parser: positionals plus --flag and --key value (or --key=value).
 export function parseArgs(argv = process.argv.slice(2), booleans = []) {
   const flags = {}; const _ = [];
@@ -26,6 +27,8 @@ export function isMain(metaUrl) {
     process.stdout.write(`${usageOf(fs.readFileSync(fileURLToPath(metaUrl), 'utf8')) || 'No usage written at the top of this script.'}\n`);
     process.exit(0);
   }
+  // A crash of the script is recorded for the opt-in failure report; nothing changes when reports are off.
+  if (main) watchCrashes(fileURLToPath(metaUrl));
   return main;
 }
 

@@ -74,6 +74,7 @@
     "commentTemplate": ""
   },
   "stackSkills": {},
+  "telemetry": { "enabled": false, "via": "auto", "endpoint": "" },
   "protectMainCheckout": false,
   "worktree": { "dir": "", "portBase": 6100, "portShift": 0, "portsPerSlot": 10, "testPortOffset": 1000, "install": "", "base": "remote", "plugins": true },
   "ui": {

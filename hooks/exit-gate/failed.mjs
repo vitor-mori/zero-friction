@@ -4,6 +4,7 @@ import { bumpCounter, resetCounter } from '../../scripts/lib/hookio.mjs';
 import { configFor, PLUGIN_ROOT as PLUGIN } from '../../scripts/lib/config.mjs';
 import { matches } from '../../scripts/lib/glob.mjs';
 import { countFailures, sameFailureNote, REPEAT } from './same-failure.mjs';
+import { record } from '../../scripts/telemetry/telemetry/record.mjs';
 
 export function failedStop({ root, config, key, files, stop }, { failures, lapsed, failed = [] }) {
   const attempt = bumpCounter('gate', key);
@@ -14,6 +15,7 @@ export function failedStop({ root, config, key, files, stop }, { failures, lapse
   const same = repeated >= REPEAT ? `\n\n${sameFailureNote(repeated)}` : '';
   if (attempt > max) {
     resetCounter('gate', key);
+    record({ kind: 'gave-up', source: 'hooks/exit-gate.mjs', signature: `exit checks still failing after ${max} attempts${same ? ', same failure each time' : ''}` }, { cwd: root, session: key });
     process.stderr.write(`zero-friction: checks still failing after ${max} attempts; stopping anyway. Say so in your report.${same ? ` ${sameFailureNote(repeated)}` : ''}\n`);
     process.exit(0);
   }

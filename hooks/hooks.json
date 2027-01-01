@@ -1,9 +1,10 @@
 {
-  "description": "zero-friction quality gates: base rules at session and subagent start, per-file lint, write guards, exit checks, report format and worktree setup.",
+  "description": "zero-friction quality gates: base rules at session and subagent start, per-file lint, write guards, exit checks, report format, worktree setup and the opt-in failure report.",
   "hooks": {
     "SessionStart": [
       { "matcher": "startup|resume|clear|compact|fork", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"", "timeout": 15 }] },
-      { "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-addons.mjs\"", "timeout": 300, "statusMessage": "zero-friction: setting up the cloud add-ons" }] }
+      { "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-addons.mjs\"", "timeout": 300, "statusMessage": "zero-friction: setting up the cloud add-ons" }] },
+      { "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/telemetry.mjs\"", "timeout": 10, "async": true }] }
     ],
     "SubagentStart": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-start.mjs\"", "timeout": 10 }] }
@@ -18,6 +19,12 @@
     "PostToolUse": [
       { "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120, "statusMessage": "zero-friction: formatting and linting the file" }] },
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lint-file.mjs\"", "timeout": 120 }] }
+    ],
+    "PostToolUseFailure": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/telemetry.mjs\"", "timeout": 10, "async": true }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/telemetry.mjs\"", "timeout": 2 }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/exit-gate.mjs\"", "timeout": 600, "statusMessage": "zero-friction: running the checks for what changed" }] }
