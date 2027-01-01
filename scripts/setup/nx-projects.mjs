@@ -11,8 +11,10 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
+import { withoutCredentials } from '../lib/plugin-options.mjs';
+import { withWslDistro } from '../lib/platform.mjs';
 
-const run = (cmd, cwd) => execSync(cmd, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+const run = (cmd, cwd) => execSync(cmd, { cwd, env: withWslDistro(withoutCredentials(process.env)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 
 // The command that runs the workspace's own Nx.
 export function nxCommand(root) {

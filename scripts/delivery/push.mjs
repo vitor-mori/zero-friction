@@ -33,6 +33,7 @@ import { PLUGIN_ROOT } from '../lib/config.mjs';
 import { frozenChanges, mirrorDiff, describeMirror } from '../lib/gates.mjs';
 import { fullCheckItems, fullCheckStatus, describeCarried, uncommittedNote, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 import { reachedGates, describeGate } from '../checks/gates.mjs';
+import { withWslDistro } from '../lib/platform.mjs';
 import { records } from './records.mjs';
 import { readiness } from './ready.mjs';
 import { listDeliveries, readDelivery, validId } from '../lib/delivery.mjs';
@@ -285,7 +286,7 @@ export function pushCommand(root, config, branch, force) {
 // Runs the push: the project's command through the shell, else git with its arguments. { ok, output }.
 export function runPush(root, config, branch, force) {
   if (config.gitHost?.push) return sh(pushCommand(root, config, branch, force), root, 300000);
-  const r = spawnCmd('git', pushArgs(root, config, branch, force), { cwd: root, encoding: 'utf8', timeout: 300000 });
+  const r = spawnCmd('git', pushArgs(root, config, branch, force), { cwd: root, env: withWslDistro(), encoding: 'utf8', timeout: 300000 });
   const output = `${r.stdout || ''}${r.stderr || ''}`;
   return { ok: r.status === 0, output: r.error ? `${output}\n${r.error.message}` : output };
 }

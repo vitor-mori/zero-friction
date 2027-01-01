@@ -1,3 +1,9 @@
+# Real runs (2027-01-01, 0.58.1)
+
+- WSL, distro with `appendWindowsPath=false`, session started by systemd, a clone of an Nx project: `code --version` and `code --list-extensions` without WSL_DISTRO_NAME opened two empty VS Code windows, with it none. `open-pr.mjs` with install, editor, Storybook and page: one new window, connected, and the page in Windows' browser.
+- Windows: `open-editor.mjs` opened one window, `open-page.mjs` the page. Of the 25 tests around these scripts, 22 pass and one is WSL only; the same two fail there in 0.58.0 (a POSIX path and a `.cmd` rewrite).
+- Codex and Gemini CLI (`dev/agents/real-run.mjs`): 12/12.
+
 # EDD results (2027-01-01, 0.58.0)
 
 - Routing with the new skill in the listing (185 cases, one seed, answered by an agent that saw only the listing): 184/185; should trigger 135/135, opening-prs 3/3, its two near misses included in the 34/35.
