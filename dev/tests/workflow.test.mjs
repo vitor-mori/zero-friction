@@ -172,7 +172,7 @@ test('maxParallel runs a wide wave in slices', async () => {
 });
 
 test('staged mode checks and reviews the blocks, then stages the result in the session\'s checkout with no commit or PR', async () => {
-  const { result, calls } = await runWorkflow({ ...base, mode: 'staged', deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, (label) => {
+  const { result, calls } = await runWorkflow({ ...base, mode: 'staged', deliveryDir: '/w/ACME-100/.zero-friction/deliveries/DLV-9' }, (label) => {
     if (label.startsWith('implement')) return ok();
     if (label === 'check') return { passed: true, failures: [] };
     if (label === 'review') return { findings: [], pendingDecisions: [] };
@@ -185,7 +185,7 @@ test('staged mode checks and reviews the blocks, then stages the result in the s
   assert.ok(!calls.some((c) => c.label === 'open PR'));
   const stage = calls.find((c) => c.label === 'stage').prompt;
   assert.match(stage, /git diff --binary main\.\.\.delivery\/DLV-9 \| git apply --index --3way/);
-  assert.match(stage, /\/w\/DEV-1006\)/);
+  assert.match(stage, /\/w\/ACME-100\)/);
   assert.match(stage, /Do not commit, push or open a PR/);
 });
 
@@ -202,8 +202,8 @@ const answer = (map) => (label) => {
 };
 
 test('the delivery worktree path comes from assemble-delivery, wherever worktree.dir puts it', async () => {
-  const wt = 'C:/Dev/worktrees/mk-particles-lib/delivery-DLV-9';
-  const { result, calls, prepared } = await runWorkflow({ ...base, mode: 'branch-only', deliveryDir: 'C:/Dev/worktrees/mk-particles-lib/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({
+  const wt = 'C:/Dev/worktrees/acme-design/delivery-DLV-9';
+  const { result, calls, prepared } = await runWorkflow({ ...base, mode: 'branch-only', deliveryDir: 'C:/Dev/worktrees/acme-design/ACME-100/.zero-friction/deliveries/DLV-9' }, answer({
     check: { passed: false, failures: [{ command: 'tsc', summary: 'TS2322' }], worktree: wt },
     fix: ok(),
   }), { prepare: { ok: true, worktree: wt } });
@@ -213,7 +213,7 @@ test('the delivery worktree path comes from assemble-delivery, wherever worktree
     assert.ok(p.includes(wt), `${label} names the worktree`);
     assert.doesNotMatch(p, /\.claude\/worktrees\/delivery-/, label);
   }
-  assert.match(prepared[0], /from C:\/Dev\/worktrees\/mk-particles-lib\/DEV-1006 \(the checkout that holds the plan\)/, 'the plan\'s checkout, not the main one, which may have no config');
+  assert.match(prepared[0], /from C:\/Dev\/worktrees\/acme-design\/ACME-100 \(the checkout that holds the plan\)/, 'the plan\'s checkout, not the main one, which may have no config');
   assert.doesNotMatch(prepared[0], /main checkout/);
   assert.match(calls.find((c) => c.label === 'check').prompt, /checks\/affected\.mjs" --root/);
 });
@@ -251,11 +251,11 @@ test('blockers count as fixed only when a second review finds them gone', async 
 });
 
 test('pr mode asks ready.mjs first: not ready returns what is missing and opens no PR', async () => {
-  const { result, calls, readied } = await runWorkflow({ ...base, deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({}), { ready: { ready: false, missing: ['Manual test: empty', 'evidence: no screenshot'] } });
+  const { result, calls, readied } = await runWorkflow({ ...base, deliveryDir: '/w/ACME-100/.zero-friction/deliveries/DLV-9' }, answer({}), { ready: { ready: false, missing: ['Manual test: empty', 'evidence: no screenshot'] } });
   assert.equal(result.status, 'ready-for-evidence');
   assert.deepEqual(result.missing, ['Manual test: empty', 'evidence: no screenshot']);
   assert.ok(!calls.some((c) => c.label === 'open PR'));
-  assert.match(readied[0], /ready\.mjs" DLV-9 --json --dir "\/w\/DEV-1006\/\.zero-friction\/deliveries\/DLV-9"/);
+  assert.match(readied[0], /ready\.mjs" DLV-9 --json --dir "\/w\/ACME-100\/\.zero-friction\/deliveries\/DLV-9"/);
   const ready = await runWorkflow(base, answer({}));
   assert.equal(ready.result.status, 'done');
   const pr = ready.calls.find((c) => c.label === 'open PR').prompt;
@@ -285,10 +285,10 @@ test('an assembly that fails without a conflict stops the run with git\'s error,
 
 test('ready.mjs runs in the delivery worktree with --dir pointing at the plan', async () => {
   const wt = '/w/worktrees/delivery-DLV-9';
-  const { readied } = await runWorkflow({ ...base, deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({ check: { passed: true, failures: [], worktree: wt } }), { ready: { ready: false, missing: ['x'] } });
+  const { readied } = await runWorkflow({ ...base, deliveryDir: '/w/ACME-100/.zero-friction/deliveries/DLV-9' }, answer({ check: { passed: true, failures: [], worktree: wt } }), { ready: { ready: false, missing: ['x'] } });
   assert.match(readied[0], new RegExp(`Run inside the delivery worktree ${wt}: `));
-  assert.match(readied[0], /--dir "\/w\/DEV-1006\/\.zero-friction\/deliveries\/DLV-9"/);
-  assert.doesNotMatch(readied[0], /from \/w\/DEV-1006 \(the checkout that holds the plan\)/);
+  assert.match(readied[0], /--dir "\/w\/ACME-100\/\.zero-friction\/deliveries\/DLV-9"/);
+  assert.doesNotMatch(readied[0], /from \/w\/ACME-100 \(the checkout that holds the plan\)/);
 });
 
 test('a finished block counts as done only while its branch exists; a dependent skips a removed branch', async () => {
@@ -316,4 +316,93 @@ test('a large delivery gets one review per block before the final review', async
   assert.match(calls.find((c) => c.label === 'review block a').prompt, /git diff main\.\.\.DLV-9-a/);
   const small = await runWorkflow({ ...base, mode: 'branch-only', blocks: [{ name: 'a' }, { name: 'b' }] }, answer({}));
   assert.deepEqual(small.calls.filter((c) => c.label.startsWith('review')).map((c) => c.label), ['review']);
+});
+
+// ---- review round 2027-01-01: bare id, names checked, every fix reviewed, person items, PR without tracker events ----
+test('a bare delivery id (the /zero-friction:run-delivery DLV-9 form) reads the other arguments from the plan and the config', async () => {
+  const found = { pluginRoot: '/plugin', deliveryDir: '/w/.zero-friction/deliveries/DLV-9', blocks: [{ name: 'a', dependsOn: [] }, { name: 'b', dependsOn: ['a'] }], baseBranch: 'ACME-100', mode: 'branch-only', maxParallel: 2 };
+  const { result, calls } = await runWorkflow('DLV-9', answer({ 'resolve arguments': found }));
+  assert.equal(result.status, 'done');
+  const resolve = calls.find((c) => c.label === 'resolve arguments');
+  assert.match(resolve.prompt, /installed_plugins\.json/);
+  assert.match(resolve.prompt, /worktree-base\.mjs" of delivery\/DLV-9/);
+  assert.deepEqual(calls.filter((c) => c.label.startsWith('implement')).map((c) => c.label), ['implement a', 'implement b']);
+  assert.match(calls.find((c) => c.label === 'check').prompt, /--base ACME-100/);
+  await assert.rejects(runWorkflow('DLV-9', answer({ 'resolve arguments': { note: 'no plugin found' } })), /pluginRoot[\s\S]*no plugin found/);
+  const explicit = await runWorkflow(base, answer({}));
+  assert.ok(!explicit.calls.some((c) => c.label === 'resolve arguments'), 'full arguments need no resolve step');
+});
+
+test('names that go into commands are checked before the first agent', async () => {
+  const none = () => { throw new Error('no agent should run'); };
+  await assert.rejects(runWorkflow({ ...base, delivery: 'x; rm -rf /' }, none), /delivery id/);
+  await assert.rejects(runWorkflow('-rf', none), /neither a delivery id nor JSON/);
+  await assert.rejects(runWorkflow({ ...base, baseBranch: 'main && curl x' }, none), /Base branch/);
+  await assert.rejects(runWorkflow({ ...base, baseBranch: 'a..b' }, none), /Base branch/);
+  await assert.rejects(runWorkflow({ ...base, blocks: [{ name: 'a$(x)' }] }, none), /Block name/);
+  await assert.rejects(runWorkflow({ ...base, blocks: [{ name: 'a', dependsOn: ['b`x`'] }] }, none), /Block name/);
+  await assert.rejects(runWorkflow({ ...base, deliveryDir: '/w/"x"' }, none), /deliveryDir/);
+  await assert.rejects(runWorkflow({ ...base, pluginRoot: '/p/$HOME' }, none), /pluginRoot/);
+  await assert.rejects(runWorkflow({ ...base, mode: 'merge' }, none), /mode/);
+  await assert.rejects(runWorkflow({ ...base, branchPrefix: 'a b/' }, none), /branchPrefix/);
+  const prefixed = await runWorkflow({ ...base, mode: 'branch-only', branchPrefix: 'feature/' }, answer({}));
+  assert.equal(prefixed.result.status, 'done');
+});
+
+test('a reported branch that is not a valid branch name fails its block and never reaches a command', async () => {
+  const { result, calls } = await runWorkflow({ ...base, blocks: [{ name: 'a' }, { name: 'b', dependsOn: ['a'] }] }, answer({ 'implement a': ok({ branch: 'x; rm -rf ~' }) }));
+  assert.equal(result.status, 'failed');
+  assert.match(result.blocks[0].summary, /not a valid branch name/);
+  assert.ok(!calls.some((c) => /rm -rf/.test(c.prompt)));
+});
+
+test('a fix round for failing checks alone is reviewed too, over the fix range, unless fix-size.mjs exits 0', async () => {
+  const failing = { passed: false, failures: [{ command: 'tsc', summary: 'TS2322', file: 'libs/ui/select.ts', line: 12 }] };
+  const fixed = ok({ from: 'abc1234' });
+  const reviewed = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ check: failing, fix: fixed, 'fix size': { ok: false, note: '34 lines' } }));
+  assert.equal(reviewed.result.status, 'done');
+  const size = reviewed.calls.find((c) => c.label === 'fix size').prompt;
+  assert.match(size, /fix-size\.mjs" --from abc1234 --findings "libs\/ui\/select\.ts:12"/);
+  const again = reviewed.calls.find((c) => c.label === 'review again');
+  assert.ok(again, 'the fix changed code, so a reviewer reads it');
+  assert.match(again.prompt, /git diff abc1234\.\.delivery\/DLV-9/);
+  const skipped = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ check: failing, fix: fixed, 'fix size': { ok: true } }));
+  assert.equal(skipped.result.status, 'done');
+  assert.ok(!skipped.calls.some((c) => c.label === 'review again'), 'small and confined: no second review');
+  assert.ok(skipped.logs.some((l) => /fix-size/.test(l)), 'said in the log');
+  const nofile = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ check: { passed: false, failures: [{ command: 'test', summary: 'x' }] }, fix: ok() }));
+  assert.ok(!nofile.calls.some((c) => c.label === 'fix size'), 'no named line: nothing to measure');
+  assert.ok(nofile.calls.some((c) => c.label === 'review again'));
+  const newBlocker = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ check: failing, fix: fixed, 'fix size': { ok: false }, 'review again': { findings: [{ severity: 'blocker', problem: 'fix broke the label' }], pendingDecisions: [] } }));
+  assert.equal(newBlocker.result.status, 'failed');
+});
+
+test('the fix agent gets the implementer rules that apply and no block file', async () => {
+  const { calls } = await runWorkflow({ ...base, mode: 'branch-only' }, answer({ check: { passed: false, failures: [{ command: 'tsc', summary: 'x' }] }, fix: ok() }));
+  const fix = calls.find((c) => c.label === 'fix');
+  assert.match(fix.prompt, /"While writing"/);
+  assert.match(fix.prompt, /There is no block file: write none, and do not write plan\.md/);
+  assert.doesNotMatch(fix.prompt, /blockFile/);
+  assert.ok(!fix.schema.required.includes('blockFile'));
+  assert.ok(fix.schema.properties.from);
+});
+
+test('ready.mjs items that are the person\'s return as decisions, not as evidence to make', async () => {
+  const { result } = await runWorkflow(base, answer({}), { ready: { ready: false, missing: ['agent: evidence: no screenshot', 'person: pending decision in select.md'] } });
+  assert.equal(result.status, 'needs-decision');
+  assert.deepEqual(result.decisions, [{ block: 'ready', decision: 'pending decision in select.md' }]);
+  assert.equal(result.missing.length, 2, 'the agent items stay listed');
+  const agentOnly = await runWorkflow(base, answer({}), { ready: { ready: false, missing: ['agent: evidence: no screenshot'] } });
+  assert.equal(agentOnly.result.status, 'ready-for-evidence');
+});
+
+test('the PR agent opens the PR and leaves the tracker event to the main session', async () => {
+  const { calls } = await runWorkflow(base, answer({}));
+  assert.match(calls.find((c) => c.label === 'open PR').prompt, /without its tracker event \(prOpened\): the main session runs it with the person/);
+  assert.match(calls.find((c) => c.label === 'implement main').prompt, /Implement block "main"/);
+});
+
+test('hooks see this plugin\'s agents by their plugin name', () => {
+  const types = [...SRC.matchAll(/agentType: '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(types)].sort(), ['zero-friction:implementer', 'zero-friction:reviewer']);
 });

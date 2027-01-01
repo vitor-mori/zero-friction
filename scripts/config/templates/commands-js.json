@@ -1,0 +1,7 @@
+{
+  "formatFile": { "**/*.{ts,js,mjs,scss,css,html,json,md}": "npx prettier --write {file}" },
+  "lintFile": { "**/*.{ts,js,mjs}": "npx eslint {file}" },
+  "affectedChecks": ["npx tsc --noEmit -p tsconfig.json"],
+  "affectedTests": "npx vitest related --run {files}",
+  "fullCheck": [{ "name": "test", "run": "npm test" }]
+}

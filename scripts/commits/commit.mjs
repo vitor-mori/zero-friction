@@ -18,7 +18,7 @@ import { ownBase } from '../lib/branch-start.mjs';
 import { resolve, checkMessage, scopesFor, changeLineRegex } from './commit-convention.mjs';
 
 // Commits on the current branch that its base does not have. The base is where the branch started, as recorded when
-// the plugin created it (a worktree started from DEV-1006 does not count DEV-1006's commit as its own), else the
+// the plugin created it (a worktree started from ACME-100 does not count ACME-100's commit as its own), else the
 // merge-base with gitHost.baseBranch.
 export function branchCommits(root, config) {
   const base = ownBase(root, config);

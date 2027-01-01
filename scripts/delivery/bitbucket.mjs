@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 import { parseArgs, isMain } from '../lib/args.mjs';
+import { withCredentials } from '../lib/plugin-options.mjs';
 
 export const API = 'https://api.bitbucket.org/2.0';
 // Scopes of an Atlassian API token for Bitbucket that these commands use (from the OpenAPI security entries).
@@ -62,7 +63,12 @@ export function repoOf(cwd = process.cwd(), flags = {}) {
   return parseRemote(r.stdout);
 }
 
-export function client({ workspace, repo }, env = process.env, fetchImpl = fetch) {
+// A value inside a double-quoted string of Bitbucket's query language: backslashes and quotes escaped, so a branch
+// name cannot end the string and add conditions of its own.
+export const bbqString = (v) => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+
+// The credentials come from `env`, else from the plugin's options file (lib/plugin-options.mjs withCredentials).
+export function client({ workspace, repo }, env = withCredentials(process.env), fetchImpl = fetch) {
   if (!env.ZF_API_USER || !env.ZF_GIT_HOST_TOKEN) return null;
   const auth = `Basic ${Buffer.from(`${env.ZF_API_USER}:${env.ZF_GIT_HOST_TOKEN}`).toString('base64')}`;
   const base = `${API}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repo)}`;
@@ -77,7 +83,7 @@ export function client({ workspace, repo }, env = process.env, fetchImpl = fetch
   const pr = (x) => ({ id: x.id, title: x.title, state: x.state, url: x.links?.html?.href || '', source: x.source?.branch?.name, destination: x.destination?.branch?.name });
   return {
     async findPr(source) {
-      const q = encodeURIComponent(`source.branch.name="${source}" AND state="OPEN"`);
+      const q = encodeURIComponent(`source.branch.name="${bbqString(source)}" AND state="OPEN"`);
       const d = await call('GET', `/pullrequests?q=${q}`);
       return (d.values || []).map(pr);
     },

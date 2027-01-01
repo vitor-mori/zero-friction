@@ -3,7 +3,9 @@
 // With --write, merges them into .zero-friction/config.json: new projects are added, existing ones keep
 // their own fields (stackSkills, commands, sizing) and get their path and type refreshed; projects Nx no
 // longer has are listed as removed but kept, so a person decides.
-// Usage: nx-projects.mjs [--write] [--json] [--nx "<command that runs nx>"]   (default: npx nx)
+// Usage: nx-projects.mjs [--write] [--json] [--nx "<command that runs nx>"]
+//   Default: the workspace's own node_modules/.bin/nx, else `npx --no-install nx`; never a download of Nx, whose
+//   version could differ from the workspace's. With neither, it says to install the dependencies first.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -12,7 +14,18 @@ import { findProjectRoot } from '../lib/config.mjs';
 
 const run = (cmd, cwd) => execSync(cmd, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 
-export function readNxProjects(root, nx = 'npx nx') {
+// The command that runs the workspace's own Nx.
+export function nxCommand(root) {
+  for (const name of process.platform === 'win32' ? ['nx.cmd', 'nx'] : ['nx']) {
+    const bin = path.join(root, 'node_modules', '.bin', name);
+    if (fs.existsSync(bin)) return JSON.stringify(bin);
+  }
+  return 'npx --no-install nx';
+}
+export const NX_MISSING = 'Nx is not installed in this workspace\'s node_modules: install the dependencies first (the lockfile\'s install, such as pnpm install), then run this again.';
+export const nxLocal = (root) => nxCommand(root) !== 'npx --no-install nx';
+
+export function readNxProjects(root, nx = nxCommand(root)) {
   const names = JSON.parse(run(`${nx} show projects --json`, root));
   return names.sort().map((name) => {
     const p = JSON.parse(run(`${nx} show project ${JSON.stringify(name)} --json`, root));
@@ -32,8 +45,8 @@ if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['write', 'json']);
   const root = path.resolve(flags.root || findProjectRoot());
   let found;
-  try { found = readNxProjects(root, typeof flags.nx === 'string' ? flags.nx : 'npx nx'); }
-  catch (e) { console.error(`Could not read the Nx projects: ${(e.stderr || e.message || '').toString().trim().split('\n').slice(-3).join(' ')}`); process.exit(1); }
+  try { found = readNxProjects(root, typeof flags.nx === 'string' ? flags.nx : nxCommand(root)); }
+  catch (e) { console.error(typeof flags.nx !== 'string' && !nxLocal(root) ? NX_MISSING : `Could not read the Nx projects: ${(e.stderr || e.message || '').toString().trim().split('\n').slice(-3).join(' ')}`); process.exit(1); }
   if (!flags.write) { console.log(JSON.stringify(found, null, 2)); process.exit(0); }
   const file = path.join(root, '.zero-friction', 'config.json');
   if (!fs.existsSync(file)) { console.error('No .zero-friction/config.json; print without --write and put the list in the config setup generates.'); process.exit(1); }

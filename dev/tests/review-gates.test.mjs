@@ -161,21 +161,21 @@ test('a service can have its own port family: base + slot × step', () => {
 
 test('worktrees start from the base set with worktree-base.mjs, and from the parent worktree branch when nested', () => {
   const root = repo({ gitHost: { baseBranch: 'main' } });
-  git(root, 'checkout', '-q', '-b', 'DEV-1006'); write(root, 'dev.txt', 'issue work\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'issue work');
+  git(root, 'checkout', '-q', '-b', 'ACME-100'); write(root, 'dev.txt', 'issue work\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'issue work');
   git(root, 'checkout', '-q', 'main');
-  assert.equal(run('delivery/worktree-base.mjs', { args: ['set', 'DEV-1006'], cwd: root }).code, 0);
+  assert.equal(run('delivery/worktree-base.mjs', { args: ['set', 'ACME-100'], cwd: root }).code, 0);
   const a = run('hooks/worktree-create.mjs', { args: ['--name', 'plan-a'], cwd: root });
   assert.equal(a.code, 0, a.stderr);
-  assert.ok(fs.existsSync(path.join(a.stdout.trim(), 'dev.txt')), 'built on DEV-1006, not on main');
+  assert.ok(fs.existsSync(path.join(a.stdout.trim(), 'dev.txt')), 'built on ACME-100, not on main');
   assert.match(a.stderr, /starts from the base set with worktree-base/);
   run('delivery/worktree-base.mjs', { args: ['clear'], cwd: root });
   // A worktree made from inside another one builds on that worktree's branch.
-  const parent = run('hooks/worktree-create.mjs', { args: ['--name', 'DEV-1006-wt'], cwd: root }).stdout.trim();
-  git(parent, 'checkout', '-q', 'DEV-1006');
+  const parent = run('hooks/worktree-create.mjs', { args: ['--name', 'ACME-100-wt'], cwd: root }).stdout.trim();
+  git(parent, 'checkout', '-q', 'ACME-100');
   const child = run('hooks/worktree-create.mjs', { args: ['--name', 'block-1'], cwd: parent });
   assert.equal(child.code, 0, child.stderr);
   assert.ok(fs.existsSync(path.join(child.stdout.trim(), 'dev.txt')), 'the sub-worktree sees the parent branch');
-  assert.match(child.stderr, /worktree it was made from \(DEV-1006\)/);
+  assert.match(child.stderr, /worktree it was made from \(ACME-100\)/);
 });
 
 test('assemble --prepare makes the delivery branch the base; close-plan clears it', () => {
@@ -192,13 +192,13 @@ test('assemble --prepare makes the delivery branch the base; close-plan clears i
 test('plugins installed per folder are installed again for a new worktree', async () => {
   const { installsToRepeat, samePath, repeatInstalls } = await import('../../scripts/lib/plugin-scope.mjs');
   const installed = { version: 2, plugins: {
-    'zero-friction@zero-friction': [{ scope: 'project', projectPath: 'C:\\Dev\\mk-particles-lib' }, { scope: 'user' }],
-    'context-mode@context-mode': [{ scope: 'project', projectPath: 'C:/Dev/mk-particles-lib' }, { scope: 'project', projectPath: 'C:\\Dev\\mk-particles-lib\\.claude\\worktrees\\DEV-1006' }],
+    'zero-friction@zero-friction': [{ scope: 'project', projectPath: 'C:\\Dev\\acme-design' }, { scope: 'user' }],
+    'context-mode@context-mode': [{ scope: 'project', projectPath: 'C:/Dev/acme-design' }, { scope: 'project', projectPath: 'C:\\Dev\\acme-design\\.claude\\worktrees\\ACME-100' }],
     'other@x': { scope: 'project', projectPath: 'C:\\Dev\\zero' },
   } };
-  assert.ok(samePath('C:\\dev\\mk-particles-lib', 'C:/Dev/mk-particles-lib/', 'win32'), 'Windows paths compare without case');
+  assert.ok(samePath('C:\\dev\\acme-design', 'C:/Dev/acme-design/', 'win32'), 'Windows paths compare without case');
   assert.ok(!samePath('/home/a/Repo', '/home/a/repo', 'linux'));
-  assert.deepEqual(installsToRepeat(installed, 'C:\\dev\\mk-particles-lib', 'C:\\Dev\\mk-particles-lib\\.claude\\worktrees\\DEV-1006', 'win32'),
+  assert.deepEqual(installsToRepeat(installed, 'C:\\dev\\acme-design', 'C:\\Dev\\acme-design\\.claude\\worktrees\\ACME-100', 'win32'),
     [{ id: 'zero-friction@zero-friction', scope: 'project' }], 'only what the main checkout has and the worktree, spelled the same, lacks');
 
   const root = repo();

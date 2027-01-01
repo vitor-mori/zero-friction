@@ -1,6 +1,6 @@
 // Where a branch's own work starts. A worktree made from a base branch that is not the default one (an issue branch
-// such as DEV-1006 that sits one commit on top of master) carries that base's commits; counting "own commits" from
-// master would take DEV-1006's commit for the delivery's own, and a one-commit-per-branch project would amend it.
+// such as ACME-100 that sits one commit on top of master) carries that base's commits; counting "own commits" from
+// master would take ACME-100's commit for the delivery's own, and a one-commit-per-branch project would amend it.
 //
 // When the plugin creates a branch (wt.mjs create, the WorktreeCreate hook, assemble-delivery) it records the ref the
 // branch started from and the commit it was at, in git's own config:
@@ -45,7 +45,7 @@ export function readStart(root, branch = currentBranch(root)) {
 // nothing in it still applies.
 // - The base ref still exists: the merge-base with it, which follows a base that moved forward and was merged or
 //   rebased into the branch.
-// - The base was rewritten after the branch started (DEV-1006 amended, so its old commit is only on this branch):
+// - The base was rewritten after the branch started (ACME-100 amended, so its old commit is only on this branch):
 //   the merge-base falls back to master, below the recorded commit, so the recorded commit is used while the branch
 //   still contains it. The base's old commit is then still not counted as the branch's own.
 // - The base ref is gone (deleted, or a commit that was never a branch): the recorded commit, while the branch
@@ -84,7 +84,7 @@ export function ownBaseOf(root, config, branch) {
   return tryGit(['merge-base', ref, branch], root) || null;
 }
 
-// A record's ref as a local branch name (origin/DEV-1006 -> DEV-1006 when that local branch exists), or null.
+// A record's ref as a local branch name (origin/ACME-100 -> ACME-100 when that local branch exists), or null.
 export function localBranchOf(root, ref) {
   if (!ref) return null;
   if (tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], root)) return ref;

@@ -45,20 +45,7 @@ Test targets usually use `default` and `^production` as inputs, so editing a spe
 
 ## Scripts as targets
 
-A script the team runs by hand (`node scripts/gen-icons.mjs`, a codegen, a docs build) gets Nx's cache and dependency order only when it is a target. In a JS workspace, a package.json script becomes a target as soon as the package has an `"nx": {}` block; to cache it, give it inputs and outputs there:
-
-```json
-"scripts": { "icons": "node ./scripts/gen-icons.mjs" },
-"nx": { "targets": { "icons": { "cache": true, "inputs": ["{projectRoot}/icons/**/*.svg", "{projectRoot}/scripts/gen-icons.mjs"], "outputs": ["{projectRoot}/src/generated/icons"] } } }
-```
-
-- Outside JS (a Gradle, Python or shell step), write the target in `project.json` with `nx:run-commands` and the same inputs and outputs.
-- `"cache": false` for anything with a side effect (deploy, publish, a database migration), because a replay skips it.
-- A step other targets need first goes into their `dependsOn` (`"build": { "dependsOn": ["icons"] }`), so nobody has to remember to run it.
-- Prefer `nx:run-commands` and inferred targets to an old dedicated executor: recent Nx majors removed or deprecated several, so check `npx nx show project <name>` before copying one from an old guide.
-- Prove it like any cache change: run the target twice, the second run comes from cache, then edit one input and it runs again.
-
-Offer it when a script runs more than once a day or other targets wait on it. Cost: one block per script, and inputs that miss a file give a stale result.
+A script the team runs by hand (a codegen, an icon build, a docs build) gets Nx's cache and dependency order only as a target: a package.json script with inputs and outputs in the package's `"nx"` block, or `nx:run-commands` in `project.json` outside JS; `"cache": false` for anything with a side effect. Offer it when a script runs more than once a day or other targets wait on it; the shape, `dependsOn` and the proof are in [references/scripts-as-targets.md](references/scripts-as-targets.md).
 
 ## Lint and format
 
@@ -82,21 +69,7 @@ Whoever runs `fullCheck` runs every item and reports each by its `name`. The con
 
 ## Official MCP server
 
-Nx ships an MCP server. Which way to add it depends on the Nx version:
-
-- **Nx 24.2 or newer:** prefer the Nx Claude Code plugin that `configure-ai-agents` turns on (below). The plugin bundles the MCP server, so adding `claude mcp add nx-mcp` as well runs it twice.
-- **Nx 21.4 to 24.1:** `claude mcp add nx-mcp npx nx mcp`. Older workspaces use `npx nx-mcp@latest`.
-
- By default (`--minimal`) it exposes `nx_docs`, running-task details and output, `nx_visualize_graph` (needs an IDE with Nx Console), and Nx Cloud tools (`ci_information`, `ci_task_output`, `update_self_healing_fix`) that need a connected workspace. `--no-minimal` adds workspace, project and generator tools; Nx moved most of those into agent skills in 2026. The server itself is free; the Nx Cloud tools need an Nx Cloud plan.
-
-`npx nx configure-ai-agents --agents claude --no-interactive` (check what is out of date with `--check=all`). What it writes changed in 24.1 and 24.2:
-
-- Since 24.1 it no longer writes the Nx guidelines block into agent files. The migration `24-1-0-remove-nx-rules-from-agent-files` removes that block from `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`.
-- Since 24.2.0 (migration `24-2-0-update-ai-agents-to-plugins`) it adds the `nx-plugins` marketplace (`nrwl/nx-ai-agents-config`, by URL `https://raw.githubusercontent.com/nrwl/nx-ai-agents-config/main/plugins/.claude-plugin/marketplace.json`) and enables `nx@nx-plugins` in `.claude/settings.json` `enabledPlugins`, plus `nx-cloud@nx-plugins` when the workspace is connected to Nx Cloud. It turns off the old `nx@nx-claude-plugins` and installs the plugins for the user.
-- It adds the sandbox socket roots `/tmp/.nx` and `~/.nx`, and adds `.nx/polygraph`, `.claude/worktrees` and `.claude/settings.local.json` to `.gitignore`. The `.claude/worktrees` line is harmless here and even helps: when this plugin's `worktree.dir` is inside `.claude/worktrees`, those worktrees stay out of git status.
-- Only `claude`, `codex` and `opencode` are configured; `cursor`, `copilot` and `gemini` only get a warning.
-
-It touches `.claude/settings.json` and `.gitignore`, which setup also manages, so propose it as an option and review its diff before keeping it.
+Nx 24.2 or newer: prefer the Nx Claude Code plugin that `npx nx configure-ai-agents --agents claude --no-interactive` turns on, which bundles the MCP server (adding `claude mcp add nx-mcp` too runs it twice). Nx 21.4 to 24.1: `claude mcp add nx-mcp npx nx mcp`. `configure-ai-agents` also edits `.claude/settings.json` and `.gitignore`, which setup manages, so propose it as an option and review its diff. What each version writes and which tools it exposes: [references/mcp-and-agents.md](references/mcp-and-agents.md).
 
 ## Suggestions from real projects
 
@@ -116,7 +89,7 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 - **Narrower runs while working:** `npx nx affected -t test --uncommitted` for only the working-tree changes, `--exclude <projects>`, `--nxBail` to stop at the first failure. Never guess a flag the docs do not list; `npx nx <command> --help` is the source.
 - **A workspace with `@nx/gradle`** (a Java or Kotlin project beside the JavaScript ones) can make `npx nx show project`, `nx show projects` and the first `nx affected` hang for minutes while Gradle builds its model. For a quick read of the JavaScript projects, `NX_GRADLE_DISABLE=true NX_DAEMON=false npx nx show project <name>` answered at once in a real workspace (Nx 24.2.1, 2026-12-24); say so when a command seems stuck, and record it in "This project".
 - **When the Nx MCP's `nx_docs` fails** (it answered HTTP 500 three times in a row in one session), read the page itself: most nx.dev pages also serve Markdown at the same address with `.md` at the end.
-- **Upgrade through `nx migrate`, never `ng update`,** in an Nx workspace with Angular, because the migration also moves the Nx plugins and their config in step. An upgrade goes to the latest Nx (`npx nx migrate latest`, then `npx nx migrate --run-migrations`), not to the next minor: newer Nx is often what unlocks the framework's newer tooling (Nx 24.2 brought `@nx/angular:library` for Angular 22.3's library builder, and `@nx/storybook` support for Storybook 11).
+- **Upgrade through `nx migrate`, never `ng update`,** in an Nx workspace with Angular, because the migration also moves the Nx plugins and their config in step (`npx nx migrate <version>`, then `npx nx migrate --run-migrations`). Which version is an option with its cost: straight to `latest` is one round of migrations and often unlocks newer framework tooling (Nx 24.2 brought `@nx/angular:library` for Angular 22.3's library builder), but across more than one major Nx's own advice is one major at a time (`npx nx migrate 23`, run, commit, then the next), so each set of migrations is reviewed and a failure points at one step. Recommend one major at a time on a large jump, `latest` within the same major or one major apart.
 
 ## This project
 
@@ -139,4 +112,4 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
 - Re-checked 2026-12-23 against the npm registry and the `nx` 24.2.1 package (`npm view nx time`: 24.1.0 on 2026-11-27, 24.1.1 on 2026-12-03, 24.2.0 and 24.2.1 on 2026-12-23; `configure-ai-agents` read from `src/ai/utils.js` and `migrations.json` of 24.2.1), [AI setup](https://nx.dev/docs/getting-started/ai-setup) (read 2026-12-23) and [Nx 24.1 release](https://nx.dev/blog/nx-24-1-release) (2026-12-10). Confirmed current on 2026-12-23: affected is task-based by default (`affected.legacy` false; `nx migrate` sets it true on upgraded workspaces), `affected.defaultBase` is deprecated and goes away in Nx 25, Conformance is free (MIT) since 24.1 as `@nx/conformance`, `@nx/oxlint` is experimental and needs Oxlint 1.70+, and `nx show projects --with-target` exists.
 - Other sources (checked 2026-12-12): [Add to an existing project](https://nx.dev/docs/getting-started/start-with-existing-project), [Adding Nx to a monorepo](https://nx.dev/docs/kb/adding-to-monorepo), [Adding Nx to an existing project](https://nx.dev/docs/kb/adding-to-existing-project), [Inferred tasks](https://nx.dev/docs/concepts/inferred-tasks), [Inputs reference](https://nx.dev/docs/reference/inputs), [Configure inputs](https://nx.dev/docs/kb/configure-inputs), [nx.json reference](https://nx.dev/docs/reference/nx-json), [Affected](https://nx.dev/docs/features/ci-features/affected), [Nx commands](https://nx.dev/docs/reference/nx-commands), [Daemon](https://nx.dev/docs/reference/nx-daemon), [Profiling](https://nx.dev/docs/troubleshooting/performance-profiling), [Cache misses](https://nx.dev/docs/troubleshooting/troubleshoot-cache-misses), [Environment variables](https://nx.dev/docs/reference/environment-variables), [Module boundaries](https://nx.dev/docs/features/enforce-module-boundaries), [Generate code](https://nx.dev/docs/features/generate-code), [Sync generators](https://nx.dev/docs/concepts/sync-generators), [Code formatting](https://nx.dev/docs/reference/code-formatting), [Nx MCP](https://nx.dev/docs/reference/nx-mcp), [Sandbox sockets](https://nx.dev/docs/kb/nx-sandbox-unix-sockets), [Nx 24 release](https://nx.dev/blog/nx-24-release), [Nx 23.2 release](https://nx.dev/blog/nx-23-2-release).
 - Known limits: the Nx commands reference page could not be read past `nx release`, so the sub-flags of `nx reset`, `nx report`, `nx run-many` (beyond `-t`/`-p`) are not confirmed on Nx 24. The test-runner argument pass-through after `--` depends on the plugin and was not confirmed per runner. Whether the Nx Claude Code plugin installs without `configure-ai-agents` was not confirmed.
-- On a major or minor Nx upgrade, re-check: the affected default (task-based vs `affected.legacy`), cache location and `maxCacheSize`, `targetDefaults` precedence and the `cache` key rules, what `configure-ai-agents` writes and the MCP install command, plugin names (`@nx/oxlint`, formatter detection), and removed executors. Upgrade with `npx nx migrate latest` then `npx nx migrate --run-migrations`.
+- On a major or minor Nx upgrade, re-check: the affected default (task-based vs `affected.legacy`), cache location and `maxCacheSize`, `targetDefaults` precedence and the `cache` key rules, what `configure-ai-agents` writes and the MCP install command, plugin names (`@nx/oxlint`, formatter detection), and removed executors. Upgrade with `npx nx migrate <version>` then `npx nx migrate --run-migrations`, one major at a time on a large jump.

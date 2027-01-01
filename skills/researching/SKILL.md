@@ -1,11 +1,13 @@
 ---
 name: researching
-description: Answers what a request needs to know from the right source — the code (Explore agent, codegraph), the web (researcher agent) or the person. Use before asking questions, for a question about the code, a complex or performance-sensitive request, a practice that may have changed, or when the person asks to research, compare or find out how something works. Not for asking the person (asking-questions), editing code, or reviewing a diff (reviewing).
+description: Answers what a request needs to know from the right source — the code (Explore agent, codegraph), the web (researcher agent, dated sources) or the person. Use before asking questions, for a question about the code, a practice that may have changed, or to research or compare. Not for reviewing a diff (reviewing).
 ---
 
 # Researching
 
 Research is a normal step, not an exception (base rule 3). The point is to find the answer at the cheapest source that has it, and to bring back only the finding, not the pages read to get it.
+
+Not for asking the person (asking-questions) or editing code.
 
 ## Pick the source
 
@@ -30,13 +32,13 @@ Verify: a code finding names the file and line it came from.
 
 ## Web
 
-A question about something outside the code (a library's current API, a migration, a recommendation from the docs) always goes to the agent, even when you think you know the answer: versions and advice change. Start it before writing any part of the answer. If the agent cannot reach the web, say so in the answer in plain words (for example "não consegui confirmar na documentação de hoje") and mark what stays unconfirmed.
+A question about something outside the code (a library's current API, a migration, a recommendation from the docs) always goes to the agent, even when you think you know the answer: versions and advice change. Start it before writing any part of the answer. If the agent cannot reach the web, say so in the answer in plain words (for example "I could not confirm this in today's docs", in the person's language) and mark what stays unconfirmed.
 
 When the person asked several questions, the final message answers all of them, together, even when the code part was found first: text written before the agent returns does not reach the person as the answer.
 
-Start the `researcher` agent (Agent tool) with one question, what would settle it, today's date, and the project facts it needs (versions from the lockfile or manifest, the relevant config). It returns findings, sources with dates, and what it could not confirm. Running it as an agent keeps the fetched pages out of this session.
+Start the researcher with the Agent tool, subagent type `zero-friction:researcher` (the hooks that keep it read-only match that name), with one question, what would settle it, today's date, and the project facts it needs (versions from the lockfile or manifest, the relevant config). It returns findings, sources with dates, and what it could not confirm. Running it as an agent keeps the fetched pages out of this session.
 
-Recent beats remembered. Tools, MCP servers and agent integrations change month to month (an MCP endpoint retired, a builder replaced, a plugin that now bundles the server), so a finding counts only with a dated source, newest first. When the agent's newest source on a point is older than six months, say "old source" next to the finding and treat it as unconfirmed until a newer one turns up. A version, an install command or an endpoint is quoted from the registry, release page or vendor doc read today, with that date.
+Recent beats remembered: a finding counts only with dated sources, newest first (the agent's steps 3 and 4 say how; an "old source" stays unconfirmed until a newer one turns up). A version, an install command or an endpoint is quoted from the registry, release page or vendor doc read today, with that date.
 
 When a finding suggests a change (a new library, a different pattern), bring it to the person as a suggestion in the project's own style, with its cost (migration effort, new dependency, risk). Do not switch on your own.
 
@@ -73,5 +75,4 @@ To another skill (usually `asking-questions` or `handling-requests`): the facts,
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Perguntas e pesquisa" and "A base" (rule 3); `agents/researcher.md`; [Vercel: AGENTS.md outperforms skills in agent evals](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) (2026-01-27), on skills that go unused unless something points to them; [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
-- Date: 2026-12-15; recency rule added 2026-12-23, after a review that day found the Atlassian MCP, Nx, Storybook, Spring Tools and Dart MCP guidance a few weeks to a few months behind the vendors.
 - Known limits: codegraph 1.6.7 links Angular routes and template child components; dependency injection is not documented, so confirm DI impact with Grep (README of npm `@colbymchenry/codegraph` 1.6.7, read 2026-12-23).

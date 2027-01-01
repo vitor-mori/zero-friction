@@ -89,10 +89,14 @@ export function tail(text, max = 3000) {
   return t.length > max ? '…' + t.slice(-max) : t;
 }
 
-// Name of the agent without the plugin prefix: "zero-friction:reviewer" → "reviewer".
+// The name of one of this plugin's own agents: "zero-friction:reviewer" → "reviewer". Any other agent, another
+// plugin's "other:reviewer" or a project's own unprefixed "reviewer" among them, gives '': the write denial, report
+// format and exit gates meant for this plugin's agents do not reach them. Claude Code names a plugin's agents
+// <plugin>:<agent>, and the run-delivery workflow starts them so (agentType 'zero-friction:implementer').
+export const PLUGIN_AGENT_PREFIX = 'zero-friction:';
 export function agentName(input) {
-  const t = input.agent_type || '';
-  return t.includes(':') ? t.split(':').pop() : t;
+  const t = String(input?.agent_type || '');
+  return t.startsWith(PLUGIN_AGENT_PREFIX) ? t.slice(PLUGIN_AGENT_PREFIX.length) : '';
 }
 
 // Agents that only read: the write guard denies them every write, the exit gate does not hold them to the checks.
@@ -106,9 +110,19 @@ export function pathKey(p, platform = process.platform) {
   return platform === 'win32' || platform === 'darwin' ? r.toLowerCase() : r;
 }
 
+// The hooks' records: the plugin's data folder, else a folder of this user's own in the system temp (one shared name
+// let another user of the machine read or plant the records), made readable by this user only.
+export function fallbackStateDir(env = process.env) {
+  let user = '';
+  try { user = os.userInfo().username; } catch {}
+  user = String(user || env.USER || env.USERNAME || (process.getuid ? process.getuid() : 'user')).replace(/[^\w.-]/g, '_');
+  return path.join(os.tmpdir(), `zero-friction-${user}`);
+}
 export function stateDir() {
-  const dir = process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), 'zero-friction');
-  fs.mkdirSync(dir, { recursive: true });
+  const own = process.env.CLAUDE_PLUGIN_DATA;
+  const dir = own || fallbackStateDir();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!own && process.platform !== 'win32') { try { if ((fs.statSync(dir).mode & 0o077) !== 0) fs.chmodSync(dir, 0o700); } catch {} }
   return dir;
 }
 

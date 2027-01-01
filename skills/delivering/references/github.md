@@ -6,7 +6,7 @@
 
 | Option | When | Notes |
 |---|---|---|
-| `gh` CLI (recommended) | Default for most projects | Check with `gh auth status`; `gh auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches scripts as `ZF_GIT_HOST_TOKEN` (`Authorization: Bearer`); it never goes into `config.json`. |
+| `gh` CLI (recommended) | Default for most projects | Check with `gh auth status`; `gh auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches the plugin's REST scripts (from the file in `ZF_OPTIONS_FILE`, and as `ZF_GIT_HOST_TOKEN` in the shell only for a REST connection) (`Authorization: Bearer`); it never goes into `config.json`. |
 | GitHub MCP server | The team already uses it, or `gh` cannot be installed | Tool names vary by server version; read the server's tool list and map each step below to the closest tool. |
 
 Claude Code's shortcut that creates a worktree from a PR works with GitHub.
@@ -33,3 +33,5 @@ Replace `<pr>` with the PR number or URL. Check flags with `gh <command> --help`
 
 - `statusCheckRollup` (`gh pr view <pr> --json statusCheckRollup`) also lists checks from services outside GitHub Actions; their logs are behind each check's `detailsUrl`.
 - When the PR body is long, write it to a temporary file and pass `--body-file`, so quoting does not break the shell command.
+
+Sources: [gh media in issues and PRs](https://github.blog/changelog/2026-09-01-github-cli-media-in-issues-pull-requests-and-comments) (gh 2.99.0).

@@ -3,13 +3,14 @@ name = "zero-friction-telemetry"
 main = "entry.mjs"
 compatibility_date = "2026-12-01"
 
-# Optional: at most 10 posts a minute from one address.
+# Optional: at most 10 posts a minute from one address (bursts). The daily cap per address is kept in SEEN and always on.
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }
 
-# Required: one report per group per day, the issue of each group, the daily cap on new issues and comments.
+# Required (without it the relay answers 503): one report per group per day, the issue of each group, the daily cap on
+# new issues and comments, and the daily cap of posts per address (a hash of the address, kept two days).
 [[kv_namespaces]]
 binding = "SEEN"
 id = "<id printed by: npx wrangler kv namespace create SEEN>"

@@ -1,6 +1,6 @@
 ---
 name: securing-services
-description: Guides writing and reviewing server-side code that fails closed, following OWASP Top 10:2025. Use when a change touches an endpoint, authentication or authorization, user input, file uploads, outbound requests, queries, secrets, dependencies or CI workflows, or the person mentions security, vulnerability, OWASP, injection, XSS, CSRF, token, LGPD or a pentest finding. Not for API contract design (designing-apis), schema migrations (migrating-databases), or a deep audit with CodeQL or fuzzing.
+description: Guides writing and reviewing server-side code that fails closed, following OWASP Top 10:2025. Use when a change touches an endpoint, authentication or authorization, user input, file uploads, outbound requests, queries, secrets, dependencies or CI workflows, or the person mentions security, vulnerability, OWASP, injection, XSS, CSRF, token, personal-data law (GDPR, LGPD) or a pentest finding. Not for API contract design (designing-apis), schema migrations (migrating-databases), or a deep audit with CodeQL or fuzzing.
 ---
 
 # Securing services

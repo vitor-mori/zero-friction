@@ -1,11 +1,13 @@
 ---
 name: authoring-skills
-description: Writes and reviews Claude Code skills and agent files, for this plugin and projects (stack skills, usage skills), checked by lint-skill.mjs. Use when asked to create, write, edit, review, shorten or fix a skill, a SKILL.md, an agent file or a usage skill, or when a description does not trigger. Not for measuring behavior alone (running-evals), building an MCP server (building-mcp-servers), or deciding which piece a repeated task needs (improving-friction).
+description: Writes and reviews Claude Code skills and agent files (plugin, stack and usage skills), checked by lint-skill.mjs. Use to create, edit, shorten or fix a skill, a SKILL.md, an agent or a usage skill, or when a description never triggers. Not for measuring behavior alone (running-evals).
 ---
 
 # Authoring skills
 
 A skill is instructions another model reads at the moment it needs them. Only its name and description sit in context all the time; the body loads when the skill is used. So the description decides whether it fires, and every line of the body costs tokens each time it does.
+
+Not for building an MCP server (building-mcp-servers) or deciding which piece a repeated task needs (improving-friction).
 
 ## Is a skill the right piece?
 
@@ -42,11 +44,11 @@ A skill is instructions another model reads at the moment it needs them. Only it
 
 **Examples.** A short section with two or three examples, each an input and the expected behavior as an acceptance criterion an eval can check.
 
-**Maintenance.** End with sources (links), the date written, and known limits.
+**Maintenance.** End with one Sources line (links, each with its date when the page shows one) and the known limits. The dated history of the skill's own changes stays out of it, because a session loading the skill needs neither: in this plugin it goes to `dev/skill-history/<skill>.md`, in a project to its git history and changelog.
 
 **Commands.** Plugin skills call scripts as `node "${CLAUDE_PLUGIN_ROOT}/scripts/<dir>/<name>.mjs"`. Skills generated in a project use the project's commands as `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` prints them (`commands`), not tool names, so they survive a tool swap.
 
-**Language.** Skills and agents are in English. Text they produce for people (specs, history, release summaries, questions) follows `languages.specs` and `languages.release`; say so in the skill where it writes such text.
+**Language.** Skills and agents are in English. Text they produce for people follows the base rules' "Language" table (replies in the person's language; specs and History in `languages.specs`; PR, changelog and release summary in `languages.release`); say which key applies where the skill writes such text.
 
 **Agents.** Same rules. Short description, detail in the body, the smallest tool list that does the job, and a fixed report shape at the end (the `report-format` SubagentStop hook rejects zero-friction agent reports with missing sections).
 
@@ -69,6 +71,5 @@ When the project the skill documents is a library (`project.type` from `config.m
 
 ## Maintenance
 
-- Sources: plugin spec, section "Como o plugin escreve skills e agentes"; [Anthropic skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices); [skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator); [auto-skill](https://github.com/stickfigure023/vibe-coding-cn/blob/develop/skills/auto-skill/SKILL.md).
-- Written 2026-12-12; eval cases with every skill added 2026-12-22; frontmatter fields and Caveats added 2027-01-01 ([Claude Code skills](https://code.claude.com/docs/en/skills) and [subagents](https://code.claude.com/docs/en/sub-agents), undated, read 2027-01-01).
+- Sources: `dev/SPEC.md` section "Como o plugin escreve skills e agentes"; [Anthropic skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices); [skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator); [auto-skill](https://github.com/stickfigure023/vibe-coding-cn/blob/develop/skills/auto-skill/SKILL.md).
 - Known limits: `lint-skill.mjs` checks form, not quality; trigger accuracy depends on the other skills installed, so re-measure when the skill set changes.

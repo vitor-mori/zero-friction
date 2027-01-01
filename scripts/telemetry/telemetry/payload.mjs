@@ -2,18 +2,19 @@
 // relay before it opens an issue: the same field names, closed lists, bounded numbers and a signature that scrub
 // would leave as it is. Anything else is refused whole rather than trimmed.
 import { scrub, looksClean } from './sanitize.mjs';
+import { MAX_COUNT } from './report.mjs';
 
 export const FIELDS = ['clients', 'count', 'firstSeen', 'fp', 'frames', 'kind', 'lastSeen', 'newSince', 'platforms', 'projects', 'sessions', 'signature', 'source', 'versions'];
 const KINDS = ['crash', 'usage', 'gave-up'];
 const CLIENTS = ['claude', 'codex', 'gemini', 'other'];
 const PLATFORMS = ['linux', 'darwin', 'win32', 'wsl', 'freebsd', 'openbsd', 'aix', 'sunos', 'android'];
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const count = (n, max = 100000) => Number.isInteger(n) && n >= 0 && n <= max;
+const count = (n, max = MAX_COUNT) => Number.isInteger(n) && n >= 0 && n <= max;
 const list = (xs, ok, max = 20) => Array.isArray(xs) && xs.length <= max && xs.every(ok);
 
 // null when the report is fine, else the first reason it is not.
 // With a vocabulary (vocab.mjs), the source and the frames must be files of the plugin and the signature must keep
-// only its words.
+// only its words. The signature must also be free of what GitHub acts on (@, # before a digit, |): looksClean.
 export function checkReport(r, { vocab = null } = {}) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return 'not an object';
   const keys = Object.keys(r).sort();

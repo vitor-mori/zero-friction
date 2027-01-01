@@ -17,14 +17,34 @@ function project(extra) {
 }
 
 // ---- session-start ----
-test('session-start injects the base rules and says when the project is not set up', () => {
+test('session-start injects the base rules only where the project is set up, and one line elsewhere', () => {
   const root = repo();
   const r = run('hooks/session-start.mjs', { input: { cwd: root, hook_event_name: 'SessionStart' } });
   assert.equal(r.code, 0);
   const ctx = r.json.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /zero-friction base rules/);
-  assert.match(ctx, /not set up/);
-  assert.ok(ctx.length < 10000);
+  assert.doesNotMatch(ctx, /zero-friction base rules/);
+  assert.match(ctx, /installed but not set up in this project/);
+  assert.ok(ctx.length < 1000, String(ctx.length));
+  const set = run('hooks/session-start.mjs', { input: { cwd: repo({}), hook_event_name: 'SessionStart' } }).json.hookSpecificOutput.additionalContext;
+  assert.match(set, /zero-friction base rules/);
+});
+
+test('session-start bounds the state reading: a part past the budget is left out and named', async () => {
+  const { stateLines } = await import('../../hooks/session-start.mjs');
+  const root = repo({});
+  const lines = stateLines(root, Date.now(), { started: Date.now() - 10000, budgetMs: 1 });
+  assert.match(lines.at(-1), /Session start ran out of time before: wsl, open deliveries/);
+});
+
+test('subagent-start gives the rules to this plugin\'s agents, and to general-purpose ones only in a set-up project', () => {
+  const ctx = (agent_type, cwd) => run('hooks/subagent-start.mjs', { input: { hook_event_name: 'SubagentStart', agent_type, cwd } }).stdout;
+  const bare = repo();
+  const set = repo({});
+  assert.match(ctx('zero-friction:reviewer', bare), /zero-friction base rules/);
+  assert.equal(ctx('general-purpose', bare), '');
+  assert.match(ctx('general-purpose', set), /zero-friction base rules/);
+  assert.equal(ctx('other-plugin:implementer', set), '', 'another plugin\'s agent');
+  assert.equal(ctx('zero-implement', set), '', 'a project\'s own named agent');
 });
 
 test('session-start lists open deliveries with stale flag and pending decisions', () => {
@@ -154,7 +174,9 @@ test('write-guard keeps reviewer and researcher read-only', () => {
   assert.equal(guard({ ...rv, tool_name: 'Write', tool_input: { file_path: 'a.ts' } }), 'deny');
   for (const cmd of ['rm -rf src', 'echo x > a.txt', 'sed -i s/a/b/ f', 'git commit -m x', 'git checkout main', 'npm install left-pad', 'cat a | tee b', 'mv a b']) assert.equal(guard({ ...rv, tool_name: 'Bash', tool_input: { command: cmd } }), 'deny', cmd);
   for (const cmd of ['git diff main...HEAD', 'git log --oneline -5', 'cat a.ts 2>/dev/null', 'grep -rn foo src', 'npx vitest run src/a.spec.ts', 'ls > /dev/null']) assert.equal(guard({ ...rv, tool_name: 'Bash', tool_input: { command: cmd } }), 'allow', cmd);
-  assert.equal(guard({ cwd: root, agent_type: 'researcher', tool_name: 'Write', tool_input: { file_path: 'x' } }), 'deny');
+  assert.equal(guard({ cwd: root, agent_type: 'zero-friction:researcher', tool_name: 'Write', tool_input: { file_path: 'x' } }), 'deny');
+  // Another plugin's reviewer, or the project's own unprefixed one, is not this plugin's agent: no denial.
+  for (const other of ['researcher', 'reviewer', 'other-plugin:reviewer']) assert.equal(guard({ cwd: root, agent_type: other, tool_name: 'Write', tool_input: { file_path: 'x' } }), 'allow', other);
 });
 
 test('write-guard keeps a worktree session inside its worktree, except the delivery folder', () => {
@@ -203,15 +225,18 @@ test('report-format accepts markdown sections or JSON keys and ignores other age
   const md = '## Done\nx\n\n## Pending decisions\nnone\n\n## Files\na.ts\n\n## Public API changed\nno';
   assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:implementer', last_assistant_message: md } }).stdout, '');
   const json = '{"done":"x","pendingDecisions":[],"files":[],"publicApiChanged":false}';
-  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'implementer', last_assistant_message: json } }).stdout, '');
-  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'reviewer', last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone\n## Rules applied\nrepo-angular' } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:implementer', last_assistant_message: json } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:reviewer', last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone\n## Rules applied\nrepo-angular' } }).stdout, '');
+  // Another plugin's agent of the same name, or an unprefixed one, is not held to this plugin's report format.
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'other:reviewer', session_id: `other-${Date.now()}`, last_assistant_message: 'free text' } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'implementer', session_id: `bare-${Date.now()}`, last_assistant_message: 'free text' } }).stdout, '');
   // The reviewer says which project rules it read, so the person sees the rules the review really used.
-  assert.match(run('hooks/report-format.mjs', { input: { agent_type: 'reviewer', session_id: `rules-${Date.now()}`, last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone' } }).json.reason, /Rules applied/);
+  assert.match(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:reviewer', session_id: `rules-${Date.now()}`, last_assistant_message: '## Findings\nnone\n## Pending decisions\nnone' } }).json.reason, /Rules applied/);
   assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'Explore', last_assistant_message: 'free text' } }).stdout, '');
 });
 
 test('report-format gives up after two refusals so an agent cannot loop', () => {
-  const input = { agent_type: 'researcher', session_id: `loop-${Date.now()}`, agent_id: 'x', last_assistant_message: 'text' };
+  const input = { agent_type: 'zero-friction:researcher', session_id: `loop-${Date.now()}`, agent_id: 'x', last_assistant_message: 'text' };
   assert.equal(run('hooks/report-format.mjs', { input }).json.decision, 'block');
   assert.equal(run('hooks/report-format.mjs', { input }).json.decision, 'block');
   assert.equal(run('hooks/report-format.mjs', { input }).stdout, '');
@@ -228,7 +253,7 @@ test('report-format checks a SubagentHandback report before it goes and denies o
   // After a handback the last message is only the closing words: SubagentStop lets it end.
   assert.equal(run('hooks/report-format.mjs', { input: { hook_event_name: 'SubagentStop', agent_type: 'zero-friction:researcher', session_id: sid, agent_id: 'h1', last_assistant_message: 'Handed back.' } }).stdout, '');
   // The mark is used once: a later stop of the same agent without a report is checked again.
-  assert.equal(run('hooks/report-format.mjs', { input: { hook_event_name: 'SubagentStop', agent_type: 'researcher', session_id: sid, agent_id: 'h1', last_assistant_message: 'x' } }).json.decision, 'block');
+  assert.equal(run('hooks/report-format.mjs', { input: { hook_event_name: 'SubagentStop', agent_type: 'zero-friction:researcher', session_id: sid, agent_id: 'h1', last_assistant_message: 'x' } }).json.decision, 'block');
   // Other tools and other agents pass untouched.
   assert.equal(run('hooks/report-format.mjs', { input: { ...pre('x'), tool_name: 'Bash' } }).stdout, '');
   assert.equal(run('hooks/report-format.mjs', { input: { ...pre('x'), agent_type: 'Explore' } }).stdout, '');
@@ -236,7 +261,7 @@ test('report-format checks a SubagentHandback report before it goes and denies o
 
 test('report-format gives up on a SubagentHandback after two denials, and reads a passing handback from the transcript', () => {
   const sid = `hb2-${Date.now()}`;
-  const pre = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_type: 'reviewer', session_id: sid, agent_id: 'h2', tool_input: { message: 'short' } };
+  const pre = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_type: 'zero-friction:reviewer', session_id: sid, agent_id: 'h2', tool_input: { message: 'short' } };
   assert.equal(run('hooks/report-format.mjs', { input: pre }).json.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(run('hooks/report-format.mjs', { input: pre }).json.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(run('hooks/report-format.mjs', { input: pre }).stdout, '');
@@ -248,7 +273,7 @@ test('report-format gives up on a SubagentHandback after two denials, and reads 
     JSON.stringify({ type: 'user', message: { role: 'user', content: 'review' } }),
     JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'SubagentHandback', input: { message: report } }] } }),
   ].join('\n') + '\n');
-  const stop = { hook_event_name: 'SubagentStop', agent_type: 'reviewer', session_id: sid, agent_id: 'h3', last_assistant_message: 'Done.', agent_transcript_path: transcript };
+  const stop = { hook_event_name: 'SubagentStop', agent_type: 'zero-friction:reviewer', session_id: sid, agent_id: 'h3', last_assistant_message: 'Done.', agent_transcript_path: transcript };
   assert.equal(run('hooks/report-format.mjs', { input: stop }).stdout, '');
   // A transcript whose handback lacks the sections does not count.
   fs.writeFileSync(transcript, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message: 'nope' } }] } }) + '\n');
@@ -350,7 +375,7 @@ test('lint-file and the exit gate use the commands of the edited file\'s project
 // ---- review fixes (0.5.1) ----
 test('report-format accepts the run-delivery JSON, which has summary in place of done', () => {
   const json = '{"status":"done","summary":"x","pendingDecisions":[],"blockFile":"a.md","branch":"b","files":[],"publicApiChanged":false}';
-  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'implementer', last_assistant_message: json } }).stdout, '');
+  assert.equal(run('hooks/report-format.mjs', { input: { agent_type: 'zero-friction:implementer', last_assistant_message: json } }).stdout, '');
 });
 
 test('exit-gate leaves deleted files out of the checks', () => {
@@ -483,7 +508,7 @@ test('session start leaves the base rules out for an eval run that asks (ZF_CORE
 });
 
 // ---- known failures ----
-const OUTSIDE = "const fs=require('fs'); let fail=false; if(fs.existsSync('tools/stale.flag')){console.error('error TS6305: Output file '+process.cwd()+'/dist/out-tsc/bosons/tokens.d.ts has not been built from source.');console.error('Failed tasks:');console.error('- figma-export:typecheck');fail=true} const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('error type error in '+bad.join(','));fail=true} process.exit(fail?1:0)";
+const OUTSIDE = "const fs=require('fs'); let fail=false; if(fs.existsSync('tools/stale.flag')){console.error('error TS6305: Output file '+process.cwd()+'/dist/out-tsc/lumen/tokens.d.ts has not been built from source.');console.error('Failed tasks:');console.error('- figma-export:typecheck');fail=true} const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('error type error in '+bad.join(','));fail=true} process.exit(fail?1:0)";
 function outsideProject() {
   const root = repo(cfg({ maxGateAttempts: 3 }));
   write(root, 'tools/lint.cjs', LINT);
@@ -518,8 +543,8 @@ test('known failures: an accepted failure outside the work stops blocking after 
 test('known failures: the record matches the same error from another worktree path, and expires', async () => {
   const { errorLines, addKnown, classify, readKnown, storeFile } = await import('../../scripts/checks/known-failures.mjs');
   const root = repo({});
-  const out = (r) => `error TS6305: Output file '${r}/dist/out-tsc/bosons/tokens.d.ts' has not been built.\n> nx run figma:typecheck took 3.2s\n- figma-export:typecheck\n`;
-  assert.deepEqual(errorLines(out(root), root), ["error TS6305: Output file '<root>/dist/out-tsc/bosons/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
+  const out = (r) => `error TS6305: Output file '${r}/dist/out-tsc/lumen/tokens.d.ts' has not been built.\n> nx run figma:typecheck took 3.2s\n- figma-export:typecheck\n`;
+  assert.deepEqual(errorLines(out(root), root), ["error TS6305: Output file '<root>/dist/out-tsc/lumen/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
   const rec = addKnown(root, { check: 'nx affected -t typecheck', output: out(root), reason: 'fix apart', days: 90 });
   const days = (Date.parse(rec.expires) - Date.parse(rec.since)) / 86400000;
   assert.equal(days, 30, 'capped at 30 days');
@@ -536,7 +561,7 @@ test('known failures: the record matches the same error from another worktree pa
 // ---- exit-gate: what one session and its agents wrote ----
 test('exit-gate counts from where the session started on a branch with no recorded start', () => {
   const root = project({ files: { unitFolders: false } });
-  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  git(root, 'checkout', '-q', '-b', 'ACME-100');
   write(root, 'src/old.js', 'TYPEERR\n');
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'issue work from before the session');
   const session_id = `start-${Date.now()}`;
@@ -594,12 +619,22 @@ test('write-guard turns away an in-place shell edit every time until the command
   write(dir, 'split.mjs', "// zf-edit-reason: moves 300 Java packages\nimport fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');\n");
   assert.equal(run('hooks/write-guard.mjs', { input: runIt }).json, null);
   assert.equal(run('hooks/write-guard.mjs', { input: { ...input, tool_input: { command: `node "${path.join(PLUGIN, 'scripts', 'worktree', 'wt.mjs')}" list` } } }).json, null, 'the plugin\'s own scripts');
+  // A scratch script outside every checkout that names none and is run from outside them writes nothing of the project.
+  write(dir, 'own.mjs', "import fs from 'node:fs'; fs.writeFileSync('out.txt', 'x');\n");
+  const away = { ...input, cwd: dir, tool_input: { command: `node ${path.join(dir, 'own.mjs')}` } };
+  assert.equal(run('hooks/write-guard.mjs', { input: away }).json, null);
+  // In place on a file no formatFile or lintFile glob matches (*.md here): the hook would check nothing.
+  assert.equal(run('hooks/write-guard.mjs', { input: { ...input, tool_input: { command: "sed -i 's/a/b/' README.md" } } }).json, null);
+  // No formatFile or lintFile at all: nothing to hold.
+  const bare = repo({ commands: { affectedChecks: ['true'] } });
+  assert.equal(run('hooks/write-guard.mjs', { input: { ...input, cwd: bare } }).json, null);
+  assert.equal(run('hooks/write-guard.mjs', { input: { ...input, cwd: bare, tool_input: { command: "node -e \"require('fs').writeFileSync('a.js','x')\"" } } }).json, null);
 });
 
 test('exit-gate keeps the session start after the branch\'s one commit is amended', async () => {
   const { sessionBase, recordSessionStart } = await import('../../scripts/lib/session-work.mjs');
   const root = project();
-  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  git(root, 'checkout', '-q', '-b', 'ACME-100');
   write(root, 'src/old.js', 'old\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'the branch\'s one commit');
   const sid = `amend-${Date.now()}`;
   const start = recordSessionStart(root, sid).head;
@@ -608,17 +643,23 @@ test('exit-gate keeps the session start after the branch\'s one commit is amende
   assert.equal(sessionBase(root, sid, own), start, 'the amended start still counts');
 });
 
-test('write-guard turns away a helper script that writes files outside the project until it says why', async () => {
+test('write-guard turns away a helper script that writes files in a scratch folder of the project until it says why', async () => {
   const { editScript } = await import('../../hooks/write-guard.mjs');
   assert.equal(editScript('/tmp/split.mjs', "fs.writeFileSync('libs/a.ts', x)"), true);
   assert.equal(editScript('/tmp/read.mjs', "fs.readFileSync('a')"), false);
   assert.equal(editScript('/tmp/notes.md', 'writeFileSync'), false);
   const root = project();
-  const input = { cwd: root, session_id: `scr-${Date.now()}`, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(tmp('zf-scr-'), 'split.mjs'), content: "import fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');" } };
+  const input = { cwd: root, session_id: `scr-${Date.now()}`, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(root, 'tmp', 'split.mjs'), content: "import fs from 'node:fs'; fs.writeFileSync('src/a.js', 'x');" } };
   assert.equal(run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision, 'deny');
   assert.equal(run('hooks/write-guard.mjs', { input }).json?.hookSpecificOutput?.permissionDecision, 'deny', 'again with no reason');
   const why = { ...input, tool_input: { ...input.tool_input, content: `// zf-edit-reason: renames 200 files\n${input.tool_input.content}` } };
   assert.equal(run('hooks/write-guard.mjs', { input: why }).json, null);
+  // Writing the script outside every checkout changes none: it is looked at when it runs.
+  const outside = { ...input, tool_input: { ...input.tool_input, file_path: path.join(tmp('zf-scr-'), 'split.mjs') } };
+  assert.equal(run('hooks/write-guard.mjs', { input: outside }).json, null);
+  // A project whose files no hook formats or lints: nothing to hold.
+  const bare = repo({ commands: { affectedChecks: ['true'] } });
+  assert.equal(run('hooks/write-guard.mjs', { input: { ...input, cwd: bare, tool_input: { ...input.tool_input, file_path: path.join(bare, 'tmp', 'split.mjs') } } }).json, null);
   const inProject = { ...input, session_id: `scr2-${Date.now()}`, tool_input: { file_path: path.join(root, 'tools/gen.mjs'), content: input.tool_input.content } };
   assert.equal(run('hooks/write-guard.mjs', { input: inProject }).json, null, 'a real script of the project is fine');
 });

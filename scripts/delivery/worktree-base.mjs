@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Sets the local branch the next worktrees start from, for a while (24 hours), instead of the remote:
-// a session on the base branch that opens worktrees built on an issue branch (DEV-1006), or a delivery whose
+// a session on the base branch that opens worktrees built on an issue branch (ACME-100), or a delivery whose
 // blocks start from its delivery branch (assemble-delivery.mjs --prepare sets it). A worktree whose name is
 // already published still starts from its published branch.
 // Each branch the plugin creates also records the ref it started from (branch-start.mjs); commit, push and integrate

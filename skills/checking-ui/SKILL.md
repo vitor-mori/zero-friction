@@ -1,18 +1,20 @@
 ---
 name: checking-ui
-description: Checks a UI change on screen with screenshots, console errors and accessibility results. Use when a change alters what users see beyond one token value, a new story or route needs a look, or the person asks to "see it", "check the screen", "take a screenshot" or "check accessibility". Only with `ui.storybookUrl` or `ui.playgrounds` in .zero-friction/config.json. Not for the design source (checking-design-system), proof (capturing-evidence), stories (writing-stories), or logic-only changes.
+description: Checks a UI change on screen with screenshots at each width, console errors and accessibility results. Use when what users see changes, a new story or route needs a look, or for "see it", "check the screen", "take a screenshot". Not for proof for the PR (capturing-evidence).
 ---
 
 # Checking UI
 
 A script does the looking; you decide where to look and read what it returns (base rule 6). The script is cheap and repeatable, so it always runs first; browser tools come in only for what it cannot see.
 
+Not for the design source (checking-design-system), stories (writing-stories) or logic-only changes.
+
 ## When it runs
 
 | Change | Scripted check | Person validates |
 |---|---|---|
-| One token value (e.g. the button's default color) | no: the story already shows it | yes, from the story link in your final line |
-| New look, new variant, layout change | yes | yes |
+| One value (`capturing-evidence`, "What to show": a tokens file or a single declaration, such as the button's default color) | no: the story already shows it | yes, from the story link in your final line |
+| One component's look, new look, new variant, layout change | yes (one shot for one component's look, as `capturing-evidence` says) | yes |
 | New component or changed public API | yes, on the complete story | yes |
 | Shell, routing, micro-frontends, custom elements | yes, in a playground | yes |
 | Logic only | no | no |
@@ -82,6 +84,5 @@ Report only what differs from the expected result or fails, each with the screen
 
 ## Maintenance
 
-- Sources: plugin spec, sections "Validação visual e playgrounds" and "Testes"; [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp); [Claude in Chrome](https://code.claude.com/docs/en/chrome).
-- Written 2026-12-12. 2026-12-28: servers through `serve.mjs`, and started again after an e2e run that took the dev ports, after a session stopped the playground and its API for the e2e run and sent the person the commands to start them; `serve.mjs` returns within the Bash tool's limit and is called again for servers still starting.
+- Sources: `dev/SPEC.md` sections "Validação visual e playgrounds" and "Testes"; [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp); [Claude in Chrome](https://code.claude.com/docs/en/chrome).
 - Known limits: `capture.mjs` needs a running server and Playwright; checks through Claude in Chrome depend on the person's session and cannot be repeated exactly; if the servers `serve.mjs` started die when the command ends (a sandboxed shell; `serve.mjs status` says their process ended), run `serve.mjs` in the background or outside the sandbox.

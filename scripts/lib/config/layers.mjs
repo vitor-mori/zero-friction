@@ -24,12 +24,15 @@ export function defaultConfig() {
 // objects merge key by key, lists and strings replace. Keys that describe the project itself, or the team's rules
 // that the hooks and checks enforce (files: unit checks; commits: the message check; reuse: the copy scan), are read
 // only from the project file, so one person's file never changes what the team's hooks run or hold.
-export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'deliveriesOnMerge', 'worktree', 'ui', 'mirror', 'files', 'commits', 'reuse'];
+export const PROJECT_ONLY = ['$schema', 'version', 'projectType', 'projects', 'commands', 'gates', 'fullCheckBeforePush', 'stackSkills', 'tagRules', 'generators', 'paths', 'gitHost', 'tracker', 'designSystem', 'docsKeptAsReference', 'deliveriesOnMerge', 'worktree', 'ui', 'mirror', 'files', 'commits', 'reuse', 'deliveriesInGit', 'protectMainCheckout'];
 // Inside a project-only object, the keys a person's own file may still set, with the type each must have: worktree.dir
-// is where this machine keeps worktrees (a folder outside the repository, such as C:/Dev/worktrees/{repo}), and
+// is where this machine keeps worktrees (a folder outside the repository, such as ~/worktrees/{repo}), and
 // worktree.portShift moves this machine's ports (each WSL distro its own, since the distros share one network).
-export const USER_ALLOWED = { worktree: ['dir', 'portShift'] };
-const USER_TYPES = { 'worktree.dir': (v) => typeof v === 'string', 'worktree.portShift': (v) => Number.isInteger(v) };
+// tracker.url in the person's file names a tracker they trust with their token (a self-hosted Jira): the project file
+// alone, which anyone with push access writes, never sends the token to a host outside Atlassian Cloud
+// (trustedCredentialHost below).
+export const USER_ALLOWED = { worktree: ['dir', 'portShift'], tracker: ['url'] };
+const USER_TYPES = { 'worktree.dir': (v) => typeof v === 'string', 'worktree.portShift': (v) => Number.isInteger(v), 'tracker.url': (v) => typeof v === 'string' };
 // Inside an object the user file may set, the keys that are still the team's rule: which changed files count as a
 // visual change decides when the exit gate asks for evidence.
 export const PROJECT_ONLY_SUBKEYS = { evidence: ['visualChangeGlobs'] };
@@ -99,6 +102,26 @@ export function hasKey(obj, key) {
     v = v[part];
   }
   return true;
+}
+
+// The value a layer's own file sets for a dotted key, or undefined (loadConfig's `layers`).
+export function layerValue(layers, name, key) {
+  let v = (layers || []).find((l) => l.name === name)?.values;
+  for (const part of String(key).split('.')) { if (v === null || typeof v !== 'object') return undefined; v = v[part]; }
+  return v;
+}
+
+// Whether a token may go to `url`: https only, and a host of Atlassian Cloud (`cloudSuffix`) or the host of the same
+// key in the person's own file (`userKey`, such as tracker.url). The project file alone never decides where a token goes.
+export function trustedCredentialHost(url, layers, { cloudSuffix = '.atlassian.net', userKey = 'tracker.url' } = {}) {
+  let u;
+  try { u = new URL(String(url || '')); } catch { return { ok: false, why: 'not a valid address' }; }
+  if (u.protocol !== 'https:') return { ok: false, why: `${u.protocol.replace(/:$/, '')} is not https` };
+  const host = u.hostname.toLowerCase();
+  if (cloudSuffix && host.endsWith(cloudSuffix)) return { ok: true };
+  let own = '';
+  try { own = new URL(String(layerValue(layers, 'user', userKey) || '')).hostname.toLowerCase(); } catch {}
+  return own && own === host ? { ok: true } : { ok: false, why: `${host} is not on ${cloudSuffix.replace(/^\./, '')} and your user config does not name it (${userKey})` };
 }
 
 // The layer that gave a key its value: the highest layer whose file sets it. For an object, `alsoFrom` names the

@@ -81,7 +81,7 @@ export function componentHome(root, config = {}, ref) {
   const scopes = config.reuse?.orgScopes || [];
   const skill = config.reuse?.requestSkill || '';
   const own = workspacePackages(root).find((p) => p.name === ref);
-  // A tag (mk-chip) declared in this repository.
+  // A tag (ui-chip) declared in this repository.
   const tagFile = !own && /^[a-z][a-z0-9]*-[a-z0-9-]+$/.test(ref)
     ? (tryGit(['grep', '-l', '-I', '--untracked', '-E', `(selector:[[:space:]]*|customElements\\.define\\([[:space:]]*|@customElement\\([[:space:]]*)['"\`]${ref}['"\`]`, '--', '*.ts', '*.js', '*.mjs', ':(exclude,glob)**/node_modules/**'], root) || '').split('\n').filter(Boolean)[0]
     : null;

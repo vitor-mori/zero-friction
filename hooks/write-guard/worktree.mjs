@@ -1,7 +1,7 @@
 // A session isolated in a worktree writes only inside it, except in the delivery folders of the repository's
 // checkouts and, for the run-delivery fix round, in the delivery's own worktree. A path in no git checkout at all
 // (the session's scratchpad in the system's temporary folder, a draft of a commit message) changes no checkout and
-// goes through: two sessions on particles were stopped writing a recorder script and a message draft there.
+// goes through: two sessions on a design-system monorepo were stopped writing a recorder script and a message draft there.
 import fs from 'node:fs';
 import path from 'node:path';
 import { deny, pathKey } from '../../scripts/lib/hookio.mjs';
@@ -35,9 +35,25 @@ export function openDeliveryWorktree(top, own) {
 
 // Denies a write outside the session's worktree. True when the session runs in one (the rule applied), false when it
 // does not, so the main-checkout rule decides.
-export function worktreeRule(cwd, agent, abs) {
-  const wt = worktreeRoot(cwd);
-  if (!wt) return false;
+// The path as the disk resolves it: the nearest folder that exists, links followed, with the rest of the path. A link
+// inside the worktree that points into the main checkout (or a parent folder reached through one) writes there.
+export function realPath(p) {
+  const rest = [];
+  let dir = path.resolve(p);
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(dir), ...rest.reverse()); } catch {}
+    const parent = path.dirname(dir);
+    if (parent === dir) return path.resolve(p);
+    rest.push(path.basename(dir));
+    dir = parent;
+  }
+}
+
+export function worktreeRule(cwd, agent, written) {
+  const wt0 = worktreeRoot(cwd);
+  if (!wt0) return false;
+  const wt = realPath(wt0);
+  const abs = realPath(written);
   const rel = path.relative(wt, abs);
   // The delivery folders of the repository's checkouts are the shared state channel: the plan lives in the checkout
   // the work happens in (the main checkout or a linked worktree, such as an issue's own), and block agents may write

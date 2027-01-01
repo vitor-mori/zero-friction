@@ -1,6 +1,6 @@
 ---
 name: checking-health
-description: Checks that a project's zero-friction setup still works (the commands in .zero-friction/config.json, add-ons, connections, stale deliveries) and proposes fixes. Use when the person says "check health", "is the setup ok", hooks behave oddly, the exit gate keeps failing on a command, after a stack or tool change, or at the end of setting-up-projects. Not for setting up (setting-up-projects), new skills or hooks (improving-friction), or a delivery's pre-PR checks (delivering).
+description: Checks that a project's zero-friction setup still works (config commands, add-ons, permissions, connections, stale deliveries) and proposes fixes. Use for "check health", "is the setup ok", odd hooks or an exit gate failing on a command. Not for setting up (setting-up-projects).
 allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-stacks.mjs" *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-context.mjs" *)
@@ -13,11 +13,34 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/addons.mjs" check*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/wsl-check.mjs"*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/agents-block.mjs" --dry-run*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs")
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/workspace-projects.mjs" --json)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/hook-portability.mjs")
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/hook-portability.mjs" --json)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/permission-conflicts.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/unstable.mjs")
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/unstable.mjs" --json)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/cache-flags.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/angular-typecheck.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/telemetry/telemetry.mjs" status*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/memory/machine-memory.mjs" list*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/check-browser.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check-recorder.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit-convention.mjs" detect*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/token-guide.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/tracker/issue-updates.mjs" policy*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/git-hook.mjs" status*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/mirror.mjs" check*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/strip-deliveries.mjs" --installed*)
 ---
 
 # Checking health
 
 The hooks and scripts trust `.zero-friction/config.json`. When a command in it no longer exists or a tool was removed, every turn pays for it: the exit gate blocks, lint runs the wrong tool, or the codegraph answers from an old index. This skill finds those breaks cheaply and proposes the fix.
+
+It also runs after a stack or tool change and at the end of setting-up-projects. Not for new skills or hooks (improving-friction) or a delivery's pre-PR checks (delivering).
 
 Run every check, collect the results, then report once. Each result names the command that proved it and its exit code, so the person can rerun it.
 
@@ -93,5 +116,4 @@ Fixes change the project (config edits, installs, re-indexing), so they wait for
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Saúde e melhoria" and "Setup do projeto"; [codegraph](https://github.com/colbymchenry/codegraph); [RTK](https://github.com/rtk-ai/rtk); [context-mode](https://github.com/mksglu/context-mode).
-- Date: 2026-12-12; Nx cache switches and Angular template checks 2026-12-30 (real sessions; angular.dev compiler options v22.3.4 and nx.dev TypeScript plugin read that day); servers through `serve.mjs` 2026-12-28; portable hooks and WSL 2026-12-29 ([hooks](https://code.claude.com/docs/en/hooks) `shell`, codegraph `src/installer/targets/claude.ts`, issue #1466); codegraph and Atlassian MCP facts re-checked 2026-12-23 (codegraph README of npm `@colbymchenry/codegraph` 1.6.7, 2026-11-30).
 - Known limits: codegraph's status command is not named in the spec, so the check reads it from `codegraph --help`. codegraph 1.6.7 links Angular routes and template child components; dependency injection is not documented, so confirm DI impact with Grep, and a fresh index can still miss those links. The format check assumes the repository is formatted with `formatFile`; a repo that never was will show every file as changed.

@@ -1,12 +1,28 @@
 {
   "name": "zero-friction",
-  "version": "0.52.0",
-  "engines": { "claude-code": ">=2.1.295" },
+  "displayName": "Zero Friction",
+  "version": "0.53.0",
+  "engines": {
+    "claude-code": ">=2.1.295"
+  },
   "description": "Size-aware delivery flow for Claude Code: living specs per subject, delivery plans as the shared state between agents, a workflow that keeps implementation out of the main session, quality gates in hooks, and one PR per delivery.",
-  "author": { "name": "Vitor" },
+  "author": {
+    "name": "Vitor",
+    "url": "https://github.com/vitor-mori"
+  },
   "repository": "https://github.com/vitor-mori/zero-friction",
+  "homepage": "https://github.com/vitor-mori/zero-friction#readme",
+  "documentationUrl": "https://github.com/vitor-mori/zero-friction#readme",
+  "supportUrl": "https://github.com/vitor-mori/zero-friction/issues",
+  "privacyPolicyUrl": "https://github.com/vitor-mori/zero-friction/blob/main/PRIVACY.md",
   "license": "UNLICENSED",
-  "keywords": ["workflow", "specs", "delivery", "hooks", "evals"],
+  "keywords": [
+    "workflow",
+    "specs",
+    "delivery",
+    "hooks",
+    "evals"
+  ],
   "userConfig": {
     "git_host_token": {
       "type": "string",
@@ -28,5 +44,20 @@
       "description": "The email of the Atlassian account that owns the token above; Bitbucket and Jira REST calls send it with the token. Leave empty for GitHub, GitLab, Linear, or any connection through a CLI or MCP server.",
       "required": false
     }
+  },
+  "network": {
+    "hosts": [
+      "api.github.com",
+      "github.com",
+      "gitlab.com",
+      "api.bitbucket.org",
+      "*.atlassian.net",
+      "mcp.atlassian.com",
+      "raw.githubusercontent.com",
+      "registry.npmjs.org",
+      "api.anthropic.com",
+      "api.openai.com",
+      "generativelanguage.googleapis.com"
+    ]
   }
 }

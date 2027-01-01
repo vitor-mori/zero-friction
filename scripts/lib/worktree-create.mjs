@@ -73,6 +73,28 @@ export function startPoint(root, name, config, net = gitNet) {
   return { ref: `origin/${target}`, ...(ahead ? { note: `started from origin/${target}; ${ahead} local commit(s) on HEAD are not in it (worktree.base "head" starts from HEAD)` } : {}) };
 }
 
+// Whether a new worktree's start is the person's own code: HEAD, a local branch, the remote's default branch or
+// gitHost.baseBranch (merged work), or a published branch whose commits past the default branch are all by this
+// machine's git user. Anything else (someone else's pushed branch, a commit on no local branch) is code nobody here
+// reviewed: the worktree gets no install (worktree.install runs the project's scripts) and no copy of Claude Code's
+// trust, so its first session asks for trust as any new folder does.
+export function ownStart(root, ref, config = {}) {
+  if (!ref || ref === 'HEAD') return true;
+  const defaults = [...new Set([defaultBranch(root, config), config.gitHost?.baseBranch || 'main'])];
+  if (tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], root)) return true;
+  const remote = ref.match(/^origin\/(.+)$/);
+  if (remote && defaults.includes(remote[1])) return true;
+  const base = defaults.map((b) => `refs/remotes/origin/${b}`).find((r) => tryGit(['rev-parse', '--verify', '--quiet', r], root)) || defaults.map((b) => `refs/heads/${b}`).find((r) => tryGit(['rev-parse', '--verify', '--quiet', r], root));
+  if (!remote) {
+    // A commit: the person's own when a local branch holds it.
+    return !!tryGit(['branch', '--contains', ref, '--format=%(refname)'], root);
+  }
+  const me = (tryGit(['config', 'user.email'], root) || '').toLowerCase();
+  if (!me || !base) return false;
+  const authors = (tryGit(['log', '--format=%ae', `${base}..${ref}`], root) || '').split('\n').filter(Boolean).map((a) => a.toLowerCase());
+  return authors.every((a) => a === me);
+}
+
 // The worktree's code graph, built when the project uses codegraph (an index in the main checkout, or
 // worktree.codegraph true); worktree.codegraph false turns it off.
 export function wantsIndex(root, config) {
@@ -81,9 +103,11 @@ export function wantsIndex(root, config) {
   if (own === true) return true;
   return addonsConfig(config).codegraph.enabled !== false && fs.existsSync(path.join(root, '.codegraph'));
 }
-export function buildIndex(wt) {
-  let r = sh('codegraph init --yes', wt, 300000);
-  if (!r.ok && /unknown (option|argument)|unexpected argument/i.test(r.output)) r = sh('codegraph init', wt, 300000);
+export function buildIndex(wt, timeoutMs = 300000) {
+  const start = Date.now();
+  let r = sh('codegraph init --yes', wt, timeoutMs);
+  const left = timeoutMs - (Date.now() - start);
+  if (!r.ok && left > 5000 && /unknown (option|argument)|unexpected argument/i.test(r.output)) r = sh('codegraph init', wt, left);
   if (!r.ok) process.stderr.write(`zero-friction: codegraph init failed in ${wt} (${r.output.trim().split('\n').slice(-1)[0] || `exit ${r.code}`}); the worktree works without the index.\n`);
   return r.ok;
 }
@@ -195,7 +219,9 @@ function startRecord(root, start, config) {
   return { ref: start.ref };
 }
 
-export function createWorktree(name, cwd, { base } = {}) {
+// `deadline` (epoch ms): the steps share it (hooks.json gives WorktreeCreate 900 seconds), so the network calls, the
+// install and the code graph together end before Claude Code stops the hook.
+export function createWorktree(name, cwd, { base, deadline = Date.now() + 840000 } = {}) {
   let startNoteFor = '';
   if (!/^[\w.-]+$/.test(name)) throw new Error(`Invalid worktree name: ${name}`);
   const root = gitRoot(cwd);
@@ -210,6 +236,8 @@ export function createWorktree(name, cwd, { base } = {}) {
   excludeDir(main, dir);
   const branch = `${config.worktree?.branchPrefix || ''}${name}`;
   const exists = tryGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], root);
+  // Whether the worktree's code, and the config read from a ref, are the person's own (ownStart).
+  let own = configFrom === null || configFrom === 'checkout' || ownStart(root, configFrom, config);
   if (exists) {
     const elsewhere = listWorktreeEntries(root).find((e) => e.branch === branch);
     if (elsewhere) {
@@ -224,6 +252,7 @@ export function createWorktree(name, cwd, { base } = {}) {
     if (start.note) process.stderr.write(`zero-friction: ${start.note}.\n`);
     if (start.from) process.stderr.write(`zero-friction: ${branch} starts from ${start.from}.\n`);
     startNoteFor = [start.note, stale].filter(Boolean).join('; ');
+    if (!ownStart(root, start.ref, config)) own = false;
     const rec = startRecord(root, start, config);
     git(['worktree', 'add', '--no-track', '-b', branch, wt, start.ref], root);
     if (start.upstream) tryGit(['branch', '--set-upstream-to', start.upstream, branch], root);
@@ -237,13 +266,14 @@ export function createWorktree(name, cwd, { base } = {}) {
   if (!configFrom && fs.existsSync(projectConfigFile(wt))) {
     try { config = loadConfig(wt).config; configFrom = 'worktree'; } catch (e) { process.stderr.write(`zero-friction: ${e.message}\n`); }
   }
+  if (!own) process.stderr.write(`zero-friction: ${branch} starts from code pushed by someone else (not on a local branch, the default branch or by ${tryGit(['config', 'user.email'], root) || 'this git user'}): the project's install and Claude Code's trust were not given to ${wt}. Read the change first; then run the install there yourself (the session in it asks for trust once).\n`);
   if (!configFrom) process.stderr.write(`zero-friction: no .zero-friction/config.json in ${root} or on the branch ${branch} starts from, so the project's install (worktree.install) and ports (worktree.ports) were skipped: the worktree got the plugin's default ports and no install. Set the project up with setting-up-projects, or start the worktree from a branch that has it (wt.mjs create ${name} --base <branch>).\n`);
   // A worktree outside a trusted folder has no trust of its own in Claude Code; give it the trust of the checkout it
   // was made from, as wt.mjs move carries it.
   try {
-    if (copyTrust([root, main], wt) === 'copied') process.stderr.write(`zero-friction: Claude Code's trust of ${root === main ? root : `${root} (or ${main})`} given to ${wt}.\n`);
+    if (own && copyTrust([root, main], wt) === 'copied') process.stderr.write(`zero-friction: Claude Code's trust of ${root === main ? root : `${root} (or ${main})`} given to ${wt}.\n`);
   } catch { /* trust is a convenience: the session can still ask for it */ }
-  prepareWorktree(root, wt, config, { note: startNoteFor });
+  prepareWorktree(root, wt, config, { note: startNoteFor, install: own, deadline });
   return wt;
 }
 
@@ -262,7 +292,10 @@ export function installCommandFor(wt, setting) {
 // Everything a new worktree needs besides the checkout: the ignored files .worktreeinclude names, a slot with its
 // ports, the install command, the plugins installed per folder and the code graph. Also used for a worktree that
 // another tool made (Codex app, Gemini CLI --worktree), with `external` naming that tool: it keeps the slot it has.
-export function prepareWorktree(root, wt, config, { note = '', external = '' } = {}) {
+// `install: false` skips worktree.install (a start that is not the person's own code, ownStart); `deadline` bounds the
+// install and the code graph, and a step with under 15 seconds left is skipped with a note.
+export function prepareWorktree(root, wt, config, { note = '', external = '', install: runInstall = true, deadline = Infinity } = {}) {
+  const left = () => deadline - Date.now();
   for (const rel of includedFiles(root, config)) {
     const dest = path.join(wt, rel);
     if (fs.existsSync(dest)) continue;
@@ -279,14 +312,15 @@ export function prepareWorktree(root, wt, config, { note = '', external = '' } =
     slot = { ...rest, external };
     fs.writeFileSync(file, JSON.stringify(slot, null, 2) + '\n');
   }
-  const install = installCommandFor(wt, config.worktree?.install);
-  if (install) {
-    const r = sh(install, wt, 600000);
+  const install = runInstall ? installCommandFor(wt, config.worktree?.install) : '';
+  if (install && left() < 15000) process.stderr.write(`zero-friction: no time left for the install (${install}) in ${wt}; run it there.\n`);
+  else if (install) {
+    const r = sh(install, wt, Math.min(600000, left() - 10000));
     process.stderr.write(r.output);
     if (!r.ok) process.stderr.write(`zero-friction: install failed in ${wt}; the worktree exists but dependencies may be missing.\n`);
   }
   // Plugins installed with project or local scope are recorded per folder, so the worktree gets its own install.
   const plugins = config.worktree?.plugins !== false ? repeatInstalls(root, wt) : [];
-  const indexed = wantsIndex(root, config) ? buildIndex(wt) : null;
+  const indexed = wantsIndex(root, config) ? (left() < 15000 ? (process.stderr.write(`zero-friction: no time left for the code graph in ${wt}; codegraph init there builds it.\n`), null) : buildIndex(wt, Math.min(300000, left() - 5000))) : null;
   return { slot: slot.slot, ports: slot.ports, plugins, indexed };
 }

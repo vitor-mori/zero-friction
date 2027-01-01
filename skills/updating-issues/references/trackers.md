@@ -1,6 +1,6 @@
 # Issue updates per tracker
 
-Use the connection in `tracker.connection`. Tool names change between server versions: list the server's tools once and use the ones that match these purposes. Tokens come from the plugin options (`ZF_TRACKER_TOKEN`, `ZF_API_USER`); never print them.
+Use the connection in `tracker.connection`. Tool names change between server versions: list the server's tools once and use the ones that match these purposes. Tokens come from the plugin options (the file in `ZF_OPTIONS_FILE`; `ZF_TRACKER_TOKEN` and `ZF_API_USER` in the shell only for a REST connection); never print them. A self-hosted Jira gets the token only when the person sets `tracker.url` in their own user file (`config.mjs set tracker.url <https url> --user`).
 
 ## Jira
 

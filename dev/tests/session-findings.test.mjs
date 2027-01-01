@@ -259,13 +259,13 @@ test('Java visibility: a delivery plan\'s Decided line naming the types counts a
 
 test('new units: .storybook and package entries are not units; Tested by, No own test and an importing spec cover a file', () => {
   const root = repo({ files: { unitFolders: true } });
-  write(root, 'libs/gluons/cli/keep.ts', 'export const k = 1;\n');
-  write(root, 'libs/gluons/package.json', JSON.stringify({ name: 'g', bin: { 'particles-mcp': './cli/particles-mcp.js' }, exports: { '.': './index.js' } }));
+  write(root, 'libs/glue/cli/keep.ts', 'export const k = 1;\n');
+  write(root, 'libs/glue/package.json', JSON.stringify({ name: 'g', bin: { 'acme-design-mcp': './cli/acme-design-mcp.js' }, exports: { '.': './index.js' } }));
   write(root, 'libs/ui/select/select.ts', 'export const s = 1;\n');
   commitAll(root, 'base');
   git(root, 'checkout', '-q', '-b', 'u');
   write(root, '.storybook/manager.ts', 'export const m = 1;\n');
-  write(root, 'libs/gluons/cli/particles-mcp.js', 'export function main() {}\n');
+  write(root, 'libs/glue/cli/acme-design-mcp.js', 'export function main() {}\n');
   write(root, 'libs/ui/select/format.ts', 'export function fmt() {}\n');
   write(root, 'libs/ui/select/parse.ts', 'export function parse() {}\n');
   write(root, 'libs/ui/select/pick.ts', 'export function pick() {}\n');
@@ -274,7 +274,7 @@ test('new units: .storybook and package entries are not units; Tested by, No own
   write(root, '.zero-friction/deliveries/u/plan.md', '# u\n\n## State\n\nTested by: libs/ui/select/format.ts (select.spec.ts covers it, 92% lines)\nNo own test: libs/ui/select/parse* (only re-exports a parser)\n');
   const r = run('checks/new-units.mjs', { cwd: root, args: ['--json', '--base', 'main'] });
   const k = new Set(r.json.items.map((i) => `${i.kind}|${i.file}`));
-  assert.ok(![...k].some((x) => x.includes('.storybook') || x.includes('particles-mcp')), [...k].join('\n'));
+  assert.ok(![...k].some((x) => x.includes('.storybook') || x.includes('acme-design-mcp')), [...k].join('\n'));
   assert.ok(!k.has('no test|libs/ui/select/format.ts') && !k.has('no test|libs/ui/select/parse.ts'), 'recorded in the plan');
   assert.ok(!k.has('no test|libs/ui/select/pick.ts'), 'a spec imports it');
   assert.ok(k.has('no test|libs/ui/select/plain.ts'));
@@ -290,7 +290,7 @@ test('write guard: sed -i on a scratch file outside every checkout goes through;
   assert.equal(inPlaceTargets('cd src && sed -i s/a/b/ f', '/r').unknown, true);
   assert.equal(inPlaceTargets("sed -n '1p' a", '/r'), null);
   assert.equal(editShell("sed -i s/a/b/ /tmp/a; node -e \"require('fs').writeFileSync('a','x')\"", { inPlace: false }), 'node writing files');
-  const root = repo({ commands: {} });
+  const root = repo({ commands: { lintFile: { '**/*': 'true {file}' } } });
   const scratch = path.join(tmp('zf-scratch-'), 'notes.txt');
   fs.writeFileSync(scratch, 'a\n');
   const call = (command) => run('hooks/write-guard.mjs', { input: { cwd: root, session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } }).json?.hookSpecificOutput?.permissionDecision;
@@ -310,7 +310,7 @@ test('write guard: a sed program that writes (w, e), --follow-symlinks or a link
   assert.equal(inPlaceTargets("perl -pi -e 'open(F, \">/repo/a\")' /tmp/x", '/r').unknown, true);
   assert.equal(inPlaceTargets("sed -i 's/a/b/' /tmp/x\\ y", '/r').unknown, true, 'an escaped space');
   assert.equal(inPlaceTargets("sed -i 's/hello world/x/g' /tmp/x", '/r').unknown, false);
-  const root = repo({ commands: {} });
+  const root = repo({ commands: { lintFile: { '**/*': 'true {file}' } } });
   const link = path.join(tmp('zf-link-'), 'readme');
   fs.symlinkSync(path.join(root, 'README.md'), link);
   assert.deepEqual(inPlaceTargets(`sed -i 's/a/b/' ${link}`, '/r').files, [path.join(root, 'README.md')], 'the link is followed');

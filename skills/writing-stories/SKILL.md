@@ -1,11 +1,13 @@
 ---
 name: writing-stories
-description: Writes or updates stories in the project's component workshop (Storybook or similar) — a guide page and few stories whose play functions test the flow. Use when a component is new, gets a variant or its public API changes, or on a request for "a story", "stories", "a Storybook page" or "a guide page". Only when the config has `ui.storybookUrl` or another workshop. Not for the visual check (checking-ui), unit or e2e tests outside stories, or logic-only or token-only changes.
+description: Writes or updates stories in the project's component workshop (Storybook or similar) — a guide page and few stories whose play functions test the flow. Use when a component is new, gets a variant or its public API changes, or for "a story" or "a Storybook page". Not for the visual check (checking-ui).
 ---
 
 # Writing stories
 
 Each story costs build time, test time and reading time. The goal is the smallest set that shows how to use the component and proves its behavior. Examples below use Storybook syntax because it is the common case; follow the project's workshop and stack skill when they differ.
+
+It applies when the config has `ui.storybookUrl` or another workshop. Not for unit or e2e tests outside stories, or logic-only or one-value changes.
 
 ## When
 
@@ -95,6 +97,5 @@ Run the story tests for the touched files with the `commands.affectedTests` that
 
 ## Maintenance
 
-- Sources: plugin spec, section "Stories"; [Storybook naming and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy); [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon); [Storybook CSF 4 API](https://storybook.js.org/docs/api/csf/csf-next) (read 2026-12-27); [Storybook 11 announcement](https://storybook.js.org/blog/storybook-11/) (CSF 4 with `preview.meta()` and `meta.story()` in the Storybook 11 docs, checked 2026-12-23).
-- Written 2026-12-12; Storybook syntax re-checked 2026-12-23 against Storybook 11.1.
+- Sources: `dev/SPEC.md` section "Stories"; [Storybook naming and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy); [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon); [Storybook CSF 4 API](https://storybook.js.org/docs/api/csf/csf-next) (read 2026-12-27); [Storybook 11 announcement](https://storybook.js.org/blog/storybook-11/) (CSF 4 with `preview.meta()` and `meta.story()` in the Storybook 11 docs, checked 2026-12-23).
 - Known limits: the CSF 4 example follows the Storybook 11.1 CSF page (read 2026-12-27); CSF 3 (`play` receives `canvas` and `userEvent`; viewport in `globals`) runs on Storybook 9 to 11; older Storybook versions use `within(canvasElement)` and `parameters.viewport`. Storybook's own `write-stories` and `test-stories` skills overlap with this one when installed; this skill still decides which stories to write (`using-component-workshops`). Other workshops need the equivalent from the stack skill.

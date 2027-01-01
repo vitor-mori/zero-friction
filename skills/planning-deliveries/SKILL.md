@@ -1,15 +1,17 @@
 ---
 name: planning-deliveries
-description: Writes the temporary plan of a medium or large delivery or a batch in .zero-friction/deliveries/[id]/, with blocks that declare files and dependencies so they run in parallel. Use after the specs are settled for a medium or large request, when a batch goes to run-delivery, or on a request for a plan, tasks or a breakdown. Not for a single small request, specs or decisions (writing-specs, recording-decisions), or closing a delivery (delivering).
+description: Writes the temporary plan of a medium or large delivery or a batch, in blocks that declare files and dependencies so they run in parallel. Use after the specs are settled, or for a plan, tasks, blocks or a breakdown. Not for a single small request or closing a delivery (delivering).
 ---
 
 # Planning deliveries
 
 One plan per delivery, not one file per ticket. The plan lists what will be done and how each item is proven; the block files hold where each part stands. Both are the handoff to the workflow, to another session and to another model, and both are deleted when the delivery closes, so nothing in them has to stay true forever.
 
+Not for specs or decisions (writing-specs, recording-decisions).
+
 ## 1. Pick the id and create the folder
 
-The id is the tracker issue key when the work has one (`PRT-123`), otherwise a short kebab-case name of the change (`outline-border`). It names the folder and the delivery branch: `delivery/<id>`, always so when the `run-delivery` workflow runs it. Only a delivery run in the main session, with no workflow, may use the issue branch itself (`DEV-1006`, with `worktree.branchPrefix` when the config sets one) when the session already works in that issue's worktree, which `push.mjs` treats as the same delivery.
+The id is the tracker issue key when the work has one (`PRT-123`), otherwise a short kebab-case name of the change (`outline-border`). It names the folder and the delivery branch: `delivery/<id>`, always so when the `run-delivery` workflow runs it. Only a delivery run in the main session, with no workflow, may use the issue branch itself (`ACME-100`, with `worktree.branchPrefix` when the config sets one) when the session already works in that issue's worktree, which `push.mjs` treats as the same delivery.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/init-delivery.mjs" <id> "<title>" --specs components/text-field,shared/form-field --decisions 0012-shared-border.md --blocks shared-border,select --reason "<why, in one line>"
@@ -55,7 +57,7 @@ For a batch of small requests, each request is one block, usually with `Depends 
 Then decide where the blocks run, from `orchestration` (`config.mjs get orchestration`):
 
 - Run-delivery or the main session: the rules (`orchestration.mode` and the `auto` conditions) are in one place, [handling-requests, "Main session or run-delivery"](../handling-requests/SKILL.md#main-session-or-run-delivery). Apply them to the blocks you just drew.
-- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the expected size in the State section's Summary ("3 blocks, about N agent runs"), and if the work grows past `orchestration.tokenBudget`, stop and ask whether to cut scope instead of growing the delivery.
+- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the size and a one-line estimate in the State section's Summary ("large: 3 blocks, about N agent runs, about M tokens of `orchestration.tokenBudget`"): an estimate the person sees in the plan, not a question. run-delivery started with a bare id reads the size from it.
 - Every decision the person has to make is asked and recorded (step 4) before run-delivery starts: a workflow cannot ask in the middle.
 
 ## 4. Record what the person already decided
@@ -69,7 +71,7 @@ Decided: breaking change approved: `border` input removed, no alias (2026-12-12)
 
 The implementer stops on any breaking change the plan does not record as approved, so a missing line here costs a needless round trip.
 
-When the plan lists several specs, give each its own History text, so the rows say what changed in that subject and not the same sentence everywhere: `Change (components/select): placement input` and `Reason (components/select): ...` lines below `Reason:`. An `Issue: DEV-1006` line names the issue when the delivery id is not its key (a worktree made from an issue branch); without it, `close-plan.mjs` takes the key from the branch or the branch it started from.
+When the plan lists several specs, give each its own History text, so the rows say what changed in that subject and not the same sentence everywhere: `Change (components/select): placement input` and `Reason (components/select): ...` lines below `Reason:`. An `Issue: ACME-100` line names the issue when the delivery id is not its key (a worktree made from an issue branch); without it, `close-plan.mjs` takes the key from the branch or the branch it started from.
 
 ## 5. Fill the State section
 
@@ -95,7 +97,7 @@ The state still lives in the local files, which are faster and cheaper to read t
 When the person wants the work planned and not done now, or older plans turn up while migrating a project, write a backlog item instead of a delivery: no delivery folder, no branch, no issue unless they ask for one.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/backlog.mjs" add <id> "<title>" --specs area/subject --reason "<why>" [--issue DEV-1339] [--origin "migration of plans/x.md"] [--from <older plan file or open delivery id> [--park]]
+node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/backlog.mjs" add <id> "<title>" --specs area/subject --reason "<why>" [--issue ACME-200] [--origin "migration of plans/x.md"] [--from <older plan file or open delivery id> [--park]]
 ```
 
 - The item is one file in `paths.backlog` (default `docs/backlog/<id>.md`): title, issue key or `-`, specs, reason, origin, what to do (items with their checks), decisions already made and open questions. It is committed with the docs, so it survives machines and sessions; it is not an open delivery and the session start never calls it stale.
@@ -123,11 +125,10 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 2. Large: outline border for text field and select. → Blocks `shared-border` and `select`, with `select` depending on `shared-border` because both touch the field styles. Acceptance: no two blocks with overlapping Files run in parallel.
 3. Batch of three small requests that each edit code and a spec. → One delivery, three blocks with `Depends on: none` and disjoint Files. Acceptance: one plan, one PR at the end.
 4. Request "do PRT-130", an existing Jira issue. → Id `PRT-130`, no new issue; the plan's items go to PRT-130 only if `issueUpdates.on.planned` lists `checklist`. Acceptance: no create call to the tracker.
-5. Session in the worktree of issue DEV-1006 (`worktree.dir` outside the repository), main checkout on `master`, request "plan ai-providers". → `init-delivery.mjs ai-providers ...` prints `.zero-friction/deliveries/ai-providers`, inside the DEV-1006 worktree. Acceptance: `plan.md` reads from the worktree, nothing new in the main checkout, and with `deliveriesInGit: true` the plan is committed on the DEV-1006 branch.
+5. Session in the worktree of issue ACME-100 (`worktree.dir` outside the repository), main checkout on `master`, request "plan ai-providers". → `init-delivery.mjs ai-providers ...` prints `.zero-friction/deliveries/ai-providers`, inside the ACME-100 worktree. Acceptance: `plan.md` reads from the worktree, nothing new in the main checkout, and with `deliveriesInGit: true` the plan is committed on the ACME-100 branch.
 6. "Record the date picker plan, we do it next quarter" during a migration. → `backlog.mjs add date-picker` with the specs, the reason and the old plan's items; no delivery folder, no branch, no issue. Acceptance: one file in the backlog folder, `status.mjs` lists no open delivery.
 
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `scripts/delivery/templates/plan.md`, `scripts/delivery/templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
-- Date: 2026-12-13; plans in the checkout the session works in added 2026-12-24, after a plan made from an issue's worktree landed in the main checkout and could not be read from the worktree.
 - Known limits: file overlap is checked by reading globs, not by the script; an indirect coupling (dependency injection, a shared template) can still conflict, and `assemble-delivery.mjs` reports it at merge time.

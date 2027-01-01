@@ -17,7 +17,13 @@ The plugin ships packs for a few stacks; every other language, framework or runt
 
 ## Research per part
 
-One `researcher` agent per part in `withoutSkill`, started in parallel in one message, each with: the part and its version from the lockfile or manifest, how this project uses it (two or three file paths), today's date, the dimensions that apply and the seeds. Ask for:
+Research is sized to what the briefing needs, not to the list's length:
+
+- **Only parts with real code weight:** a part the project uses in a handful of files, a dev tool, or a transitive dependency gets no researcher; its line in the skill comes from the seeds and the code, marked "not researched".
+- **At most three researchers** for setup, started in parallel in one message. More parts than that share a researcher by area (the two frontend parts in one brief), heaviest first; what is left is said in the report as a limitation, with the rerun that covers it.
+- **Reuse before research:** a pack's or project skill's facts with a dated source under six months old are stated as they are, with their date; only older ones, and what the pack does not cover, are researched again.
+
+Each researcher gets: the part and its version from the lockfile or manifest, how this project uses it (two or three file paths), today's date, the dimensions that apply and the seeds. Ask for:
 
 1. The current stable version and what changed since the project's version (breaking changes, deprecations), from the release page or registry.
 2. The caveats: behavior that works in a demo and fails at scale, in production or for some users. For each, when it shows up, and the cheapest way to catch it early (a lint rule, a test, a measurement, a command, a hook).

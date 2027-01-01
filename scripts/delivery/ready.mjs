@@ -47,7 +47,7 @@ import { isUnchecked, onlyUnchecked } from '../lib/unchecked.mjs';
 // A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
 const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
 const REVIEWED = /^Reviewed:[ \t]*(\S+)(.*)$/m;
-// The person did the manual test themselves: "Manual test: done by Vitor (2026-12-28)".
+// The person did the manual test themselves: "Manual test: done by Ana (2026-12-28)".
 const MANUAL_DONE = /^\s*[-*]?\s*Manual test:\s*(done|feito|feita|conclu[ií]d[oa])\s+(by|por)\s+\S/im;
 export const manualTestDone = (plan) => MANUAL_DONE.test(lf(plan));
 

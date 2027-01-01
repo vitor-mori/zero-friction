@@ -24,7 +24,9 @@ import { isWsl, windowsDrive } from '../scripts/lib/platform.mjs';
 export const LIMIT = 9000;
 
 // Runs one part of the session start; a part that throws is left out and named on stderr, the rest still runs.
-function part(name, fn) {
+// With a `deadline` (epoch ms) a part that would start after it is skipped and its name added to `late`.
+function partOf(name, fn, { deadline, late } = {}) {
+  if (deadline && Date.now() > deadline) { late?.push(name); return undefined; }
   try { return fn(); } catch (e) { process.stderr.write(`zero-friction: session start skipped ${name}: ${String(e?.message || e).split('\n')[0]}\n`); return undefined; }
 }
 
@@ -33,6 +35,8 @@ export function readCore(env = process.env) {
   if (env.ZF_CORE_RULES === 'off') return '';
   try { return fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'core.md'), 'utf8').trim(); } catch { return ''; }
 }
+
+const part = (name, fn) => partOf(name, fn);
 
 // The base rules, then the state lines that fit, then the lines that must always reach the session (`keep`, such as
 // where the plugin is for Codex and Gemini CLI). State lines are dropped from the end until the text fits.
@@ -53,16 +57,28 @@ export function wslLine(root, opts = {}) {
   return drive && isWsl(opts) ? `- WSL with the repository on Windows drive ${drive.toUpperCase()}: (${root}): slow file access, watchers miss changes. Tell the person once; the fix is a clone inside the distro (~/dev).` : '';
 }
 
-// The project state as lines, each part on its own.
-export function stateLines(cwd, now = Date.now()) {
+// The base rules for the session in `cwd`: the whole of core.md only in a project set up with zero-friction (its
+// .zero-friction/config.json). Elsewhere nothing: the state lines say in one line that setup comes first.
+export function coreFor(cwd, env = process.env) {
+  let configured = false;
+  try { configured = loadConfig(cwd).configured; } catch { configured = true; }
+  return configured ? readCore(env) : '';
+}
+
+// The project state as lines, each part on its own. `budgetMs` bounds the reading (hooks.json gives the whole hook 15
+// seconds): a part that would start after it is left out, and one line names what was left out.
+export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = Date.now() } = {}) {
   let loaded;
   try { loaded = loadConfig(cwd); }
   catch (e) { return [`- The project config is invalid: ${e.message}. Run checking-health.`]; }
   const { root, configured, config } = loaded;
   const lines = [];
+  const late = [];
+  const timed = { deadline: started + budgetMs, late };
+  const part = (name, fn) => partOf(name, fn, timed);
   part('wsl', () => { const l = wslLine(root); if (l) lines.push(l); });
   if (!configured) {
-    lines.push('- zero-friction is not set up in this project yet. When the person asks for setup, use the setting-up-projects skill. Until then, follow the base rules and keep docs where the project already keeps them.');
+    lines.push('- zero-friction is installed but not set up in this project: its base rules and gates start after setup (the setting-up-projects skill, when the person asks). Until then, keep docs where the project already keeps them.');
     part('docs detection', () => {
       const found = detectDocs(root).formats.filter((f) => f.format !== 'zero-friction');
       if (found.length) lines.push(`- Existing docs found: ${found.map((f) => f.format).join(', ')}. Setup offers to migrate them, keep them as reference or leave them alone.`);
@@ -96,7 +112,7 @@ export function stateLines(cwd, now = Date.now()) {
       const planned = listItems(root, config).length;
       if (planned) lines.push(`- ${planned} item(s) planned for later in ${config.paths?.backlog || 'docs/backlog'} (not open work; backlog.mjs list).`);
     });
-    // Other checkouts on the same base with changes of their own: two deliveries from DEV-1006 that both edit nx.json
+    // Other checkouts on the same base with changes of their own: two deliveries from ACME-100 that both edit nx.json
     // collide only when the second integrates, unless the session sees it first.
     part('sibling work', () => {
       const sib = siblingWork(root, config);
@@ -127,13 +143,14 @@ export function stateLines(cwd, now = Date.now()) {
     const mem = pendingSummary(root);
     if (mem) lines.push(`- ${mem.notes} note(s) about this project live only on this machine (${mem.sources.join(', ')}). When the work touches them, or the person asks, offer promoting-machine-memory once to move the ones about the project into it.`);
   });
+  if (late.length) lines.push(`- Session start ran out of time before: ${late.join(', ')} (status.mjs and checking-health read them).`);
   return lines;
 }
 
 // `state`: the state lines when they were read already (the hook reads them before the worktree upkeep).
 export function buildContext(cwd, now = Date.now(), env = process.env, extra = [], keep = '', state = undefined) {
   const lines = state === undefined ? part('project state', () => stateLines(cwd, now)) : state;
-  return fit(readCore(env), [...(lines || []), ...extra], keep);
+  return fit(coreFor(cwd, env), [...(lines || []), ...extra], keep);
 }
 
 // Claude Code puts the plugin's folder in place of ${CLAUDE_PLUGIN_ROOT} in skills; Codex and Gemini CLI give the
@@ -177,7 +194,7 @@ if (isMain(import.meta.url)) {
   const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
   // The project state is read first, so the upkeep below has only what is left of the hook's time and a slow one
   // costs its own notes, never the base rules or the state.
-  const state = part('project state', () => stateLines(cwd, started));
+  const state = part('project state', () => stateLines(cwd, started, { started, budgetMs: 4000 }));
   part('old hook records', () => sweepState(14));
   // Leftover clean worktrees from earlier sessions (Claude Code does not always call WorktreeRemove).
   const { swept, adopted, plugins, finished, skipped } = worktreeUpkeep(cwd, input.session_id, { started, budgetMs: 8000 });
@@ -189,11 +206,16 @@ if (isMain(import.meta.url)) {
   if (plugins.aligned?.length) notes.push(`- Set the plugins of ${[...new Set(plugins.aligned.map((a) => path.basename(a.wt)))].join(', ')} to the main checkout's versions (${[...new Set(plugins.aligned.map((a) => `${a.id.split('@')[0]} ${a.to}`))].join(', ')}). A session already open there loads them when it restarts.`);
   if (adopted.length) notes.push(`- Reserved ports for ${adopted.length} worktree(s) made outside the plugin: ${adopted.map((a) => `${path.basename(a.path)} (slot ${a.slot})`).join(', ')}. They are never removed automatically.`);
   if (skipped.length) notes.push(`- Worktree upkeep left for the next session start (time ran out): ${skipped.join(', ')}.`);
-  // Tokens from /plugin configure reach Bash only through CLAUDE_ENV_FILE. Names only, never values.
+  // Tokens from /plugin configure: kept for the REST scripts in a file only this user reads, and in the environment of
+  // Bash only for a connection through the REST API (lib/plugin-options.mjs). Names only, never values.
   part('plugin options', () => {
-    const { exported, skipped: bad } = exportOptions();
+    let project = null;
+    try { const l = loadConfig(cwd); if (l.configured) project = l.config; } catch {}
+    const { exported, stored, skipped: bad } = exportOptions(process.env, process.env.CLAUDE_ENV_FILE, { config: project });
     const names = (keys) => keys.map((k) => OPTIONS.find((o) => o.key === k)).map((o) => `${o.label} (${o.env})`).join(', ');
     if (exported.length) notes.push(`- Plugin options available to scripts: ${names(exported)}. Never print them.`);
+    const fileOnly = stored.filter((k) => !exported.includes(k) && !bad.includes(k));
+    if (fileOnly.length) notes.push(`- Plugin options kept for the plugin's REST scripts only, not in the shell: ${names(fileOnly)}.`);
     if (bad.length) notes.push(`- Plugin options not exported because they contain a quote or line break: ${names(bad)}. Ask the person to set them again in /plugin configure.`);
   });
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd, started, process.env, notes, clientNote(input.client), state || []) } });

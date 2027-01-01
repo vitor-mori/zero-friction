@@ -15,9 +15,27 @@ import { detectTools } from './commit-convention.mjs';
 
 const MARK = '# zero-friction commit-msg';
 
+// The hook finds the plugin when it runs, not where it was when installed: an update moves the plugin to a new
+// versioned folder, and a pinned path then checked nothing. In order: ZF_PLUGIN_ROOT, the repository's
+// .zero-friction/bin/zf.mjs (it finds the installed plugin, the same way AGENTS.md commands do), then the folder the
+// plugin was in at install time. None found: the commit goes through with a note.
 export function hookScript(pluginRoot = PLUGIN_ROOT) {
   const script = path.join(pluginRoot, 'scripts', 'commits', 'commit-convention.mjs').split(path.sep).join('/');
-  return `#!/bin/sh\n${MARK}: checks the message with the project's commit convention.\nZF="\${ZF_PLUGIN_ROOT:+\$ZF_PLUGIN_ROOT/scripts/commits/commit-convention.mjs}"\n[ -n "$ZF" ] && [ -f "$ZF" ] || ZF="${script}"\nif [ ! -f "$ZF" ]; then echo "zero-friction: commit message not checked (plugin not found at $ZF)" >&2; exit 0; fi\nnode "$ZF" check --file "$1"\n`;
+  return [
+    '#!/bin/sh',
+    `${MARK}: checks the message with the project's commit convention.`,
+    'ZF="${ZF_PLUGIN_ROOT:+$ZF_PLUGIN_ROOT/scripts/commits/commit-convention.mjs}"',
+    'if [ -n "$ZF" ] && [ -f "$ZF" ]; then exec node "$ZF" check --file "$1"; fi',
+    'TOP="$(git rev-parse --show-toplevel 2>/dev/null)"',
+    'if [ -n "$TOP" ] && [ -f "$TOP/.zero-friction/bin/zf.mjs" ]; then',
+    '  node "$TOP/.zero-friction/bin/zf.mjs" commits/commit-convention.mjs check --file "$1"; CODE=$?',
+    '  if [ "$CODE" -ne 3 ]; then exit $CODE; fi',
+    'fi',
+    `ZF="${script}"`,
+    'if [ ! -f "$ZF" ]; then echo "zero-friction: commit message not checked (plugin not found)" >&2; exit 0; fi',
+    'node "$ZF" check --file "$1"',
+    '',
+  ].join('\n');
 }
 
 export function hookState(root) {

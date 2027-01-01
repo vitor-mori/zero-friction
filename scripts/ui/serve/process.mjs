@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { gitCommonDir, alive, spawnCmd } from '../../lib/run.mjs';
 import { samePath } from '../../lib/worktree-paths.mjs';
 import { pause } from './probe.mjs';
+import { withoutCredentials } from '../../lib/plugin-options.mjs';
 
 // <git-common-dir>/zero-friction/serve, shared by every checkout of the repository (files carry the slot); outside
 // git, a folder in the system temp named after the root.
@@ -42,6 +43,7 @@ export function records(root, slot) {
 // Starts `command` through the system shell, detached: POSIX gives it a session and process group of its own (the
 // pid is the group), Windows a process group with no window (cmd.exe, whose tree taskkill /T stops). The log is
 // written from the start; the returned child tells the caller when the command exits early.
+// The plugin's tokens are left out of the server's environment.
 export function startDetached(root, slot, u, { env = process.env } = {}) {
   const { record, log } = filesOf(root, slot, u.name);
   fs.mkdirSync(path.dirname(log), { recursive: true });
@@ -49,7 +51,7 @@ export function startDetached(root, slot, u, { env = process.env } = {}) {
   fs.writeSync(fd, `# ${new Date().toISOString()} ${u.start}\n`);
   let child;
   try {
-    child = spawn(u.start, { cwd: root, env: { ...env, ...u.env }, shell: true, detached: true, windowsHide: true, stdio: ['ignore', fd, fd] });
+    child = spawn(u.start, { cwd: root, env: { ...withoutCredentials(env), ...u.env }, shell: true, detached: true, windowsHide: true, stdio: ['ignore', fd, fd] });
   } finally { fs.closeSync(fd); }
   child.exit = null;
   child.on('error', (e) => { child.exit = { code: 1, error: e.message }; });

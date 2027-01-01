@@ -48,8 +48,10 @@ export function issueLink(repo, title, body, max = 7000) {
   return link;
 }
 
+// ZF_GH (a stand-in gh for the plugin's tests) counts only with ZF_TEST=1: a variable left in a shell must not pick the
+// program that files the issue.
 function gh(args) {
-  const bin = process.env.ZF_GH || 'gh';
+  const bin = (process.env.ZF_TEST === '1' && process.env.ZF_GH) || 'gh';
   const r = /\.(mjs|js)$/.test(bin)
     ? spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' })
     : spawnCmd(bin, args, { encoding: 'utf8' });

@@ -298,7 +298,7 @@ test('every exit-gate note closes with "go on", never with "one line about it"',
 test('base rule 7 says work ends in the same turn, and subagents get it too', () => {
   const core = fs.readFileSync(path.join(PLUGIN, 'hooks/core.md'), 'utf8');
   assert.match(core, /7\. \*\*Work asked for ends in the same turn\.\*\*/);
-  assert.match(core, /Quer que eu faça 1 a 4\?/);
+  assert.match(core, /Shall I do 1 to 4\?/);
   assert.match(core, /no "no questions" filler/, 'the old rule 7 is kept');
   assert.match(core, /a review of fixes that changed code/);
   assert.match(core, /asked to stop or pause, or only a question or a review/);
@@ -314,8 +314,8 @@ test('session start: the base rules leave room for a busy project state (four de
   const lines = ['- Open deliveries (read plan.md and the block files in .zero-friction/deliveries/<id>/ before continuing one):',
     ...Array.from({ length: 4 }, (_, i) => `  - DEV-100${i} Editor de formulários: revisão do chat, shell e select com texto livre · 12/20 items · 1d since last change · 2 pending decision(s)`),
     '- 3 item(s) planned for later in docs/backlog (not open work; backlog.mjs list).',
-    '- Other work on DEV-1006, not integrated yet (status.mjs lists it again with what this checkout shares). Before editing a file one of them changed, say so in the path line; a shared file (workspace config, a tool\'s tsconfig, a stack skill) gets one owner, and whoever integrates second rebases:',
-    ...Array.from({ length: 3 }, (_, i) => `  - wt-${i} (delivery/x${i}): libs/particles/src/a.ts, nx.json, tsconfig.base.json, +4`),
+    '- Other work on ACME-100, not integrated yet (status.mjs lists it again with what this checkout shares). Before editing a file one of them changed, say so in the path line; a shared file (workspace config, a tool\'s tsconfig, a stack skill) gets one owner, and whoever integrates second rebases:',
+    ...Array.from({ length: 3 }, (_, i) => `  - wt-${i} (delivery/x${i}): libs/acme-design/src/a.ts, nx.json, tsconfig.base.json, +4`),
     '- Stack skills older than this plugin\'s packs: working-in-nx, using-component-workshops. For their generic part (versions, executors, migrations, commands) read the plugin\'s copy, C:\\Users\\someone\\.claude\\plugins\\cache\\zero-friction\\zero-friction\\0.39.0\\stacks/<pack>/, and trust the installed packages over either copy; the project\'s "This project" section still holds. Offer once `node "C:\\...\\install-stack-skills.mjs" --update` (it keeps "This project").',
     '- 4 note(s) about this project live only on this machine (claude memory). When the work touches them, or the person asks, offer promoting-machine-memory once to move the ones about the project into it.',
     '- Removed 1 finished or leftover clean worktree(s): DEV-1005.', '- Plugin options available to scripts: Jira token (ZF_JIRA_TOKEN). Never print them.'];

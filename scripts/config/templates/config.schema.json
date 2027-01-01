@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/vitor-mori/zero-friction/scripts/config/templates/config.schema.json",
+  "$id": "https://raw.githubusercontent.com/vitor-mori/zero-friction/main/scripts/config/templates/config.schema.json",
   "title": "zero-friction config",
   "description": "Settings of .zero-friction/config.json (the project) and of the user file (config.mjs where prints its path; project-only keys are ignored there). Read them with config.mjs get/for; check them with config.mjs validate.",
   "type": "object",
@@ -21,6 +21,7 @@
     "commands": {
       "type": "object",
       "additionalProperties": false,
+      "description": "The project's own commands; the template leaves them empty, so no stack's tools are assumed. Setup writes them from what the project runs; a JavaScript project starts from scripts/config/templates/commands-js.json",
       "properties": {
         "formatFile": { "$ref": "#/$defs/globMap" },
         "lintFile": { "$ref": "#/$defs/globMap" },
@@ -162,7 +163,8 @@
         "mode": { "enum": ["pr", "branch-only"] },
         "baseBranch": { "type": "string" },
         "connection": { "type": "string" },
-        "push": { "type": "string", "description": "The project's own push command, run by push.mjs in place of git push after its checks: {branch} the local branch, {remoteBranch} its name on the remote, {force} --force when asked. Empty: git push with --force-with-lease when forced" }
+        "push": { "type": "string", "description": "The project's own push command, run by push.mjs in place of git push after its checks: {branch} the local branch, {remoteBranch} its name on the remote, {force} --force when asked. Empty: git push with --force-with-lease when forced" },
+        "stopSuperseded": { "type": "boolean", "description": "Stop this repository's older pipeline runs of the same branch once a newer push has its own run (default true; never on the base branch). pr-pipeline.mjs --keep-older leaves them running for one call" }
       }
     },
     "tracker": {
@@ -281,8 +283,8 @@
         "source": { "type": "string", "description": "Older field; use sources" },
         "tokensFile": { "type": "string", "description": "Older field; use sources[].file" },
         "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" },
-        "stylesHome": { "type": ["string", "array"], "items": { "type": "string" }, "description": "Folder(s) of the design system's foundation library where reusable styles live as mixins or classes (libs/photons); a new shared style file elsewhere is a finding" },
-        "componentPrefixes": { "type": "array", "items": { "type": "string" }, "description": "Tag prefixes of the project's own component library (mk for mk-chip), for checks/reinvented.mjs. Empty: every prefix five or more components share" }
+        "stylesHome": { "type": ["string", "array"], "items": { "type": "string" }, "description": "Folder(s) of the design system's foundation library where reusable styles live as mixins or classes (libs/prism); a new shared style file elsewhere is a finding" },
+        "componentPrefixes": { "type": "array", "items": { "type": "string" }, "description": "Tag prefixes of the project's own component library (ui for ui-chip), for checks/reinvented.mjs. Empty: every prefix five or more components share" }
       }
     },
     "files": {
@@ -343,14 +345,9 @@
           "cards": { "type": "boolean", "description": "Open each scene with its title and description; close with the outro list" },
           "sheet": { "type": "boolean", "description": "Save a contact sheet: one frame per step with its caption" }
         } },
-        "audio": { "type": "object", "additionalProperties": false, "description": "Optional background music for the video; needs ffmpeg. There is no narration: narration, tts, voice, lang and piperModel are accepted from 0.11 configs and ignored", "properties": {
-          "narration": { "type": "boolean", "description": "Ignored (narration was removed in 0.12.0)" },
+        "audio": { "type": "object", "additionalProperties": false, "description": "Optional background music for the video; needs ffmpeg. There is no narration", "properties": {
           "music": { "type": "string", "description": "none, synth (a generated soft track) or the path of an audio file the project may use" },
-          "musicVolume": { "type": "number", "minimum": 0, "maximum": 1, "description": "Over the track brought to a standard loudness first: 1 is full, 0.5 (default) a background level" },
-          "tts": { "type": "string", "description": "Ignored" },
-          "voice": { "type": "string", "description": "Ignored" },
-          "lang": { "type": "string", "description": "Ignored" },
-          "piperModel": { "type": "string", "description": "Ignored" }
+          "musicVolume": { "type": "number", "minimum": 0, "maximum": 1, "description": "Over the track brought to a standard loudness first: 1 is full, 0.5 (default) a background level" }
         } },
         "ffmpeg": { "type": "string", "description": "Path of the ffmpeg to use on this machine (set it in the user file); empty: ZF_FFMPEG, FFMPEG_PATH, the ffmpeg-static package, PATH, then the folders winget, Scoop and Homebrew link into. A path that no longer exists is reported and the next one is used" },
         "maxUploadMB": { "type": "number", "minimum": 1, "description": "Videos larger than this are shrunk before attaching (default 10, GitHub's limit for videos on free plans)" },
@@ -370,7 +367,7 @@
           "enabled": { "type": "boolean" },
           "mode": { "enum": ["auto", "plugin-hook", "global", "off"], "description": "plugin-hook: the plugin rewrites Bash commands through `rtk rewrite` in this project only; global: RTK's own hook in ~/.claude for every project; auto: plugin-hook when rtk has `rewrite`" } } },
         "codegraph": { "type": "object", "additionalProperties": false, "properties": {
-          "enabled": { "type": "boolean" },
+          "enabled": { "type": "boolean", "description": "true: setup installs and wires codegraph for this project (a third-party installer, turned on by the person's yes in the setup briefing). Unset (default): setup installs nothing, and an index the project already has is still used; false: not used at all" },
           "promptHook": { "type": "boolean", "description": "Keep the hook codegraph adds to every prompt; off until an eval shows a gain" },
           "telemetry": { "type": "boolean" } } },
         "ffmpeg": { "type": "object", "additionalProperties": false, "properties": {
@@ -380,7 +377,7 @@
           "enabled": { "type": "boolean", "description": "Install the companion plugins (context-mode) with project scope when missing. They are not plugin dependencies, so evals can turn them off" },
           "skip": { "type": "array", "items": { "type": "string" }, "description": "Companion plugins this project does not want, such as context-mode@context-mode" } } },
         "cloud": { "type": "object", "additionalProperties": false, "properties": {
-          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph", "ffmpeg", "plugins"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true)" } } }
+          "install": { "type": "array", "items": { "enum": ["rtk", "codegraph", "ffmpeg", "plugins"] }, "description": "Add-ons installed at session start in Claude Code on the web (CLAUDE_CODE_REMOTE=true). In the project file it is the team's suggestion and installs nothing on its own: each person opts in with ZF_CLOUD_ADDONS=1 (or a comma list) in their cloud environment's variables, or with this key in their user file" } } }
       }
     },
     "evals": {
@@ -388,15 +385,9 @@
       "additionalProperties": false,
       "description": "How eval runs (skill-evals.mjs, the plugin's own run-local.mjs) set up Claude Code. Allowed in the user file",
       "properties": {
-        "pluginsOff": { "type": "array", "items": { "type": "string" }, "description": "Plugins turned off in every arm of a run (passed with --settings, nothing is written). Default: context-mode, caveman, ponytail and mattpocock's skills, which change answers and tool output and would blur what the eval measures" },
+        "pluginsOff": { "type": "array", "items": { "type": "string" }, "description": "Plugins turned off in every arm of a run (passed with --settings, nothing is written). Default: context-mode, the companion setup installs, which changes tool output. List the plugins that change answers or tool output on this machine (context-mode@context-mode, for example) when they would blur what the eval measures" },
         "coreRules": { "type": "boolean", "description": "Inject zero-friction's base rules at session start during runs (default true: they are part of the product and the same in every arm). false measures a skill alone" }
       }
-    },
-    "setup": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Answers kept for the next setup, usually in the user file",
-      "properties": { "rtk": { "type": "boolean", "description": "Answer to installing RTK, which changes every project on the machine" } }
     },
     "editor": {
       "type": "object",

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, deliveryDir, DELIVERIES, evidenceDir, evidenceKept } from '../lib/config.mjs';
-import { readDelivery } from '../lib/delivery.mjs';
+import { readDelivery, validId } from '../lib/delivery.mjs';
 import { evidenceSettings } from '../lib/evidence.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { clearBase } from '../lib/worktree-base.mjs';
@@ -31,7 +31,7 @@ export function trackedDeliveryFiles(root, config) {
 }
 
 // The Issue column: the delivery id when it is an issue key, else the plan's "Issue:" line, else the key in the
-// branch or the branch it started from (a worktree made from DEV-1006 works for DEV-1006), else the delivery id, so
+// branch or the branch it started from (a worktree made from ACME-100 works for ACME-100), else the delivery id, so
 // a row always says which work wrote it.
 export function historyRows(d, date, config, { issueKey = '' } = {}) {
   let pattern = /^[A-Z][A-Z0-9]+-\d+$/;
@@ -81,6 +81,8 @@ export function unsentEvidence(root, config, id) {
 }
 
 export function closePlan(root, config, id, { force = false, dryRun = false, date = new Date().toISOString().slice(0, 10) } = {}) {
+  // The id names a folder that is deleted: one with .. or a separator would reach another.
+  if (!validId(id)) throw new Error(`Invalid delivery id ${id}: use letters, digits, dot, dash or underscore.`);
   const dir = deliveryDir(root, id);
   // The checkout that holds the plan: git and the backlog item are read there, not in another worktree.
   const home = path.resolve(dir, '..', '..', '..');
@@ -99,8 +101,12 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
   const rows = markPresentRows(home, config, historyRows(d, date, config, { issueKey }));
   // A delivery started from a backlog item deletes the item in the same PR.
   const backlogRel = (fs.readFileSync(path.join(dir, 'plan.md'), 'utf8').match(/^Backlog:\s*(\S+)\s*$/m) || [])[1] || '';
-  const backlogFile = backlogRel ? path.join(home, backlogRel) : '';
-  const backlog = backlogFile && fs.existsSync(backlogFile) ? backlogRel : '';
+  // Only a file inside paths.backlog is deleted: the line is read from plan.md, which anyone editing the plan writes.
+  const backlogRoot = path.resolve(home, config?.paths?.backlog || 'docs/backlog');
+  const backlogFile = backlogRel ? path.resolve(home, backlogRel) : '';
+  const insideBacklog = !!backlogFile && backlogFile.startsWith(backlogRoot + path.sep);
+  const backlog = insideBacklog && fs.existsSync(backlogFile) && fs.statSync(backlogFile).isFile() ? backlogRel : '';
+  const backlogOutside = backlogRel && !insideBacklog ? backlogRel : '';
   const rel = path.relative(home, dir);
   // A plan the PR carries for the merge pipeline to strip stays as it is: removing it here would need one more commit.
   const leftForPipeline = strippedOnMerge(config) && !!tryGit(['ls-files', '--', rel], home);
@@ -117,7 +123,7 @@ export function closePlan(root, config, id, { force = false, dryRun = false, dat
       fs.rmSync(backlogFile, { force: true });
     }
   }
-  return { closed: !dryRun, dryRun, problems, rows, backlog, ...(leftForPipeline ? { leftForPipeline: true } : {}) };
+  return { closed: !dryRun, dryRun, problems, rows, backlog, ...(backlogOutside ? { backlogOutside } : {}), ...(leftForPipeline ? { leftForPipeline: true } : {}) };
 }
 
 if (isMain(import.meta.url)) {
@@ -139,6 +145,7 @@ if (isMain(import.meta.url)) {
       for (const x of r.rows) console.log(x.present ? `- ${x.spec}: already has a row for this delivery; do not add it again` : `- ${x.spec}: | ${x.row.join(' | ')} |`);
       if (r.rows.some((x) => x.same && !x.present)) console.log('These rows say the same in every spec: write in each what changed in that subject (or put "Change (<spec>):" and "Reason (<spec>):" lines in the plan).');
       if (r.leftForPipeline) console.log("The delivery folder stays committed in this branch: the pipeline after the merge takes it out of the base (deliveriesOnMerge: pipeline).");
+      if (r.backlogOutside) console.log(`The plan's Backlog line names ${r.backlogOutside}, outside ${config.paths?.backlog || 'docs/backlog'}: left as is.`);
       if (r.backlog) console.log(`${r.dryRun ? 'Would delete' : r.closed ? 'Deleted' : 'Will delete'} the backlog item ${r.backlog}; commit the deletion with the History rows.`);
     }
     process.exit(r.closed || r.dryRun ? 0 : 1);

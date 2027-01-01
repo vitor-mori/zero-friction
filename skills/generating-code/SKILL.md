@@ -1,11 +1,13 @@
 ---
 name: generating-code
-description: Creates new files of a known shape with the project's generator (Nx, Angular CLI, Plop, turbo gen, mason, JHipster, Gradle), --dry-run first. Use when a new component, service, endpoint, CRUD, page, module, library, feature, test or script is about to be written, or the write hook says a generator creates that path. Not for sizing the request (handling-requests), writing a new generator (extracting-generators), one-off files, or setting up Nx (setting-up-projects).
+description: Creates new files of a known shape with the project's generator (Nx, Angular CLI, Plop, turbo gen, mason, JHipster, Gradle), dry run first. Use when a new component, service, endpoint, page, library or test is about to be written, or the write hook names a generator. Not for writing a generator (extracting-generators).
 ---
 
 # Generating code
 
 A generator writes a new piece the way the project already writes it: names, folders, config, tags, test file and exports. Writing the same files by hand costs more tokens, and each copy drifts a little from the pattern. Agents tend to skip generators because creating a file feels easy, so this skill is a fixed order of steps, and the write hook backs it up: a hand-written new file in a path a registered generator creates is stopped once with the command to run.
+
+Not for sizing the request (handling-requests), one-off files, or setting up Nx (setting-up-projects).
 
 ## 1. List what exists
 
@@ -49,6 +51,5 @@ A new script (a check, a codegen, a report) goes where the project runs scripts,
 
 ## Maintenance
 
-- Sources: `dev/SPEC.md` section "Generators e reuso"; research doc of 2026-12-12 (Nx moved generators to skills plus CLI in 2026 and removed built-in executors in favor of inferred targets); [Nx generate code](https://nx.dev/docs/features/generate-code); [Claude Code hooks](https://code.claude.com/docs/en/hooks).
-- Date: 2026-12-13.
+- Sources: `dev/SPEC.md` section "Reuso e geradores"; research doc of 2026-12-12 (Nx moved generators to skills plus CLI in 2026 and removed built-in executors in favor of inferred targets); [Nx generate code](https://nx.dev/docs/features/generate-code); [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 - Known limits: `list-generators.mjs` finds Gradle tasks and package scripts by name only; a generator with another name has to be in the config registry. The write hook stops only paths listed in a registry entry's `creates`.

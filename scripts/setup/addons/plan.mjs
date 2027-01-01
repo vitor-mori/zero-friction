@@ -1,7 +1,7 @@
 // The steps for this machine and project (`addons.mjs plan`): each { addon, kind: install|wire|tune|note, run?, why },
 // in the order rtk, codegraph, ffmpeg, companion plugins, MCP servers.
 import { addonsConfig } from './settings.mjs';
-import { installCommand } from './install-command.mjs';
+import { installCommand, installCaveats } from './install-command.mjs';
 import { planRtk } from './rtk.mjs';
 import { planCodegraph } from './codegraph.mjs';
 import { wantsFfmpeg, planFfmpeg } from './ffmpeg.mjs';
@@ -21,5 +21,6 @@ export function plan(state, config, { only = [], platform = process.platform, en
   if (want('plugins') && a.plugins.enabled && state.plugins) steps.push(...planCompanions(state, a, env));
   if (want('mcp') && a.mcp.enabled) steps.push(...planAtlassian(state, config));
   if (want('mcp') && a.mcp.enabled) steps.push(...planStackMcp(state));
-  return steps;
+  // Each install line names what it accepts or runs beyond the install, so the briefing's yes covers it knowingly.
+  return steps.map((s) => { const c = s.kind === 'install' ? installCaveats(s.run) : []; return c.length ? { ...s, why: `${s.why}; ${c.join('; ')}` } : s; });
 }

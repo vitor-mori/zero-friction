@@ -21,6 +21,12 @@ function chunks(cmd, own) {
   return out;
 }
 
+// The end of the time the gate's commands may take: 540 seconds from the start of the hook process, which leaves
+// room under the 600 seconds hooks.json gives it. The checks, the changed-lines rules and the reuse scan share it.
+export function gateDeadline() {
+  return Math.floor(Date.now() - process.uptime() * 1000) + 540000;
+}
+
 // Each changed file runs the affected checks of its project (a project's own list, or the top-level one).
 // The same command for several projects runs once with all their files.
 // Each command gets what is left of the hook's time (hooks.json gives the exit gate 600 seconds, the PreToolUse run
@@ -34,7 +40,7 @@ export function runAffected({ root, config, files }) {
   const accepted = [];
   const lapsed = [];
   const skipped = [];
-  const DEADLINE = Math.floor(Date.now() - process.uptime() * 1000) + 540000;
+  const DEADLINE = gateDeadline();
   for (const [cmd, own] of groups) {
     for (const part of chunks(cmd, own)) {
       const left = DEADLINE - Date.now();
@@ -57,7 +63,8 @@ export function runAffected({ root, config, files }) {
   // Rules held only on the lines the work added or changed (commands.changedLines), after the full checks pass.
   if (!failures.length) {
     try {
-      const cl = runChangedLines(root, config);
+      const cl = runChangedLines(root, config, { deadline: DEADLINE });
+      skipped.push(...(cl.skipped || []).map((n) => `commands.changedLines: ${n}`));
       if (cl.findings.length || cl.errors.length) {
         const text = describeFindings(cl);
         failures.push(tail(text, 2500));

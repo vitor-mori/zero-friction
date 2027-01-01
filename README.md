@@ -1,6 +1,6 @@
 # zero-friction
 
-A private plugin for Claude Code, also installable in Codex and Gemini CLI, that picks the steps of a delivery by the size of the request. A small change goes straight from the request to a pull request (PR); only a large one gets questions, a plan, worktrees and a full review.
+A plugin for Claude Code, also installable in Codex and Gemini CLI, that picks the steps of a delivery by the size of the request. A small change goes straight from the request to a pull request (PR); only a large one gets questions, a plan, worktrees and a full review.
 
 ## What it does
 
@@ -26,7 +26,7 @@ claude plugin install zero-friction@zero-friction --scope project
 
 `--scope local` keeps it to this machine; setup then installs the companion plugins in the same scope.
 
-Then ask Claude to set the project up (the `setting-up-projects` skill); it also installs context-mode, a companion plugin. Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in `.claude/settings.json`. For a private repo, background updates need git credentials that work without a prompt: `gh auth login` then `gh auth setup-git`, or an SSH key loaded in ssh-agent. `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1` keeps the last checkout when the update check fails ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace), read 2026-12-23).
+Then ask Claude to set the project up (the `setting-up-projects` skill); it also installs context-mode, a companion plugin. Until then the plugin only injects its base rules. Setup turns on auto-update with `scripts/setup/enable-autoupdate.mjs`, which writes `"autoUpdate": true` on the marketplace in the committed `.claude/settings.json`, so it reaches every teammate; the setup briefing names it, and `addons.plugins.skip` leaves it out. A private fork needs git credentials that work without a prompt for background updates: `gh auth login` then `gh auth setup-git`, or an SSH key loaded in ssh-agent. `CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1` keeps the last checkout when the update check fails ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace), read 2026-12-23).
 
 In Claude Code on the web (Anthropic-hosted cloud sessions), the marketplaces a repository declares are not added: add this marketplace at claude.ai/customize/plugins, or no hook of the plugin runs there.
 
@@ -69,7 +69,16 @@ Where things end up:
 
 ## Failure reports (opt-in)
 
-Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. A project's committed config can only turn it off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) with paths, names, links, quoted values, keys, numbers and every word the plugin's own code does not use removed as they are recorded, and at most once a day sends a summary per failure as an issue to this repository: through your signed-in `gh` (the issue is under your GitHub account), or through a relay with its own token once one is set (`telemetry.endpoint`). Nothing shows in the chat. It sends no usage or install counts. `scripts/telemetry/telemetry.mjs status` says whether it is on and how it would send, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` turns it off for one process. The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
+Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. The `telemetry` keys are read only from your user file in its default place (not from a folder a project's settings point to), and a project's committed config can only turn them off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) with paths, names, links, quoted values, keys, numbers, mentions and every word that is not in the plugin's own message strings removed as they are recorded, and at most once a day sends a summary per failure as a public issue to this repository: through your signed-in `gh` on github.com (the issue is under your GitHub account; a send under another account than the first one waits for `telemetry.mjs accept-login`), or through a relay once one is set (`telemetry.endpoint`, https only). It sends no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. The first session after reports turn on, or after where they go changes, shows one message saying where they go and how to turn them off. `scripts/telemetry/telemetry.mjs status` says whether it is on, where it would send and as whom, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) and `DO_NOT_TRACK=1` turn it off. What is sent, where and how to have it removed: [PRIVACY.md](PRIVACY.md). The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
+
+## What it runs and reaches
+
+The plugin's own code is all in this repository as readable source; it downloads no code of its own to run.
+
+- **Hooks** (`hooks/hooks.json`): base rules injected at session start and into this plugin's subagents in a set-up project; a write guard (read-only reviewer and researcher, worktree boundaries, shell edits the lint would miss); per-file format and lint after an edit and the affected checks at the end of a turn, both with the commands in the project's `.zero-friction/config.json`; report format for this plugin's agents; worktree creation and removal in `worktree.dir`; the opt-in failure report above. In a set-up project with RTK turned on, single read-only commands (such as `git status` or `ls`) are rewritten to `rtk <command>` to shorten their output; commands that write are never rewritten.
+- **Network**, only when you use the feature: your git host (GitHub, GitLab, Bitbucket) and tracker (Jira, through its MCP server, a CLI or REST with the token you set in `/plugin configure`), the model APIs an eval run you start calls, and the opt-in failure report. Declared in `network.hosts` in `plugin.json`.
+- **Installs**, only after the setup briefing's yes, each with its exact command shown there: companion plugins (context-mode), and the add-ons you pick (codegraph, RTK, ffmpeg, MCP servers the stack packs name). Some add-ons have only a vendor install script piped to a shell, or use winget, which accepts package agreements; the briefing says so on that line. In Claude Code on the web, add-ons install at session start only when you opt in with `ZF_CLOUD_ADDONS` in that environment or in your user file, never from a project's committed list alone.
+- **Files outside the project**: the plugin's own data folder, your user config file, and, for worktrees, Claude Code's plugin records and folder trust for a new worktree of your own branch or the base branch (never for one started from someone else's commits, which also skips `worktree.install`).
 
 ## Troubleshooting
 
@@ -84,6 +93,7 @@ Grouped by context. The first five folders are where Claude Code looks for plugi
 
 ```text
 .claude-plugin/      plugin.json and marketplace.json (Codex reads the marketplace too)
+PRIVACY.md           what the opt-in failure report sends, where, and how to have it removed
 .codex-plugin/       plugin.json for Codex
 .claude/CLAUDE.md    rules for sessions that work on this repository
 agents/              implementer, reviewer, researcher
@@ -119,11 +129,11 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   commits/           the commit convention and changelog source in use (commit-convention/: detect, settings, resolve,
                      check, build, suggest); commit (one commit per branch when the project lands that way) and a local
                      commit-msg hook; templates/changelog-renderer.cjs
-  checks/            9 scripts: affected, full-check, on-base, gates, known-failures, new-units, reinvented, component-home,
-                     changed-lines; full-check/ holds its units (the uncommitted tree, nx affected and cache summary,
+  checks/            13 scripts: affected, angular-typecheck, cache-flags, changed-lines, component-home, fix-size, full-check,
+                     gates, known-failures, new-units, on-base, reinvented, unstable; affected/ and full-check/ hold their units (the uncommitted tree, nx affected and cache summary,
                      items skipped after a failed build)
   evals/             EDD runners for a project's skills and MCP servers
-  telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge); telemetry/ holds its units
+  telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge, accept-login); telemetry/ holds its units
                      (consent, sanitize, record, classify, store, report, payload, github, send)
   lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers,
                      platform.mjs for WSL, unchecked.mjs for the paths no check reads); config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
@@ -133,6 +143,7 @@ dev/
   adr/               the plugin's own decision records (frontmatter fields, 0001; failure reports, 0002), in Portuguese
   telemetry-relay/   the Cloudflare Worker that opens failure-report issues for people without gh (not deployed)
   PRINCIPLES.md      the rule every change to the plugin is held against, in Portuguese
+  skill-history/     the dated history of each skill (moved out of the skills so it is not loaded with them)
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md (README.md explains them)
   agents/            real Codex and Gemini CLI runs against local model servers (real-run.mjs)

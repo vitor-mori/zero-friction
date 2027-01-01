@@ -17,11 +17,11 @@
   "deliveriesOnMerge": "before-pr",
   "staleDeliveryDays": 3,
   "commands": {
-    "formatFile": { "**/*.{ts,js,mjs,scss,css,html,json,md}": "npx prettier --write {file}" },
-    "lintFile": { "**/*.{ts,js,mjs}": "npx eslint {file}" },
-    "affectedChecks": ["npx tsc --noEmit -p tsconfig.json"],
-    "affectedTests": "npx vitest related --run {files}",
-    "fullCheck": [{ "name": "test", "run": "npm test" }],
+    "formatFile": {},
+    "lintFile": {},
+    "affectedChecks": [],
+    "affectedTests": "",
+    "fullCheck": [],
     "changedLines": []
   },
   "maxGateAttempts": 3,
@@ -43,7 +43,7 @@
     "orgScopes": [],
     "requestSkill": ""
   },
-  "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "", "push": "" },
+  "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "", "push": "", "stopSuperseded": true },
   "tracker": { "kind": "none", "connection": "", "issuePattern": "" },
   "commits": {
     "convention": "auto",
@@ -113,13 +113,13 @@
   "files": { "unitFolders": true, "unitTests": true, "exclude": [], "maxLines": {} },
   "addons": {
     "rtk": { "enabled": false, "mode": "auto" },
-    "codegraph": { "enabled": true, "promptHook": false, "telemetry": false },
+    "codegraph": { "promptHook": false, "telemetry": false },
     "ffmpeg": { "enabled": "auto" },
     "mcp": { "enabled": true },
     "plugins": { "enabled": true, "skip": [] },
     "cloud": { "install": [] }
   },
-  "evals": { "pluginsOff": ["context-mode@context-mode", "caveman@caveman", "ponytail@ponytail", "mattpocock-skills@claude-plugins-official"], "coreRules": true },
+  "evals": { "pluginsOff": ["context-mode@context-mode"], "coreRules": true },
   "editor": { "command": "" },
   "browser": { "command": "" },
   "docsKeptAsReference": []

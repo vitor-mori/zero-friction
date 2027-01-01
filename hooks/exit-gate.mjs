@@ -31,72 +31,81 @@ import { askedCheck } from './exit-gate/notes/asked-recorded.mjs';
 import { sameFailureReset } from './exit-gate/same-failure.mjs';
 import { isUnchecked } from '../scripts/lib/unchecked.mjs';
 
-const input = readInput();
-const cwd = input.cwd || process.cwd();
-if ([...READ_ONLY_AGENTS, ...READ_ONLY_BUILTIN].includes(agentName(input))) process.exit(0);
-// Claude Code 2.1.354 and later: a stop hook can no longer hold back a subagent's StructuredOutput call, which is how
-// every run-delivery agent returns its report. So for the implementer the same gate also runs as a PreToolUse hook on
-// that call, and answers with a denial instead of a block. Other agents and tools pass.
-const beforeReport = input.hook_event_name === 'PreToolUse';
-if (beforeReport && (input.tool_name !== 'StructuredOutput' || agentName(input) !== 'implementer')) process.exit(0);
-const stop = (reason) => (beforeReport ? deny(reason) : block(reason));
-// Every note of one stop is collected and the stop is held once with all of them: a session once stopped five times in
-// a row, one note each, each stop a full hook run. Each note keeps its own once-per-session bookkeeping.
-const notes = collector();
-// The main session stopping while a run-delivery workflow is still running: the workflow's agents work in their own
-// worktrees and its check and review are still to come, so the stop is let through with a note instead of a block.
-if (!input.agent_id && !beforeReport && runningDelivery(input.background_tasks)) {
-  if (bumpCounter('delivery-running', input.session_id || 'nosession') === 1) out({ systemMessage: 'zero-friction: a run-delivery workflow is still running; the exit checks run on the session\'s next stop after it returns.' });
+// Any error of the gate itself (a broken record, an unreadable file) ends the hook with one line on stderr and lets
+// the stop through: a broken gate must never hold a session.
+try { main(); } catch (e) {
+  process.stderr.write(`zero-friction exit gate: skipped after an internal error: ${String(e?.message || e).split('\n')[0]}\n`);
   process.exit(0);
 }
 
-// An invalid config is reported by SessionStart and config.mjs validate; this hook stays out of the way.
-let loaded;
-try { loaded = loadConfig(cwd); } catch { process.exit(0); }
-const { root, configured, config } = loaded;
-if (!configured) process.exit(0);
-// Counted from where this session started when that is later than the branch's own start, so a branch with no
-// recorded start (an issue branch made by hand) does not bring in everything since the default branch.
-const agentId = input.agent_id || null;
-const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
-const gateBase = sessionBase(root, input.session_id, ownBase(root, config));
-const changed = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBase);
-const files = gateFiles({ input, root, changed, beforeReport, config });
-// The PreToolUse run before an implementer's report passed on this very tree: its stop does not run the checks again.
-if (agentId && !beforeReport && readState('report-gate-passed', key, '') === treeHash(root)) process.exit(0);
-const ctx = { input, cwd, root, config, agentId, key, gateBase, changed, files, stop: notes.add, context: notes.context };
+function main() {
+  const input = readInput();
+  const cwd = input.cwd || process.cwd();
+  if (READ_ONLY_AGENTS.includes(agentName(input)) || READ_ONLY_BUILTIN.includes(input.agent_type)) process.exit(0);
+  // Claude Code 2.1.354 and later: a stop hook can no longer hold back a subagent's StructuredOutput call, which is how
+  // every run-delivery agent returns its report. So for the implementer the same gate also runs as a PreToolUse hook on
+  // that call, and answers with a denial instead of a block. Other agents and tools pass.
+  const beforeReport = input.hook_event_name === 'PreToolUse';
+  if (beforeReport && (input.tool_name !== 'StructuredOutput' || agentName(input) !== 'implementer')) process.exit(0);
+  const stop = (reason) => (beforeReport ? deny(reason) : block(reason));
+  // Every note of one stop is collected and the stop is held once with all of them: a session once stopped five times in
+  // a row, one note each, each stop a full hook run. Each note keeps its own once-per-session bookkeeping.
+  const notes = collector();
+  // The main session stopping while a run-delivery workflow is still running: the workflow's agents work in their own
+  // worktrees and its check and review are still to come, so the stop is let through with a note instead of a block.
+  if (!input.agent_id && !beforeReport && runningDelivery(input.background_tasks)) {
+    if (bumpCounter('delivery-running', input.session_id || 'nosession') === 1) out({ systemMessage: 'zero-friction: a run-delivery workflow is still running; the exit checks run on the session\'s next stop after it returns.' });
+    process.exit(0);
+  }
 
-// The stop goes through. Before an implementer's report, the tree that passed is kept, so its stop does not run the
-// checks a second time.
-// With notes, the stop is held once with all of them (and, for the session, the line about a newer plugin version).
-function passed() {
-  const version = !agentId && !beforeReport ? versionLine(ctx) : '';
-  const text = notes.text(version);
-  if (text) stop(text);
-  if (version) out({ systemMessage: `zero-friction: ${version}` });
-  if (beforeReport && agentId) writeState('report-gate-passed', key, treeHash(root));
-  process.exit(0);
+  // An invalid config is reported by SessionStart and config.mjs validate; this hook stays out of the way.
+  let loaded;
+  try { loaded = loadConfig(cwd); } catch { process.exit(0); }
+  const { root, configured, config } = loaded;
+  if (!configured) process.exit(0);
+  // Counted from where this session started when that is later than the branch's own start, so a branch with no
+  // recorded start (an issue branch made by hand) does not bring in everything since the default branch.
+  const agentId = input.agent_id || null;
+  const key = `${input.session_id || 'nosession'}-${input.agent_id || 'main'}`;
+  const gateBase = sessionBase(root, input.session_id, ownBase(root, config));
+  const changed = changedFiles(root, config.gitHost?.baseBranch || 'main', gateBase);
+  const files = gateFiles({ input, root, changed, beforeReport, config });
+  // The PreToolUse run before an implementer's report passed on this very tree: its stop does not run the checks again.
+  if (agentId && !beforeReport && readState('report-gate-passed', key, '') === treeHash(root)) process.exit(0);
+  const ctx = { input, cwd, root, config, agentId, key, gateBase, changed, files, stop: notes.add, context: notes.context };
+
+  // The stop goes through. Before an implementer's report, the tree that passed is kept, so its stop does not run the
+  // checks a second time.
+  // With notes, the stop is held once with all of them (and, for the session, the line about a newer plugin version).
+  function passed() {
+    const version = !agentId && !beforeReport ? versionLine(ctx) : '';
+    const text = notes.text(version);
+    if (text) stop(text);
+    if (version) out({ systemMessage: `zero-friction: ${version}` });
+    if (beforeReport && agentId) writeState('report-gate-passed', key, treeHash(root));
+    process.exit(0);
+  }
+
+  // Only Markdown or paths no check reads changed (a spec, a plan, a usage skill, agent settings): no build or test check.
+  // The records the change owes and the open delivery's readiness still apply, unless only agent tooling and plugin
+  // state changed (lib/unchecked.mjs), which owe neither.
+  if (!files.length) { askedCheck(ctx); commitCheck(ctx); if (changed.some((f) => !isUnchecked(config, f))) { recordsCheck(ctx); readyCheck(ctx); } fullCheckNote(ctx); finishedCheck(ctx); passed(); }
+
+  // The checks passed on these very files at an earlier stop of this session or agent: the same read, so not run again.
+  const signature = gateSignature(root, config, files, gateBase, { changed });
+  // A pass with accepted known failures is kept too, tied to the records and their earliest end, so a stop that changed
+  // nothing does not run the whole check again; a record that ends or changes runs it again.
+  const same = samePass(root, readState('gate-passed', key, ''), signature);
+  const run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : runAffected(ctx);
+  if (!run.failures.length && !run.skipped.length && !same) { writeState('gate-passed', key, passMark(root, signature, run.accepted)); try { recordAffectedPass(root, files); } catch {} }
+  if (!run.failures.length) {
+    resetCounter('gate', key);
+    sameFailureReset(ctx);
+    // The order of the one message: a question the records already answer, what failed or did not run, then the records, the repeated code, the new units and
+    // the delivery's readiness, then the rest.
+    askedCheck(ctx); knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); startNote(ctx); commitCheck(ctx); gatesCheck(ctx);
+    recordsCheck(ctx); reuseCheck(ctx); unitsCheck(ctx); reinventedCheck(ctx); newComponentCheck(ctx); readyCheck(ctx); fullCheckNote(ctx); finishedCheck(ctx);
+    passed();
+  }
+  failedStop({ ...ctx, stop }, run);
 }
-
-// Only Markdown or paths no check reads changed (a spec, a plan, a usage skill, agent settings): no build or test check.
-// The records the change owes and the open delivery's readiness still apply, unless only agent tooling and plugin
-// state changed (lib/unchecked.mjs), which owe neither.
-if (!files.length) { askedCheck(ctx); commitCheck(ctx); if (changed.some((f) => !isUnchecked(config, f))) { recordsCheck(ctx); readyCheck(ctx); } fullCheckNote(ctx); finishedCheck(ctx); passed(); }
-
-// The checks passed on these very files at an earlier stop of this session or agent: the same read, so not run again.
-const signature = gateSignature(root, config, files, gateBase, { changed });
-// A pass with accepted known failures is kept too, tied to the records and their earliest end, so a stop that changed
-// nothing does not run the whole check again; a record that ends or changes runs it again.
-const same = samePass(root, readState('gate-passed', key, ''), signature);
-const run = same ? { failures: [], accepted: [], lapsed: [], skipped: [] } : runAffected(ctx);
-if (!run.failures.length && !run.skipped.length && !same) { writeState('gate-passed', key, passMark(root, signature, run.accepted)); try { recordAffectedPass(root, files); } catch {} }
-if (!run.failures.length) {
-  resetCounter('gate', key);
-  sameFailureReset(ctx);
-  // The order of the one message: a question the records already answer, what failed or did not run, then the records, the repeated code, the new units and
-  // the delivery's readiness, then the rest.
-  askedCheck(ctx); knownNote(ctx, run.accepted); skippedNote(ctx, run.skipped); startNote(ctx); commitCheck(ctx); gatesCheck(ctx);
-  recordsCheck(ctx); reuseCheck(ctx); unitsCheck(ctx); reinventedCheck(ctx); newComponentCheck(ctx); readyCheck(ctx); fullCheckNote(ctx); finishedCheck(ctx);
-  passed();
-}
-failedStop({ ...ctx, stop }, run);

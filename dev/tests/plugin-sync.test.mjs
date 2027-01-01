@@ -14,8 +14,8 @@ const ID = 'zero-friction@zero-friction';
 // nothing newer).
 function setup({ main = '0.47.0', wt = '0.44.0' } = {}) {
   const root = repo();
-  const w = path.join(tmp('zf-wts-'), 'DEV-1006');
-  git(root, 'worktree', 'add', '-q', w, '-b', 'DEV-1006');
+  const w = path.join(tmp('zf-wts-'), 'ACME-100');
+  git(root, 'worktree', 'add', '-q', w, '-b', 'ACME-100');
   const conf = tmp('zf-conf-');
   const cache = path.join(conf, 'plugins', 'cache', 'zero-friction', 'zero-friction');
   const copy = (v) => { const p = path.join(cache, v); fs.mkdirSync(p, { recursive: true }); return p; };
@@ -45,7 +45,7 @@ test('plugin-sync: the plugin folder follows CLAUDE_CONFIG_DIR, as Claude Code w
 test('plugin-sync: the plan names the worktree left behind and leaves other repositories and plugins alone', () => {
   const s = setup();
   const plan = planSync(JSON.parse(fs.readFileSync(s.file, 'utf8')), { name: 'zero-friction', main: s.root, wts: [s.w], dirs: [path.dirname(s.w)] });
-  assert.deepEqual(plan.rows.map((r) => [r.checkout, r.version, r.action, r.to]), [['main', '0.47.0', 'ok', ''], ['DEV-1006', '0.44.0', 'point', '0.47.0']]);
+  assert.deepEqual(plan.rows.map((r) => [r.checkout, r.version, r.action, r.to]), [['main', '0.47.0', 'ok', ''], ['ACME-100', '0.44.0', 'point', '0.47.0']]);
   assert.equal(plan.targets[ID].version, '0.47.0');
   // A record whose copy is gone is never the target, and it is pointed at a copy that is on disk.
   const behind = planSync({ plugins: { [ID]: [{ scope: 'local', projectPath: s.root, installPath: path.join(s.cache, '0.47.0'), version: '0.47.0' }, { scope: 'local', projectPath: s.w, installPath: '/nowhere', version: '9.0.0' }] } }, { name: 'zero-friction', main: s.root, wts: [s.w] });
@@ -56,7 +56,7 @@ test('plugin-sync: dry run lists, --apply points the worktree at the newest copy
   const s = setup();
   const dry = run('setup/plugin-sync.mjs', { cwd: s.w, env: s.env });
   assert.equal(dry.code, 1, dry.stderr);
-  assert.match(dry.stdout, /DEV-1006  0\.44\.0  -> 0\.47\.0 \(record pointed at the newest copy\)/);
+  assert.match(dry.stdout, /ACME-100  0\.44\.0  -> 0\.47\.0 \(record pointed at the newest copy\)/);
   assert.match(dry.stdout, /--apply/);
   assert.equal(s.read()[ID].find((r) => r.projectPath === s.w).version, '0.44.0', 'the dry run changes nothing');
   const r = run('setup/plugin-sync.mjs', { args: ['--apply', '--json'], cwd: s.w, env: s.env });

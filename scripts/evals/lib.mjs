@@ -156,7 +156,7 @@ export function formatComparison(cmp) {
 // --settings, so nothing is written to the project) and whether the base rules are injected (ZF_CORE_RULES=off when
 // not). context-mode, caveman, ponytail and mattpocock's skills change answers and tool output; left on, a round
 // measures them as much as the skill. `on` names plugins to keep for one run (--plugins-on).
-export const PLUGINS_OFF = ['context-mode@context-mode', 'caveman@caveman', 'ponytail@ponytail', 'mattpocock-skills@claude-plugins-official'];
+export const PLUGINS_OFF = ['context-mode@context-mode'];
 export function runSetup(config = {}, { on = [], coreRules } = {}) {
   const off = (Array.isArray(config.evals?.pluginsOff) ? config.evals.pluginsOff : PLUGINS_OFF).filter((id) => !on.includes(id));
   const core = coreRules ?? config.evals?.coreRules ?? true;

@@ -10,7 +10,7 @@ import { workingTree, treeError, unstaged } from '../../scripts/checks/full-chec
 import { namesOf } from '../../scripts/delivery/records/decision-record.mjs';
 import { validateMocks, mockAnswer, normalizeScript } from '../../scripts/lib/video-script.mjs';
 
-// Failures seen in two particles sessions on plugin 0.49.0 (PR #90, DEV-1006, 2026-12-30).
+// Failures seen in two acme-design sessions on plugin 0.49.0 (PR #90, ACME-100, 2026-12-30).
 
 test('--help never runs a script: it prints the usage at the top of the file (push.mjs --help once pushed)', () => {
   const root = repo({ gitHost: { kind: 'bitbucket' } });
@@ -31,8 +31,8 @@ test('--help never runs a script: it prints the usage at the top of the file (pu
 test('write guard: a worktree session writes in the system temp folder (its scratchpad), not in another checkout', () => {
   const guard = (input) => { const r = run('hooks/write-guard.mjs', { input }); return r.json?.hookSpecificOutput?.permissionDecision || 'allow'; };
   const root = repo();
-  const wt = path.join(root, '.claude/worktrees/DEV-1006');
-  git(root, 'worktree', 'add', '-q', '-b', 'DEV-1006', wt);
+  const wt = path.join(root, '.claude/worktrees/ACME-100');
+  git(root, 'worktree', 'add', '-q', '-b', 'ACME-100', wt);
   const scratch = path.join(tmp('claude-1000-'), 'scratchpad', 'msg.txt');
   assert.equal(guard({ cwd: wt, tool_name: 'Edit', tool_input: { file_path: scratch } }), 'allow', 'a commit message draft in the scratchpad');
   assert.equal(guard({ cwd: wt, tool_name: 'Edit', tool_input: { file_path: path.join(root, 'src/a.ts') } }), 'deny', 'the main checkout still stays out');
@@ -49,7 +49,7 @@ test('records: the spec History rows the branch added count, even when the deliv
   const base = git(root, 'rev-parse', 'HEAD');
   const { config } = (await import('../../scripts/lib/config.mjs')).loadConfig(root);
   write(root, 'libs/ui/select/select.js', 'export const select = 2;\n');
-  fs.appendFileSync(path.join(root, 'docs/specs/components/select/spec.md'), '| 2026-12-30 | Select takes free text | The autocomplete left | DEV-1006 |\n');
+  fs.appendFileSync(path.join(root, 'docs/specs/components/select/spec.md'), '| 2026-12-30 | Select takes free text | The autocomplete left | ACME-100 |\n');
   const only = new Set(['libs/ui/select/select.js']);
   const spec = records(root, config, { base, only }).items.find((i) => i.kind === 'spec');
   assert.equal(spec.status, 'present', spec.why);

@@ -23,7 +23,7 @@ test('renderer: change lines become entries, breaking type marks them, plain com
   const { mod, dir } = loadTemplate();
   try {
     const changes = [
-      { type: 'feat', scope: 'particles', description: 'outline border', body: '- [improve] select uses the shared border\n- [breaking] kind is now variant\nnot a line', affectedProjects: ['ui'] },
+      { type: 'feat', scope: 'acme-design', description: 'outline border', body: '- [improve] select uses the shared border\n- [breaking] kind is now variant\nnot a line', affectedProjects: ['ui'] },
       { type: 'fix', scope: 'ui', description: 'plain', body: '', affectedProjects: ['ui'] },
     ];
     const out = mod.expandChanges(changes, { changeLines: '- [{type}] {text}', breakingType: 'breaking' });

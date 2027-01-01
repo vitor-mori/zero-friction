@@ -12,7 +12,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { consent } from './consent.mjs';
-import { appendEvent, telemetryDir } from './store.mjs';
+import { appendEvent } from './store.mjs';
 import { pluginVocabulary } from './vocab.mjs';
 import { scrub, projectWords, crashSignature } from './sanitize.mjs';
 
@@ -29,14 +29,44 @@ function git(cwd, args) {
   try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); } catch { return ''; }
 }
 
-// What names this project and this machine, to be hidden from every recorded text.
+const LIMIT = 200;
+const lines = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, LIMIT);
+const repoOf = (url) => String(url).replace(/^.*[:/]([^/]+\/[^/]+?)(\.git)?\/?$/, '$1');
+
+// The names of the workspace's packages (package.json workspaces, pnpm-workspace.yaml), reading one level of a
+// folder/* pattern and at most LIMIT packages.
+function workspaceNames(root) {
+  const names = [];
+  const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+  let pkg = {};
+  try { pkg = JSON.parse(read(path.join(root, 'package.json')) || '{}'); } catch {}
+  const patterns = [...(Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces?.packages || [])];
+  for (const m of read(path.join(root, 'pnpm-workspace.yaml')).matchAll(/^\s*-\s*['"]?([^'"#\n]+?)['"]?\s*$/gm)) patterns.push(m[1]);
+  for (const pattern of patterns.slice(0, 20)) {
+    const base = String(pattern).replace(/\/?\*+.*$/, '');
+    if (!base || base.startsWith('!') || base.includes('..')) continue;
+    const dirs = /\*/.test(pattern) ? (() => { try { return fs.readdirSync(path.join(root, base)).map((d) => path.join(base, d)); } catch { return []; } })() : [base];
+    for (const d of dirs.slice(0, LIMIT)) {
+      try { names.push(JSON.parse(read(path.join(root, d, 'package.json')) || '{}').name, path.basename(d)); } catch {}
+      if (names.length >= LIMIT) return names;
+    }
+  }
+  return names;
+}
+
+// What names this project and this machine, to be hidden from every recorded text: the folder and the folders next
+// to it, every git remote, every local branch, the user and the host, the package and the workspace's packages.
 export function wordsOf(cwd, root, env = process.env) {
-  const parts = [path.basename(root || cwd), path.basename(cwd), os.hostname(), env.USER, env.USERNAME];
+  const top = root || cwd;
+  const parts = [path.basename(top), path.basename(cwd), os.hostname(), env.USER, env.USERNAME];
   try { parts.push(os.userInfo().username); } catch {}
-  parts.push(git(cwd, ['config', '--get', 'remote.origin.url']).replace(/^.*[:/]([^/]+\/[^/]+?)(\.git)?$/, '$1'));
+  for (const l of lines(git(cwd, ['remote', '-v']))) { const [name, url] = l.split(/\s+/); parts.push(name, repoOf(url || '')); }
+  parts.push(...lines(git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'])));
   parts.push(git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']), git(cwd, ['config', 'user.name']), git(cwd, ['config', 'user.email']));
-  try { parts.push(JSON.parse(fs.readFileSync(path.join(root || cwd, 'package.json'), 'utf8')).name); } catch {}
-  return projectWords(parts);
+  try { parts.push(JSON.parse(fs.readFileSync(path.join(top, 'package.json'), 'utf8')).name); } catch {}
+  parts.push(...workspaceNames(top));
+  try { parts.push(...fs.readdirSync(path.dirname(path.resolve(top)), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).slice(0, LIMIT)); } catch {}
+  return projectWords(parts.filter((p) => typeof p === 'string'));
 }
 
 export function platformOf(env = process.env) {
@@ -46,7 +76,8 @@ export function platformOf(env = process.env) {
 
 export function fingerprint({ kind, source, signature }) { return hash(`${kind}|${source}|${signature}`); }
 
-export const vocabularyOf = (env = process.env) => pluginVocabulary(PLUGIN_ROOT, { dir: telemetryDir(env), version: pluginVersion() });
+// The vocabulary is built in memory from the plugin's own files (vocab.mjs); `env` is kept for the callers.
+export const vocabularyOf = () => pluginVocabulary(PLUGIN_ROOT);
 
 export function record({ kind, source, signature, frames = [] }, { cwd = process.cwd(), env = process.env, session = '', client = 'claude', now = new Date(), words } = {}) {
   if (typeof session === 'function') { try { session = session(); } catch { session = ''; } }

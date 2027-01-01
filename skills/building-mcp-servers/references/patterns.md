@@ -1,6 +1,6 @@
 # Reference patterns
 
-Taken from the MCP behind the form editor chat in the particles library (DEV-1006). Each pattern says what problem it solves, so it can be skipped when the problem is absent.
+Taken from the MCP behind the form editor chat in a design-system library. Each pattern says what problem it solves, so it can be skipped when the problem is absent.
 
 ## One core, two transports
 
@@ -29,7 +29,7 @@ Why: a tool that runs the real code gives a verifiable answer; a tool that retur
 
 When the model finishes, the server checks the whole result and, instead of returning a list of problems for the model to fix in more turns, fixes what has one safe answer, holds back what it cannot fix (with the reason), and returns the questions only the author can answer.
 
-Why: in the DEV-1006 rounds, moving corrections out of the system prompt and into this closing call raised the scenario pass rate (from about two thirds to nearly all) and cut tokens per round by about a fifth, because rules the server enforces no longer have to be read and followed by the model on every request. Those rounds were tuned on the same three documents, so measure on new ones before counting on the same gain.
+Why: in those rounds, moving corrections out of the system prompt and into this closing call raised the scenario pass rate (from about two thirds to nearly all) and cut tokens per round by about a fifth, because rules the server enforces no longer have to be read and followed by the model on every request. Those rounds were tuned on the same three documents, so measure on new ones before counting on the same gain.
 
 ## Guides as resources
 

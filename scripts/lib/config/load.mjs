@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { findProjectRoot } from './root.mjs';
 import { deepMerge, defaultConfig, DEFAULT_CONFIG_FILE, userLayer, userConfigFile, projectConfigFile, readJson } from './layers.mjs';
 import { normalizeConfig } from './normalize.mjs';
+import { legacyCommandDefaults } from '../../config/js-defaults.mjs';
 
 // Returns { root, configured, config, layers }. `configured` is false when the project has no config file; the
 // user's values still apply then. `layers` holds each layer's file and raw values, for `config.mjs get --origin`.
@@ -13,7 +14,7 @@ export function loadConfig(start = process.cwd(), { userFile } = {}) {
 }
 
 // The project file as a git ref has it (`git show <ref>:.zero-friction/config.json`), over the defaults and the user
-// file as usual. For a checkout that was never set up (master) whose worktrees start from a branch that was (DEV-1006).
+// file as usual. For a checkout that was never set up (master) whose worktrees start from a branch that was (ACME-100).
 // Null when the ref has no such file. `fromRef` in the result names the ref.
 export function loadConfigFromRef(root, ref, { userFile } = {}) {
   let text;
@@ -48,6 +49,9 @@ function composeConfig(root, file, own, userFile) {
   const config = deepMerge(base, ownTelemetry);
   // Command maps are replaced, not merged, so a project can drop a template command.
   if (own.commands) for (const k of Object.keys(own.commands)) config.commands[k] = own.commands[k];
+  // Older JavaScript project files left out the command keys equal to the old template (Prettier, ESLint, tsc,
+  // Vitest, npm test); the template is now empty, so those keys come from templates/commands-js.json there.
+  Object.assign(config.commands, legacyCommandDefaults(root, own.commands));
   // The template's example projects and sources never apply to a project that set its own config.
   if (!own.projects) delete config.projects;
   if (!own.designSystem?.sources) delete config.designSystem.sources;

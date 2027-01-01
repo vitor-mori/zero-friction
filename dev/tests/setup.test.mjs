@@ -17,6 +17,18 @@ test('enable-autoupdate keeps an existing marketplace source and other settings'
   assert.deepEqual(s.hooks, { Stop: [] });
 });
 
+test('enable-autoupdate leaves out the companions the project skips', () => {
+  const s = enableAutoUpdate({}, { source: { source: 'github', repo: 'a/b' }, skip: ['context-mode@context-mode'] });
+  assert.equal(s.extraKnownMarketplaces['context-mode'], undefined);
+  assert.equal(s.enabledPlugins['context-mode@context-mode'], undefined);
+  const root = repo({ addons: { plugins: { enabled: false } } });
+  write(root, '.claude/settings.json', JSON.stringify({ extraKnownMarketplaces: { 'zero-friction': { source: { source: 'github', repo: 'acme/zf' } } } }));
+  assert.equal(run('setup/enable-autoupdate.mjs', { cwd: root }).code, 0);
+  const t = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+  assert.equal(t.extraKnownMarketplaces['context-mode'], undefined, 'addons.plugins.enabled false leaves every companion out');
+  assert.equal(t.extraKnownMarketplaces['zero-friction'].autoUpdate, true);
+});
+
 test('enable-autoupdate needs a source when the marketplace is not declared yet', () => {
   const root = repo();
   assert.equal(run('setup/enable-autoupdate.mjs', { cwd: root }).code, 1);
@@ -45,6 +57,15 @@ test('agents-block writes the block from the config paths, replaces it in place 
   assert.equal(run('setup/agents-block.mjs', { cwd: root }).code, 1);
 });
 
+test('agents-block writes nothing in a project that was never set up', () => {
+  const root = repo();
+  const r = run('setup/agents-block.mjs', { cwd: root });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /not set up/);
+  assert.ok(!fs.existsSync(path.join(root, 'AGENTS.md')) && !fs.existsSync(path.join(root, '.zero-friction/bin/zf.mjs')));
+  assert.equal(run('setup/agents-block.mjs', { cwd: root, args: ['--dry-run'] }).code, 0, 'a preview still works');
+});
+
 test('permission-conflicts names the deny and ask rules that match a command the flow runs', async () => {
   const { ruleMatches } = await import('../../scripts/setup/permission-conflicts.mjs');
   assert.equal(ruleMatches('Bash(node scripts/release/*)', 'node scripts/release/validate-changelog.mjs'), true);
@@ -56,4 +77,29 @@ test('permission-conflicts names the deny and ask rules that match a command the
   const r = run('setup/permission-conflicts.mjs', { args: ['--json'], cwd: root, env: { CLAUDE_CONFIG_DIR: tmp('zf-cc-') } });
   assert.equal(r.code, 1);
   assert.deepEqual(r.json.map((f) => [f.kind, f.rule, f.where]), [['deny', 'Bash(node scripts/release/*)', 'commands.affectedChecks[0]']]);
+});
+
+test('workspace-projects reads Cargo workspaces and go.work; Nx runs only from the workspace\'s own install', async () => {
+  const { readCargo, readGoWork } = await import('../../scripts/setup/workspace-projects.mjs');
+  const { nxCommand } = await import('../../scripts/setup/nx-projects.mjs');
+  const root = tmp();
+  write(root, 'Cargo.toml', '[workspace]\nmembers = ["crates/*", "tools/cli"]\nexclude = ["crates/old"]\n\n[workspace.dependencies]\nserde = "1"\n');
+  write(root, 'crates/core/Cargo.toml', '[package]\nname = "shop-core"\n');
+  write(root, 'crates/core/src/lib.rs', '');
+  write(root, 'crates/old/Cargo.toml', '[package]\nname = "old"\n');
+  write(root, 'tools/cli/Cargo.toml', '[package]\nname = "shop"\n');
+  write(root, 'tools/cli/src/main.rs', '');
+  assert.deepEqual(readCargo(root).map((p) => `${p.name}:${p.path}:${p.type}`), ['shop-core:crates/core:library', 'shop:tools/cli:app']);
+  write(root, 'go.work', 'go 1.26\n\nuse (\n\t./services/api\n\t./libs/auth // shared\n)\nuse .\n');
+  write(root, 'go.mod', 'module example.com/root\n');
+  write(root, 'services/api/go.mod', 'module example.com/shop/api\n');
+  write(root, 'libs/auth/go.mod', 'module example.com/shop/auth\n');
+  assert.deepEqual(readGoWork(root).map((p) => `${p.name}:${p.path}:${p.type}`), ['api:services/api:app', 'auth:libs/auth:library', 'root:.:app']);
+  assert.equal(nxCommand(root), 'npx --no-install nx', 'never a download of Nx');
+  write(root, 'nx.json', '{}');
+  const r = run('setup/workspace-projects.mjs', { cwd: root });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /install the dependencies first/);
+  write(root, 'node_modules/.bin/nx', '');
+  assert.match(nxCommand(root), /node_modules\/\.bin\/nx"$/);
 });

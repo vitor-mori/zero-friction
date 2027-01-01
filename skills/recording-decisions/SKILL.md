@@ -1,11 +1,13 @@
 ---
 name: recording-decisions
-description: Records a decision that changes how several subjects are built (an architecture decision record, ADR) in paths.decisions (default docs/adr/NNNN-[title].md) and links the affected specs. Use for cross-subject choices such as swapping ESLint for oxlint, signals instead of RxJS, or a token naming pattern, or when the person asks for an ADR. Not for a decision about one subject (writing-specs), a visual rule shared by a few components (writing-specs, shared/[thing]/spec.md), or delivery tasks.
+description: Records a decision that changes how several subjects are built (an architecture decision record, ADR) in paths.decisions and links the affected specs. Use for cross-subject choices (ESLint to oxlint, signals over RxJS), an ADR, or to write down why. Not for one subject's decision (writing-specs).
 ---
 
 # Recording decisions
 
 An ADR (architecture decision record: a short file that says what was decided and why) earns its place only when the decision changes how several subjects are done. Everything else is cheaper and easier to find in the History of the subject's spec, which is where a reader of that subject looks.
+
+Not for a visual rule shared by a few components (writing-specs, a shared spec) or delivery tasks.
 
 ## Is it an ADR?
 
@@ -50,10 +52,10 @@ The flow, not the person, notices that a record is due:
 
 ## Pointing the specs to it
 
-Each affected spec (`<paths.specs>/<area>/<subject>/spec.md`) gets, through `writing-specs`, a line in its "Related" section linking the ADR, and a History row whose Change cell links it:
+Each affected spec (`<paths.specs>/<area>/<subject>/spec.md`) gets, through `writing-specs`, a line in its "Related" section linking the ADR, and a History row whose Change cell links it by its path in `paths.decisions` (default `docs/adr`):
 
 ```markdown
-| 2026-12-12 | lint moves to oxlint (decisions/0001-oxlint-instead-of-eslint.md) | faster lint, one tool for JS and TS | - |
+| 2026-12-12 | lint moves to oxlint (docs/adr/0001-oxlint-instead-of-eslint.md) | faster lint, one tool for JS and TS | - |
 ```
 
 A project-preference spec (for example `project/conventions/spec.md`) gets the rule itself in its Behavior section, so the current rule is readable without opening the ADR.
@@ -72,11 +74,10 @@ ADRs are not edited after they are accepted. Write a new ADR whose Context says 
 
 1. "We're moving from ESLint to oxlint." → `docs/adr/0001-oxlint-instead-of-eslint.md`, History rows in the specs of every subject whose tooling or rules change, config commands updated by the delivery. Acceptance: one ADR, each affected spec links it.
 2. "Make the select's radius 4 px." → No ADR; one History row in the select spec. Acceptance: nothing under the decisions folder changes.
-3. "Migrate the build of lib `hadrons` to the new library builder." in a workspace with three ng-packagr libraries and no ADR on it. → The first delivery writes `NNNN-libraries-build-with-nx-angular-library.md` (context: ng-packagr deprecated with Angular 22.3; decision: `@nx/angular:library` through Nx's converter; alternatives: `@angular/build:library` directly, staying on ng-packagr; consequences: one line per library, "requires Nx 24.2+"); the stack skill's "This project" links it; no installed version is copied into the stack skill or specs. Acceptance: the second library's delivery links the same ADR and writes none.
+3. "Migrate the build of lib `lattice` to the new library builder." in a workspace with three ng-packagr libraries and no ADR on it. → The first delivery writes `NNNN-libraries-build-with-nx-angular-library.md` (context: ng-packagr deprecated with Angular 22.3; decision: `@nx/angular:library` through Nx's converter; alternatives: `@angular/build:library` directly, staying on ng-packagr; consequences: one line per library, "requires Nx 24.2+"); the stack skill's "This project" links it; no installed version is copied into the stack skill or specs. Acceptance: the second library's delivery links the same ADR and writes none.
 4. "The outline border should apply to the select too." → Rule moves to `shared/form-field/spec.md`, both specs point to it. Acceptance: no ADR file.
 
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "ADR só para o que cruza assuntos" and "Documentação viva"; `scripts/docs/templates/decision.md`; [mattpocock/skills](https://github.com/mattpocock/skills) (ADR only when hard to reverse, surprising without context and the result of a real trade-off; a few sentences each); [MADR](https://adr.github.io/madr/) minimal template (context, decision, options).
-- Date: 2026-12-13.
 - Known limits: the cross-subject test is judgment; the reviewer's "Public API and docs" lens is where a wrongly placed ADR gets caught.

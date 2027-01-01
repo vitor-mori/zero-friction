@@ -1,4 +1,4 @@
-// Other checkouts of the same repository working on the same base. Two sessions that each start from DEV-1006 and
+// Other checkouts of the same repository working on the same base. Two sessions that each start from ACME-100 and
 // both edit nx.json, or the same tool's tsconfig, meet only when the second one integrates; listing what each
 // sibling changed, and which of those files this checkout changed too, lets the session say so before it edits.
 //
@@ -33,7 +33,7 @@ export function siblingWork(root, config = {}, { max = 8 } = {}) {
     const theirBase = baseOf(root, config, wt.branch);
     const related = theirBase === base || theirBase === branch || wt.branch === base;
     if (!related) continue;
-    // The checkout of the base itself (DEV-1006, whose own commit sits on master) counts only what it changed after
+    // The checkout of the base itself (ACME-100, whose own commit sits on master) counts only what it changed after
     // this checkout started from it: its whole branch since master is the base, not sibling work (it once showed as
     // "3740 files").
     const from = wt.branch === base && start ? start : ownBaseOf(root, config, wt.branch);

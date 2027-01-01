@@ -3,10 +3,12 @@
 // again, and opens or comments on the issue with its own token. Deploying it is the author's step (README.md here).
 //
 // Bindings: GITHUB_TOKEN (secret; a fine-grained token with Issues read and write on the plugin repository only),
-// SEEN (KV namespace, required: one report per group per day, the issue of each group, and a daily cap on new
-// issues and comments for the whole relay), REPO (optional, default vitor-mori/zero-friction), LIMITER (optional
-// Workers rate limit binding, keyed by client address). vocab.json (build.mjs) holds the plugin's files and words:
-// a report must name one of those files and keep only those words.
+// SEEN (KV namespace, required: one report per group per day, the issue of each group, a daily cap on new issues
+// and comments for the whole relay, and a daily cap of posts per client address, kept as a hash of the address),
+// REPO (optional, default vitor-mori/zero-friction), LIMITER (optional Workers rate limit binding for bursts, keyed
+// by client address). Without GITHUB_TOKEN or SEEN the relay answers 503 to everything. vocab.json (build.mjs) holds
+// the plugin's files and words: a report must name one of those files and keep only those words, and its signature
+// must be one the sender's scrub leaves as it is and looksClean accepts (no @, # before a digit, | or quote).
 import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
 import { deliver, REPO } from '../../scripts/telemetry/telemetry/github.mjs';
 
@@ -14,15 +16,18 @@ export const MAX_BODY = 32 * 1024;
 export const MAX_REPORTS = 5;
 // For the whole relay, per day: what a flood of made-up reports can cost at most.
 export const DAILY_CAP = { issue: 10, comment: 50 };
+// Per client address, per day: a machine sends at most once a day, so this leaves room for a few machines behind one
+// address and none for a flood from one.
+export const ADDRESS_DAILY_CAP = 20;
 // Approximate: see under() below.
 
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-async function fingerprint({ kind, source, signature }) {
-  const data = new TextEncoder().encode(`${kind}|${source}|${signature}`);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 12);
+async function sha(text, n = 12) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, n);
 }
+const fingerprint = ({ kind, source, signature }) => sha(`${kind}|${source}|${signature}`);
 
 export function githubApi(token, fetchImpl = fetch) {
   const call = async (method, path, { query, body } = {}) => {
@@ -45,10 +50,17 @@ async function bump(env, key) {
 export async function handle(request, env, { fetchImpl = fetch, today = new Date().toISOString().slice(0, 10), vocab } = {}) {
   if (request.method !== 'POST') return reply(405, { error: 'POST only' });
   if (!env.GITHUB_TOKEN || !env.SEEN || !vocab) return reply(503, { error: 'relay not configured' });
+  if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get('content-type') || '')) return reply(415, { error: 'content-type must be application/json' });
+  const address = request.headers.get('cf-connecting-ip');
+  if (!address) return reply(400, { error: 'no client address' });
   if (env.LIMITER) {
-    const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') || 'unknown' });
+    const { success } = await env.LIMITER.limit({ key: address });
     if (!success) return reply(429, { error: 'too many reports' });
   }
+  // Only a hash of the address is kept, for two days, to count its posts.
+  const addressKey = `addr:${await sha(`${env.REPO || REPO}|${address}`, 16)}:${today}`;
+  if (!await under(env, addressKey, ADDRESS_DAILY_CAP)) return reply(429, { error: 'daily limit for this address reached' });
+  await bump(env, addressKey);
   if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return reply(413, { error: 'too large' });
   const text = await request.text();
   if (text.length > MAX_BODY) return reply(413, { error: 'too large' });
@@ -61,16 +73,19 @@ export async function handle(request, env, { fetchImpl = fetch, today = new Date
   for (const r of body.reports) {
     const bad = checkReport(r, { vocab }) || (await fingerprint(r) !== r.fp ? 'fp' : null);
     if (bad) { results.push({ fp: typeof r?.fp === 'string' ? r.fp.slice(0, 12) : '', error: `report refused: ${bad}` }); continue; }
-    const known = JSON.parse(await env.SEEN.get(r.fp) || '{}');
+    let known = {};
+    try { known = JSON.parse(await env.SEEN.get(r.fp) || '{}') || {}; } catch {}
+    // A group closed as not planned is not reported again.
+    if (known.stopped) { results.push({ fp: r.fp, action: 'stopped', number: known.number, url: known.url }); continue; }
     // A group already reported today gets its issue back as a success, so the sender records it and moves on.
     if (await env.SEEN.get(`${r.fp}:${today}`)) { results.push(known.url ? { fp: r.fp, action: 'known', number: known.number, url: known.url } : { fp: r.fp, error: 'already reported today' }); continue; }
     const capKey = `cap:${known.number ? 'comment' : 'issue'}:${today}`;
     if (!await under(env, capKey, known.number ? DAILY_CAP.comment : DAILY_CAP.issue)) { results.push({ fp: r.fp, error: 'daily cap reached' }); continue; }
     const out = await deliver(r, api, { repo: env.REPO || REPO, known });
     if (out.url) {
-      await bump(env, capKey);
+      if (out.action !== 'stopped') await bump(env, capKey);
       await env.SEEN.put(`${r.fp}:${today}`, '1', { expirationTtl: 172800 });
-      await env.SEEN.put(r.fp, JSON.stringify({ number: out.number, url: out.url }));
+      await env.SEEN.put(r.fp, JSON.stringify({ number: out.number, url: out.url, ...(out.action === 'stopped' ? { stopped: true } : {}) }));
     }
     results.push({ fp: r.fp, ...out });
   }

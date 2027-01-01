@@ -15,47 +15,47 @@ const utf16 = (s) => Buffer.from(`\uFEFF${s}`, 'utf16le');
 const hookFile = (cmds, extra = {}) => ({ hooks: { UserPromptSubmit: [{ hooks: cmds.map((c) => (typeof c === 'string' ? { type: 'command', command: c } : c)) }] }, ...extra });
 
 test('WSL is told by WSL_DISTRO_NAME or the kernel release; /mnt/<letter>/ is a Windows drive', () => {
-  assert.equal(isWsl({ env: { WSL_DISTRO_NAME: 'particles' }, platform: 'linux', osrelease: '' }), true);
+  assert.equal(isWsl({ env: { WSL_DISTRO_NAME: 'acme-design' }, platform: 'linux', osrelease: '' }), true);
   assert.equal(isWsl({ env: {}, platform: 'linux', osrelease: '6.6.87.2-microsoft-standard-WSL2\n' }), true);
   assert.equal(isWsl({ env: {}, platform: 'linux', osrelease: '6.8.0-45-generic' }), false);
   assert.equal(isWsl({ env: { WSL_DISTRO_NAME: 'x' }, platform: 'win32' }), false, 'Windows itself is not WSL');
-  assert.equal(windowsDrive('/mnt/c/Dev/mk-particles-lib'), 'c');
+  assert.equal(windowsDrive('/mnt/c/Dev/acme-design'), 'c');
   assert.equal(windowsDrive('/mnt/D'), 'd');
   assert.equal(windowsDrive('/mnt/wsl/x'), null);
-  assert.equal(windowsDrive('/home/v/dev/particles'), null);
+  assert.equal(windowsDrive('/home/v/dev/acme-design'), null);
 });
 
 test('running distros are read from wsl.exe in UTF-16 or UTF-8, and a missing wsl.exe is unknown, not none', () => {
-  assert.equal(decodeWslOutput(utf16('Ubuntu\r\nparticles\r\n')), 'Ubuntu\r\nparticles\r\n');
-  assert.deepEqual(runningDistros({ run: () => ({ status: 0, stdout: utf16('Ubuntu\r\nparticles\r\n') }) }), ['Ubuntu', 'particles']);
+  assert.equal(decodeWslOutput(utf16('Ubuntu\r\nacme-design\r\n')), 'Ubuntu\r\nacme-design\r\n');
+  assert.deepEqual(runningDistros({ run: () => ({ status: 0, stdout: utf16('Ubuntu\r\nacme-design\r\n') }) }), ['Ubuntu', 'acme-design']);
   assert.deepEqual(runningDistros({ run: () => ({ status: 0, stdout: Buffer.from('zero\n') }) }), ['zero']);
   assert.equal(runningDistros({ run: () => ({ error: new Error('ENOENT'), status: null }) }), null);
   assert.equal(runningDistros({ run: () => { throw new Error('no interop'); } }), null);
 });
 
 test('wsl-check: a repository on /mnt/c is a finding; several running distros with portShift 0 are a note', () => {
-  const env = { WSL_DISTRO_NAME: 'particles' };
-  const two = () => ({ status: 0, stdout: utf16('particles\r\nzero\r\n') });
-  const outside = wslCheck('/home/v/dev/particles', normalizeConfig({}), { env: {}, platform: 'linux', osrelease: 'generic' });
+  const env = { WSL_DISTRO_NAME: 'acme-design' };
+  const two = () => ({ status: 0, stdout: utf16('acme-design\r\nzero\r\n') });
+  const outside = wslCheck('/home/v/dev/acme-design', normalizeConfig({}), { env: {}, platform: 'linux', osrelease: 'generic' });
   assert.equal(outside.wsl, false);
   assert.deepEqual([outside.findings, outside.notes], [[], []]);
-  const onC = wslCheck('/mnt/c/Dev/mk-particles-lib', normalizeConfig({}), { env, platform: 'linux', run: two });
+  const onC = wslCheck('/mnt/c/Dev/acme-design', normalizeConfig({}), { env, platform: 'linux', run: two });
   assert.deepEqual(onC.findings.map((f) => f.kind), ['windows-drive']);
   assert.match(onC.findings[0].fix, /~\/dev/);
   assert.deepEqual(onC.notes.map((n) => n.kind), ['shared-ports']);
   assert.match(onC.notes[0].fix, /worktree\.portShift 100 --user/);
-  const shifted = wslCheck('/home/v/dev/particles', normalizeConfig({ worktree: { portShift: 100 } }), { env, platform: 'linux', run: two });
+  const shifted = wslCheck('/home/v/dev/acme-design', normalizeConfig({ worktree: { portShift: 100 } }), { env, platform: 'linux', run: two });
   assert.deepEqual([shifted.findings, shifted.notes], [[], []]);
-  assert.deepEqual(wslCheck('/home/v/dev/p', normalizeConfig({}), { env, platform: 'linux', run: () => ({ status: 0, stdout: utf16('particles\r\n') }) }).notes, [], 'one distro: no conflict');
+  assert.deepEqual(wslCheck('/home/v/dev/p', normalizeConfig({}), { env, platform: 'linux', run: () => ({ status: 0, stdout: utf16('acme-design\r\n') }) }).notes, [], 'one distro: no conflict');
   assert.deepEqual(wslCheck('/home/v/dev/p', normalizeConfig({}), { env, platform: 'linux', run: () => ({ status: 1 }) }).running, null);
 });
 
 test('session start says once that a WSL repository sits on a Windows drive, in one short line that fits the budget', () => {
-  const opts = { env: { WSL_DISTRO_NAME: 'particles' }, platform: 'linux' };
-  const line = wslLine('/mnt/c/Dev/mk-particles-lib', opts);
+  const opts = { env: { WSL_DISTRO_NAME: 'acme-design' }, platform: 'linux' };
+  const line = wslLine('/mnt/c/Dev/acme-design', opts);
   assert.match(line, /^- WSL with the repository on Windows drive C:/);
   assert.ok(line.length < 200, String(line.length));
-  assert.equal(wslLine('/home/v/dev/particles', opts), '');
+  assert.equal(wslLine('/home/v/dev/acme-design', opts), '');
   assert.equal(wslLine('/mnt/c/Dev/x', { env: {}, platform: 'linux', osrelease: 'generic' }), '');
   const many = Array.from({ length: 200 }, (_, i) => `- line ${i} ${'x'.repeat(60)}`);
   const text = fit(readCore(), [line, ...many]);

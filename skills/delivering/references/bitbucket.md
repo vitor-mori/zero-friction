@@ -2,7 +2,7 @@
 
 ## Connection options
 
-`gitHost.connection` names the option chosen at setup. Through the MCP server or the CLI, the plugin's token options stay empty. With the REST API, the Atlassian API token and its account email set in `/plugin configure` reach scripts as `ZF_GIT_HOST_TOKEN` and `ZF_API_USER`, sent as Basic auth (email as user, token as password); neither goes into `config.json`. `token-guide.mjs` lists the scopes.
+`gitHost.connection` names the option chosen at setup. Through the MCP server or the CLI, the plugin's token options stay empty. With the REST API, the Atlassian API token and its account email set in `/plugin configure` reach the plugin's REST scripts (from the file in `ZF_OPTIONS_FILE`, and as `ZF_GIT_HOST_TOKEN` and `ZF_API_USER` in the shell only for a REST connection), sent as Basic auth (email as user, token as password); neither goes into `config.json`. `token-guide.mjs` lists the scopes.
 
 | Option | What it covers | Notes |
 |---|---|---|
@@ -50,3 +50,5 @@ With `gitHost.connection` `mcp:atlassian` and no REST token, the scripts above c
 
 - Bitbucket Pipelines reruns start a new pipeline, so a rerun has a new UUID; follow that one.
 - With Nx Cloud, Self-Healing CI supports Bitbucket (Nx's [self-healing page](https://nx.dev/docs/features/ci-features/self-healing-ci.md), read 2026-12-29); `nx fix-ci` goes in `after-script`. Whether Nx Cloud's PR comment on Bitbucket carries the `apply-locally` line is not confirmed: when `pr-pipeline.mjs` finds the comment without an id, read the proposal with the Nx MCP (`ci_information`).
+
+Sources: [Atlassian Rovo MCP with Bitbucket](https://www.atlassian.com/blog/bitbucket/the-atlassian-rovo-mcp-server-now-supports-bitbucket-cloud); [TWG CLI](https://developer.atlassian.com/cloud/twg-cli/surfaces/bitbucket) (2026-03-27) and its [Claude Code plugin](https://claude.com/plugins/atlassian-twg-cli); [Rovo MCP supported tools](https://developer.atlassian.com/cloud/rovo-mcp/guides/supported-tools/) (updated 2026-12-11) and Bitbucket's OpenAPI description, read 2026-12-23.

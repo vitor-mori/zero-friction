@@ -1,13 +1,24 @@
 ---
 name: improving-friction
-description: Finds repeated work in a project (commands, questions, manual steps, review fixes) and removes it with the cheapest piece (rule, script, hook, agent). Use when asked what to automate, how to reduce friction or improve the workflow, why the same thing keeps happening, or to send friction feedback (.zero-friction/friction-feedback.md). Not for checking the setup (checking-health), writing a skill already decided on (authoring-skills), or running evals (running-evals).
+description: Finds repeated work in a project (commands, questions, manual steps, review fixes) and removes it with the cheapest piece (rule, script, hook, agent). Use for what to automate, reducing friction, the same thing happening again, or friction feedback to the plugin. Not for checking the setup (checking-health).
 ---
 
 # Improving friction
 
 Repeated work is a sign that a piece is missing: a command typed by hand ten times wants a script, a question asked in every delivery wants a config value or a rule, a fix the reviewer always requests wants a lint rule or a line in a stack skill. This skill finds those patterns, fixes the project's own flow after the person says yes, and keeps a record that can travel back to the plugin when the fix would help any project.
 
-Every proposal is held against the plugin's principles, `${CLAUDE_PLUGIN_ROOT}/dev/PRINCIPLES.md` (read it before step 2): only important, impactful decisions reach the person; research what is already recorded before asking; standard steps go in scripts; checks follow what changed instead of fixed gates; a simple change ships fast; no fixing the same thing over and over, and what cannot be reached after real trying is reported as a limitation. Improving also means removing or loosening a piece that holds without need, not only adding one.
+Not for writing a skill already decided on (authoring-skills) or running evals (running-evals).
+
+Every proposal is held against the plugin's principles (source: `${CLAUDE_PLUGIN_ROOT}/dev/PRINCIPLES.md`, in Portuguese). The mantra: only important, impactful decisions reach the person; the AI settles the rest. The six principles:
+
+1. **Research before asking or deciding.** Look up what is already recorded (decision records, specs, plans, commits, deliveries through `decided.mjs`, the web); asking what is recorded, or redoing what another session did, is a flow failure. A question that reaches the person comes with the findings, the options and a recommendation.
+2. **A standard step becomes a script,** so it spends no tokens and does not depend on the AI thinking it through.
+3. **Parsimony.** The AI infers what to check and test from what changed, the rules and what already passed; the plugin helps that inference instead of imposing fixed gates. Rigid only where it pays: what was recorded, decided or already passed.
+4. **Speed.** A simple change ships fast; an hour of checks for a `max-width` is a flow failure, not care.
+5. **No back and forth.** No fixing the same thing again and again with "now it works"; what cannot be reached after real trying and research is reported as a limitation, with what was tried.
+6. **Evolve without losing focus.** Improving also means removing or loosening what holds without need, not only adding.
+
+Each piece answers the checklist in step 3.
 
 In a project that uses the plugin, this skill does not run EDD (eval-driven development). Measuring takes runs, money and a baseline, and the evidence that something repeats is already the reason to fix it. EDD runs here only when the person asks for it, or when the piece is an MCP server (`building-mcp-servers` measures it). Improvements that go into the plugin are measured in the plugin's own repository, with its eval suite.
 
@@ -94,5 +105,4 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/send-feedback.mjs" send --items FF-
 ## Maintenance
 
 - Sources: `dev/PRINCIPLES.md`; `dev/SPEC.md` sections "Saúde e melhoria", "MCP próprio" and "EDD (`running-evals`)".
-- Date: 2026-12-30.
-- Known limits: `find-repeated-work.mjs` sees only shell commands and questions in the logs, not manual steps outside Claude Code. The threshold of three occurrences is a first guess for the plugin's EDD to tune. The plugin repository is private, so `gh`, the MCP and the link work only for people with access to it.
+- Known limits: `find-repeated-work.mjs` sees only shell commands and questions in the logs, not manual steps outside Claude Code. The threshold of three occurrences is a first guess for the plugin's EDD to tune. The plugin repository and its issues are public, so the text sent names no project, client, person or path of this machine; `gh`, the MCP and the link each need a GitHub account.

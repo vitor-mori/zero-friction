@@ -1,11 +1,13 @@
 ---
 name: capturing-evidence
-description: Collects proof that a delivery works (before and after screenshots, a captioned video of the flow), sent after a yes. Use when a delivery with a visible change is about to be delivered, or on a request for "evidence", "prints", "screenshots for the PR" or "a video of the flow". Only with `ui.storybookUrl` or `ui.playgrounds` set. Not for checking the screen (checking-ui), comparing with the design (checking-design-system), or logic-only changes.
+description: Collects proof that a delivery works (before and after screenshots, a captioned video of the flow), sent after a yes. Use for "evidence", "prints" or "screenshots for the PR" when there is a page to open (Storybook, a playground or a URL). Not for checking the screen (checking-ui).
 ---
 
 # Capturing evidence
 
 Evidence lets a reviewer see the change without running it. It costs time to make and space to keep, so it is collected only when there is something to see, and always the way the project's config says.
+
+Not for comparing with the design (checking-design-system) or logic-only changes.
 
 ## 0. Settings and whether there is anything to show
 
@@ -17,14 +19,19 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/visual-changes.mjs" --json
 
 Exit 1 (no file matches `evidence.visualChangeGlobs`): no screenshots or video; say the tests are the proof and stop. Exit 0: continue with the files it lists.
 
+### What to show
+
+This is the one definition the other skills link to.
+
 | Change | Evidence |
 |---|---|
-| Look changed (variant, layout, default visual) | before and after screenshots of each affected story |
+| One value: a value change in a tokens file, or in a single declaration (the button's default colour) | no screenshot: the direct link to the story in the report, for the person to look |
+| One component's look: other edits to its style or template files, in one folder (a `max-width` on a tree, a new rule in one component's scss) | one after screenshot, and a before when the base is already served |
+| Look changed beyond that (variant, layout, a default visual, several folders) | before and after screenshots of each affected story |
 | A flow changed (steps, navigation, form behavior) | a video of the flow, plus after screenshots |
 | Logic only | none: the test run is the proof |
-| One component's look (only its style or template files, in one folder) | one after screenshot, and a before when the base is already served |
 
-**One component's look.** A `max-width` on a tree, a colour in one component's scss: one screenshot is the evidence. No manual test list, no video or `no-video.md`, no other viewports or themes and no servers left running, unless the person asks for them. `ready.mjs` reads the same signal (`lib/evidence.mjs` `confinedVisual`: every visual file is a style or template file in one folder) and asks only for that one shot (`check.mjs --single`); a change that also touches the component's class, a story or a second folder gets the full set below.
+**One component's look** gets no manual test list, no video or `no-video.md`, no other viewports or themes and no servers left running, unless the person asks for them. `ready.mjs` and the exit gate read the same signal (`lib/evidence.mjs` `confinedVisual`: every visual file is a style or template file in one folder) and ask only for that one shot (`check.mjs --single`); a change that also touches the component's class, a story or a second folder gets the full set below.
 
 ## 1. Screenshots
 
@@ -46,7 +53,7 @@ One file per viewport × theme in the settings, the theme switched as `evidence.
 
 Only when a flow changed and `evidence.video.enabled` is true. When video is on and only a look changed (no steps, navigation or form behavior), write that reason in one line in `no-video.md` in the evidence folder and give it in the report; `check.mjs` counts a visual change with neither a video nor that file as missing. One video per delivery: a scene for each story or page whose flow changed, in the order a reviewer would follow them. Check the machine once with `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/check-recorder.mjs"` (exit 1: nothing can record video here; it prints the fix) and `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/check-browser.mjs"` (exit 5: no browser starts), because the recorder can be ready while no browser is.
 
-**Write the script** in the delivery's evidence folder as `script.json` ([references/video-script.md](references/video-script.md) has the format and how to choose scenes). The steps come from the story's play function (its `userEvent` and `step()` calls) or the e2e test: copy those actions, never invent other ones, because the proof should be what the test checks. A story with a play opens with it already run, so record the play's steps on the story without a play (the reference says how). Give each scene a title and one line on what changed, and each step a short `label` in the specs language ("Digita um valor inválido"), because the label is the caption on screen and the line in the contact sheet. A `wait` or `waitFor` with no label is only a pause, with no caption. List what the delivery also changed but the video does not show in `outro`.
+**Write the script** in the delivery's evidence folder as `script.json` ([references/video-script.md](references/video-script.md) has the format and how to choose scenes). The steps come from the story's play function (its `userEvent` and `step()` calls) or the e2e test: copy those actions, never invent other ones, because the proof should be what the test checks. A story with a play opens with it already run, so record the play's steps on the story without a play (the reference says how). Give each scene a title and one line on what changed, and each step a short `label` in the specs language ("Types an invalid value"), because the label is the caption on screen and the line in the contact sheet. A `wait` or `waitFor` with no label is only a pause, with no caption. List what the delivery also changed but the video does not show in `outro`.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/record.mjs" --id <delivery-id> --script <evidence folder>/script.json --note "<what the flow shows>"
@@ -120,8 +127,5 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 
 ## Maintenance
 
-- Sources: plugin spec, section "Evidências"; table "Cada etapa só roda quando".
-- Written 2026-12-12. Video scenes, sound, contact sheet, review page and attach.mjs added 2026-12-22, after the particles video evidence (fewer steps to approve, kept inside the delivery, sent with the issue's closing).
-- 2026-12-25: `themeSwitch` (dark shots once came out light where the theme is a class on the page), exit 4 for same light and dark, `check.mjs` for the pairs, pair images, note and video the settings ask for, and reading every image, after a delivery review found them missing.
-- 2026-12-28: servers through `serve.mjs`; with video on, a visual change without a video needs its reason in `no-video.md`, after a session wrote "no video" with no reason while the config asked for one.
+- Sources: `dev/SPEC.md` sections "Evidências" and "Entrada e roteamento" (the table's "Roda quando" column).
 - Known limits: recording needs Playwright 1.59+ or Playwright's ffmpeg build (without either, frames in one image); joining scenes, fixed captions, mp4, gif and music need ffmpeg; narration was removed in 0.12.0 at the person's request (voices overlapped and read badly); attachment size limits vary by tracker and git host.

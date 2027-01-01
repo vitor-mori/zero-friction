@@ -108,7 +108,7 @@ test('records: a spec edit with no new History row is missing; a row without the
   write(root, 'docs/specs/components/select/spec.md', spec('select'));
   write(root, 'docs/specs/components/chip/spec.md', spec('chip'));
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
-  git(root, 'checkout', '-q', '-b', 'DEV-1006-editor');
+  git(root, 'checkout', '-q', '-b', 'ACME-100-editor');
   write(root, 'libs/ui/select/select.component.ts', 'export class Select {\n  @Input() label = "";\n  placement = input<string>("top");\n}\n');
   write(root, 'libs/ui/chip/chip.component.ts', 'export class Chip { x = 1; }\n');
   write(root, 'docs/specs/components/select/spec.md', spec('select').replace('## API', 'Intro changed.\n\n## API'));
@@ -123,9 +123,9 @@ test('records: a spec edit with no new History row is missing; a row without the
   write(root, 'docs/specs/components/chip/spec.md', spec('chip') + row);
   r = run('delivery/records.mjs', { cwd: root, args: ['--json'] }).json;
   assert.equal(item('spec', 'docs/specs/components/select/spec.md').status, 'check');
-  assert.match(item('spec', 'docs/specs/components/select/spec.md').why, /DEV-1006/);
+  assert.match(item('spec', 'docs/specs/components/select/spec.md').why, /ACME-100/);
   assert.equal(r.items.find((i) => i.kind === 'history text').status, 'check');
-  write(root, 'docs/specs/components/select/spec.md', `${spec('select')}| 2026-12-25 | Placement | pedido | DEV-1006 |\n`);
+  write(root, 'docs/specs/components/select/spec.md', `${spec('select')}| 2026-12-25 | Placement | pedido | ACME-100 |\n`);
   r = run('delivery/records.mjs', { cwd: root, args: ['--json'] }).json;
   assert.equal(item('spec', 'docs/specs/components/select/spec.md').status, 'present');
   assert.deepEqual(addedProps(['  @property({ type: String }) variant = "a";', '  @Output() changed = new EventEmitter();', '  value = model(0);']), ['variant', 'changed', 'value']);
@@ -147,11 +147,11 @@ test('records: a component with no spec at all is named; a visible change in a l
 });
 
 test('close-plan: one row per spec from its own lines; rows that say the same are marked', () => {
-  const parts = planRowParts('Issue: DEV-1006\nChange (components/select): placement\nReason (components/select): pedido do editor\n');
+  const parts = planRowParts('Issue: ACME-100\nChange (components/select): placement\nReason (components/select): pedido do editor\n');
   const d = { id: 'editor-visual', title: 'Editor visual', reason: 'pedido', state: {}, specs: ['components/select', 'components/chip'], ...parts };
   const rows = historyRows(d, '2026-12-25', {});
-  assert.deepEqual(rows[0].row, ['2026-12-25', 'placement', 'pedido do editor', 'DEV-1006']);
-  assert.deepEqual(rows[1].row, ['2026-12-25', 'Editor visual', 'pedido', 'DEV-1006']);
+  assert.deepEqual(rows[0].row, ['2026-12-25', 'placement', 'pedido do editor', 'ACME-100']);
+  assert.deepEqual(rows[1].row, ['2026-12-25', 'Editor visual', 'pedido', 'ACME-100']);
   assert.equal(rows.some((x) => x.same), false);
   assert.equal(historyRows({ ...d, specChanges: {}, specReasons: {} }, 'd', {}).every((x) => x.same), true);
 });

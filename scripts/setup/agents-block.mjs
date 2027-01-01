@@ -7,7 +7,8 @@
 //   --reference  folders of docs kept as reference (an older format the person chose to keep); new docs go in the format above
 // Also adds an import of AGENTS.md to CLAUDE.md or .claude/CLAUDE.md when one exists, so Claude reads the block,
 // and writes .zero-friction/bin/zf.mjs, the command the block gives every agent for the plugin's scripts.
-// Prints the block; with --dry-run writes nothing. Exit 1 when the markers are broken (a start without an end).
+// Prints the block; with --dry-run writes nothing. Exit 1 when the markers are broken (a start without an end), or
+// when the project has no config (nothing is written then).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, isMain } from '../lib/args.mjs';
@@ -53,7 +54,7 @@ export function commandLines(config, root) {
     else if (cc.source === 'files') lines.push(`- Changelog: one change file per user-facing change (${cc.tool === 'nx-version-plans' ? '`nx release plan`' : '`npx changeset`'}); do not edit CHANGELOG.md by hand.`);
   }
   const a = config.addons || {};
-  if (a.codegraph?.enabled && root && fs.existsSync(path.join(root, '.codegraph'))) lines.push('- Code questions: `codegraph explore "<symbol or question>"` before grep; the index is in `.codegraph/`.');
+  if (a.codegraph?.enabled !== false && root && fs.existsSync(path.join(root, '.codegraph'))) lines.push('- Code questions: `codegraph explore "<symbol or question>"` before grep; the index is in `.codegraph/`.');
   if (a.rtk?.enabled) lines.push('- Shell output is compacted by RTK through a hook; run the commands above as written.');
   return lines.length ? `\n### Commands in this project\n\n${lines.join('\n')}\n` : '';
 }
@@ -115,7 +116,10 @@ export function ensureImport(root) {
 
 if (isMain(import.meta.url)) {
   const { flags } = parseArgs(process.argv.slice(2), ['dry-run']);
-  const { root, config } = loadConfig(flags.root || process.cwd());
+  const { root, config, configured } = loadConfig(flags.root || process.cwd());
+  // The block names the config's folders and commands, and the shim is committed: in a project that was never set up
+  // both would be guesses, so nothing is written there.
+  if (!configured && !flags['dry-run']) { console.error('zero-friction is not set up in this project (no .zero-friction/config.json): setup writes the config first, then this block.'); process.exit(1); }
   const file = path.join(root, typeof flags.file === 'string' ? flags.file : 'AGENTS.md');
   const block = renderBlock(config, list(flags.reference), root);
   try {

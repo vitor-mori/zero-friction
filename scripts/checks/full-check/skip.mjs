@@ -1,5 +1,5 @@
 // Which items a failure makes pointless: after a build fails, the items that need what it builds (tests, e2e,
-// coverage, Storybook) would fail for the same reason, or pass on a stale build. On particles, e2e still ran for
+// coverage, Storybook) would fail for the same reason, or pass on a stale build. On one monorepo, e2e still ran for
 // minutes after the build had failed. Lint, type checks, format and validation do not need the build: they still run,
 // so one run shows every failure the person has to fix. `--keep-going` runs everything.
 const BUILD = /(?<![\w-])build(?![\w])/i;

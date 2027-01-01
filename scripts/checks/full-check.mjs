@@ -2,7 +2,7 @@
 // Runs every item of commands.fullCheck (and each project's own) from the repository root, reports each by name, and
 // when all pass records a stamp for the tree the run stands for: HEAD's on a clean working tree, else the tree of the
 // uncommitted changes as they would be committed with every change staged (full-check/tree.mjs), so the commit or
-// amend made from staged changes that passed already has the pass (sessions on particles ran it three times on staged
+// amend made from staged changes that passed already has the pass (sessions on one monorepo ran it three times on staged
 // changes and were told each time to commit and run it again). push.mjs asks for a stamp on the tree of HEAD, so a push
 // never goes with a list of checks picked by hand (one session left out a restricted lint and pushed with it failing).
 // The stamp lives in git's common directory (<git-common-dir>/zero-friction/full-check.json), one per branch, with

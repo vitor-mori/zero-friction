@@ -8,7 +8,7 @@ const CFG = {
   gitHost: { baseBranch: 'main', kind: 'none', mode: 'branch-only' },
   paths: { specs: 'docs/specs', decisions: 'docs/adr' },
   commands: { affectedChecks: [], formatFile: {}, lintFile: {} },
-  projects: [{ name: 'hadrons', path: 'libs/hadrons', type: 'library', tags: ['npm:public'] }, { name: 'shell', path: 'apps/shell', type: 'app' }],
+  projects: [{ name: 'lattice', path: 'libs/lattice', type: 'library', tags: ['npm:public'] }, { name: 'shell', path: 'apps/shell', type: 'app' }],
 };
 
 // A library workspace like the one the builder migration ran in: a spec per subject, an OpenSpec folder kept beside
@@ -16,17 +16,17 @@ const CFG = {
 function workspace() {
   const root = repo(CFG);
   write(root, 'nx.json', '{ "targetDefaults": {} }\n');
-  write(root, 'libs/hadrons/project.json', '{\n  "targets": {\n    "build": {\n      "executor": "@nx/angular:package"\n    }\n  }\n}\n');
-  write(root, 'libs/hadrons/package.json', '{ "name": "@p/hadrons", "dependencies": { "tslib": "^2.8.0" } }\n');
-  write(root, 'libs/hadrons/index.ts', 'export const a = 1;\n');
-  write(root, 'libs/hadrons/skills/using-hadrons/SKILL.md', '---\nname: using-hadrons\ndescription: Uses hadrons. Not for others.\n---\n');
-  write(root, 'docs/specs/packages/hadrons/spec.md', '# hadrons\n\n## History\n\n| Data | Mudança | Motivo | Issue |\n|---|---|---|---|\n');
-  write(root, 'openspec/specs/hadrons/spec.md', '# hadrons\n');
+  write(root, 'libs/lattice/project.json', '{\n  "targets": {\n    "build": {\n      "executor": "@nx/angular:package"\n    }\n  }\n}\n');
+  write(root, 'libs/lattice/package.json', '{ "name": "@p/lattice", "dependencies": { "tslib": "^2.8.0" } }\n');
+  write(root, 'libs/lattice/index.ts', 'export const a = 1;\n');
+  write(root, 'libs/lattice/skills/using-lattice/SKILL.md', '---\nname: using-lattice\ndescription: Uses lattice. Not for others.\n---\n');
+  write(root, 'docs/specs/packages/lattice/spec.md', '# lattice\n\n## History\n\n| Data | Mudança | Motivo | Issue |\n|---|---|---|---|\n');
+  write(root, 'openspec/specs/lattice/spec.md', '# lattice\n');
   write(root, 'CHANGES.md', '# Unreleased\n');
   write(root, 'docs/adr/0001-tokens.md', '# Tokens\n');
-  write(root, '.claude/skills/working-in-nx/SKILL.md', 'Pattern files: `libs/hadrons/project.json` (ng-packagr lib).\n');
+  write(root, '.claude/skills/working-in-nx/SKILL.md', 'Pattern files: `libs/lattice/project.json` (ng-packagr lib).\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'workspace');
-  git(root, 'checkout', '-q', '-b', 'DEV-1-hadrons');
+  git(root, 'checkout', '-q', '-b', 'DEV-1-lattice');
   return root;
 }
 
@@ -34,15 +34,15 @@ const byKind = (r) => Object.fromEntries(r.items.map((i) => [`${i.kind}|${i.file
 
 test('records: a builder swap in a published library owes spec, migration buffer and decision record, and points at the rest', () => {
   const root = workspace();
-  write(root, 'libs/hadrons/project.json', '{\n  "targets": {\n    "build": {\n      "executor": "@nx/angular:library"\n    }\n  }\n}\n');
+  write(root, 'libs/lattice/project.json', '{\n  "targets": {\n    "build": {\n      "executor": "@nx/angular:library"\n    }\n  }\n}\n');
   write(root, 'nx.json', '{ "targetDefaults": { "@nx/angular:library": { "cache": true } } }\n');
-  write(root, 'libs/hadrons/package.json', '{ "name": "@p/hadrons", "exports": { ".": "./index.ts" } }\n');
+  write(root, 'libs/lattice/package.json', '{ "name": "@p/lattice", "exports": { ".": "./index.ts" } }\n');
   const r = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout);
   const k = byKind(r);
-  assert.equal(k['spec|docs/specs/packages/hadrons/spec.md'], 'missing');
-  assert.equal(k['spec (openspec)|openspec/specs/hadrons/spec.md'], 'check', 'the format the project already keeps is checked too');
+  assert.equal(k['spec|docs/specs/packages/lattice/spec.md'], 'missing');
+  assert.equal(k['spec (openspec)|openspec/specs/lattice/spec.md'], 'check', 'the format the project already keeps is checked too');
   assert.equal(k['migration buffer|CHANGES.md'], 'missing');
-  assert.equal(k['usage skill|libs/hadrons/skills/using-hadrons/SKILL.md'], 'check');
+  assert.equal(k['usage skill|libs/lattice/skills/using-lattice/SKILL.md'], 'check');
   assert.equal(k['decision record|docs/adr/NNNN-<title>.md'], 'missing');
   assert.equal(k['skill|.claude/skills/working-in-nx/SKILL.md'], 'check');
   const text = run('delivery/records.mjs', { cwd: root }).stdout;
@@ -52,13 +52,13 @@ test('records: a builder swap in a published library owes spec, migration buffer
 
 test('records: the same change with its records in place shows them present', () => {
   const root = workspace();
-  write(root, 'libs/hadrons/project.json', '{\n  "targets": {\n    "build": {\n      "executor": "@nx/angular:library"\n    }\n  }\n}\n');
-  write(root, 'docs/specs/packages/hadrons/spec.md', '# hadrons\n\n## History\n\n| Data | Mudança | Motivo | Issue |\n|---|---|---|---|\n| 2026-12-24 | build pelo @nx/angular:library | ng-packagr descontinuado | DEV-1 |\n');
-  write(root, 'CHANGES.md', '# Unreleased\n\n- [improve] hadrons: build pelo @nx/angular:library\n');
+  write(root, 'libs/lattice/project.json', '{\n  "targets": {\n    "build": {\n      "executor": "@nx/angular:library"\n    }\n  }\n}\n');
+  write(root, 'docs/specs/packages/lattice/spec.md', '# lattice\n\n## History\n\n| Data | Mudança | Motivo | Issue |\n|---|---|---|---|\n| 2026-12-24 | build pelo @nx/angular:library | ng-packagr descontinuado | DEV-1 |\n');
+  write(root, 'CHANGES.md', '# Unreleased\n\n- [improve] lattice: build pelo @nx/angular:library\n');
   write(root, 'docs/adr/0002-libs-com-nx-angular-library.md', '# Libs com `@nx/angular:library`\n');
-  write(root, '.claude/skills/working-in-nx/SKILL.md', 'Pattern files: `libs/hadrons/project.json` (`@nx/angular:library`).\n');
+  write(root, '.claude/skills/working-in-nx/SKILL.md', 'Pattern files: `libs/lattice/project.json` (`@nx/angular:library`).\n');
   const k = byKind(JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout));
-  assert.equal(k['spec|docs/specs/packages/hadrons/spec.md'], 'present');
+  assert.equal(k['spec|docs/specs/packages/lattice/spec.md'], 'present');
   assert.equal(k['migration buffer|CHANGES.md'], 'present');
   assert.equal(k['decision record|docs/adr/0002-libs-com-nx-angular-library.md'], 'present');
   assert.equal(k['skill|.claude/skills/working-in-nx/SKILL.md'], undefined, 'an updated skill is not listed');
@@ -78,9 +78,9 @@ test('records: a spec format kept as reference is named as such, not to be writt
   cfg.docsKeptAsReference = ['openspec'];
   write(root, '.zero-friction/config.json', JSON.stringify(cfg));
   git(root, 'commit', '-qam', 'reference');
-  write(root, 'libs/hadrons/index.ts', 'export const a = 2;\n');
+  write(root, 'libs/lattice/index.ts', 'export const a = 2;\n');
   const r = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout);
-  const item = r.items.find((i) => i.file === 'openspec/specs/hadrons/spec.md');
+  const item = r.items.find((i) => i.file === 'openspec/specs/lattice/spec.md');
   assert.equal(item.kind, 'spec (openspec, reference)');
   assert.match(item.why, /kept as reference/);
 });
@@ -90,23 +90,23 @@ test('records: the exit gate names the missing ones once, after the checks pass,
   const { recordWrite } = await import('../../scripts/lib/session-work.mjs');
   const root = workspace();
   const input = { cwd: root, session_id: `rec-${Date.now()}`, hook_event_name: 'Stop' };
-  recordWrite(input.session_id, null, [write(root, 'libs/hadrons/index.ts', 'export const a = 2;\n')]);
+  recordWrite(input.session_id, null, [write(root, 'libs/lattice/index.ts', 'export const a = 2;\n')]);
   const first = run('hooks/exit-gate.mjs', { input });
   assert.equal(first.json?.decision, 'block', first.stdout + first.stderr);
-  assert.match(first.json.reason, /owes records[\s\S]*spec: docs\/specs\/packages\/hadrons\/spec\.md/);
+  assert.match(first.json.reason, /owes records[\s\S]*spec: docs\/specs\/packages\/lattice\/spec\.md/);
   assert.equal(run('hooks/exit-gate.mjs', { input }).stdout, '', 'shown once');
   assert.equal(run('hooks/exit-gate.mjs', { input: { ...input, session_id: `rec-a-${Date.now()}`, agent_id: 'a1', hook_event_name: 'SubagentStop' } }).stdout, '', 'an implementer reports; the session writes the records');
 });
 
 test('records: a Java package split that makes package-private types public in a published library is a visibility question', () => {
-  const root = repo({ ...CFG, projects: [{ name: 'gravitons', path: 'libs/gravitons', type: 'library', tags: ['npm:public'] }] });
-  write(root, 'libs/gravitons/src/ai/AiRelay.java', 'package ai;\n\nclass AiRelay {\n  String findKey() { return ""; }\n}\n');
-  write(root, 'libs/gravitons/src/ai/AiApi.java', 'package ai;\n\npublic class AiApi {}\n');
+  const root = repo({ ...CFG, projects: [{ name: 'halo', path: 'libs/halo', type: 'library', tags: ['npm:public'] }] });
+  write(root, 'libs/halo/src/ai/AiRelay.java', 'package ai;\n\nclass AiRelay {\n  String findKey() { return ""; }\n}\n');
+  write(root, 'libs/halo/src/ai/AiApi.java', 'package ai;\n\npublic class AiApi {}\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'ai');
   git(root, 'checkout', '-q', '-b', 'DEV-5');
-  git(root, 'rm', '-q', 'libs/gravitons/src/ai/AiRelay.java');
-  write(root, 'libs/gravitons/src/ai/relay/AiRelay.java', 'package ai.relay;\n\npublic class AiRelay {\n  public String findKey() { return ""; }\n}\n');
-  git(root, 'mv', 'libs/gravitons/src/ai/AiApi.java', 'libs/gravitons/src/ai/api.java');
+  git(root, 'rm', '-q', 'libs/halo/src/ai/AiRelay.java');
+  write(root, 'libs/halo/src/ai/relay/AiRelay.java', 'package ai.relay;\n\npublic class AiRelay {\n  public String findKey() { return ""; }\n}\n');
+  git(root, 'mv', 'libs/halo/src/ai/AiApi.java', 'libs/halo/src/ai/api.java');
   const r = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout);
   const v = r.items.find((i) => i.kind === 'visibility');
   assert.ok(v, JSON.stringify(r.items));
@@ -144,13 +144,13 @@ test('records: public methods of a package-private class are not API, and names 
   assert.ok(!r.has(11), 'a public method of a package-private nested class is not');
   assert.ok(r.has(12), 'a public nested interface is');
 
-  const root = repo({ ...CFG, paths: { decisions: 'docs/adr' }, projects: [{ name: 'gravitons', path: 'libs/gravitons', type: 'library', tags: ['npm:public'] }] });
-  write(root, 'libs/gravitons/src/ai/Base.java', 'package ai;\n\npublic class Base {}\n');
+  const root = repo({ ...CFG, paths: { decisions: 'docs/adr' }, projects: [{ name: 'halo', path: 'libs/halo', type: 'library', tags: ['npm:public'] }] });
+  write(root, 'libs/halo/src/ai/Base.java', 'package ai;\n\npublic class Base {}\n');
   write(root, 'docs/adr/0046-ai-proxy.md', '# 0046 AI proxy in the app\n\nStatus: proposed\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base');
   git(root, 'checkout', '-q', '-b', 'DEV-9');
-  write(root, 'libs/gravitons/src/ai/AiProxy.java', 'package ai;\n\npublic class AiProxy {\n  public String forward() { return ""; }\n}\n');
-  write(root, 'libs/gravitons/src/ai/Relay.java', 'package ai;\n\nclass Relay {\n  public String readError() { return ""; }\n  public int retryAfter() { return 0; }\n}\n');
+  write(root, 'libs/halo/src/ai/AiProxy.java', 'package ai;\n\npublic class AiProxy {\n  public String forward() { return ""; }\n}\n');
+  write(root, 'libs/halo/src/ai/Relay.java', 'package ai;\n\nclass Relay {\n  public String readError() { return ""; }\n  public int retryAfter() { return 0; }\n}\n');
   let v = JSON.parse(run('delivery/records.mjs', { cwd: root, args: ['--json'] }).stdout).items.find((i) => i.kind === 'visibility');
   assert.equal(v.status, 'missing');
   assert.match(v.file, /AiProxy/); assert.doesNotMatch(v.file, /readError|retryAfter/, 'methods of a package-private class are not counted');
@@ -172,7 +172,7 @@ test('decided.mjs finds what decisions, specs, deliveries, changelogs and commit
   write(root, 'docs/adr/0046-ai.md', '# AI\n\nAiProxy stays public.\n');
   write(root, 'docs/specs/ai/spec.md', '# Spec\n\nThe AiKeys store is per app.\n');
   write(root, 'CHANGES.md', '# Unreleased\n\n- `GeminiRelay.readError` reads the provider error\n');
-  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'feat: retryAfter on GravitonsException');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'feat: retryAfter on HaloException');
   const hits = findDecided(root, ['AiProxy', 'AiKeys', 'readError', 'retryAfter', 'ab'], { config: { paths: { decisions: 'docs/adr', specs: 'docs/specs' } } });
   assert.deepEqual(hits.map((h) => h.kind), ['decision', 'spec', 'record', 'commit']);
   assert.equal(hits[0].file, 'docs/adr/0046-ai.md'); assert.equal(hits[0].line, 3);

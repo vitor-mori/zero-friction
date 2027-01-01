@@ -1,11 +1,13 @@
 ---
 name: writing-specs
-description: Creates or edits the living spec of a subject (component, package, shared style, project preference) under docs/specs, with a dated History row per change. Use when a change alters a subject's behavior, public API or visual default, a small change needs its History line, a design system divergence is recorded, or when asked to write or update a spec. Not for cross-subject decisions (recording-decisions), delivery plans (planning-deliveries), or the library changelog (writing-changelogs).
+description: Creates or edits the living spec of a subject (component, package, shared style) under paths.specs, with a dated History row per change. Use when a change alters a subject's behavior, API, build or a default, a small change needs its History line, or to write or update a spec. Not for cross-subject decisions (recording-decisions).
 ---
 
 # Writing specs
 
 A spec describes how one subject works today. It is read by whoever maintains the code and by the AI before changing it, so it holds current rules, not the story of requests. The story lives in one table at the end.
+
+Not for delivery plans (planning-deliveries) or the library changelog (writing-changelogs).
 
 ## Find the spec first
 
@@ -37,7 +39,7 @@ For another language, translate the titles once and reuse the same words in ever
 ## Editing an existing spec
 
 1. Change only the sections the request affects. Behavior holds the current rules, one per line; replace a rule that changed instead of adding "now X instead of Y".
-2. Add one row at the end of the History table (format below) with the change, before the push, whatever the size: `records.mjs` reports the spec as `missing` until its History gains a row, and `ready.mjs` holds the push of a planned delivery while a record is missing (`delivering` step 1). While planning, before any code, edit only the sections. When a planned delivery closes, `close-plan.mjs` finds the row already written (by the issue key, or by the reason when there is no key), marks it `present` and prints a row only for a spec that still has none, so nothing is written twice.
+2. Add one row at the end of the History table (format below) with the change, before the push, at any size, when the behaviour, the API, the build or a default changed; an internal refactor that keeps all four writes none, and the report says so in one line where `records.mjs` lists the spec. `records.mjs` reports the spec as `missing` until its History gains a row, and `ready.mjs` holds the push of a planned delivery while a record is missing (`delivering` step 1). While planning, before any code, edit only the sections. When a planned delivery closes, `close-plan.mjs` finds the row already written (by the issue key, or by the reason when there is no key), marks it `present` and prints a row only for a spec that still has none, so nothing is written twice.
 3. A change that touches two subjects edits both specs, each with its own History row.
 4. When the change answers a bullet of "Open questions", write the answer as a rule in Behavior or Public API and remove the bullet; remove the section when it is empty. The question's History row is the change's row.
 
@@ -52,10 +54,10 @@ For a small request, the only edit is usually the History row. If the default co
 - Date of the change in `YYYY-MM-DD`.
 - Change: one line, what is different now.
 - Reason: one line, why. This is the part nobody can recover later from the diff. Take it from the request, the issue or the conversation; when none of them gives one, write what the change does for the people who use it ("darker default for better contrast" if contrast was mentioned, otherwise "requested default color change"). Never stop to ask only for a History reason: the person can edit the row when they review.
-- Issue: the tracker key (`tracker.issuePattern`), also when the delivery is named otherwise and its branch or start branch carries the key (a worktree made from DEV-1006); `-` only when no key exists.
+- Issue: the tracker key (`tracker.issuePattern`), also when the delivery is named otherwise and its branch or start branch carries the key (a worktree made from ACME-100); `-` only when no key exists.
 - Each subject's row says what changed in that subject: the same sentence copied into several specs tells nobody what changed where. `records.mjs` counts a spec as done only when its History table gains a row, and names a row without the issue key and rows repeated across specs.
 - Rows are appended at the bottom, oldest first. Past rows are never edited; a correction is a new row.
-- When the change follows an ADR, the Change cell links it: `lint moves to oxlint (decisions/0001-oxlint-instead-of-eslint.md)`.
+- When the change follows an ADR, the Change cell links it by its path in `paths.decisions` (default `docs/adr`): `lint moves to oxlint (docs/adr/0001-oxlint-instead-of-eslint.md)`.
 
 ## Creating a spec
 
@@ -123,5 +125,4 @@ It moves the folder to `<area>/_retired/<subject>/`, adds a History row with the
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Spec por assunto", "Glossário por spec", "Verificação contra o design system"; `scripts/docs/templates/spec.md`; spec targets and retirement from the 0.5.0 research (zero-friction: pesquisa de melhorias para a 0.4.x).
-- Date: 2026-12-13.
 - Known limits: without `targets` the search for an existing spec is text search; a spec with an unusual name and no file references can be missed, so when in doubt list the area folder and read the candidates' first paragraph.

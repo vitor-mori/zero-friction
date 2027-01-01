@@ -1,6 +1,6 @@
 ---
 name: working-in-flutter
-description: Guides writing and checking Flutter apps and packages in Dart (Flutter 3.50, Dart 3.14). Use when the task touches .dart files, pubspec.yaml, analysis_options.yaml, widgets, view models, slow flutter builds, failing widget or golden tests, analyzer errors, dart format, Melos or Widgetbook. Not for CI time (tuning-pipelines), build caching outside Dart (speeding-up-builds), stories (writing-stories), or Java or Kotlin backends (working-in-spring-boot).
+description: Guides writing and checking Flutter apps and packages in Dart. Use when the task touches .dart files, pubspec.yaml, analysis_options.yaml, widgets, view models, slow flutter builds, failing widget or golden tests, analyzer errors, dart format, Melos or Widgetbook. Not for CI time (tuning-pipelines), build caching outside Dart (speeding-up-builds), stories (writing-stories), or Java or Kotlin backends (working-in-spring-boot).
 ---
 
 # Working in Flutter

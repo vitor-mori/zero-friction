@@ -11,8 +11,9 @@
 //              asks rtk to rewrite each command, only in projects where addons.rtk.enabled is true, and writes nothing
 //              global. Mode "global": `rtk init -g --hook-only --auto-patch`, the hook alone, without RTK's long command
 //              list in ~/.claude. The commands agents read come from the AGENTS.md block, built from the project.
-//   codegraph  code graph and MCP server, wired for this project only (.mcp.json, .claude/settings.json and its
-//              marker block in .claude/CLAUDE.md). Its prompt hook (runs on every prompt; `codegraph.cmd prompt-hook` on
+//   codegraph  code graph and MCP server, off until the person's yes (addons.codegraph.enabled; a third-party installer:
+//              npm's published package first, the vendor's script only without npm), wired for this project only
+//              (.mcp.json, .claude/settings.json, its marker block in .claude/CLAUDE.md, .codegraph/ in .gitignore). Its prompt hook (runs on every prompt; `codegraph.cmd prompt-hook` on
 //              Windows) is removed unless addons.codegraph.promptHook is true, and telemetry is turned off unless
 //              addons.codegraph.telemetry is true. A kept codegraph hook spelled for one system moves to
 //              .claude/settings.local.json in this machine's spelling (portableCodegraphHooks).
@@ -21,7 +22,10 @@
 //              addons.ffmpeg.enabled is true, or when it is unset and the project records evidence videos (ui.storybookUrl or
 //              ui.playgrounds set and evidence.video.enabled not false). A stale evidence.ffmpeg or ZF_FFMPEG path is
 //              reported and the ffmpeg on PATH is used instead.
-//   pack MCPs  the official MCP servers the installed stack packs name, added only when missing (stack-mcp.mjs).
+//   pack MCPs  the official MCP servers the installed stack packs name, added only when missing (stack-mcp.mjs); an entry
+//              that installs a whole Claude Code plugin is named as a plugin in the plan.
+// Each install line of the plan names what its command runs or accepts beyond the install (a vendor script piped to a
+// shell, PowerShell's policy bypassed, winget accepting a license), so the briefing shows it before the yes.
 //   plugins    companion Claude Code plugins (COMPANIONS: context-mode). Not declared as plugin dependencies on purpose:
 //              Claude Code refuses a plugin whose dependency is missing or turned off, so an eval could not run with
 //              context-mode off, and a machine without it would lose every hook and skill. Installed with project
@@ -68,7 +72,7 @@ if (isMain(import.meta.url)) {
       `ffmpeg: ${state.ffmpeg.bin ? `${state.ffmpeg.bin} (${state.ffmpeg.source})` : 'not found'}${wantsFfmpeg(config) ? '' : ', not needed here (no evidence videos)'}${state.ffmpeg.stale.map((x) => `; ${x.from} points to ${x.path}, which no longer exists`).join('')}`,
       ...state.atlassian.map((x) => `${x.name} (Atlassian MCP, ${x.scope} scope): ${x.legacy ? `v1 endpoint ${x.url}, switched to v2 by Atlassian on 2027-03-01; move it now to ${ATLASSIAN_V2}${x.headers ? ' (keeps its auth headers)' : ' (then log in again)'}` : x.url}`),
       ...state.plugins.map((c) => `${c.id}: ${c.installed ? (c.enabled ? 'installed' : 'installed, turned off') : 'not installed'}${addonsConfig(config).plugins.skip.includes(c.id) ? ' (skipped by addons.plugins.skip)' : ''}`),
-      ...state.mcp.map((m) => `${m.name} (${m.pack}): ${m.present ? 'on' : 'missing'}`),
+      ...state.mcp.map((m) => `${m.name} (${m.pack}${m.kind === 'plugin' ? ', a Claude Code plugin' : ', MCP server'}): ${m.present ? 'on' : 'missing'}`),
     ].join('\n'));
   } else if (cmd === 'plan' || cmd === 'apply') {
     const steps = plan(state, config, { only: list(flags.only) });

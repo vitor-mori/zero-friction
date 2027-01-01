@@ -21,17 +21,17 @@ const PLAN = (id, files) => `# ${id}\n\nSpecs: none\n\n## Blocks\n\n### main\n- 
 // starts on that commit.
 function branchWithTwoDeliveries() {
   const root = repo({ commands: { affectedChecks: [], fullCheck: [] }, files: { unitFolders: false } });
-  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  git(root, 'checkout', '-q', '-b', 'ACME-100');
   const d = '.zero-friction/deliveries';
-  write(root, `${d}/ai-providers/plan.md`, PLAN('ai-providers', 'libs/gravitons/**, apps/playground/**'));
-  write(root, `${d}/revisao/plan.md`, PLAN('revisao', 'libs/hadrons/shell/**'));
-  write(root, 'libs/gravitons/ai/provider.js', 'export const provider = () => 1;\n');
+  write(root, `${d}/ai-providers/plan.md`, PLAN('ai-providers', 'libs/halo/**, apps/playground/**'));
+  write(root, `${d}/revisao/plan.md`, PLAN('revisao', 'libs/lattice/shell/**'));
+  write(root, 'libs/halo/ai/provider.js', 'export const provider = () => 1;\n');
   write(root, 'apps/playground/keys/keys.js', 'export const keys = () => 1;\n');
-  write(root, 'libs/hadrons/shell/frame.js', 'export const frame = () => 1;\n');
-  write(root, 'libs/hadrons/baryons/field/field.js', 'export const field = () => 1;\n');
-  write(root, 'libs/hadrons/baryons/field/field.test.js', 'import "./field.js";\n');
+  write(root, 'libs/lattice/shell/frame.js', 'export const frame = () => 1;\n');
+  write(root, 'libs/lattice/tiles/field/field.js', 'export const field = () => 1;\n');
+  write(root, 'libs/lattice/tiles/field/field.test.js', 'import "./field.js";\n');
   git(root, 'add', '-A');
-  git(root, 'commit', '-q', '-m', 'feat(particles): DEV-1006');
+  git(root, 'commit', '-q', '-m', 'feat(acme-design): ACME-100');
   const session = sid('fix');
   writeState('session-start', session, { head: git(root, 'rev-parse', 'HEAD'), root, at: new Date().toISOString() });
   return { root, session };
@@ -39,14 +39,14 @@ function branchWithTwoDeliveries() {
 
 test('exit gate: a fix that touches no file of the other deliveries owes none of their items, and no ready note holds the stop', () => {
   const { root, session } = branchWithTwoDeliveries();
-  const file = write(root, 'libs/hadrons/baryons/field/field.js', 'export const field = () => 2;\n');
+  const file = write(root, 'libs/lattice/tiles/field/field.js', 'export const field = () => 2;\n');
   recordWrite(session, null, [file]);
   const r = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop', last_assistant_message: 'Removi o subtipo.' } });
   assert.doesNotMatch(r.stdout, /Delivery (ai-providers|revisao) is not ready/, r.stdout);
   assert.doesNotMatch(r.stdout, /provider\.js|keys\.js|frame\.js/, 'no item of another delivery');
   // The fix's own new file without a test is a note of its own; the other deliveries ride along as one line.
-  write(root, 'libs/hadrons/baryons/field/shown/shown.js', 'export const shown = () => 1;\n');
-  recordWrite(session, null, [path.join(root, 'libs/hadrons/baryons/field/shown/shown.js')]);
+  write(root, 'libs/lattice/tiles/field/shown/shown.js', 'export const shown = () => 1;\n');
+  recordWrite(session, null, [path.join(root, 'libs/lattice/tiles/field/shown/shown.js')]);
   const second = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop', last_assistant_message: 'Pronto.' } });
   const reason = second.json?.reason || '';
   assert.match(reason, /shown\.js/, reason);
@@ -56,12 +56,12 @@ test('exit gate: a fix that touches no file of the other deliveries owes none of
 
 test('exit gate: a fix in one delivery\'s file owes that delivery\'s items for the files it changed only', () => {
   const { root, session } = branchWithTwoDeliveries();
-  write(root, 'libs/hadrons/shell/aside/aside.js', 'export const aside = () => 1;\n');
-  recordWrite(session, null, [path.join(root, 'libs/hadrons/shell/aside/aside.js')]);
+  write(root, 'libs/lattice/shell/aside/aside.js', 'export const aside = () => 1;\n');
+  recordWrite(session, null, [path.join(root, 'libs/lattice/shell/aside/aside.js')]);
   const reason = run('hooks/exit-gate.mjs', { input: { cwd: root, session_id: session, hook_event_name: 'Stop', last_assistant_message: 'Pronto.' } }).json?.reason || '';
   const part = reason.slice(reason.indexOf('Delivery revisao is not ready'));
   assert.match(reason, /Delivery revisao is not ready yet \(note 1 of 3/, reason);
-  assert.match(part, /no test: libs\/hadrons\/shell\/aside\/aside\.js/);
+  assert.match(part, /no test: libs\/lattice\/shell\/aside\/aside\.js/);
   assert.doesNotMatch(part, /frame\.js/, 'a file another session left in the delivery is not this fix\'s');
   assert.doesNotMatch(reason, /Delivery ai-providers is not ready|provider\.js|keys\.js/);
   assert.match(reason, /do not reach: ai-providers\./);
@@ -70,8 +70,8 @@ test('exit gate: a fix in one delivery\'s file owes that delivery\'s items for t
 test('engagement: editing the plan or running run-delivery makes the delivery the session\'s; a file no plan names does not, unless it is the only one', () => {
   const { root } = branchWithTwoDeliveries();
   const d = { id: 'revisao', dir: path.join(root, '.zero-friction/deliveries/revisao') };
-  assert.equal(engagement(root, d, { files: ['libs/hadrons/baryons/field/field.js'] }), null);
-  assert.equal(engagement(root, d, { files: ['libs/hadrons/shell/frame.js'] }), 'files');
+  assert.equal(engagement(root, d, { files: ['libs/lattice/tiles/field/field.js'] }), null);
+  assert.equal(engagement(root, d, { files: ['libs/lattice/shell/frame.js'] }), 'files');
   assert.equal(engagement(root, d, { files: ['.zero-friction/deliveries/revisao/plan.md'] }), 'running');
   assert.equal(engagement(root, d, { files: [], tasks: [{ type: 'workflow', name: 'run-delivery', description: 'run-delivery revisao', status: 'completed' }] }), 'running');
   const lone = { id: 'x', dir: path.join(root, '.zero-friction/deliveries/x') };
@@ -108,11 +108,11 @@ test('records: a spec whose targets match only a shared config file owes a Histo
 
 test('cache flags: commands that turn the Nx cache off are counted; the third one gets one line, naming the skill that asks for it', async () => {
   const { flagsIn, flagSources } = await import('../../scripts/checks/cache-flags.mjs');
-  assert.deepEqual(flagsIn('NX_NO_CLOUD=true pnpm exec nx run gluons:test'), ['NX_NO_CLOUD=true']);
+  assert.deepEqual(flagsIn('NX_NO_CLOUD=true pnpm exec nx run glue:test'), ['NX_NO_CLOUD=true']);
   assert.deepEqual(flagsIn('pnpm exec nx run-many -t build --skip-nx-cache'), ['--skip-nx-cache']);
   assert.deepEqual(flagsIn('NX_DAEMON=false NX_SKIP_NX_CACHE=true npx nx affected -t lint'), ['NX_SKIP_NX_CACHE', 'NX_DAEMON=false']);
   assert.deepEqual(flagsIn('rg "NX_NO_CLOUD=true pnpm" docs'), [], 'a search is not a command that sets it');
-  assert.deepEqual(flagsIn('pnpm exec nx run gluons:test'), []);
+  assert.deepEqual(flagsIn('pnpm exec nx run glue:test'), []);
 
   const root = repo({ commands: { affectedChecks: [] } });
   write(root, 'nx.json', JSON.stringify({ nxCloudId: 'abc' }) + '\n');
@@ -173,9 +173,9 @@ test('engagement: among several open deliveries, a file no Files line names goes
   const loose = (id) => { fs.mkdirSync(dir(id), { recursive: true }); fs.writeFileSync(path.join(dir(id), 'plan.md'), `# ${id}\n`); return { id, dir: dir(id) }; };
   const a = loose('loose-a');
   const others = [deliveryGlobs(dir('ai-providers')), deliveryGlobs(dir('revisao'))];
-  const files = ['libs/hadrons/baryons/field/field.js'];
+  const files = ['libs/lattice/tiles/field/field.js'];
   assert.equal(engagement(root, a, { files, others }), 'files', 'the field fix is named by no plan');
-  assert.equal(engagement(root, a, { files: ['libs/hadrons/shell/frame.js'], others }), null, 'revisao names it');
+  assert.equal(engagement(root, a, { files: ['libs/lattice/shell/frame.js'], others }), null, 'revisao names it');
   const b = loose('loose-b');
   assert.equal(engagement(root, a, { files, others: [...others, deliveryGlobs(b.dir)] }), null, 'two deliveries without Files lines: neither');
   assert.equal(engagement(root, b, { files, others: [...others, deliveryGlobs(a.dir)] }), null);

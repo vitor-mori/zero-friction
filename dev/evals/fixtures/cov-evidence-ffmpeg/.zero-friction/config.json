@@ -87,6 +87,6 @@
     "video": {
       "enabled": true
     },
-    "ffmpeg": "/home/edd/.particles-evidence/node_modules/ffmpeg-static/ffmpeg"
+    "ffmpeg": "/home/edd/.acme-design-evidence/node_modules/ffmpeg-static/ffmpeg"
   }
 }

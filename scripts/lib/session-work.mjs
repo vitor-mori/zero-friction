@@ -1,5 +1,5 @@
 // What one Claude Code session did, for the exit gate: the commit it started at, and the files each of its agents
-// wrote with the edit tools. On a branch with no recorded start (an issue branch such as DEV-1006, made by hand), the
+// wrote with the edit tools. On a branch with no recorded start (an issue branch such as ACME-100, made by hand), the
 // gate otherwise counted everything since the merge-base with the default branch, 22 projects that this session never
 // touched; and several agents in one checkout each got blocked by the others' files.
 import crypto from 'node:crypto';

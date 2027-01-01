@@ -3,14 +3,14 @@
 // The base defaults to the branch the delivery started from (recorded when the plugin created it), then the local base
 // (worktree-base.mjs set, or the branch of the worktree this runs in), then gitHost.baseBranch; --base wins.
 // Only the delivery's own work goes in: the commits after its recorded start (branch-start.mjs), joined into one change
-// and applied on the base, so a base that was amended after the delivery started (DEV-1006) does not get its old
+// and applied on the base, so a base that was amended after the delivery started (ACME-100) does not get its old
 // commit a second time.
 // commits.landing decides how it lands, as commit.mjs does on a branch:
 //   single  the base holds one commit per branch: when the base is a branch of its own (not gitHost.baseBranch or the
 //           remote's default) and already has its commit, the delivery is folded into that commit (amend); otherwise
 //           it becomes the base's one new commit
 //   squash, merge  one new commit on the base, with the message (the behavior before landing was read here)
-// The base is changed where it is checked out (its own worktree, such as DEV-1006's), never switched in another
+// The base is changed where it is checked out (its own worktree, such as ACME-100's), never switched in another
 // checkout that has it; a base checked out nowhere is checked out in the main checkout.
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';

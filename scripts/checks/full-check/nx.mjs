@@ -1,4 +1,4 @@
-// Nx in the full check. After a pass, a small change in one library ran all nine items of the particles full check
+// Nx in the full check. After a pass, a small change in one library ran all nine items of a design-system monorepo's full check
 // again (13 to 16 minutes): an item that runs `nx run-many -t <targets>` over the whole workspace now runs
 // `nx affected -t <targets>` from the tree that passed, so Nx runs only the projects the change reaches, and the item
 // counts as passed for the new tree. Each item also keeps Nx's own summary (tasks run, read from cache), so the person

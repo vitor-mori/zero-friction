@@ -78,14 +78,24 @@ export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts
   return null;
 }
 
-// A read-only agent's call: an edit tool is denied, a Bash command only when it writes; anything else goes through.
-// Ends the hook either way.
+// PowerShell's own ways to write (Claude Code's PowerShell tool on Windows): cmdlets that change files or items, their
+// usual aliases, a redirection to a file, and .NET calls that write.
+const PS_CMDLETS = /\b(Set-Content|Add-Content|Clear-Content|Out-File|New-Item|Remove-Item|Move-Item|Copy-Item|Rename-Item|Set-Item|Set-ItemProperty|New-ItemProperty|Remove-ItemProperty|Export-Csv|Export-Clixml|Expand-Archive|Compress-Archive|Start-Process|Invoke-Expression|Tee-Object)\b|\[(System\.)?IO\.(File|Directory)\]::(Write|Append|Create|Delete|Move|Copy|Replace)|\s-OutFile\b|(^|[^-\w])>>?\s*(?!\$null\b)\S/i;
+// Aliases count only where a command starts: `rm` inside a path is no command.
+const PS_ALIASES = /(^|[;|&({]\s*)(iex|ni|ri|rm|del|erase|rd|rmdir|mi|move|mv|cpi|copy|cp|ren|rni|sc|ac|tee|mkdir|md)(\s|$)/i;
+export function powershellWrite(cmd) {
+  const u = unquoted(String(cmd || ''));
+  return PS_CMDLETS.test(u) || PS_ALIASES.test(u.trim()) ? 'this PowerShell command changes files' : null;
+}
+
+// A read-only agent's call: an edit tool is denied, a shell command (Bash or PowerShell) only when it writes; anything
+// else goes through. Ends the hook either way.
 export function readOnlyRule(agent, tool, cwd, command, { writes }) {
   if (writes) deny(`The ${agent} agent is read-only. Report the change as a finding instead of making it.`);
-  if (tool === 'Bash') {
+  if (tool === 'Bash' || tool === 'PowerShell') {
     let root = null;
     try { ({ root } = loadConfig(cwd)); } catch {}
-    const why = readOnlyWrite(command, { cwd, root, checkouts: checkoutsOf(root), exempt: EXEMPT() });
+    const why = (tool === 'PowerShell' && powershellWrite(command)) || readOnlyWrite(command, { cwd, root, checkouts: checkoutsOf(root), exempt: EXEMPT() });
     if (why) deny(`The ${agent} agent is read-only; ${why}. Use read-only commands: git diff, git log, git show, cat, grep, the project's test, lint and check scripts without --fix, --write or --update, through npx or dlx only ${READ_ONLY_TOOLS.join(', ')}, and the plugin's read-only scripts (${READ_ONLY_SCRIPTS.join(', ')}).`);
   }
   process.exit(0);

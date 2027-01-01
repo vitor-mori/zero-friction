@@ -112,13 +112,18 @@ export function mergeHits(hits) {
   return out;
 }
 
-function externalScan(root, rc, changed) {
+// The external engine's run, in a temporary folder removed afterwards. `timeoutMs`: at most three minutes.
+function externalScan(root, rc, changed, timeoutMs = 180000) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-reuse-'));
+  try { return externalScanIn(tmp, root, rc, changed, timeoutMs); } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }
+}
+
+function externalScanIn(tmp, root, rc, changed, timeoutMs) {
   const touched = (f) => changed.includes(f.replace(/\\/g, '/').replace(`${root.split(path.sep).join('/')}/`, ''));
   const rel = (f) => path.relative(root, path.resolve(root, f)).split(path.sep).join('/');
   if (rc.scan === 'jscpd') {
     const ignore = (rc.exclude || []).join(',');
-    const r = sh(`npx --no-install jscpd --silent --min-lines ${rc.minLines || 6} --reporters json --output ${shellQuote(tmp)}${ignore ? ` --ignore ${shellQuote(ignore)}` : ''} .`, root, 180000);
+    const r = sh(`npx --no-install jscpd --silent --min-lines ${rc.minLines || 6} --reporters json --output ${shellQuote(tmp)}${ignore ? ` --ignore ${shellQuote(ignore)}` : ''} .`, root, timeoutMs);
     const file = path.join(tmp, 'jscpd-report.json');
     if (!fs.existsSync(file)) return { error: `jscpd did not run: ${r.output.trim().split('\n').slice(-2).join(' ')}` };
     const dups = JSON.parse(fs.readFileSync(file, 'utf8')).duplicates || [];
@@ -126,7 +131,7 @@ function externalScan(root, rc, changed) {
       .filter((h) => touched(h.file) || touched(h.other.file)).map((h) => ({ ...h, lines: h.end - h.start + 1 })) };
   }
   if (rc.scan === 'cpd') {
-    const r = sh(`pmd cpd --minimum-tokens ${rc.minTokens || 100} --dir . --format csv_with_linecount_per_file${rc.ignoreIdentifiers ? ' --ignore-identifiers' : ''} --no-fail-on-violation`, root, 180000);
+    const r = sh(`pmd cpd --minimum-tokens ${rc.minTokens || 100} --dir . --format csv_with_linecount_per_file${rc.ignoreIdentifiers ? ' --ignore-identifiers' : ''} --no-fail-on-violation`, root, timeoutMs);
     if (!r.ok && !/^lines,tokens,occurrences/m.test(r.output)) return { error: `pmd cpd did not run: ${r.output.trim().split('\n').slice(-2).join(' ')}` };
     const hits = [];
     for (const line of r.output.split('\n').filter((l) => /^\d+,\d+,\d+,/.test(l))) {
@@ -136,14 +141,16 @@ function externalScan(root, rc, changed) {
     }
     return { hits: hits.filter((h) => touched(h.file) || touched(h.other.file)) };
   }
-  const r = sh(String(rc.command || '').replaceAll('{files}', changed.map(shellQuote).join(' ')), root, 180000);
+  const r = sh(String(rc.command || '').replaceAll('{files}', changed.map(shellQuote).join(' ')), root, timeoutMs);
   return { text: r.output.trim() };
 }
 
 // { engine, hits: [{ file, start, end, lines, other: { file, start, end } }], text?, error? }
 // `since` (a commit: where the session started) counts only the lines changed after it, so the exit gate names copies
-// in this session's own lines, not the whole branch's.
-export function scan(root, config, { base, files, since } = {}) {
+// in this session's own lines, not the whole branch's. `deadline` (epoch ms, the exit gate's): the external engine gets
+// what is left of it, at most three minutes, and with under 15 seconds left it is skipped for the built-in scan, with
+// a note saying so.
+export function scan(root, config, { base, files, since, deadline } = {}) {
   const rc = { ...(config.reuse || {}) };
   const engine = rc.scan || 'builtin';
   if (engine === 'off') return { engine, hits: [] };
@@ -151,7 +158,9 @@ export function scan(root, config, { base, files, since } = {}) {
   const changed = files?.length ? files : changedFiles(root, base || config.gitHost?.baseBranch || 'main', from);
   if (!changed.length) return { engine, hits: [] };
   if (engine === 'builtin') return { engine, hits: builtinScan(root, rc, changed, from) };
-  const r = externalScan(root, rc, changed);
+  const left = deadline ? deadline - Date.now() : 180000;
+  if (left < 15000) return { engine: 'builtin', fallbackFrom: engine, note: `${engine} skipped for time (the exit hook's time ran out)`, hits: builtinScan(root, rc, changed, from) };
+  const r = externalScan(root, rc, changed, Math.min(180000, left));
   if (r.error) return { engine: 'builtin', fallbackFrom: engine, note: r.error, hits: builtinScan(root, rc, changed, from) };
   // With `since`, an engine's finding counts only when one side of it is in lines changed after it.
   const hits = (r.hits || []).filter((h) => !since || [h, h.other].some((x) => touchesChanged(root, from, changed, x)));

@@ -7,12 +7,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { findProjectRoot } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 
 export const STACKS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../stacks');
-const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage', 'target', '.nx', '.angular', '.dart_tool', '.gradle', '.idea', '.vscode', '.next', '.turbo', '.cache', 'Pods', '.pub-cache', 'vendor']);
+// Dependencies, build output, caches and virtual environments of every ecosystem: never the project's own code.
+export const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage', 'target', '.nx', '.angular', '.dart_tool', '.gradle', '.idea', '.vscode', '.next', '.turbo', '.cache', 'Pods', '.pub-cache', 'vendor',
+  '.venv', 'venv', '__pycache__', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', 'site-packages', '.terraform', '.svelte-kit', '.nuxt', '.output', '.vercel', '.netlify', '.yarn', '.pnpm-store', '.parcel-cache', '.expo',
+  'bin', 'obj', 'storybook-static', 'DerivedData', '.build', '.stack-work', '_build', '.serverless', '.aws-sam']);
+// In a git listing the ignore rules already drop build output; only folders teams commit by habit stay out.
+const SKIP_TRACKED = new Set(['node_modules', 'vendor', 'Pods', '.pub-cache', 'site-packages', '.yarn']);
 const MAX_FILES = 50000;
 const MAX_READ = 512 * 1024;
 
@@ -24,26 +30,48 @@ export function loadPacks(dir = STACKS_DIR) {
     .sort((a, b) => a.skill.localeCompare(b.skill));
 }
 
-// Relative paths of the project's files, skipping dependencies, build output and worktrees.
-export function listFiles(root) {
+// Whether root is the top of a git work tree (a worktree's .git file counts).
+export function gitTop(root) {
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) return null;
+  const top = r.stdout.trim();
+  try { return fs.realpathSync(top) === fs.realpathSync(root) ? top : null; } catch { return null; }
+}
+
+// Relative paths of the project's files. In a git checkout: what git tracks plus untracked files it does not ignore,
+// so virtual environments, caches and build output in .gitignore never count. Elsewhere, a walk that skips SKIP.
+// Root files come first, so a cut at MAX_FILES still keeps the root manifests. `maxDepth` 0 reads the root only.
+export function listFiles(root, { maxDepth = Infinity, git = true } = {}) {
+  if (git && maxDepth === Infinity && gitTop(root)) {
+    const r = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    if (r.status === 0) {
+      const all = [...new Set(r.stdout.split('\0').filter((f) => f && !f.endsWith('/')))]
+        .filter((f) => !f.startsWith('.claude/worktrees/') && !f.split('/').slice(0, -1).some((seg) => SKIP_TRACKED.has(seg)));
+      const top = all.filter((f) => !f.includes('/'));
+      return [...top, ...all.filter((f) => f.includes('/'))].slice(0, MAX_FILES);
+    }
+  }
   const out = [];
-  const walk = (rel) => {
+  const walk = (rel, depth) => {
     if (out.length >= MAX_FILES) return;
     let entries;
     try { entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { return; }
+    // Files of a folder before its subfolders, so the root's manifests are read first.
+    entries.sort((a, b) => Number(a.isDirectory()) - Number(b.isDirectory()));
     for (const e of entries) {
       const p = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
         // A folder with a .git file is another checkout (a worktree kept inside the repository by worktree.dir).
-        if (SKIP.has(e.name) || p === '.claude/worktrees' || fs.existsSync(path.join(root, p, '.git'))) continue;
-        walk(p);
+        if (depth >= maxDepth || SKIP.has(e.name) || p === '.claude/worktrees' || fs.existsSync(path.join(root, p, '.git'))) continue;
+        walk(p, depth + 1);
       } else if (e.isFile()) out.push(p);
       if (out.length >= MAX_FILES) return;
     }
   };
-  walk('');
+  walk('', 0);
   return out;
 }
+export { MAX_FILES };
 
 function packageDeps(root, files) {
   const deps = new Map();

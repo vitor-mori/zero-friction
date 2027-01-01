@@ -84,7 +84,10 @@ test('config.mjs set, get --origin, where, list and validate across layers', () 
 
   write(home, 'config.json', JSON.stringify({ tracker: { kind: 'jira' } }));
   const uv = run('config/config.mjs', { cwd: root, env, args: ['validate'] });
-  assert.equal(uv.code, 0); assert.match(uv.stdout, /warning \(user\): tracker describes one project/);
+  assert.equal(uv.code, 0); assert.match(uv.stdout, /warning \(user\): tracker\.kind describes one project/);
+  // tracker.url is the person's own: the tracker they trust with their token (evidence/attach.mjs).
+  write(home, 'config.json', JSON.stringify({ tracker: { url: 'https://jira.acme.dev' } }));
+  assert.doesNotMatch(run('config/config.mjs', { cwd: root, env, args: ['validate'] }).stdout, /tracker/);
 });
 
 test('set --project needs a set-up project', () => {

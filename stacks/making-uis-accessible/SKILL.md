@@ -1,6 +1,6 @@
 ---
 name: making-uis-accessible
-description: Guides building and reviewing user interfaces people with disabilities can use, to WCAG 2.2 AA or the project's level. Use when a change adds or alters a screen, component, form, dialog, menu, color or style, or the person mentions accessibility, a11y, WCAG, ABNT NBR 17225, screen reader, keyboard, contrast, focus or axe. Not for layouts and screen states (composing-screens), Core Web Vitals (keeping-pages-fast), the design source (checking-design-system), or screenshots (checking-ui).
+description: Guides building and reviewing user interfaces people with disabilities can use, to WCAG 2.2 AA or the project's level. Use when a change adds or alters a screen, component, form, dialog, menu, color or style, or the person mentions accessibility, a11y, WCAG, a national accessibility standard or law, screen reader, keyboard, contrast, focus or axe. Not for layouts and screen states (composing-screens), Core Web Vitals (keeping-pages-fast), the design source (checking-design-system), or screenshots (checking-ui).
 ---
 
 # Making UIs accessible
@@ -56,7 +56,7 @@ Offer each with its cost and record the answer in "This project"; skip what the 
 
 ## Examples
 
-1. **"Add a delete icon button to each row"**. Acceptance: a `<button>` with an `aria-label` that names the row ("Excluir pedido 4512"), a target of at least 24px, a visible focus ring with 3:1 contrast checked by `contrast.mjs`, focus moved to the next row after deletion, and the row tests passing.
+1. **"Add a delete icon button to each row"**. Acceptance: a `<button>` with an `aria-label` that names the row ("Delete order 4512"), a target of at least 24px, a visible focus ring with 3:1 contrast checked by `contrast.mjs`, focus moved to the next row after deletion, and the row tests passing.
 2. **"Make the secondary text lighter, #999 on white"**. Acceptance: `contrast.mjs '#999' '#fff'` shows 2.85:1, below 4.5:1; the reply says so with the number and offers the lightest gray that passes (#767676, 4.54:1) instead of applying #999.
 3. **"Review the signup form"** in a project with no automated check. Acceptance: findings with criterion and who they block (for example a password rule shown only in red, 1.4.1), the keyboard walk described, and adding axe offered as a suggestion with its cost; no dependency installed.
 

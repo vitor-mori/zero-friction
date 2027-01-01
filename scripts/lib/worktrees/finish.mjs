@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tryGit, zList } from '../run.mjs';
 import { linkedWorktrees, worktreeGitDir, worktreeDirs, isInside, mainCheckoutRoot, samePath, linkedWorktreeOf } from '../worktree-paths.mjs';
 import { resolveStart, integrationBase } from '../branch-start.mjs';
-import { removeWorktree, porcelainPath, openPlans } from './remove.mjs';
+import { removeWorktree, porcelainPath, openPlans, ignoredKept } from './remove.mjs';
 import { readSlot } from './ports.mjs';
 import { lockedWorktrees } from './list.mjs';
 
@@ -30,6 +30,8 @@ export function worktreeWork(root, wt, config = {}, { locked = false } = {}) {
   if (status) reasons.push(`uncommitted or untracked files: ${status.split('\n').slice(0, 5).map(porcelainPath).join(', ')}${status.split('\n').length > 5 ? ', …' : ''}`);
   const { plans } = openPlans(wt);
   if (plans.length) reasons.push(`open delivery plan(s) ${plans.join(', ')}`);
+  const ignored = ignoredKept(wt, main);
+  if (ignored.length) reasons.push(`ignored files that removing it would delete: ${ignored.slice(0, 5).join(', ')}${ignored.length > 5 ? ', …' : ''}`);
   if (locked) reasons.push('locked (a running agent or background session)');
   const b = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
   const branch = b && b !== 'HEAD' ? b : null;

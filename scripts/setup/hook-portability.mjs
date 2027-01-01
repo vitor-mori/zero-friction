@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Finds the hooks in a project's committed .claude/settings.json that run on one system only. The file is shared by
 // everyone who clones the project, on Windows, macOS, Linux and WSL, while a hook's command runs in Git Bash on Windows
-// (PowerShell when Git Bash is missing) and in sh elsewhere. A particles hook called `codegraph.cmd`, which does not
+// (PowerShell when Git Bash is missing) and in sh elsewhere. A project hook called `codegraph.cmd`, which does not
 // exist on Linux, and failed on every prompt in WSL. .claude/settings.local.json is per machine and is not read.
 // A command is reported when its program (or the script a runner such as node starts) ends in .cmd, .bat, .exe or
 // .ps1, is a Windows path (C:\..., \\server, %VAR%), or an absolute path of one machine (/usr, /home, /Users, /opt,

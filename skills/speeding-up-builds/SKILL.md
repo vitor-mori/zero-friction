@@ -1,11 +1,13 @@
 ---
 name: speeding-up-builds
-description: Makes local builds, tests and checks faster on any stack; tool flags are in the stack packs (working-in-nx, working-in-angular, working-in-spring-boot, working-in-flutter, linting-and-formatting). Use when a local build, test run, lint or the hooks are slow, the cache misses, or the commands in .zero-friction/config.json should run faster. Not for CI or Nx Cloud (tuning-pipelines), choosing config commands (setting-up-projects), or proving commands run (checking-health).
+description: Makes local builds, tests, lint and the hooks faster on any stack, measured first (cold, warm, after an edit); tool flags live in the stack packs. Use when a local build, test run, lint or the checks after each edit are slow, or the cache misses. Not for CI or Nx Cloud (tuning-pipelines).
 ---
 
 # Speeding up builds
 
 Local speed decides how often agents and people run the checks, so a slow `affectedChecks` quietly turns into skipped checks. Treat it like `tuning-pipelines` does CI: numbers first, the cheapest change that moves the biggest number, then numbers again. The tool-specific flags live in the stack pack the project installed under `.claude/skills/`; this skill gives the method and the order.
+
+Not for choosing config commands (setting-up-projects) or proving commands run (checking-health).
 
 ## 1. Measure
 
@@ -53,5 +55,4 @@ Apply the accepted change, rerun the three measurements and keep the change only
 ## Maintenance
 
 - The flags named here are examples for measuring and the common cheap wins; the full set for each tool, and its versions, live in the stack packs under `stacks/` and their sources, which win when they differ. Re-check a pack when its tool has a major release.
-- Re-checked 2026-12-23 with the Nx (24.2.1) and Angular (22.3) packs: the order of steps still matches them; nothing here changed.
 - If a stack has no pack yet, measure and propose with the same order, and suggest a new pack through `improving-friction`.

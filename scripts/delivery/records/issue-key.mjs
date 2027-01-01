@@ -1,4 +1,4 @@
-// The issue key of the current work: the branch name, else the branch it started from (DEV-1006 for a worktree made
+// The issue key of the current work: the branch name, else the branch it started from (ACME-100 for a worktree made
 // from it), matched against tracker.issuePattern (or KEY-123).
 import { currentBranch, resolveStart } from '../../lib/branch-start.mjs';
 
