@@ -129,7 +129,7 @@ Take each command from what the project already runs (its scripts, its CI file),
 | `formatFile` | glob → command | `{file}` | `{ "**/*.{ts,html,scss}": "pnpm prettier --write {file}" }` |
 | `lintFile` | glob → command | `{file}` | `{ "**/*.ts": "pnpm eslint {file}", "**/*.java": "./mvnw -q spotless:check" }` |
 | `affectedChecks` | list of commands | `{files}` (space separated) | `["pnpm nx affected -t lint typecheck"]` (Nx reads the changed files from git itself; its `--files` wants commas, so do not pass `{files}` to it) |
-| `affectedTests` | one command | `{files}` | `pnpm vitest related --run {files}` |
+| `affectedTests` | one command | `{files}` | `pnpm vitest related --run {files}`; Go `go test` on the packages of the changed files' folders, or `go test ./...` in a small module; pytest `uv run pytest {files}` when tests sit next to the code, `pytest --testmon` when installed, else the whole `pytest` run |
 | `fullCheck` | list of `{ name, run }` | none | `[{ "name": "lint", "run": "pnpm lint" }, { "name": "test", "run": "pnpm test" }]`, or in Nx one item: `[{ "name": "all", "run": "pnpm nx run-many -t lint test build" }]`. Skills run every item and report each by `name`; an older string is one item named `full` |
 | `changedLines` | list of `{ name, run, files? }` | `{files}` | `[{ "name": "restricted", "run": "pnpm eslint -c eslint.restricted.mjs -f unix {files}", "files": "libs/**/*.ts" }]`: rules the old code does not follow yet, held on the lines the work adds or changes (whitespace-only changes left out). Findings must print as `path:line` (eslint `-f unix`, tsc) or in the stylish layout. The Stop hook runs them after `affectedChecks` pass; `scripts/checks/changed-lines.mjs` runs them by hand or in a pipeline |
 

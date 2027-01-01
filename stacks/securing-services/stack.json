@@ -44,7 +44,7 @@
       },
       {
         "files": "**/go.mod",
-        "pattern": "gin-gonic/gin|labstack/echo|go-chi/chi|gofiber/fiber"
+        "pattern": "gin-gonic/gin|labstack/echo|go-chi/chi|gofiber/fiber|google\\.golang\\.org/grpc|connectrpc\\.com"
       },
       {
         "files": "**/*.csproj",

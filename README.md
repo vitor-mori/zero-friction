@@ -11,7 +11,7 @@ A private plugin for Claude Code, also installable in Codex and Gemini CLI, that
 - Holds quality in hooks (per-file lint, exit checks, read-only reviewer, worktree guard, report format), and lets scripts, not the session, say when a delivery is ready (`records.mjs`, `ready.mjs`, the full check).
 - Creates worktrees in one configurable folder, each with its own ports, for Claude Code, Codex and Gemini CLI alike, and removes them when their work has landed.
 - Turns the project's own flow into config (commit convention, push checks, ports per service, frozen files, mirrored folders, what to write on the issue), in three layers: plugin defaults, the person's user file, the project's file.
-- Sets the project up once: stack and domain packs, add-ons (context-mode, codegraph, RTK, ffmpeg, the packs' MCP servers, which give agents tools through the Model Context Protocol), and EDD runners (eval-driven development: measure an AI piece before and after a change) for the project's skills and MCP servers. Skills the plugin writes for a project ship with eval cases.
+- Sets the project up once, on any stack: stack and domain packs, a researched skill with caveats and a check for each for every part no pack covers (`detect-context.mjs`), the connections it is missing (design, API contract, CI, logs, hosting), add-ons (context-mode, codegraph, RTK, ffmpeg, the packs' MCP servers, which give agents tools through the Model Context Protocol), and EDD runners (eval-driven development: measure an AI piece before and after a change) for the project's skills and MCP servers. Skills the plugin writes for a project ship with eval cases.
 
 The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese), and the rule every change to the plugin is held against is [dev/PRINCIPLES.md](dev/PRINCIPLES.md); every script is in [scripts/README.md](scripts/README.md).
 
@@ -88,9 +88,11 @@ workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts and core.md (base rules injected at session start and, by
                      subagent-start.mjs, into each subagent); write-guard/ holds one module per write rule, exit-gate/
                      the files it answers for, the check run and notes/ with one module per note
-stacks/              13 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
-                     Flutter, lint and format, component workshops) and 7 domain packs (accessibility, screen
-                     composition, web performance, API design, security, database migrations, observability)
+stacks/              16 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
+                     Flutter, lint and format, component workshops) and 10 domain packs (accessibility, screen
+                     composition, web performance, API design over HTTP, gRPC and realtime, security, database
+                     access, database migrations, observability, running costs, AI features); a stack with no pack
+                     gets a project skill researched by setup, with its caveats and a check for each
 scripts/             what skills and hooks run, by context (see scripts/README.md)
   config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
   setup/             workspace projects, stack packs, add-ons (addons/: one module per add-on, check, plan, apply), auto-update,
@@ -122,6 +124,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
 dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese
+  adr/               the plugin's own decision records (frontmatter fields, 0001), in Portuguese
   PRINCIPLES.md      the rule every change to the plugin is held against, in Portuguese
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md (README.md explains them)

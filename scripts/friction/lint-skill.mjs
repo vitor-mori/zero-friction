@@ -76,6 +76,26 @@ export function shellInjections(body) {
   return out;
 }
 
+// Fields Claude Code reads (docs read 2027-01-01); an unknown key is usually a typo (allowed_tools) and is ignored
+// without an error, so the setting the author meant never applies.
+export const SKILL_KEYS = new Set(['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility', 'version']);
+export const AGENT_KEYS = new Set(['name', 'description', 'tools', 'disallowedTools', 'model', 'permissionMode', 'maxTurns', 'autoCompactWindow', 'skills', 'mcpServers', 'hooks', 'memory', 'background', 'omitClaudeMd', 'effort', 'isolation', 'color', 'initialPrompt', 'experimental']);
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const MODEL = /^(inherit|sonnet|opus|haiku|fable|claude-[a-z0-9.-]+(\[1m\])?)$/;
+
+export function frontmatterFields(fm, kind) {
+  const out = [];
+  const known = kind === 'agent' ? AGENT_KEYS : SKILL_KEYS;
+  for (const k of Object.keys(fm)) if (!known.has(k)) out.push(['warning', `frontmatter key "${k}" is not one Claude Code reads for ${kind === 'agent' ? 'agents' : 'skills'}, so it is ignored (a typo for ${kind === 'agent' ? 'disallowedTools or maxTurns' : 'allowed-tools or disable-model-invocation'}?)`]);
+  if (fm.effort !== undefined && !EFFORTS.includes(fm.effort)) out.push(['error', `effort "${fm.effort}" is not one of ${EFFORTS.join(', ')}`]);
+  if (fm.model !== undefined && !MODEL.test(fm.model)) out.push(['error', `model "${fm.model}" is not inherit, an alias (sonnet, opus, haiku, fable) or a claude- model id`]);
+  if (kind === 'skill' && fm.effort !== undefined && fm.context !== 'fork') out.push(['warning', 'effort on a skill Claude loads by itself holds for the rest of the turn and overrides the person\'s own level; use it only with context: fork, where it sets the fork\'s effort']);
+  if (kind === 'skill' && fm.model !== undefined && fm.context !== 'fork') out.push(['warning', 'model on a skill applies only when the person runs /name; when Claude loads it the session keeps its model']);
+  if (kind === 'agent' && (fm.hooks !== undefined || fm.mcpServers !== undefined || fm.permissionMode !== undefined || fm.initialPrompt !== undefined)) out.push(['warning', 'hooks, mcpServers, permissionMode and initialPrompt are ignored in an agent that ships in a plugin; they work in a project\'s .claude/agents/']);
+  if (fm.maxTurns !== undefined && !/^\d+$/.test(fm.maxTurns)) out.push(['error', `maxTurns "${fm.maxTurns}" is not a whole number`]);
+  return out;
+}
+
 const isGerund = (name) => /^[a-z0-9]+ing(-[a-z0-9]+)*$/.test(name) || name.split('-').some((w, i) => i === 0 && w.endsWith('ing'));
 
 export function lintFile(file, kind) {
@@ -87,6 +107,7 @@ export function lintFile(file, kind) {
   if (!fm) add('error', 'missing frontmatter');
   else {
     for (const hit of unsafePlainValues(text)) add('error', `line ${hit.line}: the unquoted ${hit.key} ${hit.why}, which strict YAML (Codex, Gemini CLI, Agent Skills tools) rejects or misreads, so the file may be skipped there; reword it (", " or " — " in place of ": ") or quote the value`);
+    for (const [level, msg] of frontmatterFields(fm, kind)) add(level, msg);
     if (!fm.name) add('error', 'frontmatter has no name');
     if (!fm.description) add('error', 'frontmatter has no description');
     if (fm.description && fm.description.length > 1024) add('error', `description is ${fm.description.length} characters (max 1024)`);

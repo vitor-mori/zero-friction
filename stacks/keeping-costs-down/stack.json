@@ -1,0 +1,15 @@
+{
+  "skill": "keeping-costs-down",
+  "kind": "domain",
+  "label": "Running costs (compute, network, databases, CI, logs and metrics, AI tokens)",
+  "suggest": "Recommend yes when the project runs on a cloud or serverless bill, calls a paid AI API, or has CI on hosted runners: cost mistakes pass every test and show up on the invoice. Later for a local tool or a library with no infrastructure of its own.",
+  "detect": {
+    "files": ["**/*.tf", "Pulumi.yaml", "cdk.json", "serverless.yml", "template.yaml", "vercel.json", "netlify.toml", "fly.toml", "render.yaml", "wrangler.toml", "wrangler.jsonc", "app.yaml", "**/Chart.yaml", ".github/workflows/*.{yml,yaml}", "bitbucket-pipelines.yml", ".gitlab-ci.yml"],
+    "packageDeps": ["@anthropic-ai/sdk", "openai", "@google/genai", "ai", "@aws-sdk/client-dynamodb", "@google-cloud/bigquery", "dd-trace", "@sentry/node", "@vercel/functions", "@netlify/functions", "firebase-functions"],
+    "contains": [
+      { "files": "**/requirements*.txt", "pattern": "anthropic|openai|google-genai|boto3|google-cloud-" },
+      { "files": "**/pyproject.toml", "pattern": "anthropic|openai|google-genai|boto3|google-cloud-" }
+    ]
+  },
+  "globs": ["**/*.tf", "**/infra/**", "**/deploy/**", "**/k8s/**", "**/helm/**", "serverless.yml", "vercel.json", "netlify.toml", "fly.toml", "wrangler.*", "**/Dockerfile", "docker-compose*.{yml,yaml}", ".github/workflows/**", "bitbucket-pipelines.yml", ".gitlab-ci.yml", "**/*{logger,logging,metrics,telemetry}*.{ts,js,py,go,java,kt}", "**/*{llm,prompt,ai,agent}*.{ts,js,py,go}"]
+}

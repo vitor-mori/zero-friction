@@ -6,7 +6,7 @@ import { tmp, write, run, PLUGIN } from './helpers.mjs';
 import { parseColor, ratio, checkPair, resolveColor } from '../../scripts/ui/contrast.mjs';
 import { findAxeSource, summarize } from '../../scripts/ui/a11y-scan.mjs';
 
-const DOMAIN = ['composing-screens', 'designing-apis', 'instrumenting-services', 'keeping-pages-fast', 'making-uis-accessible', 'migrating-databases', 'securing-services'];
+const DOMAIN = ['building-ai-features', 'composing-screens', 'designing-apis', 'instrumenting-services', 'keeping-costs-down', 'keeping-pages-fast', 'making-uis-accessible', 'migrating-databases', 'securing-services', 'working-with-databases'];
 const domain = (r) => r.json.stacks.filter((s) => s.kind === 'domain').map((s) => s.skill);
 const detect = (root, ...extra) => run('setup/detect-stacks.mjs', { args: ['--json', '--root', root, ...extra] });
 

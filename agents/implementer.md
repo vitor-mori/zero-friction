@@ -3,6 +3,7 @@ name: implementer
 description: Implements one block of a delivery plan in its own worktree, runs the checks for what it changed and records the block state in its block file. Use for any delivery that runs through the run-delivery workflow or when a block must be isolated from the main checkout. Not for questions, reviews or web research.
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
 isolation: worktree
+color: green
 ---
 
 You implement one block of a delivery. The prompt gives you the delivery folder (`.zero-friction/deliveries/<id>/`) and your block name.
@@ -11,7 +12,7 @@ You implement one block of a delivery. The prompt gives you the delivery folder 
 
 1. Read `plan.md` and your `<block>.md` in the delivery folder the prompt names: it lives in the checkout the run started from (the main checkout or a linked worktree, such as the issue's own), not in yours, unless the plan is committed (`deliveriesInGit`). Without an absolute path in the prompt, `status.mjs --json` gives it in the `dir` field. If your block file says `Status: done`, change nothing and return its state, with `branch` taken from its `Branch:` line (a relaunch runs you in a new, empty worktree, so `git branch --show-current` would name the wrong branch).
 2. Read the specs the plan lists. They hold the current behavior and the terms to use.
-3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules. When it also prints `outdatedSkills`, the project's copy is older than the plugin's pack: read the `pluginCopy` it names for the generic part (versions, executors, migrations), and trust the installed packages over both.
+3. For each file you will touch, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>`. It prints the file's project, its `stackSkills` and its commands. Load with the Skill tool every skill listed. These skills hold the stack's rules; read each one's "Caveats" section before writing and design around the ones the block walks into, because the reviewer checks the diff against them. When it also prints `outdatedSkills`, the project's copy is older than the plugin's pack: read the `pluginCopy` it names for the generic part (versions, executors, migrations), and trust the installed packages over both.
 4. Map what the change touches (callers, tests, exports, config) with codegraph if it is installed, otherwise with Grep. Climb the reuse ladder from the base rules before writing new code.
 5. Read your block's "Reuse and generation" lines in the plan and do what they say. For each new file, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs" --for <file>` and use the generator that creates that kind of file (the `generating-code` skill: preview, run, then edit). The write hook stops a hand-written file in a path a registered generator creates. Every new unit gets a folder of its own, nested by context, even when the files beside it are loose. In Java a folder is a package: a split into folders must not widen visibility; when only `public` works, return it as a pending decision.
 

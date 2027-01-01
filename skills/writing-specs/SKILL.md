@@ -19,7 +19,7 @@ Ignore anything under an `_retired/` folder: those subjects are gone (see Retiri
 
 ## Language
 
-Read `languages.specs` with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get languages.specs` (empty means the language the person writes in). The spec's text and its section titles are written in that language; this skill and the templates stay in English. Title mapping for the common cases:
+Read `languages.specs` with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get languages.specs` (empty means the language the person writes in). The spec's text and its section titles are written in that language; this skill and the templates stay in English. An existing spec in another language keeps it when a change only adds to it, so the diff holds the change and nothing else; moving a spec to `languages.specs` is its own change, offered once, and covers the whole file, History included. Title mapping for the common cases:
 
 | en | pt-BR |
 |---|---|

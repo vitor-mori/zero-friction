@@ -1,11 +1,22 @@
 ---
 name: designing-apis
-description: Guides designing and changing HTTP APIs, REST or GraphQL. Use when a change adds or alters an endpoint, a request or response field, an error, an OpenAPI or GraphQL schema, or the person mentions API design, REST, contract, versioning, pagination, idempotency, problem details or a breaking API change. Not for authentication (securing-services), schema migrations (migrating-databases), logs and metrics (instrumenting-services), or a library's TypeScript or Java API (writing-changelogs).
+description: Guides designing and changing APIs over HTTP (REST, GraphQL), gRPC and realtime channels (WebSocket, SSE, queues). Use when a change adds or alters an endpoint, field, error, OpenAPI, GraphQL or .proto schema, a socket or event stream, or the person mentions API design, contract, versioning, pagination, idempotency, gRPC, WebSocket, SSE or a breaking API change. Not for authentication (securing-services), migrations (migrating-databases), or logs and metrics (instrumenting-services).
 ---
 
 # Designing APIs
 
 An API is a promise to code you do not see. Agents tend to add endpoints that work for the one caller in front of them: a new error shape each time, a list without pagination, a renamed field that breaks a mobile app still in stores. This skill keeps the contract explicit and the changes compatible, following the conventions the project already has; where it has none, the defaults below apply as suggestions (base rule 3).
+
+## Pick the protocol
+
+Follow what the project already uses; choose only for a new surface, and say why in one line:
+
+- **HTTP/REST** for resources other teams, browsers and caches consume; **GraphQL** when several clients need different shapes of the same graph (its N+1 resolvers and unbounded queries are the caveats: [references/realtime-and-rpc.md](references/realtime-and-rpc.md)).
+- **gRPC or Connect** between services that share `.proto` files: typed, streaming, fast; browsers need gRPC-Web or Connect, and a deadline on every call.
+- **Server-Sent Events** for one-way server updates (feeds, progress, token streams); **WebSocket** for two-way, low-latency traffic (chat, presence, collaboration); **WebTransport** only with a fallback (Baseline since Safari 26.4, 2026-03-24).
+- **A queue or stream** (Kafka, RabbitMQ, SQS, NATS) when the caller does not need the answer now: consumers idempotent, a dead-letter queue, ordering only per key.
+
+Realtime and RPC add failure modes a request-response API does not have (reconnects, fan-out across instances, backpressure, long-lived connections behind balancers); [references/realtime-and-rpc.md](references/realtime-and-rpc.md) lists them with the check for each.
 
 ## Contract first
 
@@ -30,7 +41,7 @@ A breaking change follows base rule 4: say who is affected (which apps, which ve
 
 ## Check it
 
-1. The schema validates (`npx @redocly/cli lint`, `spectral lint`, or the project's linter) and matches the code (contract test, generated types, or a diff of the generated document against the committed one).
+1. The schema validates (`buf lint` and `buf breaking --against '.git#branch=<base>'` for `.proto`, `npx @redocly/cli lint`, `spectral lint`, or the project's linter) and matches the code (contract test, generated types, or a diff of the generated document against the committed one).
 2. A breaking-change diff on the schema between the base branch and the change (`oasdiff breaking base.yaml head.yaml`, or `graphql-inspector diff` for GraphQL), when the tool is available; otherwise read the diff with the list above.
 3. Tests cover each new status code, the error body, and pagination at the boundary (empty, one page, last page).
 
@@ -43,7 +54,7 @@ A breaking change follows base rule 4: say who is affected (which apps, which ve
 
 ## This project
 
-<!-- setup: API style (REST, GraphQL, gRPC gateway), where the contract lives (openapi.yaml, generated from annotations, none) and the tool that checks it -->
+<!-- setup: API style (REST, GraphQL, gRPC or Connect, WebSocket, SSE, queues), where the contract lives (openapi.yaml, generated from annotations, none) and the tool that checks it -->
 <!-- setup: naming convention, error format, pagination style and versioning scheme the project already uses -->
 <!-- setup: who calls the API (own front end, mobile apps in stores, other teams, public) -->
 <!-- setup: suggestions declined and why -->
@@ -56,6 +67,7 @@ A breaking change follows base rule 4: say who is affected (which apps, which ve
 
 ## Maintenance
 
+- Sources for protocols and realtime, checked 2027-01-01: [gRPC deadlines](https://grpc.io/docs/guides/deadlines/) (2025-07-07), [gRPC keepalive](https://grpc.io/docs/guides/keepalive/) (2025-11-10), [buf breaking](https://buf.build/docs/breaking/) (undated, 2026), [Connect for the web](https://connectrpc.com/docs/web/choosing-a-protocol/) (undated, 2026), [Socket.IO with several nodes](https://socket.io/docs/v4/using-multiple-nodes/) (2026-11-05), [MDN Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) (2026-09-03), [WebTransport in Baseline](https://web-platform-dx.github.io/web-features-explorer/features/webtransport/) (2026-03-24), [GraphQL performance](https://graphql.org/learn/performance) and [security](https://graphql.org/learn/security/) (2026-12-18).
 - Sources, checked 2026-12-23: [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457), [RFC 9745 Deprecation header](https://www.rfc-editor.org/rfc/rfc9745.html), [RFC 8594 Sunset header](https://www.rfc-editor.org/rfc/rfc8594), [Idempotency-Key draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) ([-09](https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-09.html), 2026-11-21, Standards Track), [RFC 9110 HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110), [OpenAPI specification](https://spec.openapis.org/oas/latest.html) (3.2.0 current), [oasdiff](https://github.com/oasdiff/oasdiff), [addyosmani api-and-interface-design](https://github.com/addyosmani/agent-skills).
 - Known limits: the Idempotency-Key header is still an Internet-Draft (codes as of -09); whether `oasdiff` supports OpenAPI 3.2 documents was not confirmed, so check its release notes before relying on it for a 3.2 spec; 400 versus 422 for rule violations is a convention, and the project's choice wins.
 - Re-check when the Idempotency-Key draft becomes an RFC and when the project adopts a new OpenAPI major.

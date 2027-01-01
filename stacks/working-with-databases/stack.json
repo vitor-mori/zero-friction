@@ -1,0 +1,19 @@
+{
+  "skill": "working-with-databases",
+  "kind": "domain",
+  "label": "Database access (queries, indexes, pooling, transactions, choosing a store)",
+  "suggest": "Recommend yes whenever the project reads or writes a database: N+1 queries, missing indexes and connection limits are what break first under real data. Later only for a prototype with no real data yet.",
+  "detect": {
+    "files": ["**/schema.prisma", "**/drizzle.config.*", "firestore.rules", "supabase/config.toml"],
+    "packageDeps": ["pg", "postgres", "mysql2", "mongodb", "mongoose", "redis", "ioredis", "@upstash/redis", "better-sqlite3", "@libsql/client", "@prisma/client", "drizzle-orm", "typeorm", "sequelize", "kysely", "knex", "@mikro-orm/core", "@neondatabase/serverless", "@supabase/supabase-js", "@aws-sdk/client-dynamodb", "firebase-admin", "@elastic/elasticsearch", "pgvector", "@pinecone-database/pinecone", "@qdrant/js-client-rest", "@clickhouse/client"],
+    "contains": [
+      { "files": "**/pom.xml", "pattern": "spring-boot-starter-data-|postgresql|mysql-connector|mongodb-driver|jooq" },
+      { "files": "**/build.gradle*", "pattern": "spring-boot-starter-data-|postgresql|mysql-connector|mongodb-driver|jooq|exposed" },
+      { "files": "**/requirements*.txt", "pattern": "[Pp]sycopg|asyncpg|[Ss][Qq][Ll][Aa]lchemy|sqlmodel|pymongo|motor|redis|[Dd]jango|pgvector" },
+      { "files": "**/pyproject.toml", "pattern": "[Pp]sycopg|asyncpg|[Ss][Qq][Ll][Aa]lchemy|sqlmodel|pymongo|motor|redis|[Dd]jango|pgvector" },
+      { "files": "**/go.mod", "pattern": "jackc/pgx|lib/pq|go-sql-driver/mysql|mongo-driver|go-redis|gorm\\.io|uptrace/bun|sqlc" },
+      { "files": "**/docker-compose*.{yml,yaml}", "pattern": "image:\\s*[\"']?(postgres|mysql|mariadb|mongo|redis|valkey|elasticsearch|opensearch|clickhouse|qdrant)" }
+    ]
+  },
+  "globs": ["**/repositories/**", "**/repository/**", "**/*Repository.{java,kt,ts,cs}", "**/*.repository.ts", "**/dao/**", "**/queries/**", "**/*.sql", "**/*.prisma", "**/models/**", "**/models.py", "**/entities/**", "**/db/**", "**/database/**"]
+}
