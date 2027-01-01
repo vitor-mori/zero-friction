@@ -1,11 +1,13 @@
 ---
 name: writing-commit-messages
-description: Writes and checks commit messages and PR titles in the project's convention (commitizen, commitlint, Nx Release, changesets, release-please, semantic-release, git-cliff). Use whenever a commit, PR title or squash message is written, the person asks for "a commit message", "conventional commits" or why a release or changelog missed a change, or a setup or health check of the commit convention. Not for the changelog entry (writing-changelogs) or setting up release tooling (setting-up-projects).
+description: Writes and checks commit messages and PR titles in the project's convention (commitizen, commitlint, Nx Release, changesets, release-please, semantic-release). Use whenever a commit, PR title or squash message is written, or to find why a release missed a change. Not for the changelog entry (writing-changelogs).
 ---
 
 # Writing commit messages
 
 A commit message has two readers: the developer who runs `git log` and, when the project generates its changelog from history, every user who reads the release notes. Tools such as Nx Release, release-please and git-cliff read the commits on the base branch and nothing else, so a message in the wrong shape drops a change from the changelog or bumps the wrong version.
+
+It also serves a setup or health check of the commit convention. Not for setting up release tooling (setting-up-projects).
 
 ## 1. Read the convention
 
@@ -77,5 +79,4 @@ With squash merges, the title becomes the one commit on the base branch. `delive
 ## Maintenance
 
 - Sources: [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/), [commitlint configuration](https://commitlint.js.org/reference/configuration), [@commitlint/config-nx-scopes](https://www.npmjs.com/package/@commitlint/config-nx-scopes), [Nx Release with conventional commits](https://nx.dev/docs/guides/nx-release/automatically-version-with-conventional-commits), [commitizen (npm)](https://www.npmjs.com/package/commitizen), [Commitizen (Python)](https://commitizen-tools.github.io/commitizen/), [GitHub squash message settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests). Read 2026-12-22.
-- Written 2026-12-22.
 - Known limits: detection reads config files and the last 50 commits; a convention enforced only on the server (a pre-receive hook) is not seen. Custom commitizen adapters may add types the preset lacks: list them in `commits.types`.

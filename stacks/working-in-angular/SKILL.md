@@ -1,6 +1,6 @@
 ---
 name: working-in-angular
-description: Guides writing and reviewing Angular application and library code in the project's version (v22 current). Use when a change touches *.ts, *.html or *.scss in an Angular project, or the person mentions Angular, a component, a signal, Signal Forms, zoneless, ng build, ng test, angular.json or a library entry point. Not for Nx affected or caching (working-in-nx), CI time (tuning-pipelines), build measurement (speeding-up-builds), or Storybook stories (writing-stories).
+description: Guides writing and reviewing Angular application and library code in the project's version. Use when a change touches *.ts, *.html or *.scss in an Angular project, or the person mentions Angular, a component, a signal, Signal Forms, zoneless, ng build, ng test, angular.json or a library entry point. Not for Nx affected or caching (working-in-nx), CI time (tuning-pipelines), build measurement (speeding-up-builds), or Storybook stories (writing-stories).
 ---
 
 # Working in Angular

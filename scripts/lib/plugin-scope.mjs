@@ -88,7 +88,7 @@ export const installedFile = (env = process.env) => path.join(pluginsRoot(env), 
 export function lockInstalled(file, opts = {}) { return mkdirLock(file, { waitMs: 3000, staleMs: 10000, ...opts }); }
 
 // Rewrites Claude Code's install record with `change` applied to a fresh read, under the lock and through a temporary
-// file, so a record written meanwhile is kept and a reader never sees half a file. Windows refuses a rename while
+// file with the record's own permissions, so a record written meanwhile is kept and a reader never sees half a file. Windows refuses a rename while
 // another process has the file open, so the rename is tried again for a few seconds. Never throws: a failure leaves the
 // record as it was and returns false (the caller reports what it could not do), instead of failing the hook that
 // creates the worktree and with it the agent.
@@ -96,10 +96,13 @@ function editInstalled(file, change) {
   const release = lockInstalled(file);
   const tmp = `${file}.zf-${process.pid}-${Date.now()}`;
   try {
-    let data;
-    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+    let data; let mode;
+    try { mode = fs.statSync(file).mode & 0o777; data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
     if (!change(data)) return false;
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+    // The temporary file gets the record's own permissions before it takes its place (written with the default mode,
+    // a record readable only by its owner became readable by everyone).
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode });
+    try { fs.chmodSync(tmp, mode); } catch {}
     for (let i = 0; ; i++) {
       try { fs.renameSync(tmp, file); return true; } catch (e) {
         if (i >= 40 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;

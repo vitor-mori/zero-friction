@@ -53,7 +53,7 @@ export function localLinks(text) {
 }
 
 // Shorter is better for discovery: the skill listing is about 1% of the context window, and the plugin's
-// descriptions aim at 500 characters, so 600 leaves room before the warning.
+// descriptions aim at about 300 characters, so 600 leaves room before the warning.
 export const DESCRIPTION_SOFT_MAX = 600;
 export const BODY_TOKEN_SOFT_MAX = 5000;
 const INJECTION_LEVEL = 'error';

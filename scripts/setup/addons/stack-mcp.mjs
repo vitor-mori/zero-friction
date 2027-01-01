@@ -31,11 +31,18 @@ export function checkStackMcp(root, config, { home, enabled }) {
   };
   const named = allStackSkills(config);
   const packs = loadPacks().filter((p) => p.mcp?.name && named.includes(p.skill));
-  return packs.map((p) => ({ name: p.mcp.name, pack: p.skill, install: p.mcp.install, present: present({ name: p.mcp.name, install: p.mcp.install, providedBy: p.mcp.providedBy }) }));
+  return packs.map((p) => ({ name: p.mcp.name, pack: p.skill, install: p.mcp.install, kind: mcpKind(p.mcp.install), source: pluginSource(p.mcp.install), present: present({ name: p.mcp.name, install: p.mcp.install, providedBy: p.mcp.providedBy }) }));
 }
+
+// A pack's entry may install a whole Claude Code plugin (its MCP server plus whatever skills, hooks or agents it
+// brings, for everyone who opens the project) rather than one MCP server: the plan and the briefing name it so.
+export const mcpKind = (install) => (/claude plugin install /.test(String(install || '')) ? 'plugin' : 'mcp');
+const pluginSource = (install) => /claude plugin marketplace add (\S+)/.exec(String(install || ''))?.[1] || null;
 
 export function planStackMcp(state) {
   const steps = [];
-  for (const m of state.mcp) if (!m.present && m.install) steps.push({ addon: 'mcp', kind: 'wire', run: m.install.replace(/^claude mcp add (?!--scope)/, 'claude mcp add --scope project '), why: `${m.name}, named by the ${m.pack} pack` });
+  for (const m of state.mcp) if (!m.present && m.install) steps.push({ addon: 'mcp', kind: 'wire', run: m.install.replace(/^claude mcp add (?!--scope)/, 'claude mcp add --scope project '), why: (m.kind || mcpKind(m.install)) === 'plugin'
+    ? `${m.name}, named by the ${m.pack} pack: a Claude Code plugin${m.source ? ` from ${m.source}` : ''}, not only an MCP server; with project scope its skills, hooks and MCP server reach everyone who opens the project`
+    : `${m.name}, named by the ${m.pack} pack` });
   return steps;
 }

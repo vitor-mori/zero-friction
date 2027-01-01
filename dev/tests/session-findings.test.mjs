@@ -290,7 +290,7 @@ test('write guard: sed -i on a scratch file outside every checkout goes through;
   assert.equal(inPlaceTargets('cd src && sed -i s/a/b/ f', '/r').unknown, true);
   assert.equal(inPlaceTargets("sed -n '1p' a", '/r'), null);
   assert.equal(editShell("sed -i s/a/b/ /tmp/a; node -e \"require('fs').writeFileSync('a','x')\"", { inPlace: false }), 'node writing files');
-  const root = repo({ commands: {} });
+  const root = repo({ commands: { lintFile: { '**/*': 'true {file}' } } });
   const scratch = path.join(tmp('zf-scratch-'), 'notes.txt');
   fs.writeFileSync(scratch, 'a\n');
   const call = (command) => run('hooks/write-guard.mjs', { input: { cwd: root, session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } }).json?.hookSpecificOutput?.permissionDecision;
@@ -310,7 +310,7 @@ test('write guard: a sed program that writes (w, e), --follow-symlinks or a link
   assert.equal(inPlaceTargets("perl -pi -e 'open(F, \">/repo/a\")' /tmp/x", '/r').unknown, true);
   assert.equal(inPlaceTargets("sed -i 's/a/b/' /tmp/x\\ y", '/r').unknown, true, 'an escaped space');
   assert.equal(inPlaceTargets("sed -i 's/hello world/x/g' /tmp/x", '/r').unknown, false);
-  const root = repo({ commands: {} });
+  const root = repo({ commands: { lintFile: { '**/*': 'true {file}' } } });
   const link = path.join(tmp('zf-link-'), 'readme');
   fs.symlinkSync(path.join(root, 'README.md'), link);
   assert.deepEqual(inPlaceTargets(`sed -i 's/a/b/' ${link}`, '/r').files, [path.join(root, 'README.md')], 'the link is followed');

@@ -12,6 +12,8 @@ export const RULES = {
   exit: null,
 };
 export const MAX_PER_SEND = 5;
+// The counts a report carries are capped, so one failure in a loop cannot make a number that means nothing.
+export const MAX_COUNT = 1000;
 export const MARKER = 'zf-telemetry-';
 
 const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort();
@@ -36,36 +38,48 @@ export function groupEvents(events) {
   }));
 }
 
-// The groups that meet their rule and have something new since the last report, newest first, at most `limit`.
+// The groups that meet their rule and have something new since the last report, newest first, at most `limit`. A
+// group whose issue was closed as not planned (stopped) is not reported again.
 export function reportable(groups, state = { groups: {} }, { limit = MAX_PER_SEND } = {}) {
   return groups
-    .filter((g) => RULES[g.kind] && g.sessions >= RULES[g.kind].sessions && looksClean(g.signature))
+    .filter((g) => RULES[g.kind] && g.sessions >= RULES[g.kind].sessions && looksClean(g.signature) && !state.groups?.[g.fp]?.stopped)
     .filter((g) => g.count > (state.groups?.[g.fp]?.reported || 0))
     .sort((a, b) => (b.lastSeen > a.lastSeen ? 1 : b.lastSeen < a.lastSeen ? -1 : b.count - a.count))
     .slice(0, limit);
 }
 
-// The one shape that leaves the machine, for gh and for the relay alike.
+// The one shape that leaves the machine, for gh and for the relay alike. Counts stop at MAX_COUNT; what was reported
+// is kept from the group's own count (flush).
 export function payloadOf(g, state = { groups: {} }) {
   const before = state.groups?.[g.fp]?.reported || 0;
+  const cap = (n) => Math.min(n, MAX_COUNT);
   return {
     fp: g.fp, kind: g.kind, source: g.source, signature: g.signature, frames: g.frames,
-    count: g.count, newSince: g.count - before, sessions: g.sessions, projects: g.projects,
+    count: cap(g.count), newSince: Math.min(cap(g.count), cap(g.count - before)), sessions: cap(g.sessions), projects: cap(g.projects),
     versions: g.versions, clients: g.clients, platforms: g.platforms, firstSeen: g.firstSeen, lastSeen: g.lastSeen,
   };
 }
 
 const KIND_TEXT = { crash: 'crash', usage: 'refused call', 'gave-up': 'gate gave up' };
 
+// What GitHub would act on in text it renders: a mention, a link to an issue, a cell of a table. The signature has
+// none of these already (scrub, looksClean); this holds for the title whatever it is given.
+const inert = (s) => String(s).replace(/@/g, '<at>').replace(/#(?=\d)/g, '<n>').replace(/\|/g, '/');
+
 export function issueTitle(p) {
-  const sig = p.signature.length > 70 ? `${p.signature.slice(0, 69)}…` : p.signature;
-  return `[telemetry] ${KIND_TEXT[p.kind] || p.kind} in ${p.source}: ${sig}`.replace(/[^\x20-\x7e]/g, '');
+  const sig = p.signature.length > 70 ? `${p.signature.slice(0, 69)}...` : p.signature;
+  return inert(`[telemetry] ${KIND_TEXT[p.kind] || p.kind} in ${p.source}: ${sig}`.replace(/[^\x20-\x7e]/g, ''));
 }
+
+// The signature goes in a code block of its own, outside the table: inside it GitHub links, mentions and formats
+// nothing, and no character of it can end a cell.
+const signatureBlock = (p) => `Signature:\n\n\`\`\`text\n${inert(p.signature).replace(/`/g, '')}\n\`\`\``;
 
 function table(p) {
   return [
+    signatureBlock(p), '',
     '| | |', '|---|---|',
-    `| Kind | ${p.kind} |`, `| Source | \`${p.source}\` |`, `| Signature | \`${p.signature}\` |`,
+    `| Kind | ${p.kind} |`, `| Source | \`${p.source}\` |`,
     ...(p.frames?.length ? [`| Frames | ${p.frames.map((f) => `\`${f}\``).join(', ')} |`] : []),
     `| Occurrences | ${p.count} (${p.newSince} new) in ${p.sessions} session(s), ${p.projects} project(s) |`,
     `| Plugin versions | ${p.versions.join(', ')} |`, `| Agents | ${p.clients.join(', ')} |`, `| Systems | ${p.platforms.join(', ')} |`,

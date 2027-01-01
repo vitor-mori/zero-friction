@@ -4,8 +4,8 @@ import { repo, git } from './helpers.mjs';
 import { client, triggerOf, logTail, SCOPES } from '../../scripts/delivery/bitbucket.mjs';
 import { prPipeline, superseded, supersededGithub, stopsOlder, describe } from '../../scripts/delivery/pr-pipeline.mjs';
 
-// The person's rule (2026-12-31): a new push replaces the runs of the branch's older commits, and they are stopped
-// without asking. A session on acme-design asked three times while pipeline 239 ran on for over an hour.
+// The default (gitHost.stopSuperseded, 2026-12-31): a new push replaces the runs of the branch's older commits, and
+// they are stopped without asking. A session on acme-design asked three times while pipeline 239 ran on for over an hour.
 
 const env = { ZF_API_USER: 'u@x', ZF_GIT_HOST_TOKEN: 'tok' };
 const B = 'https://api.bitbucket.org/2.0/repositories/acme/ui';
@@ -97,14 +97,17 @@ test('Bitbucket client: stop posts to stopPipeline, a finished pipeline (400) is
 
 test('GitHub: runs of the branch for older commits are cancelled once the same workflow has a run for the head', async () => {
   const asked = [];
+  const own = { head_repository: { full_name: 'o/r' } };
   const runs = [
-    { id: 11, run_number: 41, name: 'CI', workflow_id: 1, head_sha: 'abc', status: 'in_progress', event: 'pull_request', created_at: '2026-12-31T10:00:00Z' },
-    { id: 10, run_number: 40, name: 'CI', workflow_id: 1, head_sha: 'old1', status: 'in_progress', event: 'pull_request', created_at: '2026-12-31T09:00:00Z' },
-    { id: 9, run_number: 39, name: 'CI', workflow_id: 1, head_sha: 'old2', status: 'completed', event: 'pull_request', created_at: '2026-12-31T08:00:00Z' },
-    { id: 8, run_number: 5, name: 'Deploy preview', workflow_id: 2, head_sha: 'old1', status: 'queued', event: 'pull_request', created_at: '2026-12-31T09:00:00Z' },
-    { id: 7, run_number: 3, name: 'CI', workflow_id: 1, head_sha: 'old3', status: 'queued', event: 'workflow_dispatch', created_at: '2026-12-31T09:30:00Z' },
+    { id: 11, run_number: 41, name: 'CI', workflow_id: 1, head_sha: 'abc', status: 'in_progress', event: 'pull_request', created_at: '2026-12-31T10:00:00Z', ...own },
+    { id: 10, run_number: 40, name: 'CI', workflow_id: 1, head_sha: 'old1', status: 'in_progress', event: 'pull_request', created_at: '2026-12-31T09:00:00Z', ...own },
+    { id: 9, run_number: 39, name: 'CI', workflow_id: 1, head_sha: 'old2', status: 'completed', event: 'pull_request', created_at: '2026-12-31T08:00:00Z', ...own },
+    { id: 8, run_number: 5, name: 'Deploy preview', workflow_id: 2, head_sha: 'old1', status: 'queued', event: 'pull_request', created_at: '2026-12-31T09:00:00Z', ...own },
+    { id: 7, run_number: 3, name: 'CI', workflow_id: 1, head_sha: 'old3', status: 'queued', event: 'workflow_dispatch', created_at: '2026-12-31T09:30:00Z', ...own },
+    // A fork's PR whose branch is also called feat: listed under the same branch name, never this read's to stop.
+    { id: 6, run_number: 38, name: 'CI', workflow_id: 1, head_sha: 'fork1', status: 'in_progress', event: 'pull_request', created_at: '2026-12-31T09:10:00Z', head_repository: { full_name: 'someone/r' } },
   ];
-  assert.deepEqual(supersededGithub(runs, 'abc').map((r) => r.id), [10], 'not the head, a finished run, a workflow the head has no run of yet, or a run started by hand');
+  assert.deepEqual(supersededGithub(runs, 'abc', 'o/r').map((r) => r.id), [10], 'not the head, a finished run, a workflow the head has no run of yet, a run started by hand, or a fork\'s run');
   const answers = {
     'repos/o/r/commits/abc/check-runs?per_page=100': { check_runs: [{ name: 'CI', status: 'in_progress' }] },
     'repos/o/r/commits/abc/status': { statuses: [] },
@@ -120,6 +123,12 @@ test('GitHub: runs of the branch for older commits are cancelled once the same w
   assert.equal(asked.filter((a) => a.includes('cancel')).length, 1);
   assert.deepEqual(r.stopped, [{ number: 40, name: 'CI', commit: 'old1', id: 10 }]);
   assert.match(describe(r), /- stopped CI #40 \(old1\)/);
+});
+
+test('gitHost.stopSuperseded false leaves the older runs alone; unset, they are stopped', () => {
+  assert.equal(stopsOlder({ gitHost: { baseBranch: 'main', stopSuperseded: false } }, 'feat'), false);
+  assert.equal(stopsOlder({ gitHost: { baseBranch: 'main' } }, 'feat'), true);
+  assert.equal(stopsOlder({ gitHost: { baseBranch: 'main', stopSuperseded: true } }, 'feat', true), false, '--keep-older');
 });
 
 test('bitbucket.mjs tail: the last lines of a step log the MCP saved as JSON, without colour codes', () => {

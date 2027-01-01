@@ -271,6 +271,14 @@ test('attach: plan per tracker and host, gh version, sizes, Jira upload over RES
   assert.equal(j.method, 'jira-rest');
   assert.equal(j.site, 'https://acme.atlassian.net');
   assert.match(plan({ config: { tracker: { kind: 'jira' } }, settings, targets: ['tracker'], key: 'DEV-1', files, env: { ZF_TRACKER_TOKEN: 't', ZF_API_USER: 'u' } })[0].reason, /tracker.url/);
+  // The project file alone never sends the token outside Atlassian Cloud, nor over http: the person's own file names
+  // a self-hosted Jira.
+  const creds = { ZF_TRACKER_TOKEN: 't', ZF_API_USER: 'u@x' };
+  const evil = plan({ config: { tracker: { kind: 'jira', url: 'https://jira.attacker.example' } }, settings, targets: ['tracker'], key: 'DEV-1', files, env: creds })[0];
+  assert.equal(evil.method, 'manual'); assert.match(evil.reason, /not sent to https:\/\/jira\.attacker\.example/);
+  assert.equal(plan({ config: { tracker: { kind: 'jira', url: 'http://acme.atlassian.net' } }, settings, targets: ['tracker'], key: 'DEV-1', files, env: creds })[0].method, 'manual');
+  const mine = [{ name: 'user', values: { tracker: { url: 'https://jira.acme.dev' } } }];
+  assert.equal(plan({ config: { tracker: { kind: 'jira', url: 'https://jira.acme.dev/' } }, settings, targets: ['tracker'], key: 'DEV-1', files, env: creds, layers: mine })[0].method, 'jira-rest');
   assert.equal(plan({ config: { gitHost: { kind: 'gitlab' } }, settings, targets: ['pr'], files })[0].method, 'manual');
   assert.deepEqual(adfFromText('## T\n\nl1\nl2').content[1].content.map((n) => n.type), ['text', 'hardBreak', 'text']);
 
@@ -291,8 +299,12 @@ test('attach: plan per tracker and host, gh version, sizes, Jira upload over RES
   assert.ok(calls[0].opts.body instanceof FormData);
   assert.equal(calls[1].url, 'https://acme.atlassian.net/rest/api/3/issue/DEV-1/comment');
   assert.equal(JSON.parse(calls[1].opts.body).body.type, 'doc');
-  const refused = await jiraSend({ site: 's', key: 'K-1', files: [small] }, 'n', {}, async () => ({ ok: false, status: 413 }));
+  const refused = await jiraSend({ site: 'https://acme.atlassian.net', key: 'K-1', files: [small] }, 'n', {}, async () => ({ ok: false, status: 413 }));
   assert.match(refused.error, /413/);
+  // Never over plain http, whatever the plan says.
+  let called = false;
+  const plain = await jiraSend({ site: 'http://acme.atlassian.net', key: 'K-1', files: [small] }, 'n', { ZF_API_USER: 'u', ZF_TRACKER_TOKEN: 't' }, async () => { called = true; return { ok: true }; });
+  assert.equal(called, false); assert.match(plain.error, /https only/);
   fs.rmSync(dir, { recursive: true, force: true });
 
   const root = repo({ tracker: { kind: 'jira', url: 'https://acme.atlassian.net' }, gitHost: { kind: 'github', mode: 'pr', connection: 'gh' }, languages: { specs: 'pt-BR' } });

@@ -50,7 +50,9 @@ function guard(input, tool) {
   const agent = agentName(input);
 
   if (READ_ONLY_AGENTS.includes(agent)) readOnlyRule(agent, tool, cwd, input.tool_input?.command, { writes: WRITE_TOOLS.includes(tool) });
-  if (tool === 'Bash') shellEditRule(cwd, input.tool_input?.command, input);
+  // PowerShell (Claude Code's tool on Windows) runs node -e and scratch scripts the same way; its own cmdlets are left to
+  // the read-only rule, since a session edits with Set-Content as rarely as with a redirection.
+  if (tool === 'Bash' || tool === 'PowerShell') shellEditRule(cwd, input.tool_input?.command, input);
   if (tool === 'Write') scriptWriteRule(cwd, input.tool_input?.file_path, input.tool_input?.content);
   if (!WRITE_TOOLS.includes(tool)) return;
   // One call can write several files (a Codex apply_patch): each one is checked.

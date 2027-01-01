@@ -1,11 +1,13 @@
 ---
 name: promoting-machine-memory
-description: Moves notes agents saved on one machine (Claude Code auto memory, CLAUDE.local.md, global CLAUDE.md, GEMINI.md, Codex memories) into the project after a yes. Use when an agent behaves differently on another machine, the person asks to "move memories to the project", "clean up Claude's memory", "why does it know this only here", or the session start reports machine-only notes. Not for a new skill (authoring-skills), repeated work (improving-friction), or the person's claude.ai memory.
+description: Moves notes agents saved on one machine (Claude Code auto memory, CLAUDE.local.md, global CLAUDE.md, GEMINI.md, Codex memories) into the project after a yes. Use when an agent knows something only on one machine, or to move memories to the project. Not for the person's claude.ai memory.
 ---
 
 # Promoting machine memory
 
 Agents learn things while they work ("run Nx with NX_DAEMON=false here", "the API client lives in libs/core/http") and Claude Code saves them, by default, in auto memory under `~/.claude/projects/<repo>/memory/`. That folder is on one machine and only Claude reads it, so the same project behaves differently on another machine or with another agent. Project knowledge belongs in versioned files: skills (read by Claude Code and Copilot from `.claude/skills/`, and by Codex, Copilot and others from `.agents/skills/`) and `AGENTS.md` (read by nearly every agent). The base rules already tell agents to write there first; this skill moves what was saved before.
+
+It also runs when the session start reports machine-only notes. Not for a new skill (authoring-skills) or repeated work (improving-friction).
 
 ## 1. List
 
@@ -65,5 +67,4 @@ Offer, as one more numbered question with its cost, turning off auto memory for 
 ## Maintenance
 
 - Sources: [Claude Code memory](https://code.claude.com/docs/en/memory) (auto memory per repository on the machine; `autoMemoryEnabled`, `autoMemoryDirectory`), [subagent memory scopes](https://code.claude.com/docs/en/sub-agents) (user, project, local; "use project as the default"), [AGENTS.md](https://agents.md/), [Agent Skills](https://agentskills.io), [Codex memories](https://learn.chatgpt.com/docs/customization/memories.md), [Gemini CLI auto memory](https://geminicli.com/docs/cli/auto-memory/), [VS Code agent memory](https://code.visualstudio.com/docs/agents/memory). Read 2026-12-22.
-- Written 2026-12-22.
 - Known limits: the auto memory folder name is derived from the repository path the way Claude Code did on that date (every character other than a letter or digit becomes `-`); `list --json` prints the folder it looked in. Copilot keeps its memory in the cloud and Cursor keeps user rules in the account; neither is reachable from a script, so ask the person to paste those notes.

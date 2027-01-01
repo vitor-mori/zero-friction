@@ -3,7 +3,7 @@
   "owner": {
     "name": "Vitor"
   },
-  "description": "Private marketplace for zero-friction, a size-aware delivery flow for Claude Code.",
+  "description": "Marketplace for zero-friction, a size-aware delivery flow for Claude Code.",
   "plugins": [
     {
       "name": "zero-friction",

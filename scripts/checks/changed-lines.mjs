@@ -67,24 +67,29 @@ export function parseFindings(output, root) {
   return found;
 }
 
-export function runChangedLines(root, config, { base } = {}) {
+// `deadline` (epoch ms, the exit gate's): each check gets what is left of it, at most five minutes; one with under 15
+// seconds left is not run and named in `skipped`.
+export function runChangedLines(root, config, { base, deadline } = {}) {
   const checks = changedLinesChecks(config);
-  if (!checks.length) return { checks: 0, findings: [], errors: [] };
+  if (!checks.length) return { checks: 0, findings: [], errors: [], skipped: [] };
   // --base moves both the files and the lines: what changed since that ref.
   const from = base || ownBase(root, config);
   const files = changedFiles(root, config.gitHost?.baseBranch || 'main', from).filter((f) => fs.existsSync(path.join(root, f)));
   const lines = addedLines(root, from, files);
-  const findings = []; const errors = [];
+  const findings = []; const errors = []; const skipped = [];
   for (const c of checks) {
     const own = files.filter((f) => !c.files || [].concat(c.files).some((g) => matches(g, f)));
     if (!own.length) continue;
-    const r = shCheck(c.run.replaceAll('{files}', own.map(shellQuote).join(' ')), root, 300000);
+    const left = deadline ? deadline - Date.now() : 300000;
+    if (left < 15000) { skipped.push(c.name || c.run); continue; }
+    const r = shCheck(c.run.replaceAll('{files}', own.map(shellQuote).join(' ')), root, Math.min(300000, left));
+    if (deadline && /\bETIMEDOUT\b/.test(r.output)) { skipped.push(c.name || c.run); continue; }
     const all = parseFindings(r.output, root);
     const kept = all.filter((x) => lines[x.file] === 'all' || lines[x.file]?.has(x.line));
     if (!r.ok && !all.length) errors.push({ name: c.name || c.run, output: r.output.trim().split('\n').slice(-15).join('\n') });
     for (const k of kept) findings.push({ check: c.name || c.run, ...k });
   }
-  return { checks: checks.length, findings, errors };
+  return { checks: checks.length, findings, errors, skipped };
 }
 
 export function describeFindings(r) {

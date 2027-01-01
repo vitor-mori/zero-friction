@@ -1,11 +1,13 @@
 ---
 name: running-evals
-description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the plugin (`claude plugin eval`, skill-evals.mjs, mcp-eval.mjs). Use when asked to "measure", "eval", "benchmark", "compare versions", "check if the skill triggers", or to prove a change helps. Not for unit or e2e tests of ordinary code, reviewing a diff (reviewing), writing the skill or agent (authoring-skills), or building the MCP server (building-mcp-servers).
+description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the plugin. Use to "measure", "eval", "benchmark", "compare versions", check a skill triggers, or prove a change helps. Not for unit or e2e tests of ordinary code.
 ---
 
 # Running evals
 
 EDD treats AI behavior the way TDD treats code: write down what "right" looks like, measure the current version, change, measure again. It is the default way to create or change any AI piece in this plugin, because text a model reads behaves differently from how it reads to us.
+
+Not for reviewing a diff (reviewing), writing the skill or agent (authoring-skills), or building the MCP server (building-mcp-servers).
 
 ## 1. Read before writing cases
 
@@ -35,7 +37,7 @@ What to measure, by piece:
 
 The plugin's cases run with `claude plugin eval`. A project's skills and MCP servers have their own runners; both write rounds to the work folder, never into the repository, and record date, model, commit and uncommitted changes. Details, file formats and commands: [references/project-runners.md](references/project-runners.md).
 
-- **A project skill** (`.claude/skills/<name>`): `node "${CLAUDE_PLUGIN_ROOT}/scripts/evals/skill-evals.mjs" init <name>` writes cases from the skill's Examples (should load it and meet the acceptance) and from its "Not for" list (near misses to word as real requests), plus one held-out case. `run <name> --model <id> --baseline none` (or `--baseline <git ref>` for the previous version) runs each case through `claude -p` in a fresh worktree with project settings only, so the person's own plugins and memory stay out, and turns off in every arm the plugins in `evals.pluginsOff` (a list the project or the person's user file sets for anything that changes answers or tool output; when unset, context-mode, caveman, ponytail and mattpocock's skills); `--plugins-on <id>` keeps one for a run, and `evals.coreRules: false` or `--core-rules off` measures a skill without zero-friction's base rules; `compare` gives the trigger rate, how often it stays quiet on near misses, and the paired verdict.
+- **A project skill** (`.claude/skills/<name>`): `node "${CLAUDE_PLUGIN_ROOT}/scripts/evals/skill-evals.mjs" init <name>` writes cases from the skill's Examples (should load it and meet the acceptance) and from its "Not for" list (near misses to word as real requests), plus one held-out case. `run <name> --model <id> --baseline none` (or `--baseline <git ref>` for the previous version) runs each case through `claude -p` in a fresh worktree with project settings only, so the person's own plugins and memory stay out, and turns off in every arm the plugins in `evals.pluginsOff` (a list the project or the person's user file sets for anything that changes answers or tool output; empty by default); `--plugins-on <id>` keeps one for a run, and `evals.coreRules: false` or `--core-rules off` measures a skill without zero-friction's base rules; `compare` gives the trigger rate, how often it stays quiet on near misses, and the paired verdict.
 - **An MCP server:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/evals/mcp-eval.mjs" run <suite> --provider <anthropic|gemini|openai> --model <id>` runs the real tasks through a plain API loop (one fresh server per run, scripted user turns), grades them with the project's own checker, and refuses to run while the checker fails its controls. `replay` calls the tools again with the arguments a round recorded, with no model and no cost, and lists the answers the new code changes; `compare` gives the paired verdict.
 
 ## 4. Baseline
@@ -88,6 +90,5 @@ To the person: the bar, the baseline, the best round, and what still fails, in a
 
 ## Maintenance
 
-- Sources: plugin spec, section "EDD"; rounds of 2026-12-02 to 2026-12-21 (summarized); [Anthropic, writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents); [Anthropic, a statistical approach to model evals](https://www.anthropic.com/engineering/statistical-approach-to-model-evals); [tau2-bench, simulated user errors](https://arxiv.org/pdf/2506.07982); [Lost in Simulation](https://arxiv.org/abs/2601.17087); [tool preferences differ by model](https://arxiv.org/html/2505.18135v2); [MCPMark](https://arxiv.org/html/2509.24002v1); [claude plugin eval docs](https://code.claude.com/docs/en/plugin-evals.md); [LangChain on EDD](https://www.langchain.com/blog/what-is-eval-driven-development); [Anthropic, demystifying evals](https://anthropic.com/engineering/demystifying-evals-for-ai-agents); [Hamel Husain, evals FAQ](https://hamel.dev/blog/posts/evals-faq/).
-- Written 2026-12-12; project runners added 2026-12-22.
+- Sources: `dev/SPEC.md` section "EDD"; rounds of 2026-12-02 to 2026-12-21 (summarized); [Anthropic, writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents); [Anthropic, a statistical approach to model evals](https://www.anthropic.com/engineering/statistical-approach-to-model-evals); [tau2-bench, simulated user errors](https://arxiv.org/pdf/2506.07982); [Lost in Simulation](https://arxiv.org/abs/2601.17087); [tool preferences differ by model](https://arxiv.org/html/2505.18135v2); [MCPMark](https://arxiv.org/html/2509.24002v1); [claude plugin eval docs](https://code.claude.com/docs/en/plugin-evals.md); [LangChain on EDD](https://www.langchain.com/blog/what-is-eval-driven-development); [Anthropic, demystifying evals](https://anthropic.com/engineering/demystifying-evals-for-ai-agents); [Hamel Husain, evals FAQ](https://hamel.dev/blog/posts/evals-faq/).
 - Known limits: `claude plugin eval` field names in the reference were checked against its docs on 2026-12-23, not against an installed CLI run; model-graded checks cost money and vary, which is why comparisons need several generations.

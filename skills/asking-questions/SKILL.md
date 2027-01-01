@@ -1,11 +1,13 @@
 ---
 name: asking-questions
-description: Asks the person only what changes the work, after research, as numbered questions with a recommended answer each; also finds open questions in specs and migrated docs. Use for the questions of a medium or large request, decisions a delivery returns, gaps a docs migration or spec review uncovers, or a choice only the person can make (business rule, visual choice). Not for facts the code answers (researching), small requests with no open decision, or review comments.
+description: Asks only what changes the work, after research, as numbered questions each with a recommended answer. Use for the open decisions of a medium or large request, decisions a delivery returns, or gaps a docs migration uncovers. Not for facts the code answers (researching).
 ---
 
 # Asking questions
 
 Every question costs the person a context switch. A good set of questions is short, easy to accept, and leaves nothing silently assumed: what is not asked is either answered by the code or written down as an assumption the person can see.
+
+Not for small requests with no open decision, or for review comments.
 
 Think of the open decisions as a tree: some answers decide which other questions exist at all (no search → no question about accents in the search). Ask the decisions whose prerequisites are settled; the ones that hang on an open answer wait for the next round.
 
@@ -24,14 +26,14 @@ For each candidate, ask: if the person answered the other way, would the code, t
 | Size | How many |
 |---|---|
 | Small | None, except a breaking change's OK, a choice of cost, access or security (base rules), and a spec Open question the request depends on |
-| Medium | Short: the one or two open decisions, three at most. Implementation details (accessibility wiring, names, file layout) follow the specs and conventions: decide them and mention them in the plan, never as a question. Before sending, count: more than three means either some are details, or the request is large and is re-sized |
+| Medium | Short: the one or two open decisions, two at most. Implementation details (accessibility wiring, names, file layout) follow the specs and conventions: decide them and mention them in the plan, never as a question. Before sending, count: a third open decision means either some are details, or the request is large (`handling-requests` section 3) and is re-sized |
 | Large | Complete, in rounds: scope, behavior, public API and breaking changes, visual choices, what is left out. The first round holds the decisions the rest depend on |
 | Docs review (migration, a spec someone asks to check) | The open questions that change a rule, at most seven per round; the rest stay in the spec's "Open questions" section (see below) |
 | Pending decisions from a delivery | Exactly those recorded in the plan and block files |
 
 If nothing survives the filter, ask nothing and say nothing about it (base rule 7).
 
-Leave for steps the request already covers is never a question ("Quer que eu faça os itens 1 a 4?", "Posso seguir?", "Subo o Storybook?"): do them. A step is asked only when it goes past the request (a commit, push, PR or merge nobody asked for, removing or breaking something), is a choice between options, or is a choice of cost, access or security; such a question ends the turn. A choice the domain's convention or the product's current behavior already settles (a chat feed opens at the newest message and follows new ones; a form keeps what was typed after an error) is not asked: it goes in the plan as an `Assumed:` line the person can overturn with a word.
+Leave for steps the request already covers is never a question (base rule 7): do them. A step is asked only when it goes past the request (a commit, push, PR or merge nobody asked for, removing or breaking something), is a choice between options, or is a choice of cost, access or security; such a question ends the turn. A choice the domain's convention or the product's current behavior already settles (a chat feed opens at the newest message and follows new ones; a form keeps what was typed after an error) is not asked: it goes in the plan as an `Assumed:` line the person can overturn with a word.
 
 A tool or build migration always leaves some of these open; check each against the code before dropping it:
 
@@ -98,5 +100,4 @@ Questions the person does not answer now (they say "later", or there are more th
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "A base" (questions in the `grilling` format), "Perguntas e pesquisa", "Decisões no meio do workflow"; [mattpocock/skills](https://github.com/mattpocock/skills) (`grilling`: design tree, rounds by frontier, facts looked up not asked, nothing silently assumed; `grill-with-docs`: terms settled into the glossary); [Spec Kit](https://github.com/github/spec-kit) (`[NEEDS CLARIFICATION]` markers).
-- Date: 2026-12-14; questions a tool migration leaves open added 2026-12-24.
 - Known limits: the "changes the result" filter is judgment; the EDD cases measure how many questions survive per size.

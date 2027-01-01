@@ -1,11 +1,13 @@
 ---
 name: writing-changelogs
-description: Writes the changelog entry that tells a package's users what changed and how to migrate, only for public API, visible behavior or default look; in a library also RELEASE-SUMMARY.md. Use when an implementer report sets "Public API changed" to yes, after a breaking change is approved, or on a request for a "changelog", "release notes", "release summary" or "migration guide". Not for internal changes, the reason behind a change (writing-specs), or usage skill text (authoring-skills).
+description: Writes the changelog entry that tells a package's users what changed and how to migrate; in a library also the release summary. Use for "changelog", "release notes", "release summary" or "migration guide", or after a breaking change is approved. Not for the reason behind a change (writing-specs).
 ---
 
 # Writing changelogs
 
 A changelog answers two questions for someone who uses the package: what changes for me, and what do I do about it. Anything else (why the team chose this, how the code is organized) belongs in the subject spec's History, where maintainers look for it. Keeping the two apart is what stops the changelog from growing with every commit.
+
+Only for public API, visible behavior or the default look. Not for internal changes or usage skill text (authoring-skills).
 
 ## Trigger
 
@@ -92,6 +94,5 @@ It can become a tracker issue comment and a chat notification (for example Teams
 
 ## Maintenance
 
-- Sources: plugin spec, sections "Changelog da lib", "A base" (rule 4).
-- Written 2026-12-12.
+- Sources: `dev/SPEC.md` sections "Changelog da lib", "A base" (rule 4).
 - Known limits: the trigger depends on the implementer's flag, which can be wrong, so step 1 checks the diff; release tooling (version bump, freeze) is the project's own and not run by this skill. Sources and tools: [references/sources.md](references/sources.md) (2026-12-22).

@@ -2,11 +2,12 @@
 // One read of the pipeline of a PR's head commit, for delivering step 4: whether it passed, failed or still runs,
 // the failing steps with the command that reads each log, and whether Nx Cloud's Self-Healing CI proposed a fix.
 // The session calls it again (a minute or two apart) while it is pending.
-// It changes one thing, without asking (the person's rule, 2026-12-31: a session kept asking whether to stop an old
-// run while it went on for over an hour): once the head commit has its own run, the runs of the same branch for older
-// commits that are still going are stopped (superseded below), and the report names them. Only runs a push started:
-// one someone ran by hand, a schedule or a custom pipeline stays, and so does everything on the base branch, whose
-// runs publish. --keep-older leaves them running (only when the person asks).
+// It changes one thing by default, without asking (gitHost.stopSuperseded, true unless the project sets it false; a
+// session once kept asking whether to stop an old run while it went on for over an hour): once the head commit has
+// its own run, the runs of the same branch for older commits that are still going are stopped (superseded below), and
+// the report names them. Only runs a push started in this repository: one someone ran by hand, a schedule, a custom
+// pipeline or a run from a fork whose branch has the same name stays, and so does everything on the base branch,
+// whose runs publish. --keep-older leaves them running for one read.
 //
 //   pr-pipeline.mjs [--branch <remote branch>] [--commit <sha>] [--pr <id>] [--keep-older] [--json]
 //
@@ -79,9 +80,13 @@ const GH_DONE_BAD = new Set(['failure', 'timed_out', 'cancelled', 'action_requir
 const GH_PUSH_EVENTS = new Set(['push', 'pull_request', 'pull_request_target']);
 
 // GitHub Actions runs of the branch that the head commit's runs replace: not completed, for another commit, started by
-// a push or a PR update (not workflow_dispatch, a schedule or a rerun someone asked for under another event), and of
-// a workflow that already has a run for the head commit, created before that run. runs: the API's workflow_runs.
-export function supersededGithub(runs, head) {
+// a push or a PR update (not workflow_dispatch, a schedule or a rerun someone asked for under another event), of
+// this repository's own branch (a fork's PR whose branch has the same name lists under the same branch name, with the
+// fork as head_repository), and of a workflow that already has a run for the head commit, created before that run.
+// runs: the API's workflow_runs; repo: owner/name, compared without case.
+export function supersededGithub(runs, head, repo = '') {
+  const own = (r) => !repo || String(r.head_repository?.full_name || '').toLowerCase() === String(repo).toLowerCase();
+  runs = (runs || []).filter(own);
   const mine = new Map();
   for (const r of runs || []) if (sameCommit(r.head_sha, head)) {
     const k = r.workflow_id ?? r.name;
@@ -96,7 +101,7 @@ export function supersededGithub(runs, head) {
 export async function stopGithub({ repo, branch, commit, gh }) {
   const runs = (await gh(['api', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=50`]))?.workflow_runs || [];
   const stopped = []; const stopFailed = [];
-  for (const r of supersededGithub(runs, commit)) {
+  for (const r of supersededGithub(runs, commit, repo)) {
     try { await gh(['api', '-X', 'POST', `repos/${repo}/actions/runs/${r.id}/cancel`]); stopped.push({ number: r.run_number, name: r.name || '', commit: r.head_sha || '', id: r.id }); }
     catch (e) { stopFailed.push({ number: r.run_number, name: r.name || '', commit: r.head_sha || '', why: e.message }); }
   }
@@ -147,7 +152,9 @@ function sameCommit(a, b) { return !!a && !!b && (a.startsWith(b) || b.startsWit
 
 // Bitbucket pipelines of the branch that the head commit's run replaces: not COMPLETED (pending, running or paused),
 // for another commit, started by a push (or with no trigger said), not a custom pipeline, and created before the head
-// commit's run, which must exist. pipelines: bitbucket.mjs's list, newest first.
+// commit's run, which must exist. pipelines: bitbucket.mjs's list, newest first. The list is the repository's own
+// (GET /repositories/<workspace>/<repo>/pipelines): Bitbucket runs a fork's pipelines in the fork, so no same-repository
+// check is needed here.
 export function superseded(pipelines, head) {
   const own = (pipelines || []).filter((p) => sameCommit(p.commit, head));
   if (!own.length) return [];
@@ -183,9 +190,11 @@ export async function readBitbucket({ bb, branch, commit, pr = '', stopOlder = f
   return { items, since, pr: id ? String(id) : '', comments, pipeline: run ? { number: run.number, uuid: run.uuid } : null, stopped, stopFailed };
 }
 
-// Whether older runs of `branch` may be stopped: never on the base branch (its runs publish), nor when asked not to.
+// Whether older runs of `branch` may be stopped: never on the base branch (its runs publish), nor when the project
+// turned it off (gitHost.stopSuperseded false) or this read was asked not to (--keep-older).
 export function stopsOlder(config, branch, keepOlder = false) {
   const base = config.gitHost?.baseBranch || 'main';
+  if (config.gitHost?.stopSuperseded === false) return false;
   return !keepOlder && !!branch && ![base, 'main', 'master'].includes(branch);
 }
 

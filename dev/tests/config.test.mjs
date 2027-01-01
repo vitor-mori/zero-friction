@@ -186,3 +186,45 @@ test('the config template and schema write each key once', () => {
   }
   assert.deepEqual(duplicateKeys('{"a":1,"b":{"c":1,"c":2},"a":[{"x":1}]}'), ['.b.c', '.a']);
 });
+
+test('config set takes bracketed and JSON key paths, keeps strings the schema wants, and refuses a value that breaks it', () => {
+  const root = repo({ version: 1 });
+  const get = () => JSON.parse(fs.readFileSync(path.join(root, '.zero-friction/config.json'), 'utf8'));
+  assert.equal(run('config/config.mjs', { args: ['set', 'commands.lintFile["**/*.{ts,js}"]', 'npx eslint {file}', '--project'], cwd: root }).code, 0);
+  assert.equal(run('config/config.mjs', { args: ['set', '["commands","formatFile","**/*.md"]', 'npx prettier --write {file}', '--project'], cwd: root }).code, 0);
+  assert.equal(run('config/config.mjs', { args: ['set', 'gitHost.baseBranch', '2024', '--project'], cwd: root }).code, 0);
+  assert.deepEqual(get().commands, { lintFile: { '**/*.{ts,js}': 'npx eslint {file}' }, formatFile: { '**/*.md': 'npx prettier --write {file}' } });
+  assert.equal(get().gitHost.baseBranch, '2024', 'a number-looking branch name stays a string');
+  const bad = run('config/config.mjs', { args: ['set', 'gitHost.mode', 'sometimes', '--project'], cwd: root });
+  assert.equal(bad.code, 1);
+  assert.match(bad.stderr, /Not written: gitHost\.mode/);
+  assert.equal(get().gitHost.mode, undefined);
+  assert.equal(run('config/config.mjs', { args: ['get', 'commands.lintFile["**/*.{ts,js}"]'], cwd: root }).stdout.trim(), 'npx eslint {file}');
+});
+
+test('keys nothing reads any more (setup.rtk, the narration keys) are warnings, not schema errors', async () => {
+  const { validateConfig } = await import('../../scripts/config/config.mjs');
+  const r = validateConfig(repo(), { setup: { rtk: true }, evidence: { audio: { narration: true, music: 'none' } } }, { layer: 'user' });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.warnings, ['setup is no longer read; remove it', 'evidence.audio.narration is no longer read; remove it']);
+});
+
+test('the template assumes no stack\'s commands; JavaScript defaults live in their own file', () => {
+  const tpl = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'scripts/config/templates/config.json'), 'utf8'));
+  assert.deepEqual(tpl.commands, { formatFile: {}, lintFile: {}, affectedChecks: [], affectedTests: '', fullCheck: [], changedLines: [] });
+  const js = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'scripts/config/templates/commands-js.json'), 'utf8'));
+  assert.match(js.formatFile['**/*.{ts,js,mjs,scss,css,html,json,md}'], /prettier/);
+  assert.equal(tpl.gitHost.stopSuperseded, true);
+  assert.deepEqual(tpl.evals.pluginsOff, ['context-mode@context-mode'], 'only the companion setup installs, no one person\'s plugins');
+  assert.equal(tpl.addons.codegraph.enabled, undefined, 'unset: setup installs nothing, an index already there is still used');
+});
+
+test('an older JavaScript project file that left out the command keys equal to the old template keeps them; other stacks get none', async () => {
+  const { legacyCommandDefaults } = await import('../../scripts/config/js-defaults.mjs');
+  const js = tmp(); write(js, 'package.json', '{}');
+  const kept = legacyCommandDefaults(js, { lintFile: { '**/*.ts': 'pnpm oxlint {file}' } });
+  assert.deepEqual(Object.keys(kept).sort(), ['affectedChecks', 'affectedTests', 'formatFile', 'fullCheck']);
+  assert.match(kept.formatFile['**/*.{ts,js,mjs,scss,css,html,json,md}'], /npx prettier --write/);
+  const go = tmp(); write(go, 'go.mod', 'module x\n');
+  assert.deepEqual(legacyCommandDefaults(go, {}), {}, 'a Go project never inherits npx prettier');
+});

@@ -8,7 +8,7 @@ The spec does not list GitLab options, so setup researches them and records the 
 
 | Option | Notes |
 |---|---|
-| `glab` CLI (latest v1.120.0) | Check with `glab auth status`; `glab auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches scripts as `ZF_GIT_HOST_TOKEN` (`PRIVATE-TOKEN` header); it never goes into `config.json`. |
+| `glab` CLI (latest v1.120.0) | Check with `glab auth status`; `glab auth login` keeps its own login, so the plugin's git host token stays empty. With the REST API instead, the token set in `/plugin configure` reaches the plugin's REST scripts (from the file in `ZF_OPTIONS_FILE`, and as `ZF_GIT_HOST_TOKEN` in the shell only for a REST connection) (`PRIVATE-TOKEN` header); it never goes into `config.json`. |
 | GitLab MCP server (official) | GA since GitLab 19.5, on the Free tier since 19.2: `claude mcp add -s user --transport http GitLab https://gitlab.com/api/v4/mcp` (a self-managed instance uses its own host). The `merge_requests` and `ci` toolsets are on by default; map each step below to the closest tool ([docs](https://docs.gitlab.com/user/model_context_protocol/mcp_server/), read 2026-12-23). Community servers name tools differently. |
 | REST API (`/api/v4/projects/:id/merge_requests`, `/pipelines`, `/jobs/:id/trace`) | When neither of the above is available. |
 
@@ -31,3 +31,5 @@ Flags differ between `glab` versions; check with `glab <command> --help` when on
 
 - A project can require "pipelines must succeed" and "all threads resolved" before merging; `glab mr view <iid>` shows what blocks the merge.
 - When the project uses merged-results pipelines, the SHA of the pipeline is a merge commit, not the branch head; compare the pipeline's source branch head instead.
+
+Sources: [GitLab MCP server](https://docs.gitlab.com/user/model_context_protocol/mcp_server/) (read 2026-12-23).

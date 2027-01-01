@@ -21,7 +21,7 @@ test('onFailure block stays off the Stop and SubagentStop hooks', () => {
 // commands the person would use to see why.
 test('the write guard blocks file writes when it cannot run, and never shell commands', () => {
   const groups = hooks.PreToolUse.filter((g) => g.hooks.some((h) => /write-guard\.mjs/.test(h.command)));
-  assert.deepEqual(groups.map((g) => g.matcher), ['Edit|Write|MultiEdit|NotebookEdit', 'Bash']);
+  assert.deepEqual(groups.map((g) => g.matcher), ['Edit|Write|MultiEdit|NotebookEdit', 'Bash|PowerShell']);
   const [writes, shell] = groups.map((g) => g.hooks.find((h) => /write-guard\.mjs/.test(h.command)));
   assert.equal(writes.onFailure, 'block');
   assert.ok(!('onFailure' in shell), 'no onFailure on the Bash entry');

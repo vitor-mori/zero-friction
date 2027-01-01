@@ -1,11 +1,13 @@
 ---
 name: checking-design-system
-description: Compares UI code with the registered design system sources (Figma, a Claude artifact, a tokens file). Use when a delivery changes a component's look, variants or tokens, the person asks whether something "matches the design", "follows the DS" or "uses the right tokens", or for the scheduled full sweep. Only with `designSystem.sources` set. Not for screenshots and console checks (checking-ui), proof (capturing-evidence), or logic-only changes.
+description: Compares UI code with the registered design system sources (Figma, a Claude artifact, a tokens file). Use when a change alters a component's look, variants or tokens, or the person asks whether it "matches the design" or "uses the right tokens". Not for screen checks (checking-ui).
 ---
 
 # Checking the design system
 
 The design system (DS) source is the reference the project agreed to follow. This skill finds where the code drifted from it and separates drift to fix from differences the team already accepted.
+
+It runs also for the scheduled full sweep. Not for proof (capturing-evidence) or logic-only changes.
 
 Read the settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get designSystem`:
 
@@ -13,7 +15,7 @@ Read the settings with `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" g
 - `styleGlobs`: which style files hold tokens and colors.
 - `sweep`: how often the full sweep runs.
 
-With an empty `sources` list or no `ui` settings, this skill does not apply.
+With an empty `sources` list, this skill does not apply. With no `ui` settings (no Storybook or playground to open), only the steps that need a UI server are skipped (the screenshot comparison); the token and code comparison still runs.
 
 ## Scope
 
@@ -51,7 +53,7 @@ Use the component's spec "Public API" section for the code side; it is shorter t
 
 ## 4. Compare the screen
 
-When the look changed beyond a token, run `checking-ui` on the complete story and compare the screenshot with the DS frame or example from step 1. Report concrete differences (a 4 px radius where the frame has 6 px), not impressions.
+When the look changed beyond one value (`capturing-evidence`, "What to show") and a UI server is set, run `checking-ui` on the complete story and compare the screenshot with the DS frame or example from step 1. Report concrete differences (a 4 px radius where the frame has 6 px), not impressions.
 
 ## 5. Sort each finding
 
@@ -87,6 +89,5 @@ Numbered findings, each: component, what differs, source value vs code value, re
 
 ## Maintenance
 
-- Sources: plugin spec, section "Verificação contra o design system"; [Figma on preventing drift](https://www.figma.com/blog/how-to-prevent-drift-in-your-design-system/); [Claude Code routines](https://code.claude.com/docs/en/routines).
-- Written 2026-12-12.
+- Sources: `dev/SPEC.md` section "Verificação contra o design system"; [Figma on preventing drift](https://www.figma.com/blog/how-to-prevent-drift-in-your-design-system/); [Claude Code routines](https://code.claude.com/docs/en/routines).
 - Known limits: the screen comparison is visual judgment unless the source offers pixel exports; routines need a GitHub repository; `compare-tokens.mjs` reads CSS custom properties only, so tokens defined in another form (JS objects, theme classes) need the source reference's manual steps.

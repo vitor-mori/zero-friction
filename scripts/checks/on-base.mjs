@@ -32,15 +32,29 @@ export function runOnBase(root, config, command, { base } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-on-base-'));
   const wt = path.join(dir, 'base');
   if (tryGit(['worktree', 'add', '--detach', '-q', wt, commit], root) === null) throw new Error(`Could not make a worktree at ${label}.`);
+  const link = path.join(wt, 'node_modules');
+  let linked = false;
   try {
     const nm = path.join(root, 'node_modules');
-    if (fs.existsSync(nm) && !fs.existsSync(path.join(wt, 'node_modules'))) fs.symlinkSync(nm, path.join(wt, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    if (fs.existsSync(nm) && !fs.existsSync(link)) { fs.symlinkSync(nm, link, process.platform === 'win32' ? 'junction' : 'dir'); linked = true; }
     const r = shCheck(command, wt, 1800e3);
     return { base: label, commit, ok: r.ok, code: r.code, output: tail(r.output, 3000) };
   } finally {
+    // The link goes first, on its own: a removal that followed it (a Windows junction) would empty the checkout's own
+    // node_modules.
+    if (linked) unlinkLink(link);
     tryGit(['worktree', 'remove', '--force', wt], root);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// Removes a symbolic link or junction itself, never what it points to.
+export function unlinkLink(p) {
+  try {
+    if (!fs.lstatSync(p).isSymbolicLink() && process.platform !== 'win32') return false;
+    try { fs.unlinkSync(p); } catch { fs.rmdirSync(p); }
+    return true;
+  } catch { return false; }
 }
 
 if (isMain(import.meta.url)) {

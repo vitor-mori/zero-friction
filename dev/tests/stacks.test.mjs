@@ -151,3 +151,34 @@ test('check-stack-skills reports missing, empty, unfilled and stray folders with
   assert.match(r.stdout, /All stack skills in stackSkills are installed/);
   assert.equal(run('setup/check-stack-skills.mjs', { args: ['--root', tmp()] }).code, 2);
 });
+
+test('install-stack-skills points copied packs at the committed shim instead of ${CLAUDE_PLUGIN_ROOT}, and writes the shim', () => {
+  const root = tmp();
+  write(root, 'package.json', '{}');
+  const r = run('setup/install-stack-skills.mjs', { args: ['--json', '--root', root, '--skills', 'making-uis-accessible,using-component-workshops,working-in-nx'] });
+  assert.equal(r.code, 3, r.stderr);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const texts = walk(path.join(root, '.claude/skills')).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(f, 'utf8'));
+  assert.ok(texts.every((t) => !t.includes('${CLAUDE_PLUGIN_ROOT}')), 'no plugin variable left in a project skill');
+  assert.ok(texts.some((t) => t.includes('node .zero-friction/bin/zf.mjs ui/contrast.mjs')));
+  assert.ok(fs.existsSync(path.join(root, '.zero-friction/bin/zf.mjs')), 'the shim the rewritten commands call');
+  const shim = fs.readFileSync(path.join(root, '.zero-friction/bin/zf.mjs'), 'utf8');
+  assert.match(shim, /folder>\/<script>\.mjs/, 'the shim takes <folder>/<script>.mjs');
+});
+
+test('install-stack-skills --repath holds a pack\'s paths to the folders stackSkills maps it to', async () => {
+  const { skillFolders, packPaths } = await import('../../scripts/setup/install-stack-skills.mjs');
+  assert.deepEqual(skillFolders({ stackSkills: { 'apps/mobile/**/*.dart': ['working-in-flutter'] }, projects: [{ path: 'libs/ui', stackSkills: ['working-in-flutter'] }] }, 'working-in-flutter'), ['apps/mobile', 'libs/ui']);
+  assert.deepEqual(skillFolders({ stackSkills: { '**/*.dart': ['working-in-flutter'] } }, 'working-in-flutter'), [], 'mapped everywhere: no narrowing');
+  assert.deepEqual(packPaths({ globs: ['**/*.dart'], detect: { files: ['pubspec.yaml'] } }, ['apps/mobile']), ['apps/mobile/**/*.dart', 'pubspec.yaml']);
+  const root = tmp();
+  run('setup/install-stack-skills.mjs', { args: ['--root', root, '--skills', 'working-in-flutter'] });
+  write(root, '.zero-friction/config.json', JSON.stringify({ stackSkills: { 'apps/mobile/**/*.dart': ['working-in-flutter'] } }));
+  const r = run('setup/install-stack-skills.mjs', { args: ['--root', root, '--repath', '--json'] });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.repathed[0].skill, 'working-in-flutter');
+  const md = fs.readFileSync(path.join(root, '.claude/skills/working-in-flutter/SKILL.md'), 'utf8');
+  assert.match(md, /paths:\n(\s+- .*\n)*\s+- "apps\/mobile\/\*\*\/\*\.dart"/);
+  assert.doesNotMatch(md, /- "\*\*\/\*\.dart"/);
+  assert.deepEqual(run('setup/install-stack-skills.mjs', { args: ['--root', root, '--repath', '--json'] }).json.repathed, [], 'a second run changes nothing');
+});

@@ -152,3 +152,61 @@ test('check-stack-skills holds a skill setup wrote to its shape: paths, caveats 
   assert.equal(r.code, 1);
   assert.match(r.json.pending[0].problem, /without "Check:"/);
 });
+
+test('the git host comes from git itself: a remote not named origin, a worktree, and an unsupported host as a limitation', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+  const root = tmp();
+  git(root, 'init', '-q', '-b', 'main');
+  write(root, 'package.json', '{}');
+  git(root, 'remote', 'add', 'upstream', 'https://user:secret@dev.azure.com/acme/shop/_git/shop');
+  const r = ctx(root);
+  assert.equal(r.gitHost.host, 'azure-devops');
+  assert.equal(r.gitHost.supported, false);
+  assert.doesNotMatch(r.gitHost.url, /secret/);
+  assert.match(r.limitations[0], /azure-devops[\s\S]*no PR, pipeline or issue scripts/);
+  git(root, 'remote', 'add', 'origin', 'git@github.com:acme/shop.git');
+  git(root, '-c', 'user.email=t@e', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init');
+  const wt = path.join(tmp(), 'wt');
+  git(root, 'worktree', 'add', '-q', wt);
+  const w = ctx(wt);
+  assert.equal(w.gitHost.host, 'github', 'a worktree\'s .git is a file; origin wins over the first remote');
+  assert.equal(w.limitations, undefined);
+});
+
+test('an installed pack never counts as covering an unlisted part, and a folder that may be home is not walked', () => {
+  const root = tmp();
+  write(root, 'package.json', JSON.stringify({ dependencies: { lit: '3.3.3' } }));
+  write(root, '.claude/skills/composing-screens/SKILL.md', '---\nname: composing-screens\ndescription: Screens with Lit, React or Angular components.\n---\n');
+  write(root, '.claude/skills/composing-screens/.zero-friction-pack.json', '{"pack":"composing-screens"}');
+  assert.deepEqual(ctx(root).withoutSkill, ['lit']);
+  const home = tmp();
+  write(home, 'notes.txt', 'x');
+  write(home, 'Downloads/app/package.json', JSON.stringify({ dependencies: { lit: '3.3.3' } }));
+  const h = ctx(home);
+  assert.equal(h.partial, true);
+  assert.match(h.warning, /only the files at the top[\s\S]*--scan/);
+  assert.equal(h.empty, false);
+  assert.deepEqual(h.stackParts, []);
+  const all = run('setup/detect-context.mjs', { args: ['--json', '--root', home, '--scan'] }).json;
+  assert.ok(all.stackParts.some((p) => p.id === 'lit'));
+  assert.equal(all.truncated, false);
+});
+
+test('detect-stacks lists git files only: ignored virtual environments and caches never count', async () => {
+  const { listFiles } = await import('../../scripts/setup/detect-stacks.mjs');
+  const { spawnSync } = await import('node:child_process');
+  const root = tmp();
+  spawnSync('git', ['init', '-q'], { cwd: root });
+  write(root, '.gitignore', '.venv/\nnotes/\n');
+  write(root, 'src/app.py', '');
+  write(root, '.venv/lib/site.py', '');
+  write(root, 'notes/a.md', '');
+  write(root, '__pycache__/x.pyc', '');
+  const files = listFiles(root);
+  assert.equal(files[0], '.gitignore', 'root files first');
+  assert.ok(files.includes('src/app.py'));
+  assert.ok(!files.some((f) => f.startsWith('.venv/') || f.startsWith('notes/')));
+  const walked = listFiles(root, { git: false });
+  assert.ok(!walked.some((f) => f.startsWith('.venv/') || f.startsWith('__pycache__/')), 'the walk skips them by name');
+});

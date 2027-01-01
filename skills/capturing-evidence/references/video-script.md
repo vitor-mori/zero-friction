@@ -4,29 +4,31 @@
 
 ```json
 {
-  "title": "ACME-200 campo com erro",
+  "title": "ACME-200 field with error",
   "scenes": [
     {
-      "title": "Erro abaixo do campo",
-      "description": "A mensagem saiu de cima do campo e ficou embaixo, com o ícone",
+      "title": "Error below the field",
+      "description": "The message moved from above the field to below it, with the icon",
       "story": "forms-text-field--with-error",
       "steps": [
-        { "fill": ["input", "abc"], "label": "Digita um valor inválido" },
-        { "press": "Tab", "label": "Sai do campo: o erro aparece embaixo" }
+        { "fill": ["input", "abc"], "label": "Types an invalid value" },
+        { "press": "Tab", "label": "Leaves the field: the error shows below" }
       ]
     },
     {
-      "title": "Tema escuro",
-      "description": "As mesmas cores do erro no tema escuro",
+      "title": "Dark theme",
+      "description": "The same error colours in the dark theme",
       "story": "forms-text-field--with-error",
       "theme": "dark",
-      "steps": [{ "fill": ["input", "abc"], "label": "Mesmo valor no tema escuro" }, { "press": "Tab" }]
+      "steps": [{ "fill": ["input", "abc"], "label": "Same value in the dark theme" }, { "press": "Tab" }]
     }
   ],
-  "outro": ["Ajuste de espaçamento no rótulo", "Teste novo do estado desabilitado"],
+  "outro": ["Label spacing adjusted", "New test for the disabled state"],
   "ring": { "color": "var(--ui-focus-ring-color, #2563eb)", "width": 2, "radius": 4, "offset": 2 }
 }
 ```
+
+Titles, descriptions, labels and the outro follow `languages.specs`; the example is in English.
 
 | Field | Meaning |
 |---|---|
@@ -35,7 +37,7 @@
 | `scenes[].story` or `url` | a story id (opened from the story server, or `--base`) or a playground page |
 | `scenes[].theme`, `viewport` | `light` or `dark`; a width in px. Default: the first theme in the settings and the widest viewport |
 | `steps[]` | one action each: `click`, `fill` `["<selector>", "value"]`, `press` (a key), `hover`, `check`, `select` `["<selector>", "value"]`, `waitFor` (a selector), `wait` (ms) |
-| `steps[].label` | the caption and the contact sheet line; without it the step reads as `clique em "Aumentar"`. A `wait` or `waitFor` without a label is only a pause, with no caption |
+| `steps[].label` | the caption and the contact sheet line; without it the step reads as the action and the target's name in the specs language (`clique em "Aumentar"` in pt-BR). A `wait` or `waitFor` without a label is only a pause, with no caption |
 | `scenes[].mocks` | answers for the requests the page makes, so a flow that calls a server (a model's streamed reply, an API that needs a key) records without one: `[{ "url": "**/models/**", "files": ["reply-1.sse", "reply-2.sse"], "method": "POST", "status": 200, "contentType": "text/event-stream" }]`. `url` is a Playwright glob; the files sit next to the script and answer one request each, in order (the last one again after that); `body` (text or JSON) instead of `files` for one fixed answer. Take them from the e2e test that already simulates the server (its `page.route` bodies). A preflight gets an empty 204, and every answer allows any origin. Say in the comment that the answers are simulated |
 | `outro` | what else the delivery changed that the video does not show, as the closing card |
 | `ring` | the ring for this recording, over `evidence.video.ring`: `color`, `width`, `radius`, `offset`, `dim`. Take them from the design system's focus tokens; a CSS variable of the page works, with a fallback |

@@ -1,7 +1,7 @@
 {
   "skill": "making-uis-accessible",
   "kind": "domain",
-  "label": "Accessibility of user interfaces (WCAG 2.2, ABNT NBR 17225)",
+  "label": "Accessibility of user interfaces (WCAG 2.2 and the national standards that follow it)",
   "suggest": "Recommend yes for any project with screens people use: agents produce inaccessible UI by default (a 2026 study found no fully accessible site among 90 agent-built ones), and the check is scripted. Recommend later only for an internal tool the team says has no accessibility requirement.",
   "detect": {
     "files": [

@@ -7,7 +7,7 @@ import { SED_I, PERL_I } from './shell-writes.mjs';
 import { inlineCode } from './command-parts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { scriptRun, EXEMPT, checkoutsOf, isScratch } from './scratch.mjs';
+import { scriptRun, EXEMPT, checkoutsOf, isScratch, hasFileChecks, fileChecked } from './scratch.mjs';
 import { recordReasonedEdit } from './reason-edits.mjs';
 
 const EDIT_SHELL = [
@@ -142,18 +142,26 @@ export const REASON = /\bZF_EDIT_REASON=("[^"]{8,}"|'[^']{8,}'|\S{8,})/;
 
 // A Bash call that edits in place, or runs a scratch script that writes files, in a set-up project.
 // With its reason the command goes through, and its start is noted so lint-file.mjs formats and lints what it changed.
+// Only in a project whose files the format and lint hook checks (commands.formatFile or lintFile): with none, an edit
+// by shell skips nothing. A sed or perl edit counts only when one of its targets is in a checkout and a formatFile or
+// lintFile glob matches it (targets the guard cannot read count).
+const MAY_EDIT = /\b(sed|gsed|perl|node|python3?|bun|deno|tsx|ts-node)\b/;
 export function shellEditRule(cwd, cmd, input = {}) {
-  let root = null, configured = false;
-  try { ({ root, configured } = loadConfig(cwd)); } catch {}
+  if (!MAY_EDIT.test(cmd || '')) return;
+  let root = null, configured = false, config = null;
+  try { ({ root, configured, config } = loadConfig(cwd)); } catch {}
   // Every time, until the command carries its reason: a second try with no reason is the same edit.
-  if (!configured) return;
+  if (!configured || !hasFileChecks(config)) return;
   if (REASON.test(cmd || '')) { try { recordReasonedEdit({ ...input, tool_input: { ...(input.tool_input || {}), command: cmd } }, cwd, root); } catch {} return; }
+  let list = null;
+  const checkouts = () => (list ??= checkoutsOf(root));
   // sed or perl on files outside every checkout (a scratch file in the system temp) edits nothing of the project: a
-  // session once lost a batch of commands to a denied `sed -i` on its own scratch file.
+  // session once lost a batch of commands to a denied `sed -i` on its own scratch file. Nor does one on a file no
+  // formatFile or lintFile glob matches.
   const targets = inPlaceTargets(cmd, cwd);
-  const outside = targets && !targets.unknown && targets.files.length > 0 && targets.files.every((f) => isScratch(f, checkoutsOf(root), []));
-  const kind = editShell(cmd, { inPlace: !outside });
+  const checked = !targets || targets.unknown || targets.files.some((f) => !isScratch(f, checkouts(), []) && fileChecked(config, f, checkouts()));
+  const kind = editShell(cmd, { inPlace: checked });
   if (kind) deny(`Edit files with the Edit and Write tools, not with ${kind}: the format and lint hook checks only what those tools write (base rule 6). If the edit tools really cannot make this change (hundreds of files, a binary, a generated set), put the reason in front of the command, ZF_EDIT_REASON="<why the edit tools cannot do it>" <command>, say it in your report, then run the project's lint on every file it changed.`);
-  const script = scriptRun(cmd, cwd, root, { exempt: EXEMPT(), checkouts: checkoutsOf(root) });
+  const script = scriptRun(cmd, cwd, root, { exempt: EXEMPT(), checkouts });
   if (script) deny(`${script} writes files, and running it edits the project where the format and lint hook never looks (base rule 6). Make the edits with the Edit and Write tools instead. If a script really is the way, add a comment "zf-edit-reason: <why>" to it or put ZF_EDIT_REASON="<why>" in front of the command, say it in your report, then run the project's lint on every file it changed.`);
 }

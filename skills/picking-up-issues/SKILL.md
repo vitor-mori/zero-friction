@@ -1,11 +1,13 @@
 ---
 name: picking-up-issues
-description: Lists the person's assigned tracker issues that have no spec or plan yet and asks, for all at once, whether each becomes a spec, a spec edit, a small delivery or waits; also summarizes what changed since the last session. Use when asked what is assigned, what to pick up next, what changed since yesterday, or to triage issues. Not for working on one chosen issue (handling-requests) or editing issues on its own (updating-issues).
+description: Lists the person's assigned tracker issues with no spec or plan yet and proposes, in one message, what each becomes; also what changed since the last session. Use for what is assigned, what to pick up next, what changed since yesterday, or triage. Not for one chosen issue (handling-requests).
 ---
 
 # Picking up issues
 
 The tracker holds what was asked; the specs and delivery plans hold what is being done. This skill finds the gap between them and lets the person decide, in one message, what happens to each issue.
+
+Not for editing an issue on its own (updating-issues).
 
 ## 1. Connect
 
@@ -59,5 +61,4 @@ When the person asks what changed, or starts the day: summarize since the last s
 ## Maintenance
 
 - Sources: `dev/SPEC.md` section "Issues atribuídas"; `scripts/config/templates/config.json` (`tracker`).
-- Date: 2026-12-12.
 - Known limits: "since the last session" depends on what the connection can filter by date; when it cannot, use the last 24 hours and say so in one line.

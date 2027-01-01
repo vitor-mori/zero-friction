@@ -37,8 +37,10 @@ test('install commands follow each tool\'s docs per OS and never use the crates.
   assert.match(installCommand('rtk', { platform: 'win32' }), /^winget install --id rtk-ai\.rtk/);
   assert.equal(installCommand('rtk', { platform: 'darwin', hasBrew: true, hasCurl: true }), 'brew install rtk');
   assert.match(installCommand('rtk', { platform: 'linux', hasBrew: false, hasCurl: true }), /rtk-ai\/rtk\/refs\/heads\/master\/install\.sh \| sh$/);
-  assert.match(installCommand('codegraph', { platform: 'win32' }), /install\.ps1 \| iex/);
-  assert.equal(installCommand('codegraph', { platform: 'linux', hasCurl: false, hasNpm: true }), 'npm i -g @colbymchenry/codegraph');
+  assert.match(installCommand('codegraph', { platform: 'win32', hasNpm: false }), /install\.ps1 \| iex/);
+  assert.equal(installCommand('codegraph', { platform: 'linux', hasCurl: true, hasNpm: true }), 'npm install -g @colbymchenry/codegraph', 'the versioned npm release comes before the remote script');
+  assert.equal(installCommand('codegraph', { platform: 'win32', hasNpm: true }), 'npm install -g @colbymchenry/codegraph');
+  assert.match(installCommand('codegraph', { platform: 'linux', hasCurl: true, hasNpm: false }), /install\.sh \| sh$/);
   for (const p of ['linux', 'darwin', 'win32']) assert.doesNotMatch(installCommand('rtk', { platform: p, hasCurl: true, hasBrew: true }), /cargo install rtk/);
 });
 
@@ -96,6 +98,7 @@ test('plan skips what is installed and wired, and installs what is missing', () 
     'rtk:note:',
     'codegraph:wire:codegraph install --yes --target=claude --location=local',
     'codegraph:wire:codegraph init',
+    'codegraph:wire:ignoreIndex',
     'codegraph:tune:removePromptHook',
     'codegraph:tune:codegraph telemetry off',
   ]);
@@ -112,6 +115,7 @@ test('apply wires codegraph for the project only, drops its prompt hook, turns t
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
   assert.equal(settings.hooks, undefined, 'prompt hook removed');
   assert.deepEqual(settings.permissions.allow, ['mcp__codegraph__*']);
+  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /^\.codegraph\/$/m, 'the index stays out of git');
   const again = plan(check(root, config, env, home), config, { platform: 'linux', env });
   assert.deepEqual(again, []);
   const keep = normalizeConfig({ addons: { codegraph: { enabled: true, promptHook: true } } });
@@ -213,14 +217,19 @@ test('under Codex the Bash hook rewrites nothing: Codex needs allow for updatedI
   assert.equal(answer({ command: 'rtk ls' }, 'gemini').hookSpecificOutput.permissionDecision, undefined);
 });
 
-test('cloud hook: nothing locally; in a cloud session it installs the listed add-ons and puts them on PATH', () => {
+test('cloud hook: nothing locally; the committed list alone installs nothing; with the person\'s opt-in it installs and puts them on PATH', () => {
   const root = repo({ addons: { cloud: { install: ['codegraph'] } } });
   const home = tmp('zf-home-');
   const bin = tmp('zf-bin-'); fakeTools(bin);
   const envFile = path.join(tmp('zf-env-'), 'env');
   fs.writeFileSync(envFile, '');
   assert.equal(cloudAddons(root, { ...envWith(bin, home), CLAUDE_ENV_FILE: envFile }, home), null);
-  const note = cloudAddons(root, { ...envWith(bin, home), CLAUDE_CODE_REMOTE: 'true', CLAUDE_ENV_FILE: envFile }, home);
+  const asked = cloudAddons(root, { ...envWith(bin, home), CLAUDE_CODE_REMOTE: 'true', CLAUDE_ENV_FILE: envFile }, home);
+  assert.match(asked, /suggested by this project \(codegraph\) were not installed[\s\S]*ZF_CLOUD_ADDONS=1/);
+  assert.ok(!fs.existsSync(path.join(root, '.codegraph')), 'a teammate\'s cloud session runs no installer on the committed file alone');
+  assert.match(cloudAddons(root, { ...envWith(bin, home), CLAUDE_CODE_REMOTE: 'true', ZF_CLOUD_ADDONS: 'rtk', CLAUDE_ENV_FILE: envFile }, home), /ready for this session: rtk\.$/, 'a list names only what this person wants; codegraph is not in it');
+  assert.ok(!fs.existsSync(path.join(root, '.codegraph')));
+  const note = cloudAddons(root, { ...envWith(bin, home), CLAUDE_CODE_REMOTE: 'true', ZF_CLOUD_ADDONS: '1', CLAUDE_ENV_FILE: envFile }, home);
   assert.match(note, /ready for this session: codegraph/);
   assert.ok(fs.existsSync(path.join(root, '.codegraph')));
   assert.match(fs.readFileSync(envFile, 'utf8'), /export PATH=".*\.local\/bin:\$PATH"/);
@@ -275,6 +284,13 @@ test('Atlassian MCP: v1 servers in any scope are moved to v2; a Jira or Bitbucke
   write(root, '.mcp.json', JSON.stringify({ mcpServers: { atl: { type: 'sse', url: 'https://mcp.atlassian.com/v1/sse', headers: { Authorization: 'Bearer k' } } } }));
   assert.equal(moveAtlassianServer(root, { name: 'atl', scope: 'project' }, { home, env: {} }), true);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.mcp.json'), 'utf8')).mcpServers.atl, { type: 'http', url: ATLASSIAN_V2, headers: { Authorization: 'Bearer k' } });
+  const userFile = path.join(home, '.claude.json');
+  fs.chmodSync(userFile, 0o600);
+  write(home, '.claude.json', JSON.stringify({ mcpServers: { tok: { type: 'http', url: 'https://mcp.atlassian.com/v1/mcp', headers: { Authorization: 'Basic x' } } } }));
+  fs.chmodSync(userFile, 0o600);
+  assert.equal(moveAtlassianServer(root, { name: 'tok', scope: 'user' }, { home, env: {} }), true);
+  assert.equal(fs.statSync(userFile).mode & 0o777, 0o600, 'the file that holds auth headers keeps its permissions');
+  assert.deepEqual(fs.readdirSync(home).filter((f) => f.includes('zf-tmp')), [], 'written through a temporary file and one rename');
   const jira = normalizeConfig({ tracker: { kind: 'jira', connection: 'mcp:atlassian' }, addons: { codegraph: { enabled: false } } });
   const add = plan({ rtk: {}, codegraph: {}, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] }, atlassian: [] }, jira, { platform: 'linux', env: { PATH: '' } });
   assert.deepEqual(add.map((s) => s.run), [`claude mcp add --transport http --scope user atlassian ${ATLASSIAN_V2}`]);
@@ -316,4 +332,24 @@ test('pack MCP: a plugin in providedBy that bundles the server counts as present
   assert.equal(nx(check(root, normalizeConfig({ stackSkills: { 'working-in-nx': ['working-in-nx'] } }), env, home))?.present, false);
   write(root, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'nx@nx-plugins': true } }));
   assert.equal(nx(check(root, normalizeConfig({ stackSkills: { 'working-in-nx': ['working-in-nx'] } }), env, home))?.present, true);
+});
+
+test('codegraph is off until the briefing\'s yes, and each install line says what it runs or accepts', () => {
+  const none = { rtk: { bin: null }, codegraph: { bin: null, hooks: [] }, mcp: [], ffmpeg: { bin: 'ffmpeg', stale: [] } };
+  assert.deepEqual(plan(none, normalizeConfig({ addons: { plugins: { enabled: false } } }), { platform: 'linux', env: { PATH: '' } }).filter((s) => s.addon === 'codegraph'), [], 'the default config installs no codegraph');
+  const on = plan(none, normalizeConfig({ addons: { codegraph: { enabled: true }, rtk: { enabled: true }, plugins: { enabled: false } } }), { platform: 'win32', env: { PATH: '' } });
+  const rtk = on.find((s) => s.addon === 'rtk' && s.kind === 'install');
+  assert.match(rtk.why, /accepts the package's license agreement/);
+  const cg = on.find((s) => s.addon === 'codegraph' && s.kind === 'install');
+  assert.match(cg.run, /install\.ps1 \| iex/);
+  assert.match(cg.why, /install script as published today[\s\S]*script policy bypassed/);
+});
+
+test('a pack entry that installs a Claude Code plugin is named as a plugin in the plan', async () => {
+  const { planStackMcp, mcpKind } = await import('../../scripts/setup/addons/stack-mcp.mjs');
+  const spring = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'stacks/working-in-spring-boot/stack.json'), 'utf8')).mcp;
+  assert.equal(mcpKind(spring.install), 'plugin');
+  const [step] = planStackMcp({ mcp: [{ name: spring.name, pack: 'working-in-spring-boot', install: spring.install, present: false, kind: 'plugin', source: 'https://cdn.spring.io/x.json' }] });
+  assert.match(step.why, /a Claude Code plugin from https:\/\/cdn\.spring\.io\/x\.json, not only an MCP server/);
+  assert.equal(mcpKind('claude mcp add nx-mcp -- npx nx-mcp'), 'mcp');
 });

@@ -298,7 +298,7 @@ test('every exit-gate note closes with "go on", never with "one line about it"',
 test('base rule 7 says work ends in the same turn, and subagents get it too', () => {
   const core = fs.readFileSync(path.join(PLUGIN, 'hooks/core.md'), 'utf8');
   assert.match(core, /7\. \*\*Work asked for ends in the same turn\.\*\*/);
-  assert.match(core, /Quer que eu faça 1 a 4\?/);
+  assert.match(core, /Shall I do 1 to 4\?/);
   assert.match(core, /no "no questions" filler/, 'the old rule 7 is kept');
   assert.match(core, /a review of fixes that changed code/);
   assert.match(core, /asked to stop or pause, or only a question or a review/);

@@ -1,15 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { withoutCredentials } from './plugin-options.mjs';
 
 // Room for the output of a full check, a test run or git in a large monorepo. Node's default (1 MB) cuts the output
 // and fails the call (ENOBUFS), so a passing run would read as failed and git ls-files as "no files".
 export const MAX_BUFFER = 256 * 1024 * 1024;
 
 // Runs a shell command from the project config. Returns { ok, code, output }. The timeout stops the shell only: a
-// test runner it started can keep running (spawnSync has no process group to stop).
+// test runner it started can keep running (spawnSync has no process group to stop). The plugin's tokens are left out
+// of its environment: no check, formatter or install needs them.
 export function sh(command, cwd, timeoutMs = 120000) {
-  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_BUFFER, env: process.env });
+  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_BUFFER, env: withoutCredentials(process.env) });
   const output = `${r.stdout || ''}${r.stderr || ''}`;
   return { ok: r.status === 0, code: r.status ?? 1, signal: r.signal || null, output: r.error ? `${output}\n${r.error.message}` : output };
 }
@@ -60,10 +62,13 @@ function logCrash(cwd, command, crash, passedOnRetry) {
   } catch {}
 }
 
-// cmd.exe (Node's shell on Windows) does not understand single quotes.
-// One argument only: it is used as files.map(shellQuote).
-export function shellQuote(s) {
-  if (process.platform === 'win32') return `"${String(s).replace(/"/g, '""')}"`;
+// cmd.exe (Node's shell on Windows) does not understand single quotes, and expands %NAME% even inside double quotes:
+// each % is put outside the quotes and escaped (^%), so the name cmd.exe would look up is never a variable's, and the
+// program still reads one argument ("a"%"b" joins to a%b).
+// One argument only: it is used as files.map(shellQuote) (so the platform is not a second parameter: map passes the index).
+export function shellQuote(s) { return shellQuoteFor(s, process.platform); }
+export function shellQuoteFor(s, platform) {
+  if (platform === 'win32') return `"${String(s).replace(/"/g, '""').replace(/%/g, '"^%"')}"`;
   return `'${String(s).replace(/'/g, `'\\''`)}'`;
 }
 

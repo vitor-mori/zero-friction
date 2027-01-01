@@ -15,30 +15,39 @@ import { cacheFlagNote } from '../scripts/checks/cache-flags.mjs';
 // hooks.json gives this hook 120 seconds; each command gets what is left (a formatter and a linter that each took
 // the full 120 seconds let Claude Code kill the hook with nothing reported).
 const DEADLINE = Math.floor(Date.now() - process.uptime() * 1000) + 110000;
-const input = readInput();
-const cwd = input.cwd || process.cwd();
-// A shell command let through with its reason (ZF_EDIT_REASON, write-guard/reason-edits.mjs): the files it changed.
-// Any other shell command: nothing to do.
-const reasoned = input.tool_name === 'Bash' ? reasonedFiles(input) : null;
-let cacheNote = null;
-if (input.tool_name === 'Bash') { try { cacheNote = cacheFlagNote(input); } catch {} }
-if (input.tool_name === 'Bash' && !reasoned?.files.length) {
-  if (cacheNote) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: cacheNote } });
+const notes = [];
+// Any error of the hook itself ends it with one line on stderr and no verdict on the file.
+try { main(); } catch (e) {
+  process.stderr.write(`zero-friction lint-file: skipped after an internal error: ${String(e?.message || e).split('\n')[0]}\n`);
   process.exit(0);
 }
-const targets = reasoned ? reasoned.files.map((f) => path.join(reasoned.root, f)) : input.files.map((f) => path.resolve(cwd, f));
-// One call can write several files (a Codex apply_patch): each one is formatted and linted.
-// The exit gate checks each agent on the files it wrote (session-work.mjs).
-try { recordWrite(input.session_id, input.agent_id, targets); } catch {}
-const failures = [];
-const notes = cacheNote ? [cacheNote] : [];
-if (reasoned?.more) notes.push(`The command changed ${reasoned.files.length + reasoned.more} files; ${reasoned.files.length} were formatted and linted here: run the project's lint on the other ${reasoned.more}.`);
-for (const file of targets) failures.push(...lintOne(file));
-if (failures.length) {
-  process.stderr.write(`Lint failed. Fix it before moving on:\n${[...notes, ...failures].join('\n\n')}\n`);
-  process.exit(2);
+
+function main() {
+  const input = readInput();
+  const cwd = input.cwd || process.cwd();
+  // A shell command let through with its reason (ZF_EDIT_REASON, write-guard/reason-edits.mjs): the files it changed.
+  // Any other shell command: nothing to do.
+  const reasoned = input.tool_name === 'Bash' ? reasonedFiles(input) : null;
+  let cacheNote = null;
+  if (input.tool_name === 'Bash') { try { cacheNote = cacheFlagNote(input); } catch {} }
+  if (input.tool_name === 'Bash' && !reasoned?.files.length) {
+    if (cacheNote) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: cacheNote } });
+    process.exit(0);
+  }
+  const targets = reasoned ? reasoned.files.map((f) => path.join(reasoned.root, f)) : input.files.map((f) => path.resolve(cwd, f));
+  // One call can write several files (a Codex apply_patch): each one is formatted and linted.
+  // The exit gate checks each agent on the files it wrote (session-work.mjs).
+  try { recordWrite(input.session_id, input.agent_id, targets); } catch {}
+  const failures = [];
+  if (cacheNote) notes.push(cacheNote);
+  if (reasoned?.more) notes.push(`The command changed ${reasoned.files.length + reasoned.more} files; ${reasoned.files.length} were formatted and linted here: run the project's lint on the other ${reasoned.more}.`);
+  for (const file of targets) failures.push(...lintOne(file));
+  if (failures.length) {
+    process.stderr.write(`Lint failed. Fix it before moving on:\n${[...notes, ...failures].join('\n\n')}\n`);
+    process.exit(2);
+  }
+  if (notes.length) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: notes.join('\n') } });
 }
-if (notes.length) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: notes.join('\n') } });
 
 function run(cmd, rel, root) {
   const left = DEADLINE - Date.now();

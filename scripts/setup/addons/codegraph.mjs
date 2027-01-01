@@ -21,10 +21,13 @@ export function codegraphHooks(settings) {
     .map((h) => ({ event: h.event, command: h.command, prompt: isPromptHook(h.command), osSpecific: isCodegraphHook(h.command) ? osSpecific(programOf(h.command).text) : null }));
 }
 
+// The published npm package first: a versioned release from the registry, which npm checks. codegraph's own install
+// scripts fetch whatever sits on its main branch and run it (`| sh`, `| iex` with the execution policy bypassed), so
+// they are the fallback only where npm is missing, and the briefing prints the exact command before the yes.
 export function codegraphInstall({ platform, hasNpm, hasCurl }) {
+  if (hasNpm) return 'npm install -g @colbymchenry/codegraph';
   if (platform === 'win32') return 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1 | iex"';
-  if (hasCurl) return 'curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh';
-  return hasNpm ? 'npm i -g @colbymchenry/codegraph' : null;
+  return hasCurl ? 'curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh' : null;
 }
 
 export function checkCodegraph(root, { env, dirs, projectSettings }) {
@@ -33,7 +36,22 @@ export function checkCodegraph(root, { env, dirs, projectSettings }) {
   const hooks = codegraphHooks(projectSettings);
   const local = readJson(settingsPath(root, true)) || {};
   const promptHook = hooks.some((h) => h.prompt) || codegraphHooks(local).some((h) => h.prompt);
-  return { bin: cgBin, version: cgBin ? runOut(cgBin, ['--version'], { env }).out.split('\n')[0] : null, mcp: !!mcp.codegraph, index: fs.existsSync(path.join(root, '.codegraph')), promptHook, hooks, telemetry: cgBin ? !/\b(off|disabled)\b/i.test(runOut(cgBin, ['telemetry'], { env }).out) : null };
+  return { ignored: indexIgnored(root), bin: cgBin, version: cgBin ? runOut(cgBin, ['--version'], { env }).out.split('\n')[0] : null, mcp: !!mcp.codegraph, index: fs.existsSync(path.join(root, '.codegraph')), promptHook, hooks, telemetry: cgBin ? !/\b(off|disabled)\b/i.test(runOut(cgBin, ['telemetry'], { env }).out) : null };
+}
+
+// Whether .gitignore already keeps the index out (.codegraph, .codegraph/, /.codegraph/ or a broader line naming it).
+export const indexIgnored = (root) => {
+  let text = '';
+  try { text = fs.readFileSync(path.join(root, '.gitignore'), 'utf8'); } catch { return false; }
+  return text.split(/\r?\n/).some((l) => /^\/?\.codegraph\/?(\*\*?)?\s*$/.test(l.trim()));
+};
+export function ignoreIndex(root) {
+  if (indexIgnored(root)) return false;
+  const file = path.join(root, '.gitignore');
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch {}
+  fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}.codegraph/\n`);
+  return true;
 }
 
 export function planCodegraph(state, a, cmdOf) {
@@ -41,6 +59,7 @@ export function planCodegraph(state, a, cmdOf) {
   if (!state.codegraph.bin) { const run = cmdOf('codegraph'); steps.push(run ? { addon: 'codegraph', kind: 'install', run, why: 'not installed' } : { addon: 'codegraph', kind: 'note', why: 'no installer for this machine: install codegraph by hand' }); }
   if (!state.codegraph.mcp) steps.push({ addon: 'codegraph', kind: 'wire', run: 'codegraph install --yes --target=claude --location=local', why: 'MCP server and instructions for this project only' });
   if (!state.codegraph.index) steps.push({ addon: 'codegraph', kind: 'wire', run: 'codegraph init', why: 'build the index (.codegraph/)' });
+  if (!state.codegraph.ignored) steps.push({ addon: 'codegraph', kind: 'wire', fn: 'ignoreIndex', why: 'keep the index (.codegraph/) out of git: add it to .gitignore' });
   const wiring = steps.some((x) => x.addon === 'codegraph' && x.kind !== 'note');
   if (!a.codegraph.promptHook && (state.codegraph.promptHook || wiring)) steps.push({ addon: 'codegraph', kind: 'tune', fn: 'removePromptHook', why: 'codegraph adds a hook to every prompt; it stays off until an eval shows a gain' });
   // A kept codegraph hook spelled for one system (codegraph install writes codegraph.cmd on Windows) fails on every

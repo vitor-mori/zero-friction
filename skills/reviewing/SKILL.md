@@ -1,11 +1,13 @@
 ---
 name: reviewing
-description: Runs the read-only reviewer agent over a diff, a delivery or a pull request (correctness, reuse, public API and docs, project rules) and turns findings into fixes or draft comments. Use when asked to review the current changes, a branch or someone else's PR, or a medium or large change is reviewed outside run-delivery. Not for small changes (lint and hooks), writing code, or answering comments on the person's own PR (delivering).
+description: Runs the read-only reviewer agent over a diff, a branch or a pull request (correctness, reuse, public API and docs, project rules) and turns findings into fixes or draft comments. Use to review the current changes, a branch or someone else's PR. Not for comments on the person's own PR (delivering).
 ---
 
 # Reviewing
 
 Review costs tokens and attention, so it scales with the change. The `reviewer` agent works with clean context and cannot write anything (the write-guard hook denies it), which is why its findings are trustworthy as an outside look.
+
+Not for small changes (lint and hooks cover them) or writing code.
 
 ## How much review
 
@@ -29,7 +31,7 @@ Named in the agent file; pass them by these names:
 
 ## Running it
 
-Start the `reviewer` agent (Agent tool) with: what to review (a branch and base, a diff range, `.zero-friction/deliveries/<id>/`, or a PR number), the specs that apply, and the lenses. For four parallel lenses, start four reviewers in one message, one lens each.
+Start the reviewer with the Agent tool, subagent type `zero-friction:reviewer` (the hooks that keep it read-only match that name), with: what to review (a branch and base, a diff range, `.zero-friction/deliveries/<id>/`, or a PR number), the specs that apply, and the lenses. For four parallel lenses, start four reviewers in one message, one lens each.
 
 The agent returns findings as `[blocker|suggestion] path:line — problem — fix`, and pending decisions.
 
@@ -45,7 +47,7 @@ Verify each blocker before acting on it: open the file at the line and confirm t
 
 ## After the fixes
 
-A request to review and fix ("faça a revisão … e corrija o que encontrar") asks for the change to reach ready, not for a list of what is left. When the review led to fixes, in the same turn:
+A request to review and fix ("review it and fix what you find") asks for the change to reach ready, not for a list of what is left. When the review led to fixes, in the same turn:
 
 1. When the fixes changed code, run the `reviewer` again on what they changed, with the same lenses, and fix its blockers. Skip it when the fixes are small and touch only what the findings named: `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/fix-size.mjs" --findings "<path:line>,<path:line>"` (the findings' lines; `--from <commit>` when the fixes are committed) exits 0 for under 20 changed lines, each within 5 lines of a named line, with no new or deleted file. Say in the report that the second review was skipped and why (`fix-size.mjs`: N lines next to the findings). After a skipped review, `ready.mjs reviewed <id>` records the first one, since nothing beyond its findings changed.
 2. Carry the change to ready as `delivering` step 1 says: the affected tests, the checks the push asks for (`push.mjs --dry-run`), the records, and for a delivery `ready.mjs <id>` until it exits 0; for a visible change, the evidence (`capturing-evidence`) and the plan's manual test list, with the servers running (`delivering` step 6).
@@ -72,5 +74,4 @@ When the PR is not the person's:
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Entrada e roteamento" (Revisão row), "PR por entrega"; `agents/reviewer.md`.
-- Date: 2026-12-28 ("After the fixes": a review asked as "review and fix" stopped with the second review, evidence, manual test and full check listed as missing, then asked leave to do them); 2026-12-30, the second review skipped for a small fix confined to the findings (`fix-size.mjs`; dev/PRINCIPLES.md, parsimony and speed). Inside run-delivery the second look still runs after a fix round: the workflow has no step that measures the fix yet.
 - Known limits: the reviewer reads only what it is pointed to; a missing spec in the prompt weakens the correctness and api-docs lenses.

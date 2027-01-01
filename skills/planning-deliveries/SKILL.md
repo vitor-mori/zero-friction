@@ -1,11 +1,13 @@
 ---
 name: planning-deliveries
-description: Writes the temporary plan of a medium or large delivery or a batch in .zero-friction/deliveries/[id]/, with blocks that declare files and dependencies so they run in parallel. Use after the specs are settled for a medium or large request, when a batch goes to run-delivery, or on a request for a plan, tasks or a breakdown. Not for a single small request, specs or decisions (writing-specs, recording-decisions), or closing a delivery (delivering).
+description: Writes the temporary plan of a medium or large delivery or a batch, in blocks that declare files and dependencies so they run in parallel. Use after the specs are settled, or for a plan, tasks, blocks or a breakdown. Not for a single small request or closing a delivery (delivering).
 ---
 
 # Planning deliveries
 
 One plan per delivery, not one file per ticket. The plan lists what will be done and how each item is proven; the block files hold where each part stands. Both are the handoff to the workflow, to another session and to another model, and both are deleted when the delivery closes, so nothing in them has to stay true forever.
+
+Not for specs or decisions (writing-specs, recording-decisions).
 
 ## 1. Pick the id and create the folder
 
@@ -55,7 +57,7 @@ For a batch of small requests, each request is one block, usually with `Depends 
 Then decide where the blocks run, from `orchestration` (`config.mjs get orchestration`):
 
 - Run-delivery or the main session: the rules (`orchestration.mode` and the `auto` conditions) are in one place, [handling-requests, "Main session or run-delivery"](../handling-requests/SKILL.md#main-session-or-run-delivery). Apply them to the blocks you just drew.
-- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the expected size in the State section's Summary ("3 blocks, about N agent runs"), and if the work grows past `orchestration.tokenBudget`, stop and ask whether to cut scope instead of growing the delivery.
+- Pass `maxParallel` to run-delivery; a wave wider than it runs in slices. Write the size and a one-line estimate in the State section's Summary ("large: 3 blocks, about N agent runs, about M tokens of `orchestration.tokenBudget`"): an estimate the person sees in the plan, not a question. run-delivery started with a bare id reads the size from it.
 - Every decision the person has to make is asked and recorded (step 4) before run-delivery starts: a workflow cannot ask in the middle.
 
 ## 4. Record what the person already decided
@@ -129,5 +131,4 @@ The blocks and their dependencies become the workflow's `blocks` argument:
 ## Maintenance
 
 - Sources: `dev/SPEC.md` sections "Plano e estado da entrega", "Arquivo de estado como canal"; `scripts/delivery/templates/plan.md`, `scripts/delivery/templates/block.md`; `scripts/README.md` (deliveries); [ai-memory](https://github.com/akitaonrails/ai-memory) handoff format.
-- Date: 2026-12-13; plans in the checkout the session works in added 2026-12-24, after a plan made from an issue's worktree landed in the main checkout and could not be read from the worktree.
 - Known limits: file overlap is checked by reading globs, not by the script; an indirect coupling (dependency injection, a shared template) can still conflict, and `assemble-delivery.mjs` reports it at merge time.

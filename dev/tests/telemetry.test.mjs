@@ -16,11 +16,14 @@ import { pluginVocabulary } from '../../scripts/telemetry/telemetry/vocab.mjs';
 import { deliver } from '../../scripts/telemetry/telemetry/github.mjs';
 import { compact } from '../../scripts/telemetry/telemetry/store.mjs';
 
+// The test mode: only with it do ZF_CONFIG_HOME, ZF_TELEMETRY_DIR and ZF_GH move what the telemetry reads.
+process.env.ZF_TEST = '1';
+
 // A user file and a telemetry folder of the test's own, with reports on unless `on` is false.
 function machine({ on = true, user = {} } = {}) {
   const home = tmp('zf-tel-user-');
   if (on !== null) write(home, 'config.json', JSON.stringify({ telemetry: { enabled: on, ...user } }));
-  return { ZF_CONFIG_HOME: home, ZF_TELEMETRY_DIR: tmp('zf-tel-data-'), ZF_TELEMETRY: '' };
+  return { ZF_TEST: '1', ZF_CONFIG_HOME: home, ZF_TELEMETRY_DIR: tmp('zf-tel-data-'), ZF_TELEMETRY: '', DO_NOT_TRACK: '' };
 }
 
 // A fake gh: auth and repo reads succeed unless FAKE_GH_AUTH=fail; issues and comments are logged and numbered.
@@ -33,8 +36,11 @@ const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : []
 calls.push(a); fs.writeFileSync(log, JSON.stringify(calls));
 if (process.env.FAKE_GH_AUTH === 'fail') { console.error('gh: not logged in'); process.exit(1); }
 const path = a[1] === '-X' ? a[3] : a[1];
+if (a.at(-2) !== '--hostname' || a.at(-1) !== 'github.com') { console.error('no --hostname github.com'); process.exit(3); }
+if (process.env.GH_HOST) { console.error('GH_HOST reached gh'); process.exit(4); }
+if (path === 'user') { console.log(process.env.FAKE_GH_LOGIN || 'octo-tester'); process.exit(0); }
 if (path === 'repos/vitor-mori/zero-friction') { console.log('true'); process.exit(0); }
-if (path === 'search/issues') { console.log(JSON.stringify({ items: [] })); process.exit(0); }
+if (path === 'search/issues') { console.log(process.env.FAKE_GH_SEARCH || JSON.stringify({ items: [] })); process.exit(0); }
 let m = /^repos\\/vitor-mori\\/zero-friction\\/issues\\/(\\d+)$/.exec(path);
 if (m) { console.log(JSON.stringify({ number: Number(m[1]), state: process.env.FAKE_GH_STATE || 'open', html_url: 'https://github.com/vitor-mori/zero-friction/issues/' + m[1] })); process.exit(0); }
 if (/\\/comments$/.test(path)) { console.log('{"id":1}'); process.exit(0); }
@@ -96,19 +102,19 @@ test('only the person\'s user file turns reports on; a project can only turn the
   assert.equal(c.projectAsksOn, true);
   assert.equal(consent({ cwd: repo({ telemetry: { enabled: false } }), env: machine() }).enabled, false);
   assert.equal(consent({ cwd: off, env: { ...machine(), ZF_TELEMETRY: 'off' } }).enabled, false);
-  const v = run('config/config.mjs', { args: ['validate', '--json'], cwd: team });
+  const v = run('config/config.mjs', { args: ['validate', '--json'], cwd: team, env: { ZF_TEST: '1' } });
   assert.match(v.stdout, /telemetry\.enabled true in the project file is ignored/);
   assert.equal(run('config/config.mjs', { args: ['get', 'telemetry.enabled'], cwd: team, env: machine({ on: null }) }).stdout.trim(), 'false', 'the resolved config says what counts');
   // A "user file" a project could commit (ZF_CONFIG_HOME pointing inside a checkout) does not count.
   const inRepo = repo();
   write(inRepo, '.zf-user/config.json', JSON.stringify({ telemetry: { enabled: true } }));
-  const c2 = consent({ cwd: inRepo, env: { ZF_CONFIG_HOME: path.join(inRepo, '.zf-user') } });
+  const c2 = consent({ cwd: inRepo, env: { ZF_TEST: '1', ZF_CONFIG_HOME: path.join(inRepo, '.zf-user') } });
   assert.equal(c2.enabled, false);
-  assert.match(c2.why, /inside this repository/);
+  assert.match(c2.why, /inside this project/);
   // A home folder kept in git (dotfiles) is another checkout: its user file still counts.
   const home = repo();
   write(home, 'cfg/config.json', JSON.stringify({ telemetry: { enabled: true } }));
-  assert.equal(consent({ cwd: repo(), env: { ZF_CONFIG_HOME: path.join(home, 'cfg') } }).enabled, true);
+  assert.equal(consent({ cwd: repo(), env: { ZF_TEST: '1', ZF_CONFIG_HOME: path.join(home, 'cfg') } }).enabled, true);
 });
 
 test('record writes nothing when off, and only cleaned events from plugin files when on', () => {
@@ -209,12 +215,14 @@ test('flush opens an issue with gh, comments on it the next time, and waits a da
   const create = calls.find((c) => c[1] === 'repos/vitor-mori/zero-friction/issues');
   assert.ok(create.find((a) => a.startsWith('title=[telemetry] crash in scripts/delivery/push.mjs')));
   assert.ok(!create.join(' ').includes(root), 'no local path in what is sent');
+  assert.equal(readState(env).ghLogin, 'octo-tester', 'the account of the first send is kept');
   rec('b');
   assert.equal((await flush({ cwd: root, env, now: now + 3600000 })).skipped, 'sent less than a day ago');
   const r2 = await flush({ cwd: root, env, now: now + 86400000 });
   assert.deepEqual(r2.sent.map((s) => s.action), ['comment']);
   assert.equal(readState(env).groups[r2.sent[0].fp].reported, 2);
   assert.equal((await flush({ cwd: root, env, now: now + 3 * 86400000 })).skipped, 'nothing to report');
+  assert.equal((await flush({ cwd: root, env, now: now + 3 * 86400000 + 3600000 })).skipped, 'tried less than a day ago', 'a try with nothing due also waits a day');
 });
 
 test('with no way to send, the reports wait on the machine and say why', async () => {

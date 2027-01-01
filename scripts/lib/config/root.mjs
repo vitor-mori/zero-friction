@@ -14,10 +14,14 @@ export function gitRoot(cwd) {
   } catch { return null; }
 }
 
+// The nearest folder with .zero-friction/config.json, looking no higher than the repository's own top (the first
+// folder with a .git entry, a linked worktree's .git file included): a config in a folder above the clone (a home
+// folder, a parent of many clones) belongs to no project, and would set the hooks' commands for every repo under it.
 export function findProjectRoot(start = process.cwd()) {
   let dir = path.resolve(start);
   for (;;) {
     if (fs.existsSync(path.join(dir, '.zero-friction', 'config.json'))) return dir;
+    if (fs.existsSync(path.join(dir, '.git'))) break;
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;

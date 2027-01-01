@@ -4,7 +4,10 @@
 //   config.mjs get [<key.path>] [--origin]   value of a key (objects and lists as JSON, strings as is); --origin adds the layer and file
 //   config.mjs list [--origin] [--json]      every leaf key with its value (and layer)
 //   config.mjs where [--json]                the three files and whether each exists
-//   config.mjs set <key> <value> --user|--project   writes one file; the value is JSON when it parses, else a string
+//   config.mjs set <key> <value> --user|--project   writes one file; the value is JSON when it parses, else a string,
+//                                            kept as a string where the schema wants one; refused when it breaks the schema.
+//                                            A key with dots or globs inside goes in brackets: 'commands.lintFile["**/*.ts"]',
+//                                            or as a JSON list: '["commands","lintFile","**/*.ts"]' 
 //   config.mjs unset <key> --user|--project
 //   config.mjs for <file>                    the file's project, stack skills, commands, sizing, generators and specs
 //   config.mjs projects                      the projects list
@@ -17,10 +20,43 @@ import { loadConfig, configFor, originOf, PLUGIN_ROOT, PROJECT_ONLY, userConfigF
 import { matches } from '../lib/glob.mjs';
 import { validate } from '../lib/schema.mjs';
 
+// A key path as a list of parts: dotted (a.b.c), with bracketed parts for keys that hold dots or globs
+// (commands.formatFile["**/*.{ts,md}"], or [**/*.ts] unquoted), or a JSON list of parts.
+export function keyParts(key) {
+  const text = String(key);
+  if (text.startsWith('[')) { try { const j = JSON.parse(text); if (Array.isArray(j) && j.length && j.every((x) => typeof x === 'string')) return j; } catch {} }
+  const parts = [];
+  let i = 0; let cur = '';
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '.') { if (cur) parts.push(cur); cur = ''; i++; continue; }
+    if (ch === '[') {
+      if (cur) parts.push(cur); cur = '';
+      const q = text[i + 1];
+      if (q === '"' || q === "'") {
+        const end = text.indexOf(`${q}]`, i + 2);
+        if (end < 0) throw new Error(`Unclosed ${q}] in key ${text}`);
+        parts.push(text.slice(i + 2, end)); i = end + 2;
+      } else {
+        // Unquoted: up to the first ] that ends the key (followed by a dot, a bracket or nothing), so a glob with a
+        // class inside ([jt]s) still reads whole.
+        let end = -1;
+        for (let k = i + 1; k < text.length; k++) if (text[k] === ']' && (k + 1 === text.length || text[k + 1] === '.' || text[k + 1] === '[')) { end = k; break; }
+        if (end < 0) throw new Error(`Unclosed [ in key ${text}`);
+        parts.push(text.slice(i + 1, end)); i = end + 1;
+      }
+      continue;
+    }
+    cur += ch; i++;
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
 export function getKey(config, key) {
   if (!key) return config;
   let v = config;
-  for (const part of key.split('.')) {
+  for (const part of keyParts(key)) {
     if (v === null || typeof v !== 'object') return undefined;
     v = Array.isArray(v) && /^\d+$/.test(part) ? v[Number(part)] : v[part];
   }
@@ -28,10 +64,11 @@ export function getKey(config, key) {
 }
 
 // Errors break a hook or a skill; warnings are older fields or settings that do nothing.
-export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
-  const schema = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.schema.json'), 'utf8'));
+export function validateConfig(root, fileRaw, { layer = 'project', userRaw } = {}) {
+  const schema = loadSchema();
+  const { raw, found: obsolete } = withoutObsolete(fileRaw);
   const errors = validate(schema, raw);
-  const warnings = [];
+  const warnings = obsolete.map((k) => `${k} is no longer read; remove it`);
   if (layer === 'user') {
     // worktree.dir and worktree.portShift are read from the user file (lib/config.mjs USER_ALLOWED): only the other keys are named.
     for (const k of userIgnoredKeys(raw)) warnings.push(`${k} describes one project or a team rule and is ignored in the user file; set it in the project's .zero-friction/config.json`);
@@ -64,7 +101,7 @@ export function validateConfig(root, raw, { layer = 'project', userRaw } = {}) {
 }
 
 export function setKey(obj, key, value) {
-  const parts = key.split('.');
+  const parts = Array.isArray(key) ? key : keyParts(key);
   let o = obj;
   for (const p of parts.slice(0, -1)) {
     if (o[p] === null || typeof o[p] !== 'object' || Array.isArray(o[p])) o[p] = {};
@@ -75,8 +112,49 @@ export function setKey(obj, key, value) {
   return obj;
 }
 
-export function parseValue(text) {
-  try { return JSON.parse(text); } catch { return text; }
+// The value as JSON when it parses, else the text. With `want` (the schema at the key), a text the schema wants as a
+// string stays one even when it reads as a number or true ("0012", "true" as a branch name).
+export function parseValue(text, want) {
+  let v;
+  try { v = JSON.parse(text); } catch { return text; }
+  if (want && typeof v !== 'string' && wantsString(want) && !acceptsType(want, v)) return String(text);
+  return v;
+}
+
+const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
+const types = (s) => (s ? (s.anyOf ? s.anyOf.flatMap(types) : s.enum ? [...new Set(s.enum.map(typeOf))] : [].concat(s.type || [])) : []);
+const wantsString = (s) => types(s).includes('string');
+const acceptsType = (s, v) => types(s).some((t) => t === typeOf(v) || (t === 'number' && typeof v === 'number'));
+
+// The part of the schema that describes one key path, following local $refs, properties, additionalProperties and
+// items; null when the schema does not say.
+export function schemaAt(schema, parts, root = schema) {
+  let s = schema;
+  const deref = (x) => (x && x.$ref ? x.$ref.replace(/^#\//, '').split('/').reduce((o, k) => o?.[k], root) : x);
+  for (const p of parts) {
+    s = deref(s);
+    if (!s) return null;
+    const objectish = [s, ...(s.anyOf || []).map(deref)].find((x) => x && (x.properties?.[p] || (x.additionalProperties && typeof x.additionalProperties === 'object') || (x.items && /^\d+$/.test(p))));
+    if (!objectish) return null;
+    s = objectish.properties?.[p] || (/^\d+$/.test(p) && objectish.items) || objectish.additionalProperties;
+  }
+  return deref(s);
+}
+
+export const loadSchema = () => JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'config', 'templates', 'config.schema.json'), 'utf8'));
+
+// Keys older versions wrote that nothing reads any more: taken out before the schema check and named as warnings,
+// so an old file stays valid and the person learns they can go.
+export const OBSOLETE = [['setup'], ['evidence', 'audio', 'narration'], ['evidence', 'audio', 'tts'], ['evidence', 'audio', 'voice'], ['evidence', 'audio', 'lang'], ['evidence', 'audio', 'piperModel']];
+export function withoutObsolete(raw) {
+  const copy = structuredClone(raw || {});
+  const found = [];
+  for (const parts of OBSOLETE) {
+    let o = copy;
+    for (const p of parts.slice(0, -1)) o = o && typeof o === 'object' ? o[p] : undefined;
+    if (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, parts.at(-1))) { delete o[parts.at(-1)]; found.push(parts.join('.')); }
+  }
+  return { raw: copy, found };
 }
 
 // Leaf keys of an object as dotted paths; lists and empty objects are leaves.
@@ -108,10 +186,12 @@ if (isMain(import.meta.url)) {
   const [cmd, arg, value] = _;
   if (cmd === 'set' || cmd === 'unset') {
     if (!arg || (cmd === 'set' && value === undefined) || flags.user === flags.project) { console.error(`Usage: config.mjs ${cmd} <key>${cmd === 'set' ? ' <value>' : ''} --user|--project`); process.exit(2); }
-    const top = arg.split('.')[0];
+    let parts;
+    try { parts = keyParts(arg); } catch (e) { console.error(e.message); process.exit(2); }
+    const top = parts[0];
     // worktree.dir (where this machine keeps worktrees) and worktree.portShift (its ports) are the worktree keys the user
     // file holds (lib/config.mjs).
-    if (flags.user && !userMaySet(arg)) { console.error(`${PROJECT_ONLY.includes(top) ? top : arg} describes one project or a team rule and is read only from the project file; use --project.`); process.exit(1); }
+    if (flags.user && !userMaySet(parts.slice(0, 2).join('.'))) { console.error(`${PROJECT_ONLY.includes(top) ? top : arg} describes one project or a team rule and is read only from the project file; use --project.`); process.exit(1); }
     let file;
     if (flags.user) file = userConfigFile();
     else {
@@ -120,7 +200,15 @@ if (isMain(import.meta.url)) {
       file = projectConfigFile(root);
       if (!fs.existsSync(file)) { console.error('zero-friction is not set up in this project; setup writes the project file first.'); process.exit(1); }
     }
-    writeKey(file, arg, cmd === 'set' ? parseValue(value) : undefined);
+    const schema = loadSchema();
+    const next = cmd === 'set' ? parseValue(value, schemaAt(schema, parts)) : undefined;
+    // A value that breaks the schema is refused before the file changes; errors the file already had do not block.
+    let current = {};
+    try { current = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}; } catch (e) { console.error(`Invalid JSON in ${file}: ${e.message}`); process.exit(1); }
+    const before = new Set(validate(schema, withoutObsolete(current).raw));
+    const added = validate(schema, withoutObsolete(setKey(structuredClone(current), parts, next)).raw).filter((e) => !before.has(e));
+    if (added.length) { console.error(`Not written: ${added.join('; ')}`); process.exit(1); }
+    writeKey(file, parts, next);
     console.log(`${cmd === 'set' ? 'set' : 'removed'} ${arg} in ${flags.user ? 'user' : 'project'} file ${file}`);
     process.exit(0);
   }

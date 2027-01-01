@@ -307,7 +307,9 @@ test('plugin options and the cloud PATH line are written to the env file once', 
   const { exportOptions } = await import('../../scripts/lib/plugin-options.mjs');
   const envFile = path.join(tmp('zf-env-'), 'env.sh');
   const env = { CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'abc' };
-  exportOptions(env, envFile);
-  exportOptions(env, envFile);
-  assert.equal(fs.readFileSync(envFile, 'utf8'), "export ZF_GIT_HOST_TOKEN='abc'\n");
+  const data = tmp('zf-pd-');
+  const opts = { config: { gitHost: { kind: 'github', connection: 'rest' } }, dataDir: data };
+  exportOptions(env, envFile, opts);
+  exportOptions(env, envFile, opts);
+  assert.equal(fs.readFileSync(envFile, 'utf8'), `export ZF_GIT_HOST_TOKEN='abc'\nexport ZF_OPTIONS_FILE='${path.join(data, 'options.json')}'\n`);
 });

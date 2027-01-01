@@ -4,21 +4,50 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { repo, write, run } from './helpers.mjs';
-import { exportOptions, optionsSet } from '../../scripts/lib/plugin-options.mjs';
+import { exportOptions, optionsSet, withCredentials, withoutCredentials, restOptions } from '../../scripts/lib/plugin-options.mjs';
 import { guide } from '../../scripts/setup/token-guide.mjs';
 
 const clean = { ZF_GIT_HOST_TOKEN: '', ZF_TRACKER_TOKEN: '', ZF_API_USER: '', CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: '', CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN: '', CLAUDE_PLUGIN_OPTION_API_USER: '' };
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zf-env-')), 'env.sh');
 
-test('exportOptions writes the options set to the env file under ZF_ names and skips unsafe values', () => {
+const REST = { gitHost: { kind: 'github', connection: 'REST API' }, tracker: { kind: 'jira', connection: 'atlassian-mcp' } };
+
+test('exportOptions puts in the environment only the options of a REST connection, and keeps all of them in a file only the owner reads', () => {
   const file = tmpFile();
-  const r = exportOptions({ CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'ghp_abc', CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN: "it's", CLAUDE_PLUGIN_OPTION_API_USER: ' ' }, file);
-  assert.deepEqual(r, { exported: ['git_host_token'], skipped: ['tracker_token'] });
-  assert.equal(fs.readFileSync(file, 'utf8'), "export ZF_GIT_HOST_TOKEN='ghp_abc'\n");
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-pd-'));
+  const opts = { CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'ghp_abc', CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN: 'trk', CLAUDE_PLUGIN_OPTION_API_USER: ' ' };
+  const r = exportOptions(opts, file, { config: REST, dataDir: data });
+  assert.deepEqual(r, { exported: ['git_host_token'], stored: ['git_host_token', 'tracker_token'], skipped: [] });
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /^export ZF_GIT_HOST_TOKEN='ghp_abc'$/m);
+  assert.doesNotMatch(text, /trk/, 'the MCP connection\'s token stays out of the environment');
+  assert.match(text, new RegExp(`^export ZF_OPTIONS_FILE='${path.join(data, 'options.json').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}'$`, 'm'));
+  const stored = path.join(data, 'options.json');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(stored).mode & 0o777, 0o600);
+  assert.deepEqual(withCredentials({ ZF_OPTIONS_FILE: stored }), { ZF_OPTIONS_FILE: stored, ZF_GIT_HOST_TOKEN: 'ghp_abc', ZF_TRACKER_TOKEN: 'trk' });
+  assert.deepEqual(optionsSet({ ZF_OPTIONS_FILE: stored }), { git_host_token: true, tracker_token: true, api_user: false });
+  // A project not set up: nothing in the environment, the file still there for the scripts.
+  const bare = tmpFile();
+  assert.deepEqual(exportOptions(opts, bare, { config: null, dataDir: data }).exported, []);
+  assert.doesNotMatch(fs.readFileSync(bare, 'utf8'), /ghp_abc/);
+  // A value with a quote never reaches the env file.
+  const q = tmpFile();
+  assert.deepEqual(exportOptions({ CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: "it's" }, q, { config: REST, dataDir: data }).skipped, ['git_host_token']);
+  assert.deepEqual(restOptions({ gitHost: { kind: 'bitbucket', connection: 'rest' }, tracker: { kind: 'jira', connection: 'REST API' } }), new Set(['git_host_token', 'tracker_token', 'api_user']));
+  assert.deepEqual(restOptions({ gitHost: { kind: 'github', connection: 'rest' }, tracker: { kind: 'github', connection: 'rest' } }), new Set(['git_host_token']));
+});
+
+test('the commands the plugin runs never get the tokens', async () => {
+  const { sh } = await import('../../scripts/lib/run.mjs');
+  assert.deepEqual(withoutCredentials({ A: '1', ZF_GIT_HOST_TOKEN: 't', ZF_API_USER: 'u' }), { A: '1' });
+  const before = process.env.ZF_GIT_HOST_TOKEN;
+  process.env.ZF_GIT_HOST_TOKEN = 'leak-me';
+  try { assert.doesNotMatch(sh('node -e "console.log(process.env.ZF_GIT_HOST_TOKEN || \'none\')"', process.cwd()).output, /leak-me/); }
+  finally { if (before === undefined) delete process.env.ZF_GIT_HOST_TOKEN; else process.env.ZF_GIT_HOST_TOKEN = before; }
 });
 
 test('exportOptions without an env file writes nothing and reports nothing exported', () => {
-  assert.deepEqual(exportOptions({ CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'x' }, undefined), { exported: [], skipped: [] });
+  assert.deepEqual(exportOptions({ CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'x' }, undefined, { config: REST, dataDir: '' }), { exported: [], stored: [], skipped: [] });
 });
 
 test('optionsSet sees an option through its ZF_ name or the hook name', () => {
@@ -60,7 +89,7 @@ test('token-guide CLI exits 1 while a needed value is missing, 0 when set, 2 wit
 });
 
 test('session-start exports the options to the env file and names them without values', () => {
-  const root = repo();
+  const root = repo({ gitHost: { kind: 'github', connection: 'rest' } });
   const file = tmpFile();
   const r = run('hooks/session-start.mjs', { input: { cwd: root }, env: { ...clean, CLAUDE_ENV_FILE: file, CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'tok-xyz-789' } });
   assert.equal(r.code, 0, r.stderr);
@@ -68,4 +97,14 @@ test('session-start exports the options to the env file and names them without v
   assert.match(ctx, /ZF_GIT_HOST_TOKEN/);
   assert.doesNotMatch(r.stdout, /tok-xyz-789/);
   assert.match(fs.readFileSync(file, 'utf8'), /^export ZF_GIT_HOST_TOKEN='tok-xyz-789'$/m);
+});
+
+test('session-start keeps the tokens of a project with no REST connection out of the environment', () => {
+  const root = repo({ gitHost: { kind: 'github', connection: 'gh CLI' } });
+  const file = tmpFile();
+  const r = run('hooks/session-start.mjs', { input: { cwd: root }, env: { ...clean, CLAUDE_ENV_FILE: file, CLAUDE_PLUGIN_OPTION_GIT_HOST_TOKEN: 'tok-xyz-789' } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /tok-xyz-789/);
+  assert.match(fs.readFileSync(file, 'utf8'), /^export ZF_OPTIONS_FILE=/m);
+  assert.match(r.json.hookSpecificOutput.additionalContext, /kept for the plugin's REST scripts only/);
 });

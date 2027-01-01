@@ -6,11 +6,11 @@ A component that grows flags (`showHeader`, `compact`, `withAvatar`, `footerLeft
 
 ```tsx
 // Flags: every new layout is a new prop
-<Card title="Pedido 4512" showAvatar compact footerActions={[...]} />
+<Card title="Order 4512" showAvatar compact footerActions={[...]} />
 
 // Composition: callers assemble what they need
 <Card>
-  <Card.Header><Avatar user={u} /> Pedido 4512</Card.Header>
+  <Card.Header><Avatar user={u} /> Order 4512</Card.Header>
   <Card.Body>...</Card.Body>
   <Card.Footer><Button>Ver</Button></Card.Footer>
 </Card>

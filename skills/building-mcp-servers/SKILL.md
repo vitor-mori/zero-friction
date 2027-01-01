@@ -1,11 +1,13 @@
 ---
 name: building-mcp-servers
-description: Builds or extends an MCP server (MCP specification 2026-07-28, TypeScript SDK v2, stdio or HTTP) and tests it with the MCP Inspector. Use when asked to create, extend, test or review an MCP server, its tools or resources, or whether something should be an MCP at all. Not for using an existing MCP in a session, writing skills or agents (authoring-skills), or only measuring an existing server's answers (running-evals).
+description: Builds or extends an MCP server (TypeScript SDK v2, stdio or HTTP) and tests it with the MCP Inspector. Use to create, extend, test or review a server or its tools, or to decide whether something should be an MCP. Not for using an existing MCP, or only measuring answers (running-evals).
 ---
 
 # Building MCP servers
 
 An MCP server gives models operations with defined input and output. It is worth its upkeep only when a skill, hook or script would not do, so the first question is whether to build one at all.
+
+It follows the MCP specification of 2026-07-28. Not for writing skills or agents (authoring-skills).
 
 ## 0. Should this be an MCP?
 
@@ -72,6 +74,5 @@ The phase 1 tasks become a suite in `evals/mcp/<server>/` and run with `mcp-eval
 
 ## Maintenance
 
-- Sources: plugin spec, sections "MCP" and "MCP próprio"; [Anthropic mcp-builder](https://github.com/anthropics/skills/tree/main/skills/mcp-builder); [MCP specification changelog](https://modelcontextprotocol.io/specification/latest/changelog); [Writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents).
-- Written 2026-12-12; evaluation through `mcp-eval.mjs` added 2026-12-22; specification 2026-07-28, SDK 2.6.0 and Inspector 2.20.0 details added 2026-12-23.
+- Sources: `dev/SPEC.md` sections "MCP" and "MCP próprio"; [Anthropic mcp-builder](https://github.com/anthropics/skills/tree/main/skills/mcp-builder); [MCP specification changelog](https://modelcontextprotocol.io/specification/latest/changelog); [Writing tools for agents](https://anthropic.com/engineering/writing-tools-for-agents).
 - Known limits: the specification, SDK and Inspector details were checked against the live changelog and package registry on 2026-12-23, not by building a server with them; Inspector flags change between versions.

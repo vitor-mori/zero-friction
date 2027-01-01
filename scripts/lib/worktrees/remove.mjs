@@ -3,7 +3,7 @@
 // non-interactive runs), by session start for leftovers.
 import fs from 'node:fs';
 import path from 'node:path';
-import { tryGit, git as execGit, gitCommonDir, sleep } from '../run.mjs';
+import { tryGit, git as execGit, gitCommonDir, sleep, zList } from '../run.mjs';
 import { dropInstalls } from '../plugin-scope.mjs';
 import { pullBlocksFromWorktrees } from '../delivery.mjs';
 import { allCheckouts, samePath } from '../worktree-paths.mjs';
@@ -20,6 +20,10 @@ export function removeWorktree(wt, { discard = false } = {}) {
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], wt);
   const common = gitCommonDir(wt);
   const main = common ? path.dirname(common) : path.resolve(wt, '..', '..', '..');
+  // `git worktree remove --force` also deletes the files git ignores (a .env.local, a local settings file): one that
+  // would be lost keeps the worktree, as an uncommitted file does.
+  const ignored = discard ? [] : ignoredKept(wt, main);
+  if (ignored.length) return { removed: false, reason: `kept ${wt}: it has ignored files that removing it would delete (${ignored.slice(0, 5).join(', ')}${ignored.length > 5 ? ', …' : ''}). Move what is needed elsewhere; only when the person said to throw them away, wt.mjs remove ${path.basename(wt)} --discard.` };
   // Plans live in the checkout the work happens in and are gitignored unless deliveriesInGit is on, so a worktree
   // that holds an open plan (plan.md) git does not track keeps it: removing the folder would delete the plan with it.
   const { ids, plans } = openPlans(wt);
@@ -45,6 +49,34 @@ export function removeWorktree(wt, { discard = false } = {}) {
   const plugins = dropInstalls(wt);
   const branchKept = branch && branch !== 'HEAD' && !dropBranch(main, branch);
   return { removed: true, branch, plugins, ...(loose.length ? { discarded: loose } : {}), ...(leftover && leftover !== 'removed' ? { leftover } : {}), ...(daemon === 'stopped' ? { codegraph: 'stopped' } : {}), ...(branchKept ? { reason: `kept branch ${branch}: it has commits that no other branch or remote has. Push or merge them, or delete it with git branch -D ${branch}.` } : {}) };
+}
+
+// Ignored files and folders that can be made again: dependencies, build output, caches, logs, the plugin's own slot.
+const REGENERABLE = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'target', 'tmp', '.tmp', '.nx', '.angular', '.next', '.nuxt', '.turbo', '.cache', '.parcel-cache', '.vite', '.svelte-kit', '.gradle', '.pytest_cache', '__pycache__', '.mypy_cache', '.ruff_cache', '.codegraph', 'storybook-static', 'playwright-report', 'test-results', '.zero-friction']);
+
+// The ignored files of a worktree that removing it would lose: not under a folder that can be made again, not a log,
+// not .zf-slot, and not the same as the main checkout's copy (files .worktreeinclude copied in are the main
+// checkout's). Folders git lists whole (ending in /) count when not made again. Capped at 200 entries.
+export function ignoredKept(wt, main) {
+  const out = tryGit(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory'], wt);
+  if (!out) return [];
+  const kept = [];
+  for (const rel of zList(out).slice(0, 5000)) {
+    const clean = rel.replace(/\/+$/, '');
+    if (!clean || clean === '.zf-slot' || /\.log$/i.test(clean)) continue;
+    if (clean.split('/').some((seg) => REGENERABLE.has(seg))) continue;
+    if (!rel.endsWith('/') && main && sameFile(path.join(wt, clean), path.join(main, clean))) continue;
+    kept.push(rel);
+    if (kept.length >= 200) break;
+  }
+  return kept;
+}
+
+function sameFile(a, b) {
+  try {
+    const sa = fs.statSync(a); const sb = fs.statSync(b);
+    return sa.isFile() && sb.isFile() && sa.size === sb.size && fs.readFileSync(a).equals(fs.readFileSync(b));
+  } catch { return false; }
 }
 
 // The path of a `git status --porcelain` line, also the first one, which git()'s trim took the leading space off.

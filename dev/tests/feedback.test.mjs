@@ -49,7 +49,7 @@ test('send uses gh when it is signed in, then marks the items with the issue lin
   record(root, { pattern: 'b', piece: 'p', where: 'w', scope: 'generalizable' });
   write(root, 'body.md', 'Agnostic text approved by the person.');
   const log = path.join(dir, 'gh.json');
-  const r = run('friction/send-feedback.mjs', { args: ['send', '--items', 'FF-1', '--title', 'Friction: repeated question', '--body-file', 'body.md', '--json'], cwd: root, env: { ZF_GH: fakeGh(dir), FAKE_GH_LOG: log } });
+  const r = run('friction/send-feedback.mjs', { args: ['send', '--items', 'FF-1', '--title', 'Friction: repeated question', '--body-file', 'body.md', '--json'], cwd: root, env: { ZF_TEST: '1', ZF_GH: fakeGh(dir), FAKE_GH_LOG: log } });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.json.via, 'gh');
   assert.equal(r.json.url, 'https://github.com/vitor-mori/zero-friction/issues/7');
@@ -65,12 +65,22 @@ test('send without gh returns what the GitHub MCP needs and a prefilled link, an
   const root = repo(); const dir = tmp();
   record(root, { pattern: 'b', piece: 'p', where: 'w', scope: 'generalizable' });
   write(root, 'body.md', 'Agnostic text.');
-  const r = run('friction/send-feedback.mjs', { args: ['send', '--items', 'FF-1', '--title', 'T', '--body-file', 'body.md', '--json'], cwd: root, env: { ZF_GH: fakeGh(dir), FAKE_GH_AUTH: 'fail' } });
+  const r = run('friction/send-feedback.mjs', { args: ['send', '--items', 'FF-1', '--title', 'T', '--body-file', 'body.md', '--json'], cwd: root, env: { ZF_TEST: '1', ZF_GH: fakeGh(dir), FAKE_GH_AUTH: 'fail' } });
   assert.equal(r.code, 3);
   assert.equal(r.json.via, 'mcp-or-link');
   assert.deepEqual(r.json.mcp, { owner: 'vitor-mori', repo: 'zero-friction', title: 'T', body: 'Agnostic text.' });
   assert.match(r.json.link, /^https:\/\/github.com\/vitor-mori\/zero-friction\/issues\/new\?title=T&body=Agnostic%20text\./);
   assert.match(fs.readFileSync(path.join(root, FILE), 'utf8'), /- Sent: no/);
+});
+
+test('ZF_GH picks the gh program only in the plugin\'s tests (ZF_TEST=1)', () => {
+  const root = repo(); const dir = tmp();
+  record(root, { pattern: 'b', piece: 'p', where: 'w', scope: 'generalizable' });
+  write(root, 'body.md', 'Agnostic text.');
+  const log = path.join(dir, 'gh.json');
+  const r = run('friction/send-feedback.mjs', { args: ['send', '--items', 'FF-1', '--title', 'T', '--body-file', 'body.md', '--json'], cwd: root, env: { ZF_TEST: '', ZF_GH: fakeGh(dir), FAKE_GH_LOG: log, PATH: path.dirname(process.execPath) } });
+  assert.equal(fs.existsSync(log), false, 'the stand-in never ran');
+  assert.equal(r.json?.via, 'mcp-or-link');
 });
 
 test('mark records an issue opened through the MCP, or a link handed to the person', () => {

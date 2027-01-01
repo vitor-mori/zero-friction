@@ -6,6 +6,9 @@
 //
 // Usage: install-stack-skills.mjs [--skills <packs>] [--fill <file.json>] [--drafts <dir>] [--root <dir>] [--force] [--dry-run] [--json]
 //        install-stack-skills.mjs --update [--skills <packs>] [--dry-run] [--json]
+//        install-stack-skills.mjs --repath [--json]
+//   --repath  narrows the `paths` of every installed pack skill to the folders stackSkills maps it to (run once the
+//             config's stackSkills is written), so in a mixed monorepo a pack loads only where its stack lives
 //   --update  brings installed pack skills up to the plugin's current pack: every file from the pack is replaced and
 //             the project's own "## This project" section, and any file the project added, are kept
 //   --skills  packs the person accepted, copied from the plugin's stacks/ folder
@@ -19,6 +22,7 @@ import { parseArgs, list, isMain } from '../lib/args.mjs';
 import { findProjectRoot, loadConfig } from '../lib/config.mjs';
 import { loadPacks, STACKS_DIR } from './detect-stacks.mjs';
 import { mirrors, syncMirror } from '../lib/gates.mjs';
+import { writeShim } from './agents-block.mjs';
 
 const SKIP_FILES = new Set(['stack.json']);
 export const PLACEHOLDER = /<!--\s*setup:/;
@@ -111,7 +115,8 @@ export function updateStackSkills(root, { skills = [], dryRun = false, stacksDir
       // A skill folder named apart from its pack keeps its own name in the frontmatter.
       const named = skill === packName ? md : md.replace(/^name:\s*.*$/m, `name: ${skill}`);
       fs.writeFileSync(path.join(d, 'SKILL.md'), fillThisProject(named, own) ?? named);
-      addPaths(d, pack);
+      if (localizeDir(d)) writeShim(root);
+      addPaths(d, pack, skillFolders(config, skill));
       writeMarker(d, pack);
     }, dir);
     done.push({ skill, pack: packName, kept: extra });
@@ -145,9 +150,62 @@ export function fillThisProject(md, body) {
 // A stack pack (not a domain pack) gets `paths` in its frontmatter: Claude Code then lists the skill only once a file
 // of that stack is read or edited, so a monorepo's other stacks stay out of the skill listing. Domain packs are
 // concerns (security, cost) a request names before any file is open, so they stay listed.
-export function packPaths(pack) {
+export function packPaths(pack, folders = []) {
   if ((pack.kind || 'stack') === 'domain') return [];
-  return [...new Set([...(pack.globs || []), ...((pack.detect || {}).files || [])])];
+  const globs = [...new Set([...(pack.globs || []), ...((pack.detect || {}).files || [])])];
+  if (!folders.length) return globs;
+  // A glob for files anywhere (**/...) is held to the folders that use the stack; a root file (nx.json) stays.
+  return [...new Set(globs.flatMap((g) => (g.startsWith('**/') ? folders.map((f) => `${f}/${g}`) : [g])))];
+}
+
+const GLOB_CHARS = /[*?[\]{}!]/;
+// The folders the config maps a skill to: the literal start of each stackSkills glob that names it, and the path of
+// each project whose own stackSkills name it. Empty when any mapping reaches the whole repository (a glob that starts
+// with a wildcard, a project at "."), because then the pack may load anywhere.
+export function skillFolders(config, skill) {
+  const names = (v) => [].concat(v || []);
+  const out = new Set();
+  let anywhere = false;
+  const fromGlob = (g, base = '') => {
+    const lead = [];
+    for (const seg of String(g).split('/')) { if (GLOB_CHARS.test(seg)) break; lead.push(seg); }
+    // A glob with no wildcard names a file or a folder: its folder is the start.
+    const literal = !GLOB_CHARS.test(String(g));
+    const dir = [normDir(base), ...(literal ? lead.slice(0, -1) : lead)].filter(Boolean).join('/');
+    if (dir) out.add(dir); else anywhere = true;
+  };
+  const top = config?.stackSkills;
+  if (Array.isArray(top)) { if (top.includes(skill)) anywhere = true; }
+  else for (const [g, v] of Object.entries(top || {})) if (names(v).includes(skill)) fromGlob(g);
+  for (const p of config?.projects || []) {
+    const own = p.stackSkills;
+    const base = normDir(p.path || '.');
+    if (Array.isArray(own)) { if (own.includes(skill)) { if (base && base !== '.') out.add(base); else anywhere = true; } }
+    else for (const [g, v] of Object.entries(own || {})) if (names(v).includes(skill)) fromGlob(g, base === '.' ? '' : base);
+  }
+  return anywhere ? [] : [...out].sort();
+}
+
+// Project skills copied from a pack name the plugin's scripts as `node "${CLAUDE_PLUGIN_ROOT}/scripts/<x>.mjs"`, a
+// variable Claude Code fills only inside the plugin's own skills. In the project copy they become the committed shim
+// (`node .zero-friction/bin/zf.mjs <x>.mjs`, which finds the installed plugin). Returns how many were rewritten.
+export const SHIM_CMD = 'node .zero-friction/bin/zf.mjs';
+export function localizeText(text) {
+  let n = 0;
+  const out = String(text).replace(/node\s+"?\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/([^"\s`)]+)"?/g, (_, rel) => { n++; return `${SHIM_CMD} ${rel}`; });
+  return { text: out, count: n };
+}
+export function localizeDir(dir) {
+  let count = 0;
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.md$/i.test(e.name)) { const r = localizeText(fs.readFileSync(p, 'utf8')); if (r.count) { fs.writeFileSync(p, r.text); count += r.count; } }
+    }
+  };
+  walk(dir);
+  return count;
 }
 
 export function withPaths(md, globs) {
@@ -162,7 +220,29 @@ export function withPaths(md, globs) {
   const block = ['paths:', ...globs.map((g) => `  - ${JSON.stringify(g)}`)];
   return `---\n${[...kept, ...block].join('\n')}\n---\n${md.slice(m[0].length)}`;
 }
-const addPaths = (dir, pack) => { const f = path.join(dir, 'SKILL.md'); const g = packPaths(pack); if (g.length) fs.writeFileSync(f, withPaths(fs.readFileSync(f, 'utf8'), g)); };
+const addPaths = (dir, pack, folders = []) => { const f = path.join(dir, 'SKILL.md'); const g = packPaths(pack, folders); if (g.length) fs.writeFileSync(f, withPaths(fs.readFileSync(f, 'utf8'), g)); };
+
+// Narrows the paths of the installed pack skills to the folders stackSkills maps each to. Returns [{ skill, paths }]
+// for the skills whose paths changed.
+export function repathStackSkills(root, { stacksDir = STACKS_DIR, config = configOf(root), dryRun = false } = {}) {
+  const packs = new Map(loadPacks(stacksDir).map((p) => [p.skill, p]));
+  const skillsDir = path.join(root, skillsHome(root, config));
+  if (!fs.existsSync(skillsDir)) return [];
+  const done = [];
+  for (const e of fs.readdirSync(skillsDir, { withFileTypes: true }).filter((x) => x.isDirectory())) {
+    const dir = path.join(skillsDir, e.name);
+    const pack = packs.get(readMarker(dir)?.pack);
+    if (!pack || !hasSkill(dir)) continue;
+    const globs = packPaths(pack, skillFolders(config, e.name));
+    const file = path.join(dir, 'SKILL.md');
+    const md = fs.readFileSync(file, 'utf8');
+    const next = globs.length ? withPaths(md, globs) : md;
+    if (next === md) continue;
+    if (!dryRun) fs.writeFileSync(file, next);
+    done.push({ skill: e.name, paths: globs });
+  }
+  return done;
+}
 
 const emptyDir = (dir) => { for (const e of fs.readdirSync(dir)) fs.rmSync(path.join(dir, e), { recursive: true, force: true }); };
 
@@ -197,6 +277,7 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
   const skillsDir = path.join(root, skillsHome(root, config));
   const unknown = skills.filter((s) => !packs.has(s));
   const installed = []; const skipped = []; const filled = []; const unfilled = []; const errors = []; const stackSkills = {};
+  let shim = false;
   const draftNames = drafts && fs.existsSync(drafts)
     ? fs.readdirSync(drafts, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
 
@@ -205,7 +286,7 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
     const target = path.join(skillsDir, name);
     if (hasSkill(target) && !force) skipped.push({ skill: name, reason: 'exists; pass --force to replace it' });
     else {
-      if (!dryRun) placeDir((d) => { copyDir(pack.dir, d); addPaths(d, pack); writeMarker(d, pack); }, target);
+      if (!dryRun) placeDir((d) => { copyDir(pack.dir, d); if (localizeDir(d)) shim = true; addPaths(d, pack, skillFolders(config, name)); writeMarker(d, pack); }, target);
       installed.push({ skill: name, path: path.relative(root, target), from: 'pack' });
     }
     for (const g of pack.globs || []) (stackSkills[g] ||= []).includes(name) || stackSkills[g].push(name);
@@ -214,7 +295,7 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
     const from = path.join(drafts, name); const target = path.join(skillsDir, name);
     if (!hasSkill(from)) { errors.push(`draft ${name} has no SKILL.md`); continue; }
     if (hasSkill(target) && !force) { skipped.push({ skill: name, reason: 'exists; pass --force to replace it' }); continue; }
-    if (!dryRun) placeDir((d) => copyDir(from, d), target);
+    if (!dryRun) placeDir((d) => { copyDir(from, d); if (localizeDir(d)) shim = true; }, target);
     installed.push({ skill: name, path: path.relative(root, target), from: 'draft' });
   }
   for (const [name, body] of Object.entries(fill)) {
@@ -231,6 +312,8 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
     filled.push(name);
   }
   if (!dryRun) {
+    // The rewritten commands need the shim; agents-block writes it too, but a setup may install skills first.
+    if (shim) writeShim(root);
     for (const i of installed) {
       const md = fs.readFileSync(path.join(skillsDir, i.skill, 'SKILL.md'), 'utf8');
       if (PLACEHOLDER.test(md)) unfilled.push(i.skill);
@@ -255,9 +338,18 @@ export function mirrorSkills(root) {
 }
 
 if (isMain(import.meta.url)) {
-  const { flags } = parseArgs(process.argv.slice(2), ['force', 'dry-run', 'json', 'update']);
+  const { flags } = parseArgs(process.argv.slice(2), ['force', 'dry-run', 'json', 'update', 'repath']);
   const skills = list(flags.skills);
   const stacksDir = flags.stacks || STACKS_DIR;
+  if (flags.repath) {
+    const root = path.resolve(flags.root || findProjectRoot());
+    const r = repathStackSkills(root, { stacksDir, dryRun: !!flags['dry-run'] });
+    if (!flags['dry-run'] && r.length) mirrorSkills(root);
+    if (flags.json) console.log(JSON.stringify({ repathed: r, dryRun: !!flags['dry-run'] }, null, 2));
+    else if (!r.length) console.log('Every installed pack skill already loads only where stackSkills maps it.');
+    else for (const u of r) console.log(`${flags['dry-run'] ? 'would narrow' : 'narrowed'} ${u.skill} to ${u.paths.join(', ')}`);
+    process.exit(0);
+  }
   if (flags.update) {
     const root = path.resolve(flags.root || findProjectRoot());
     const r = updateStackSkills(root, { skills, dryRun: !!flags['dry-run'], stacksDir });

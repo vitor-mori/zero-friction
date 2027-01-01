@@ -9,6 +9,8 @@ export const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-data-'));
 // Tests never read the person's own user config: every test process and the scripts it spawns use an empty folder.
 export const USER_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-user-'));
 process.env.ZF_CONFIG_HOME = USER_CONFIG_HOME;
+process.env.ZF_TEST = '1';
+process.env.ZF_TELEMETRY = 'off';
 
 export function tmp(prefix = 'zf-') { return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); }
 
