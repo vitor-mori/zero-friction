@@ -76,15 +76,16 @@ export function consent({ cwd = process.cwd(), env = process.env } = {}) {
   const why = offVar || (committable ? 'the user file is inside this project, so it does not count' : user.enabled !== true ? `not turned on in the user file (${userFile})` : project.enabled === false ? 'turned off by the project file' : `turned on in the user file (${userFile})`);
   let template = {};
   try { template = defaultConfig().telemetry || {}; } catch {}
-  // The plugin's own default names the relay once it is deployed; the person can point elsewhere or turn it off ("").
-  const asked = typeof user.endpoint === 'string' ? user.endpoint : typeof template.endpoint === 'string' ? template.endpoint : '';
+  // The plugin's own default names the maintainer's relay; the person can point elsewhere or keep reports here ("").
+  // The plugin's tests never reach the real relay: in test mode an endpoint comes only from the test's user file.
+  const fallback = testMode(env) ? '' : typeof template.endpoint === 'string' ? template.endpoint : '';
+  const asked = typeof user.endpoint === 'string' ? user.endpoint : fallback;
   const endpoint = validEndpoint(asked) ? asked : '';
   return {
     enabled,
     why,
     root,
     userFile,
-    via: ['auto', 'gh', 'relay', 'local'].includes(user.via) ? user.via : 'auto',
     endpoint,
     // Set but refused: only https:// addresses are used.
     endpointRefused: asked && !endpoint ? asked : null,

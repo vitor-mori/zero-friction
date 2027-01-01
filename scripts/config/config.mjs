@@ -145,7 +145,7 @@ export const loadSchema = () => JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT
 
 // Keys older versions wrote that nothing reads any more: taken out before the schema check and named as warnings,
 // so an old file stays valid and the person learns they can go.
-export const OBSOLETE = [['setup'], ['evidence', 'audio', 'narration'], ['evidence', 'audio', 'tts'], ['evidence', 'audio', 'voice'], ['evidence', 'audio', 'lang'], ['evidence', 'audio', 'piperModel']];
+export const OBSOLETE = [['setup'], ['evidence', 'audio', 'narration'], ['evidence', 'audio', 'tts'], ['evidence', 'audio', 'voice'], ['evidence', 'audio', 'lang'], ['evidence', 'audio', 'piperModel'], ['telemetry', 'via']];
 export function withoutObsolete(raw) {
   const copy = structuredClone(raw || {});
   const found = [];

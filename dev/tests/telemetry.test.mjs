@@ -16,7 +16,8 @@ import { pluginVocabulary } from '../../scripts/telemetry/telemetry/vocab.mjs';
 import { deliver } from '../../scripts/telemetry/telemetry/github.mjs';
 import { compact } from '../../scripts/telemetry/telemetry/store.mjs';
 
-// The test mode: only with it do ZF_CONFIG_HOME, ZF_TELEMETRY_DIR and ZF_GH move what the telemetry reads.
+// The test mode: only with it do ZF_CONFIG_HOME and ZF_TELEMETRY_DIR move what the telemetry reads, and no endpoint
+// comes from the template, so no test reaches the real relay.
 process.env.ZF_TEST = '1';
 
 // A user file and a telemetry folder of the test's own, with reports on unless `on` is false.
@@ -26,28 +27,38 @@ function machine({ on = true, user = {} } = {}) {
   return { ZF_TEST: '1', ZF_CONFIG_HOME: home, ZF_TELEMETRY_DIR: tmp('zf-tel-data-'), ZF_TELEMETRY: '', DO_NOT_TRACK: '' };
 }
 
-// A fake gh: auth and repo reads succeed unless FAKE_GH_AUTH=fail; issues and comments are logged and numbered.
-function fakeGh(dir) {
-  const p = path.join(dir, 'fake-gh.mjs');
-  fs.writeFileSync(p, `import fs from 'node:fs';
-const a = process.argv.slice(2);
-const log = process.env.FAKE_GH_LOG;
-const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
-calls.push(a); fs.writeFileSync(log, JSON.stringify(calls));
-if (process.env.FAKE_GH_AUTH === 'fail') { console.error('gh: not logged in'); process.exit(1); }
-const path = a[1] === '-X' ? a[3] : a[1];
-if (a.at(-2) !== '--hostname' || a.at(-1) !== 'github.com') { console.error('no --hostname github.com'); process.exit(3); }
-if (process.env.GH_HOST) { console.error('GH_HOST reached gh'); process.exit(4); }
-if (path === 'user') { console.log(process.env.FAKE_GH_LOGIN || 'octo-tester'); process.exit(0); }
-if (path === 'repos/vitor-mori/zero-friction') { console.log('true'); process.exit(0); }
-if (path === 'search/issues') { console.log(process.env.FAKE_GH_SEARCH || JSON.stringify({ items: [] })); process.exit(0); }
-let m = /^repos\\/vitor-mori\\/zero-friction\\/issues\\/(\\d+)$/.exec(path);
-if (m) { console.log(JSON.stringify({ number: Number(m[1]), state: process.env.FAKE_GH_STATE || 'open', html_url: 'https://github.com/vitor-mori/zero-friction/issues/' + m[1] })); process.exit(0); }
-if (/\\/comments$/.test(path)) { console.log('{"id":1}'); process.exit(0); }
-if (path === 'repos/vitor-mori/zero-friction/issues') { console.log(JSON.stringify({ number: 41, html_url: 'https://github.com/vitor-mori/zero-friction/issues/41' })); process.exit(0); }
-process.exit(2);
-`);
-  return p;
+// A fake relay in front of an in-memory GitHub: each report goes through the same deliver() the real relay runs.
+function fakeRelay() {
+  const issues = [];
+  const posts = [];
+  const known = {};
+  const api = {
+    get: async (p) => {
+      if (p === 'search/issues') return { items: issues.map((i) => ({ ...i })) };
+      const m = /issues\/(\d+)$/.exec(p);
+      const i = m && issues.find((x) => x.number === Number(m[1]));
+      return i ? { ...i } : null;
+    },
+    post: async (p, b) => {
+      posts.push({ p, b });
+      if (/\/comments$/.test(p)) return { id: 1 };
+      const number = 41 + issues.length;
+      const i = { number, state: 'open', body: b.body, title: b.title, html_url: `https://github.com/vitor-mori/zero-friction/issues/${number}` };
+      issues.push(i);
+      return i;
+    },
+  };
+  const fetchImpl = async (url, init) => {
+    const { reports } = JSON.parse(init.body);
+    const results = [];
+    for (const p of reports) {
+      const r = await deliver(p, api, { known: known[p.fp] || {} });
+      if (r.number) known[p.fp] = { number: r.number };
+      results.push({ fp: p.fp, ...r });
+    }
+    return { ok: true, status: 200, json: async () => ({ results }) };
+  };
+  return { fetchImpl, posts, issues };
 }
 
 test('scrub leaves the plugin\'s wording and nothing of the project', () => {
@@ -200,46 +211,43 @@ test('groups report once they meet their rule, and only what is new', () => {
   assert.match(issueTitle(p), /^\[telemetry\] refused call in scripts\/delivery\/push\.mjs: Missing --branch\.$/);
 });
 
-test('flush opens an issue with gh, comments on it the next time, and waits a day between sends', async () => {
+test('flush opens an issue through the relay, comments on it the next time, and waits a day between sends', async () => {
   const root = repo();
-  const dir = tmp();
-  const log = path.join(dir, 'gh.json');
-  const env = { ...process.env, ...machine(), ZF_GH: fakeGh(dir), FAKE_GH_LOG: log };
+  const relay = fakeRelay();
+  const env = { ...process.env, ...machine({ user: { endpoint: 'https://relay.example.dev/r' } }) };
   const rec = (s) => record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'TypeError: x is undefined' }, { cwd: root, env, session: s });
   rec('a');
   const now = Date.parse('2027-01-02T10:00:00Z');
-  const r1 = await flush({ cwd: root, env, now });
-  assert.equal(r1.via, 'gh');
+  const r1 = await flush({ cwd: root, env, now, fetchImpl: relay.fetchImpl });
+  assert.equal(r1.via, 'relay');
   assert.deepEqual(r1.sent.map((s) => s.action), ['issue']);
-  const calls = JSON.parse(fs.readFileSync(log, 'utf8'));
-  const create = calls.find((c) => c[1] === 'repos/vitor-mori/zero-friction/issues');
-  assert.ok(create.find((a) => a.startsWith('title=[telemetry] crash in scripts/delivery/push.mjs')));
-  assert.ok(!create.join(' ').includes(root), 'no local path in what is sent');
-  assert.equal(readState(env).ghLogin, 'octo-tester', 'the account of the first send is kept');
+  assert.match(relay.issues[0].title, /^\[telemetry\] crash in scripts\/delivery\/push\.mjs/);
+  assert.ok(!JSON.stringify(relay.posts).includes(root), 'no local path in what is sent');
   rec('b');
-  assert.equal((await flush({ cwd: root, env, now: now + 3600000 })).skipped, 'sent less than a day ago');
-  const r2 = await flush({ cwd: root, env, now: now + 86400000 });
+  assert.equal((await flush({ cwd: root, env, now: now + 3600000, fetchImpl: relay.fetchImpl })).skipped, 'sent less than a day ago');
+  const r2 = await flush({ cwd: root, env, now: now + 86400000, fetchImpl: relay.fetchImpl });
   assert.deepEqual(r2.sent.map((s) => s.action), ['comment']);
   assert.equal(readState(env).groups[r2.sent[0].fp].reported, 2);
-  assert.equal((await flush({ cwd: root, env, now: now + 3 * 86400000 })).skipped, 'nothing to report');
-  assert.equal((await flush({ cwd: root, env, now: now + 3 * 86400000 + 3600000 })).skipped, 'tried less than a day ago', 'a try with nothing due also waits a day');
+  assert.equal((await flush({ cwd: root, env, now: now + 3 * 86400000, fetchImpl: relay.fetchImpl })).skipped, 'nothing to report');
+  assert.equal((await flush({ cwd: root, env, now: now + 3 * 86400000 + 3600000, fetchImpl: relay.fetchImpl })).skipped, 'tried less than a day ago', 'a try with nothing due also waits a day');
 });
 
-test('with no way to send, the reports wait on the machine and say why', async () => {
+test('with an empty endpoint, the reports stay on the machine and say why', async () => {
   const root = repo();
-  const dir = tmp();
-  const env = { ...process.env, ...machine(), ZF_GH: fakeGh(dir), FAKE_GH_LOG: path.join(dir, 'gh.json'), FAKE_GH_AUTH: 'fail' };
+  const env = { ...process.env, ...machine({ user: { endpoint: '' } }) };
   record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x' }, { cwd: root, env, session: 'a' });
-  const r = await flush({ cwd: root, env });
+  let called = false;
+  const r = await flush({ cwd: root, env, fetchImpl: async () => { called = true; return {}; } });
   assert.deepEqual(r.sent, []);
-  assert.match(r.skipped, /gh is missing, not signed in/);
+  assert.match(r.skipped, /no https endpoint set/);
   assert.equal(r.pending, 1);
+  assert.equal(called, false);
   const s = run('telemetry/telemetry.mjs', { args: ['status', '--json'], cwd: root, env });
   assert.equal(s.json.enabled, true);
   assert.equal(s.json.pending, 1);
   assert.equal(s.json.transport, null);
-  assert.equal(spawnIfDue({ cwd: root, env: { ...env, ZF_TELEMETRY: 'off' } }), false);
-  assert.equal(spawnIfDue({ cwd: root, env }), false, 'a try that could not send waits a day too');
+  assert.match(s.json.destination, /this machine only/);
+  assert.equal(spawnIfDue({ cwd: root, env }), false, 'nothing to start without an endpoint');
 });
 
 test('a failed issue search opens nothing, so the group\'s issue is never duplicated', async () => {
@@ -252,26 +260,29 @@ test('a failed issue search opens nothing, so the group\'s issue is never duplic
 
 test('a failure that comes back after its old events expired counts as new again', async () => {
   const root = repo();
-  const dir = tmp();
-  const env = { ...process.env, ...machine(), ZF_GH: fakeGh(dir), FAKE_GH_LOG: path.join(dir, 'gh.json') };
+  const relay = fakeRelay();
+  const env = { ...process.env, ...machine({ user: { endpoint: 'https://relay.example.dev/r' } }) };
   const rec = (s, now) => record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x' }, { cwd: root, env, session: s, now: new Date(now) });
   const day = 86400000; const t0 = Date.parse('2027-01-01T10:00:00Z');
   for (const s of ['a', 'b', 'c']) rec(s, t0);
-  assert.equal((await flush({ cwd: root, env, now: t0 })).sent.length, 1);
+  assert.equal((await flush({ cwd: root, env, now: t0, fetchImpl: relay.fetchImpl })).sent.length, 1);
   rec('d', t0 + 100 * day);
-  const r = await flush({ cwd: root, env, now: t0 + 100 * day });
+  const r = await flush({ cwd: root, env, now: t0 + 100 * day, fetchImpl: relay.fetchImpl });
   assert.deepEqual(r.sent.map((x) => x.action), ['comment'], 'three old events dropped, one new one reported');
   assert.equal(readState(env).groups[r.sent[0].fp].reported, 1);
   assert.deepEqual(compact(env, t0 + 100 * day), {});
 });
 
-test('the plugin\'s default endpoint is used unless the person sets one', () => {
+test('the plugin\'s relay is the default endpoint, the person can change it or empty it, and the tests never use it', () => {
   const root = repo();
-  assert.equal(consent({ cwd: root, env: machine() }).endpoint, '', 'no relay until one is deployed');
+  const template = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'scripts/config/templates/config.json'), 'utf8')).telemetry.endpoint;
+  assert.match(template, /^https:\/\/zero-friction-telemetry\.[\w-]+\.workers\.dev$/);
+  assert.equal(consent({ cwd: root, env: {} }).endpoint, template, 'outside the tests, the default relay');
+  assert.equal(consent({ cwd: root, env: machine() }).endpoint, '', 'in the tests, only the test\'s own user file names one');
   assert.equal(consent({ cwd: root, env: machine({ user: { endpoint: 'https://mine.example.dev' } }) }).endpoint, 'https://mine.example.dev');
 });
 
-test('the relay gets the same payload as gh would and its links are kept', async () => {
+test('the relay gets the closed payload shape and its links are kept', async () => {
   const root = repo();
   const env = { ...process.env, ...machine({ user: { endpoint: 'https://relay.example.dev/report' } }) };
   record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x' }, { cwd: root, env, session: 'a' });
