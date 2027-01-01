@@ -67,7 +67,7 @@ export function passHatK(n, c, k) {
   return Math.max(0, p);
 }
 
-// Deterministic generator, so a report gives the same interval every time it is printed.
+// Deterministic generator (mulberry32, a public-domain algorithm), so a report gives the same interval every time it is printed.
 function rng(seed = 42) {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -154,8 +154,8 @@ export function formatComparison(cmp) {
 
 // What every arm of a `claude -p` eval run gets, from the config's `evals` block: the plugins to turn off (passed with
 // --settings, so nothing is written to the project) and whether the base rules are injected (ZF_CORE_RULES=off when
-// not). context-mode, caveman, ponytail and mattpocock's skills change answers and tool output; left on, a round
-// measures them as much as the skill. `on` names plugins to keep for one run (--plugins-on).
+// not). Plugins that change answers or tool output (context-mode, the companion setup installs, by default) would be
+// measured as much as the skill if left on; a person lists their own style plugins in evals.pluginsOff. `on` names plugins to keep for one run (--plugins-on).
 export const PLUGINS_OFF = ['context-mode@context-mode'];
 export function runSetup(config = {}, { on = [], coreRules } = {}) {
   const off = (Array.isArray(config.evals?.pluginsOff) ? config.evals.pluginsOff : PLUGINS_OFF).filter((id) => !on.includes(id));

@@ -1,7 +1,7 @@
 {
   "name": "zero-friction",
   "displayName": "Zero Friction",
-  "version": "0.53.0",
+  "version": "0.54.0",
   "engines": {
     "claude-code": ">=2.1.295"
   },
@@ -15,7 +15,7 @@
   "documentationUrl": "https://github.com/vitor-mori/zero-friction#readme",
   "supportUrl": "https://github.com/vitor-mori/zero-friction/issues",
   "privacyPolicyUrl": "https://github.com/vitor-mori/zero-friction/blob/main/PRIVACY.md",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "keywords": [
     "workflow",
     "specs",

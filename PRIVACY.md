@@ -26,7 +26,7 @@ There are no counts of installs or of runs that did not fail; each report carrie
 **Where it goes.** Reports become **public, permanent GitHub issues** (or comments on them) in [vitor-mori/zero-friction](https://github.com/vitor-mori/zero-friction/issues), labelled `telemetry`:
 
 - through your signed-in `gh`, always on github.com, **under your GitHub account**. The first send records which account that was; if `gh` later posts as another one, nothing is sent until you run `telemetry.mjs accept-login`;
-- or, when an `https://` relay endpoint is set (`telemetry.endpoint`; none is deployed yet), through that relay (with the default `via: auto`, `gh` is used when the relay cannot be reached), which opens the issue with its own account. Your IP address then reaches Cloudflare, which runs the relay, and the maintainer can see it in the relay's logs when those are on. The relay keeps only a hash of it, for two days, to limit posts per address.
+- or, when an `https://` relay endpoint is set (`telemetry.endpoint`; none is deployed yet), through that relay (with the default `via: auto`, an endpoint means the relay only: `gh` is used only when no endpoint is set or `via` is `gh`), which opens the issue with its own account. Your IP address then reaches Cloudflare, which runs the relay, and the maintainer can see it in the relay's logs when those are on. The relay keeps only a hash of it, for two days, to limit posts per address.
 
 When reports are on and where they go changes (the first time, another endpoint, another `gh` account), the next session shows one message saying so. You can delete your own comments on those issues; the maintainer deletes an issue on request.
 
