@@ -90,7 +90,7 @@ export function javaVisibility(ctx, name, g) {
   const names = [...new Set(widened.map((w) => w.name))];
   let hits = [];
   // A delivery plan's "Decided:" line counts as well as an ADR: the person's answer, recorded where the next session
-  // reads it ("Decided: public API of ai/relay ... → OK (Vitor, 2026-12-25)").
+  // reads it ("Decided: public API of ai/relay ... → OK (Ana, 2026-12-25)").
   // An ADR or spec counts only where it names the type or member in code form on a line about visibility or API, and
   // only when the branch did not add or change it itself (a record the same work wrote is no earlier decision; the
   // person's answer on this branch goes on the plan's Decided line).

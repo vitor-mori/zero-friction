@@ -13,7 +13,7 @@ export function loadConfig(start = process.cwd(), { userFile } = {}) {
 }
 
 // The project file as a git ref has it (`git show <ref>:.zero-friction/config.json`), over the defaults and the user
-// file as usual. For a checkout that was never set up (master) whose worktrees start from a branch that was (DEV-1006).
+// file as usual. For a checkout that was never set up (master) whose worktrees start from a branch that was (ACME-100).
 // Null when the ref has no such file. `fromRef` in the result names the ref.
 export function loadConfigFromRef(root, ref, { userFile } = {}) {
   let text;

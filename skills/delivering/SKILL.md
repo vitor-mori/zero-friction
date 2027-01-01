@@ -43,7 +43,7 @@ git rm -r --cached .zero-friction/deliveries/<id>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/commit.mjs" --file <message file>
 ```
 
-The message follows `writing-commit-messages`; with `commits.landing: "single"` the script amends the branch's one commit instead of adding one. It counts the branch's commits from where the branch started (recorded when the plugin made it), so a worktree started from an issue branch (DEV-1006) never amends that branch's commit; for a branch made by hand, `worktree-base.mjs record <base branch>` first.
+The message follows `writing-commit-messages`; with `commits.landing: "single"` the script amends the branch's one commit instead of adding one. It counts the branch's commits from where the branch started (recorded when the plugin made it), so a worktree started from an issue branch (ACME-100) never amends that branch's commit; for a branch made by hand, `worktree-base.mjs record <base branch>` first.
 
 Verify: `--check` exits 0. Then avoid `git add -A` for the rest of the delivery, which would stage the folder again.
 

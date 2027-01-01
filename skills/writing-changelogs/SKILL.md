@@ -92,6 +92,6 @@ It can become a tracker issue comment and a chat notification (for example Teams
 
 ## Maintenance
 
-- Sources: plugin spec, sections "Changelog da lib", "A base" (rule 4) and the particles migration table (changelog chain: buffer and freeze kept, trigger is the public API flag).
+- Sources: plugin spec, sections "Changelog da lib", "A base" (rule 4).
 - Written 2026-12-12.
 - Known limits: the trigger depends on the implementer's flag, which can be wrong, so step 1 checks the diff; release tooling (version bump, freeze) is the project's own and not run by this skill. Sources and tools: [references/sources.md](references/sources.md) (2026-12-22).

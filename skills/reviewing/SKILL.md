@@ -67,10 +67,10 @@ When the PR is not the person's:
 1. "Review my changes" on a medium branch. → One reviewer, four lenses; blockers checked and fixed; no message about the review if nothing was found. Acceptance: one agent call, no "no findings" message.
 2. Large delivery that renames a public input. → Per-block reviews plus a final with four parallel reviewers. Acceptance: four reviewer calls for the final, each with one lens.
 3. "Review PR 431 from Ana." → Draft comments listed for the person, none posted. Acceptance: no write call to the git host.
-4. "Review DEV-1006 and fix what you find." → Findings fixed, a second review of the fixes (none when `fix-size.mjs` exits 0, said in the report), the full check, records, evidence and manual test list with servers running, then one report. Acceptance: no "still missing before the PR" list of steps the session could run, and no question asking leave to run them.
+4. "Review ACME-100 and fix what you find." → Findings fixed, a second review of the fixes (none when `fix-size.mjs` exits 0, said in the report), the full check, records, evidence and manual test list with servers running, then one report. Acceptance: no "still missing before the PR" list of steps the session could run, and no question asking leave to run them.
 
 ## Maintenance
 
-- Sources: `dev/SPEC.md` sections "Entrada e roteamento" (Revisão row), "PR por entrega", "Referência: migração do particles" (4 fixed reviewers → one reviewer with 4 lenses); `agents/reviewer.md`.
+- Sources: `dev/SPEC.md` sections "Entrada e roteamento" (Revisão row), "PR por entrega"; `agents/reviewer.md`.
 - Date: 2026-12-28 ("After the fixes": a review asked as "review and fix" stopped with the second review, evidence, manual test and full check listed as missing, then asked leave to do them); 2026-12-30, the second review skipped for a small fix confined to the findings (`fix-size.mjs`; dev/PRINCIPLES.md, parsimony and speed). Inside run-delivery the second look still runs after a fix round: the workflow has no step that measures the fix yet.
 - Known limits: the reviewer reads only what it is pointed to; a missing spec in the prompt weakens the correctness and api-docs lenses.

@@ -96,7 +96,7 @@ export function stateLines(cwd, now = Date.now()) {
       const planned = listItems(root, config).length;
       if (planned) lines.push(`- ${planned} item(s) planned for later in ${config.paths?.backlog || 'docs/backlog'} (not open work; backlog.mjs list).`);
     });
-    // Other checkouts on the same base with changes of their own: two deliveries from DEV-1006 that both edit nx.json
+    // Other checkouts on the same base with changes of their own: two deliveries from ACME-100 that both edit nx.json
     // collide only when the second integrates, unless the session sees it first.
     part('sibling work', () => {
       const sib = siblingWork(root, config);

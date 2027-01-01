@@ -483,7 +483,7 @@ test('session start leaves the base rules out for an eval run that asks (ZF_CORE
 });
 
 // ---- known failures ----
-const OUTSIDE = "const fs=require('fs'); let fail=false; if(fs.existsSync('tools/stale.flag')){console.error('error TS6305: Output file '+process.cwd()+'/dist/out-tsc/bosons/tokens.d.ts has not been built from source.');console.error('Failed tasks:');console.error('- figma-export:typecheck');fail=true} const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('error type error in '+bad.join(','));fail=true} process.exit(fail?1:0)";
+const OUTSIDE = "const fs=require('fs'); let fail=false; if(fs.existsSync('tools/stale.flag')){console.error('error TS6305: Output file '+process.cwd()+'/dist/out-tsc/lumen/tokens.d.ts has not been built from source.');console.error('Failed tasks:');console.error('- figma-export:typecheck');fail=true} const bad=process.argv.slice(2).filter(f=>fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('TYPEERR')); if(bad.length){console.error('error type error in '+bad.join(','));fail=true} process.exit(fail?1:0)";
 function outsideProject() {
   const root = repo(cfg({ maxGateAttempts: 3 }));
   write(root, 'tools/lint.cjs', LINT);
@@ -518,8 +518,8 @@ test('known failures: an accepted failure outside the work stops blocking after 
 test('known failures: the record matches the same error from another worktree path, and expires', async () => {
   const { errorLines, addKnown, classify, readKnown, storeFile } = await import('../../scripts/checks/known-failures.mjs');
   const root = repo({});
-  const out = (r) => `error TS6305: Output file '${r}/dist/out-tsc/bosons/tokens.d.ts' has not been built.\n> nx run figma:typecheck took 3.2s\n- figma-export:typecheck\n`;
-  assert.deepEqual(errorLines(out(root), root), ["error TS6305: Output file '<root>/dist/out-tsc/bosons/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
+  const out = (r) => `error TS6305: Output file '${r}/dist/out-tsc/lumen/tokens.d.ts' has not been built.\n> nx run figma:typecheck took 3.2s\n- figma-export:typecheck\n`;
+  assert.deepEqual(errorLines(out(root), root), ["error TS6305: Output file '<root>/dist/out-tsc/lumen/tokens.d.ts' has not been built.", '- figma-export:typecheck']);
   const rec = addKnown(root, { check: 'nx affected -t typecheck', output: out(root), reason: 'fix apart', days: 90 });
   const days = (Date.parse(rec.expires) - Date.parse(rec.since)) / 86400000;
   assert.equal(days, 30, 'capped at 30 days');
@@ -536,7 +536,7 @@ test('known failures: the record matches the same error from another worktree pa
 // ---- exit-gate: what one session and its agents wrote ----
 test('exit-gate counts from where the session started on a branch with no recorded start', () => {
   const root = project({ files: { unitFolders: false } });
-  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  git(root, 'checkout', '-q', '-b', 'ACME-100');
   write(root, 'src/old.js', 'TYPEERR\n');
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'issue work from before the session');
   const session_id = `start-${Date.now()}`;
@@ -599,7 +599,7 @@ test('write-guard turns away an in-place shell edit every time until the command
 test('exit-gate keeps the session start after the branch\'s one commit is amended', async () => {
   const { sessionBase, recordSessionStart } = await import('../../scripts/lib/session-work.mjs');
   const root = project();
-  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  git(root, 'checkout', '-q', '-b', 'ACME-100');
   write(root, 'src/old.js', 'old\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'the branch\'s one commit');
   const sid = `amend-${Date.now()}`;
   const start = recordSessionStart(root, sid).head;

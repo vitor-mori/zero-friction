@@ -121,7 +121,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence/attach.mjs" --id <delivery-id> --ke
 ## Maintenance
 
 - Sources: plugin spec, section "Evidências"; table "Cada etapa só roda quando".
-- Written 2026-12-12. Video scenes, sound, contact sheet, review page and attach.mjs added 2026-12-22, after the particles video evidence (fewer steps to approve, kept inside the delivery, sent with the issue's closing).
+- Written 2026-12-12. Video scenes, sound, contact sheet, review page and attach.mjs added 2026-12-22, after the first real video evidence (fewer steps to approve, kept inside the delivery, sent with the issue's closing).
 - 2026-12-25: `themeSwitch` (dark shots once came out light where the theme is a class on the page), exit 4 for same light and dark, `check.mjs` for the pairs, pair images, note and video the settings ask for, and reading every image, after a delivery review found them missing.
 - 2026-12-28: servers through `serve.mjs`; with video on, a visual change without a video needs its reason in `no-video.md`, after a session wrote "no video" with no reason while the config asked for one.
 - Known limits: recording needs Playwright 1.59+ or Playwright's ffmpeg build (without either, frames in one image); joining scenes, fixed captions, mp4, gif and music need ffmpeg; narration was removed in 0.12.0 at the person's request (voices overlapped and read badly); attachment size limits vary by tracker and git host.

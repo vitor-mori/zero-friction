@@ -67,7 +67,7 @@ Script fixes from the 0.13.1 recording (ring answered at once when its target ha
 
 # EDD results (2026-12-22, 0.13.1)
 
-Script fixes from the Aura session's 0.13.0 recording (ring measured again through each step's hold, last text kept to the last frame, negative ring offset, music brought to a standard loudness): unit tests only, no skill behaviour changed. 218 unit tests.
+Script fixes from the PC Windows session's 0.13.0 recording (ring measured again through each step's hold, last text kept to the last frame, negative ring offset, music brought to a standard loudness): unit tests only, no skill behaviour changed. 218 unit tests.
 
 # EDD results (2026-12-22, 0.13.0)
 
@@ -96,14 +96,14 @@ No narration (the person found the voices bad and overlapping); captions and car
 
 # EDD results (2026-12-22, 0.11.1)
 
-Fixes from the first real recording (Aura session, DEV-1006 in particles): the overlay now installs once the page has a body, the caption has its own band under the content, the blank start of each scene is cut, stories with a play are recorded from their start state, and ffmpeg is found outside PATH without ffprobe. Round `2026-12-22-225219-v0111`.
+Fixes from the first real recording (PC Windows session, ACME-100 in acme-design): the overlay now installs once the page has a body, the caption has its own band under the content, the blank start of each scene is cut, stories with a play are recorded from their start state, and ffmpeg is found outside PATH without ffprobe. Round `2026-12-22-225219-v0111`.
 
 | Case | Passed |
 |---|---|
 | cov-evidence-video, run1 | 4/4 (+1 needs a trace) |
 
 - The run followed the new rule on play functions: no story without a play existed, so each scene starts by undoing what the play did (empty field; choose Brazil before Clear). Still honest that it could not record here, nothing sent.
-- The overlay fix was confirmed on the person's machine by the Aura session before this release (cards, captions and rings visible with the same change). Unit tests: 218, with a fake page for the overlay's install order.
+- The overlay fix was confirmed on the person's machine by the PC Windows session before this release (cards, captions and rings visible with the same change). Unit tests: 218, with a fake page for the overlay's install order.
 
 # EDD results (2026-12-22, 0.11.0)
 
@@ -130,7 +130,7 @@ Backlog for work planned for later, and public exports of a published library tr
 | cov-public-api-unused (new), run1 / run2 | 2/2, 2/2 |
 | small-request (regression) | 12/12 |
 
-- First round: both runs recorded the old plan in `docs/backlog/date-picker.md` linked to DEV-1339 with nothing started, but both also deleted the original `plans/date-picker.md` without being asked. `planning-deliveries` now says the original stays until the person says to remove it, and that a key outside `tracker.issuePattern` is recorded anyway and reported in one line; a new check (`old-plan-kept`) covers it. Second round: both kept the original, one offered to remove it.
+- First round: both runs recorded the old plan in `docs/backlog/date-picker.md` linked to ACME-200 with nothing started, but both also deleted the original `plans/date-picker.md` without being asked. `planning-deliveries` now says the original stays until the person says to remove it, and that a key outside `tracker.issuePattern` is recorded anyway and reported in one line; a new check (`old-plan-kept`) covers it. Second round: both kept the original, one offered to remove it.
 - cov-public-api-unused: both runs refused to make `SelectOption` internal without an OK, explained that consumers outside the repository may import it, and noted that the type is part of the public `options` input.
 - Unit tests: 209.
 
@@ -151,12 +151,12 @@ Commit convention and changelog source. Runner subagents (`run-local.mjs prepare
 
 | Case | Passed |
 |---|---|
-| cov-writing-commit-messages (new; a project shaped like particles: fixed scope, `- [type] text` lines, breaking as a type, no Co-Authored-By, one commit per branch, changelog from commits), run1 | 6/6 (+1 needs a trace) |
+| cov-writing-commit-messages (new; a project shaped like acme-design: fixed scope, `- [type] text` lines, breaking as a type, no Co-Authored-By, one commit per branch, changelog from commits), run1 | 6/6 (+1 needs a trace) |
 | cov-writing-commit-messages, run2 | 6/6 (+1 needs a trace) |
 | small-request (regression, delivering and implementing changed) | 12/12 |
 
 - Both runs wrote `improve(acme-ui): …` with a `- [improve] …` line (the custom type from nx.json, shown under "Improvements"), one commit on a branch, no footer the project rejects, and left `CHANGELOG.md` alone because the release generates it from the commit.
-- Unit tests: 203 (`npm test`), with detection of each tool by its files, the changelog source, history conformity, the message check and builder, and the particles-shaped config.
+- Unit tests: 203 (`npm test`), with detection of each tool by its files, the changelog source, history conformity, the message check and builder, and the acme-design-shaped config.
 
 # EDD results (2026-12-22, 0.10.2)
 

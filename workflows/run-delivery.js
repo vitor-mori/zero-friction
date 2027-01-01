@@ -17,7 +17,7 @@ const LENSES = input.lenses && input.lenses.length ? input.lenses : ['correctnes
 const dir = `.zero-friction/deliveries/${delivery}`;
 // The plan lives in the checkout the run started from (the main checkout or a linked worktree, such as an issue's
 // own), not in the block's. Commands that read the plan or the config run there: the main checkout of a project whose
-// default branch was never set up has no config (an issue branch such as DEV-1006 carries it).
+// default branch was never set up has no config (an issue branch such as ACME-100 carries it).
 const planDir = input.deliveryDir || '';
 const planCheckout = planDir ? planDir.replace(/[\\/]\.zero-friction[\\/]deliveries[\\/][^\\/]+[\\/]?$/, '') : '';
 const fromPlan = planCheckout

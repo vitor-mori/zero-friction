@@ -4,7 +4,7 @@
 
 ```json
 {
-  "title": "DEV-1339 campo com erro",
+  "title": "ACME-200 campo com erro",
   "scenes": [
     {
       "title": "Erro abaixo do campo",
@@ -24,7 +24,7 @@
     }
   ],
   "outro": ["Ajuste de espaçamento no rótulo", "Teste novo do estado desabilitado"],
-  "ring": { "color": "var(--pt-focus-ring-color, #2563eb)", "width": 2, "radius": 4, "offset": 2 }
+  "ring": { "color": "var(--ui-focus-ring-color, #2563eb)", "width": 2, "radius": 4, "offset": 2 }
 }
 ```
 

@@ -88,7 +88,7 @@ export function removeLinkOnly(dir) {
 }
 
 // Deletes a removed worktree's branch when every commit on it is also on another branch or a remote: a branch that
-// started from DEV-1006 or origin/release and got no commits of its own goes, whatever master holds. git branch -d
+// started from ACME-100 or origin/release and got no commits of its own goes, whatever master holds. git branch -d
 // alone only looks at the main checkout's HEAD, so it kept those. --exclude is read under refs/heads/ by --branches.
 // Returns true when the branch is gone.
 export function dropBranch(root, branch) {

@@ -361,13 +361,13 @@ test('overlay installs once the page has a body, and again after the page drops 
 
 test('ring: in the project\'s focus style, placed through the page\'s zoom, gliding between targets', async () => {
   const { overlayScript, ringStyle } = await import('../../scripts/lib/video-script.mjs');
-  assert.deepEqual(ringStyle({ color: 'var(--pt-focus-ring)', width: 2, radius: 4, offset: 2, dim: 'none' }), { color: 'var(--pt-focus-ring)', width: 2, radius: 4, offset: 2, dim: 'none' });
+  assert.deepEqual(ringStyle({ color: 'var(--ui-focus-ring)', width: 2, radius: 4, offset: 2, dim: 'none' }), { color: 'var(--ui-focus-ring)', width: 2, radius: 4, offset: 2, dim: 'none' });
   assert.equal(ringStyle({ color: "red;}</style><script>'" }).color, 'red/stylescript', 'no way out of the style');
   assert.equal(ringStyle({ width: 'x', offset: 99 }).width, 3);
   assert.equal(ringStyle({ offset: 99 }).offset, 24);
   assert.equal(ringStyle({ offset: -2 }).offset, -2, 'a focus style drawn inside the target');
-  const src = overlayScript({ color: 'var(--pt-focus-ring)', dim: 'none' });
-  assert.match(src, /border:3px solid var\(--pt-focus-ring\)/);
+  const src = overlayScript({ color: 'var(--ui-focus-ring)', dim: 'none' });
+  assert.match(src, /border:3px solid var\(--ui-focus-ring\)/);
   assert.match(src, /box-shadow:none/);
   const ringEl = { style: {}, classList: { add() {}, remove() {} }, offsetWidth: 0 };
   const doc = { body: { appendChild() {} }, documentElement: {}, createElement: () => ({ style: {}, setAttribute() {}, attachShadow: () => ({ innerHTML: '', querySelector: (q) => (q === '.ring' ? ringEl : { style: {} }) }) }), querySelector: () => null, addEventListener() {} };
@@ -395,11 +395,11 @@ test('ffmpeg: found by env, config, ffmpeg-static or PATH; duration read without
   assert.equal(parseDuration('Input #0\n  Duration: 00:00:31.48, start: 0.000000'), 31.48);
   // A configured path whose folder was deleted is reported, and the ffmpeg on PATH is used instead of failing.
   const { ffmpegSource, staleNotes, audioCheck } = await import('../../scripts/evidence/audio.mjs');
-  const gone = 'C:/Users/v/.particles-evidence/node_modules/ffmpeg-static/ffmpeg.exe';
+  const gone = 'C:/Users/v/.acme-design-evidence/node_modules/ffmpeg-static/ffmpeg.exe';
   const src = ffmpegSource({ env: {}, config: { evidence: { ffmpeg: gone } }, runs: only('ffmpeg'), root: '/nowhere', dirs: [] });
   assert.equal(src.bin, 'ffmpeg'); assert.equal(src.source, 'PATH');
   assert.deepEqual(src.stale, [{ from: 'evidence.ffmpeg', path: gone, layer: 'user' }]);
-  assert.match(staleNotes(src)[0], /evidence\.ffmpeg points to .*particles-evidence.*no longer exists; using ffmpeg instead\. Fix, after the person's yes: config\.mjs unset evidence\.ffmpeg --user\./);
+  assert.match(staleNotes(src)[0], /evidence\.ffmpeg points to .*acme-design-evidence.*no longer exists; using ffmpeg instead\. Fix, after the person's yes: config\.mjs unset evidence\.ffmpeg --user\./);
   const envStale = ffmpegSource({ env: { ZF_FFMPEG: '/gone/ffmpeg' }, runs: () => false, root: '/nowhere', dirs: [] });
   assert.equal(envStale.bin, null); assert.match(staleNotes(envStale)[0], /ZF_FFMPEG .* ignored\. Fix, after the person's yes: unset ZF_FFMPEG in the environment/);
   // Set in the project file: the fix names the project file and says the path belongs in the user file.

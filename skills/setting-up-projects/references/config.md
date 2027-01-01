@@ -84,8 +84,8 @@ Team rules are read from the project file only, so one person's file never chang
 | `designSystem.sources` | briefing item 7; tokens file, Figma links, MCP config | list of `{ kind, url?, file?, role }`: `kind` `figma`, `claude-artifact`, `storybook` or `tokens`; `role` `design-reference` (where the design comes from) or `component-check` (where built components are checked, such as a public Storybook). Empty when there is none. The tokens comparison uses the first `tokens` entry's `file`. An older `source` with `tokensFile` still works |
 | `designSystem.styleGlobs` | where styles live | globs |
 | `designSystem.sweep` | briefing item 7 | `none`, or frequency and where it runs |
-| `designSystem.componentPrefixes` | the tag prefix of the project's component library (`mk` in `mk-chip`) | leave unset when the prefix is shared by five or more components; list it when the library is smaller, for `checks/reinvented.mjs` |
-| `designSystem.stylesHome` | the library or folder that holds the design system's foundations (tokens, mixins, utility classes) | that folder, such as `libs/photons`; empty: shared style files are named without a place to send them |
+| `designSystem.componentPrefixes` | the tag prefix of the project's component library (`ui` in `ui-chip`) | leave unset when the prefix is shared by five or more components; list it when the library is smaller, for `checks/reinvented.mjs` |
+| `designSystem.stylesHome` | the library or folder that holds the design system's foundations (tokens, mixins, utility classes) | that folder, such as `libs/prism`; empty: shared style files are named without a place to send them |
 | `reuse.orgScopes` | the npm scopes and repository addresses of the organization's own packages (`@acme`, `bitbucket.org/acme`) in the manifests | the scopes found; empty when every dependency is outside |
 | `reuse.requestSkill` | a project skill that drafts issues for the team's tracker | its name when the project has one; empty: issues are drafted in the reply. Either way an issue is filed only on the person's yes |
 

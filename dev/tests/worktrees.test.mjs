@@ -74,15 +74,15 @@ test('wt.mjs lists, finds and removes worktrees, and keeps work that is not comm
 
 test('wt.mjs remove deletes a branch with no commits of its own even when it started from a branch master lacks', () => {
   const { root } = outside();
-  git(root, 'checkout', '-q', '-b', 'DEV-1006'); write(root, 'feature.txt', 'f'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'feature');
+  git(root, 'checkout', '-q', '-b', 'ACME-100'); write(root, 'feature.txt', 'f'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'feature');
   git(root, 'checkout', '-q', '-');
-  const a = wt(root, 'create', 'ZF-TEST', '--base', 'DEV-1006').stdout.trim();
-  assert.equal(git(a, 'rev-parse', 'HEAD'), git(root, 'rev-parse', 'DEV-1006'));
+  const a = wt(root, 'create', 'ZF-TEST', '--base', 'ACME-100').stdout.trim();
+  assert.equal(git(a, 'rev-parse', 'HEAD'), git(root, 'rev-parse', 'ACME-100'));
   const gone = wt(root, 'remove', 'ZF-TEST', '--json');
   assert.equal(gone.code, 0, gone.stderr);
   assert.equal(gone.json.reason, undefined, 'nothing kept');
-  assert.equal(git(root, 'branch', '--list', 'ZF-TEST'), '', 'every commit is on DEV-1006, so the branch goes');
-  const b = wt(root, 'create', 'ZF-OWN', '--base', 'DEV-1006').stdout.trim();
+  assert.equal(git(root, 'branch', '--list', 'ZF-TEST'), '', 'every commit is on ACME-100, so the branch goes');
+  const b = wt(root, 'create', 'ZF-OWN', '--base', 'ACME-100').stdout.trim();
   write(b, 'own.txt', 'mine'); git(b, 'add', '-A'); git(b, 'commit', '-q', '-m', 'own');
   const kept = wt(root, 'remove', 'ZF-OWN', '--json');
   assert.equal(kept.code, 0, kept.stderr);
@@ -92,8 +92,8 @@ test('wt.mjs remove deletes a branch with no commits of its own even when it sta
 
 test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch and work, and installs the per-folder plugins again', () => {
   const { root, dir } = outside();
-  const old = path.join(root, '.claude', 'worktrees', 'DEV-1006');
-  git(root, 'worktree', 'add', '-q', '-b', 'DEV-1006', old);
+  const old = path.join(root, '.claude', 'worktrees', 'ACME-100');
+  git(root, 'worktree', 'add', '-q', '-b', 'ACME-100', old);
   write(old, 'done.txt', 'work'); git(old, 'add', '-A'); git(old, 'commit', '-q', '-m', 'work');
   write(old, 'wip.txt', 'not committed');
   // The main checkout's install record points at a copy on disk: the move copies the record for the new folder, at
@@ -109,12 +109,12 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   // Claude Code trusted the old folder; the desktop app refuses a session in a folder it does not trust.
   const conf = tmp('zf-conf-');
   fs.writeFileSync(path.join(conf, '.claude.json'), JSON.stringify({ projects: { [root]: { hasTrustDialogAccepted: true }, [old]: { hasTrustDialogAccepted: true, allowedTools: ['Bash'] } } }));
-  const r = run('worktree/wt.mjs', { args: ['move', 'DEV-1006', '--json'], cwd: root, env: { CLAUDE_CONFIG_DIR: conf, CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  const r = run('worktree/wt.mjs', { args: ['move', 'ACME-100', '--json'], cwd: root, env: { CLAUDE_CONFIG_DIR: conf, CLAUDE_CODE_PLUGIN_CACHE_DIR: cache, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   assert.equal(r.code, 0, r.stderr);
-  const now = path.join(dir, 'DEV-1006');
+  const now = path.join(dir, 'ACME-100');
   assert.equal(r.json.to, now);
   assert.ok(!fs.existsSync(old));
-  assert.equal(git(now, 'rev-parse', '--abbrev-ref', 'HEAD'), 'DEV-1006');
+  assert.equal(git(now, 'rev-parse', '--abbrev-ref', 'HEAD'), 'ACME-100');
   assert.equal(fs.readFileSync(path.join(now, 'wip.txt'), 'utf8'), 'not committed', 'uncommitted work moves with it');
   assert.match(git(root, 'worktree', 'list'), new RegExp(now.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')));
   assert.deepEqual(r.json.plugins, [{ id: 'zero-friction@zero-friction', ok: true }, { id: 'gone@x', ok: false }]);
@@ -131,20 +131,20 @@ test('wt.mjs move takes a worktree out of .claude/worktrees, keeps its branch an
   assert.ok(!Object.values(after).flat().some((x) => x.projectPath === old), 'no record left for the old folder');
   assert.ok(!fs.existsSync(log), 'nothing is downloaded');
   assert.equal(JSON.parse(fs.readFileSync(path.join(now, '.zf-slot'), 'utf8')).adopted, true, 'a hand-made worktree gets ports, never a sweep');
-  assert.match(wt(root, 'move', 'DEV-1006').stdout, /already there/);
+  assert.match(wt(root, 'move', 'ACME-100').stdout, /already there/);
   // Claude Code locks the worktree of a running agent; git would refuse, so the script says what to do.
   git(root, 'worktree', 'lock', now);
-  const locked = wt(root, 'move', 'DEV-1006', '--to', path.join(dir, 'elsewhere'));
+  const locked = wt(root, 'move', 'ACME-100', '--to', path.join(dir, 'elsewhere'));
   assert.notEqual(locked.code, 0); assert.match(locked.stderr, /locked.*git worktree unlock/);
 });
 
 test('trust moves only from a trusted folder, spelled like the old key', async () => {
   const { moveTrust } = await import('../../scripts/lib/claude-trust.mjs');
   const file = path.join(tmp('zf-conf-'), '.claude.json');
-  fs.writeFileSync(file, JSON.stringify({ other: 1, projects: { 'C:/Dev/mk-particles-lib/.claude/worktrees/DEV-1006': { hasTrustDialogAccepted: true }, 'C:/Dev/x': { hasTrustDialogAccepted: false } } }));
-  assert.equal(moveTrust('C:\\dev\\mk-particles-lib\\.claude\\worktrees\\DEV-1006', 'C:\\Dev\\worktrees\\mk-particles-lib\\DEV-1006', { file, platform: 'win32' }), 'moved');
+  fs.writeFileSync(file, JSON.stringify({ other: 1, projects: { 'C:/Dev/acme-design/.claude/worktrees/ACME-100': { hasTrustDialogAccepted: true }, 'C:/Dev/x': { hasTrustDialogAccepted: false } } }));
+  assert.equal(moveTrust('C:\\dev\\acme-design\\.claude\\worktrees\\ACME-100', 'C:\\Dev\\worktrees\\acme-design\\ACME-100', { file, platform: 'win32' }), 'moved');
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.deepEqual(Object.keys(data.projects).sort(), ['C:/Dev/worktrees/mk-particles-lib/DEV-1006', 'C:/Dev/x']);
+  assert.deepEqual(Object.keys(data.projects).sort(), ['C:/Dev/worktrees/acme-design/ACME-100', 'C:/Dev/x']);
   assert.equal(data.other, 1, 'the rest of the file stays');
   assert.equal(moveTrust('C:\\Dev\\x', 'C:\\Dev\\y', { file, platform: 'win32' }), 'not trusted', 'no trust is made');
   assert.equal(moveTrust('C:\\Dev\\none', 'C:\\Dev\\y', { file, platform: 'win32' }), 'no entry');
@@ -290,19 +290,19 @@ test('config.mjs set worktree.dir --user writes the machine\'s worktree folder; 
 
 test('a base that expired is said, --hours keeps it longer, and create --base names the start', () => {
   const { root, dir } = outside();
-  git(root, 'checkout', '-q', '-b', 'DEV-1006'); write(root, 'dev.txt', 'issue\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'issue'); git(root, 'checkout', '-q', 'main');
-  assert.equal(run('delivery/worktree-base.mjs', { args: ['set', 'DEV-1006', '--hours', '72', '--json'], cwd: root }).json.hours, 72);
+  git(root, 'checkout', '-q', '-b', 'ACME-100'); write(root, 'dev.txt', 'issue\n'); git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'issue'); git(root, 'checkout', '-q', 'main');
+  assert.equal(run('delivery/worktree-base.mjs', { args: ['set', 'ACME-100', '--hours', '72', '--json'], cwd: root }).json.hours, 72);
   const common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
   const f = path.join(common, 'zero-friction-worktree-base.json');
   const d = JSON.parse(fs.readFileSync(f, 'utf8'));
   fs.writeFileSync(f, JSON.stringify({ ...d, at: new Date(Date.now() - 80 * 3600e3).toISOString() }));
   const a = wt(root, 'create', 'A');
   assert.equal(a.code, 0, a.stderr);
-  assert.match(a.stderr, /the base DEV-1006 set at .* expired after 72 h/);
+  assert.match(a.stderr, /the base ACME-100 set at .* expired after 72 h/);
   assert.ok(!fs.existsSync(path.join(a.stdout.trim(), 'dev.txt')), 'started without the base');
   assert.match(JSON.parse(fs.readFileSync(path.join(a.stdout.trim(), '.zf-slot'), 'utf8')).note, /expired/, 'the session is told too');
-  assert.match(run('delivery/worktree-base.mjs', { args: ['show'], cwd: root }).stdout, /No base in effect \(the base DEV-1006/);
-  const b = wt(root, 'create', 'B', '--base', 'DEV-1006');
+  assert.match(run('delivery/worktree-base.mjs', { args: ['show'], cwd: root }).stdout, /No base in effect \(the base ACME-100/);
+  const b = wt(root, 'create', 'B', '--base', 'ACME-100');
   assert.equal(b.code, 0, b.stderr);
   assert.ok(fs.existsSync(path.join(dir, 'B', 'dev.txt')), 'built on the branch named with --base');
   assert.doesNotMatch(b.stderr, /expired/);
@@ -390,13 +390,13 @@ test('a duplicate record in another letter case is dropped on Windows, keeping t
   const { dropMisspelledInstalls } = await import('../../scripts/lib/plugin-scope.mjs');
   const file = path.join(tmp('zf-cache-'), 'installed_plugins.json');
   fs.writeFileSync(file, JSON.stringify({ version: 2, plugins: { 'zero-friction@zero-friction': [
-    { scope: 'local', projectPath: 'C:\\Dev\\mk-particles-lib', version: '0.20.0' },
-    { scope: 'local', projectPath: 'C:\\dev\\mk-particles-lib', version: '0.19.0' },
-    { scope: 'project', projectPath: 'C:\\dev\\mk-particles-lib', version: '0.18.0' }] } }));
-  const spell = () => 'C:\\Dev\\mk-particles-lib';
-  assert.deepEqual(dropMisspelledInstalls(['c:\\dev\\mk-particles-lib'], { file, platform: 'win32', spell }), [{ id: 'zero-friction@zero-friction', path: 'C:\\dev\\mk-particles-lib' }]);
+    { scope: 'local', projectPath: 'C:\\Dev\\acme-design', version: '0.20.0' },
+    { scope: 'local', projectPath: 'C:\\dev\\acme-design', version: '0.19.0' },
+    { scope: 'project', projectPath: 'C:\\dev\\acme-design', version: '0.18.0' }] } }));
+  const spell = () => 'C:\\Dev\\acme-design';
+  assert.deepEqual(dropMisspelledInstalls(['c:\\dev\\acme-design'], { file, platform: 'win32', spell }), [{ id: 'zero-friction@zero-friction', path: 'C:\\dev\\acme-design' }]);
   const left = JSON.parse(fs.readFileSync(file, 'utf8')).plugins['zero-friction@zero-friction'];
-  assert.deepEqual(left.map((r) => `${r.scope} ${r.projectPath}`), ['local C:\\Dev\\mk-particles-lib', 'project C:\\dev\\mk-particles-lib'], 'a record with no correctly spelled twin stays');
+  assert.deepEqual(left.map((r) => `${r.scope} ${r.projectPath}`), ['local C:\\Dev\\acme-design', 'project C:\\dev\\acme-design'], 'a record with no correctly spelled twin stays');
   assert.deepEqual(dropMisspelledInstalls(['/a'], { file, platform: 'linux' }), []);
 });
 
@@ -405,7 +405,7 @@ function issueWorktree() {
   const { root, dir } = outside();
   write(root, '.gitignore', '.env\n.zero-friction/deliveries/\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'ignore plans');
-  const issue = wt(root, 'create', 'DEV-1006').stdout.trim();
+  const issue = wt(root, 'create', 'ACME-100').stdout.trim();
   return { root, dir, issue };
 }
 

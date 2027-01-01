@@ -5,7 +5,7 @@ import { client, triggerOf, logTail, SCOPES } from '../../scripts/delivery/bitbu
 import { prPipeline, superseded, supersededGithub, stopsOlder, describe } from '../../scripts/delivery/pr-pipeline.mjs';
 
 // The person's rule (2026-12-31): a new push replaces the runs of the branch's older commits, and they are stopped
-// without asking. A session on particles asked three times while pipeline 239 ran on for over an hour.
+// without asking. A session on acme-design asked three times while pipeline 239 ran on for over an hour.
 
 const env = { ZF_API_USER: 'u@x', ZF_GIT_HOST_TOKEN: 'tok' };
 const B = 'https://api.bitbucket.org/2.0/repositories/acme/ui';
@@ -32,7 +32,7 @@ function bitbucketRepo() {
 test('Bitbucket: once the head commit has its run, the older commits\' runs still going are stopped, and only those', async () => {
   const { root, head } = bitbucketRepo();
   const { f, calls } = fakeBitbucket({
-    '/pipelines?target.branch=DEV-1006': { values: [
+    '/pipelines?target.branch=ACME-100': { values: [
       pipe('{240}', 240, head, 'IN_PROGRESS', '2026-12-31T00:50:37Z'),
       pipe('{239}', 239, 'c52c54d5aaaa', 'IN_PROGRESS', '2026-12-31T00:31:26Z'),
       pipe('{238}', 238, 'b069ac05bbbb', 'COMPLETED', '2026-12-30T23:54:10Z'),
@@ -42,7 +42,7 @@ test('Bitbucket: once the head commit has its run, the older commits\' runs stil
     '/pipelines/%7B240%7D/steps': { values: [{ uuid: '{s}', name: 'Verificação', state: { name: 'IN_PROGRESS' } }] },
     '/pullrequests/90/comments': { values: [] },
   });
-  const r = await prPipeline(root, { gitHost: { kind: 'bitbucket', baseBranch: 'master' } }, { branch: 'DEV-1006', pr: '90', bb: client({ workspace: 'acme', repo: 'ui' }, env, f) });
+  const r = await prPipeline(root, { gitHost: { kind: 'bitbucket', baseBranch: 'master' } }, { branch: 'ACME-100', pr: '90', bb: client({ workspace: 'acme', repo: 'ui' }, env, f) });
   const posts = calls.filter((c) => c.method === 'POST');
   assert.deepEqual(posts.map((c) => c.url), [`${B}/pipelines/%7B239%7D/stopPipeline`], 'the older push run only: not the head, a finished one, a manual or a custom one');
   assert.deepEqual(r.stopped, [{ number: 239, commit: 'c52c54d5aaaa', uuid: '{239}' }]);
@@ -56,17 +56,17 @@ test('Bitbucket: nothing is stopped before the head commit has its own run, on t
   const older = pipe('{239}', 239, 'c52c54d5aaaa', 'IN_PROGRESS', '2026-12-31T00:31:26Z');
   const config = { gitHost: { kind: 'bitbucket', baseBranch: 'master' } };
   const notYet = fakeBitbucket(routes([older]));
-  const a = await prPipeline(root, config, { branch: 'DEV-1006', pr: '90', bb: client({ workspace: 'acme', repo: 'ui' }, env, notYet.f) });
+  const a = await prPipeline(root, config, { branch: 'ACME-100', pr: '90', bb: client({ workspace: 'acme', repo: 'ui' }, env, notYet.f) });
   assert.equal(a.state, 'none');
   assert.ok(notYet.calls.every((c) => c.method === 'GET'), 'the new run does not exist yet: the old one is all there is');
-  for (const [branch, keepOlder] of [['master', false], ['DEV-1006', true]]) {
+  for (const [branch, keepOlder] of [['master', false], ['ACME-100', true]]) {
     const x = fakeBitbucket({ ...routes([pipe('{240}', 240, head, 'IN_PROGRESS', '2026-12-31T00:50:37Z'), older]), '/pipelines/%7B240%7D/steps': { values: [] } });
     await prPipeline(root, config, { branch, pr: '90', keepOlder, bb: client({ workspace: 'acme', repo: 'ui' }, env, x.f) });
     assert.ok(x.calls.every((c) => c.method === 'GET'), `${branch} keepOlder=${keepOlder}`);
   }
   assert.equal(stopsOlder(config, 'master'), false);
   assert.equal(stopsOlder(config, 'main'), false);
-  assert.equal(stopsOlder(config, 'DEV-1006'), true);
+  assert.equal(stopsOlder(config, 'ACME-100'), true);
 });
 
 test('Bitbucket: a stop the token may not make is reported as a limitation, once per read, and the read goes on', async () => {
@@ -76,7 +76,7 @@ test('Bitbucket: a stop the token may not make is reported as a limitation, once
     '/pipelines/%7B240%7D/steps': { values: [{ uuid: '{s}', name: 'Verificação', state: { name: 'COMPLETED', result: { name: 'SUCCESSFUL' } } }] },
     '/pullrequests/90/comments': { values: [] },
   }, { stopStatus: 403 });
-  const r = await prPipeline(root, { gitHost: { kind: 'bitbucket', baseBranch: 'master' } }, { branch: 'DEV-1006', pr: '90', bb: client({ workspace: 'acme', repo: 'ui' }, env, f) });
+  const r = await prPipeline(root, { gitHost: { kind: 'bitbucket', baseBranch: 'master' } }, { branch: 'ACME-100', pr: '90', bb: client({ workspace: 'acme', repo: 'ui' }, env, f) });
   assert.equal(r.state, 'passed');
   assert.equal(r.stopped, undefined);
   assert.equal(r.stopFailed.length, 1);

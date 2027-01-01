@@ -2,7 +2,7 @@
 
 For projects that do not connect the git host (`gitHost.mode: "branch-only"` or `gitHost.kind: "none"`). There is no PR and no pipeline to watch; the delivery is a `delivery/<id>` branch that a script brings into the base as one change after the person's OK. Steps 1 and 2 of SKILL.md run as written; these steps replace 3 to 8.
 
-`<base>` is the branch the delivery is built on: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of delivery/<id>` prints it (the start recorded when the branch was made, then the base set with `worktree-base.mjs set`, then `gitHost.baseBranch`), and the scripts below use it when `--base` is left out. A delivery started from an issue branch (DEV-1006) goes back into DEV-1006, not into the default branch.
+`<base>` is the branch the delivery is built on: `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/worktree-base.mjs" of delivery/<id>` prints it (the start recorded when the branch was made, then the base set with `worktree-base.mjs set`, then `gitHost.baseBranch`), and the scripts below use it when `--base` is left out. A delivery started from an issue branch (ACME-100) goes back into ACME-100, not into the default branch.
 
 ## 1. Assemble the delivery branch
 

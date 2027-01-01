@@ -281,8 +281,8 @@
         "source": { "type": "string", "description": "Older field; use sources" },
         "tokensFile": { "type": "string", "description": "Older field; use sources[].file" },
         "cssPrefix": { "type": "string", "description": "Prefix of the CSS custom properties that hold tokens, e.g. acme-" },
-        "stylesHome": { "type": ["string", "array"], "items": { "type": "string" }, "description": "Folder(s) of the design system's foundation library where reusable styles live as mixins or classes (libs/photons); a new shared style file elsewhere is a finding" },
-        "componentPrefixes": { "type": "array", "items": { "type": "string" }, "description": "Tag prefixes of the project's own component library (mk for mk-chip), for checks/reinvented.mjs. Empty: every prefix five or more components share" }
+        "stylesHome": { "type": ["string", "array"], "items": { "type": "string" }, "description": "Folder(s) of the design system's foundation library where reusable styles live as mixins or classes (libs/prism); a new shared style file elsewhere is a finding" },
+        "componentPrefixes": { "type": "array", "items": { "type": "string" }, "description": "Tag prefixes of the project's own component library (ui for ui-chip), for checks/reinvented.mjs. Empty: every prefix five or more components share" }
       }
     },
     "files": {

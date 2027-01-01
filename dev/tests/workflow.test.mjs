@@ -172,7 +172,7 @@ test('maxParallel runs a wide wave in slices', async () => {
 });
 
 test('staged mode checks and reviews the blocks, then stages the result in the session\'s checkout with no commit or PR', async () => {
-  const { result, calls } = await runWorkflow({ ...base, mode: 'staged', deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, (label) => {
+  const { result, calls } = await runWorkflow({ ...base, mode: 'staged', deliveryDir: '/w/ACME-100/.zero-friction/deliveries/DLV-9' }, (label) => {
     if (label.startsWith('implement')) return ok();
     if (label === 'check') return { passed: true, failures: [] };
     if (label === 'review') return { findings: [], pendingDecisions: [] };
@@ -185,7 +185,7 @@ test('staged mode checks and reviews the blocks, then stages the result in the s
   assert.ok(!calls.some((c) => c.label === 'open PR'));
   const stage = calls.find((c) => c.label === 'stage').prompt;
   assert.match(stage, /git diff --binary main\.\.\.delivery\/DLV-9 \| git apply --index --3way/);
-  assert.match(stage, /\/w\/DEV-1006\)/);
+  assert.match(stage, /\/w\/ACME-100\)/);
   assert.match(stage, /Do not commit, push or open a PR/);
 });
 
@@ -202,8 +202,8 @@ const answer = (map) => (label) => {
 };
 
 test('the delivery worktree path comes from assemble-delivery, wherever worktree.dir puts it', async () => {
-  const wt = 'C:/Dev/worktrees/mk-particles-lib/delivery-DLV-9';
-  const { result, calls, prepared } = await runWorkflow({ ...base, mode: 'branch-only', deliveryDir: 'C:/Dev/worktrees/mk-particles-lib/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({
+  const wt = 'C:/Dev/worktrees/acme-design/delivery-DLV-9';
+  const { result, calls, prepared } = await runWorkflow({ ...base, mode: 'branch-only', deliveryDir: 'C:/Dev/worktrees/acme-design/ACME-100/.zero-friction/deliveries/DLV-9' }, answer({
     check: { passed: false, failures: [{ command: 'tsc', summary: 'TS2322' }], worktree: wt },
     fix: ok(),
   }), { prepare: { ok: true, worktree: wt } });
@@ -213,7 +213,7 @@ test('the delivery worktree path comes from assemble-delivery, wherever worktree
     assert.ok(p.includes(wt), `${label} names the worktree`);
     assert.doesNotMatch(p, /\.claude\/worktrees\/delivery-/, label);
   }
-  assert.match(prepared[0], /from C:\/Dev\/worktrees\/mk-particles-lib\/DEV-1006 \(the checkout that holds the plan\)/, 'the plan\'s checkout, not the main one, which may have no config');
+  assert.match(prepared[0], /from C:\/Dev\/worktrees\/acme-design\/ACME-100 \(the checkout that holds the plan\)/, 'the plan\'s checkout, not the main one, which may have no config');
   assert.doesNotMatch(prepared[0], /main checkout/);
   assert.match(calls.find((c) => c.label === 'check').prompt, /checks\/affected\.mjs" --root/);
 });
@@ -251,11 +251,11 @@ test('blockers count as fixed only when a second review finds them gone', async 
 });
 
 test('pr mode asks ready.mjs first: not ready returns what is missing and opens no PR', async () => {
-  const { result, calls, readied } = await runWorkflow({ ...base, deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({}), { ready: { ready: false, missing: ['Manual test: empty', 'evidence: no screenshot'] } });
+  const { result, calls, readied } = await runWorkflow({ ...base, deliveryDir: '/w/ACME-100/.zero-friction/deliveries/DLV-9' }, answer({}), { ready: { ready: false, missing: ['Manual test: empty', 'evidence: no screenshot'] } });
   assert.equal(result.status, 'ready-for-evidence');
   assert.deepEqual(result.missing, ['Manual test: empty', 'evidence: no screenshot']);
   assert.ok(!calls.some((c) => c.label === 'open PR'));
-  assert.match(readied[0], /ready\.mjs" DLV-9 --json --dir "\/w\/DEV-1006\/\.zero-friction\/deliveries\/DLV-9"/);
+  assert.match(readied[0], /ready\.mjs" DLV-9 --json --dir "\/w\/ACME-100\/\.zero-friction\/deliveries\/DLV-9"/);
   const ready = await runWorkflow(base, answer({}));
   assert.equal(ready.result.status, 'done');
   const pr = ready.calls.find((c) => c.label === 'open PR').prompt;
@@ -285,10 +285,10 @@ test('an assembly that fails without a conflict stops the run with git\'s error,
 
 test('ready.mjs runs in the delivery worktree with --dir pointing at the plan', async () => {
   const wt = '/w/worktrees/delivery-DLV-9';
-  const { readied } = await runWorkflow({ ...base, deliveryDir: '/w/DEV-1006/.zero-friction/deliveries/DLV-9' }, answer({ check: { passed: true, failures: [], worktree: wt } }), { ready: { ready: false, missing: ['x'] } });
+  const { readied } = await runWorkflow({ ...base, deliveryDir: '/w/ACME-100/.zero-friction/deliveries/DLV-9' }, answer({ check: { passed: true, failures: [], worktree: wt } }), { ready: { ready: false, missing: ['x'] } });
   assert.match(readied[0], new RegExp(`Run inside the delivery worktree ${wt}: `));
-  assert.match(readied[0], /--dir "\/w\/DEV-1006\/\.zero-friction\/deliveries\/DLV-9"/);
-  assert.doesNotMatch(readied[0], /from \/w\/DEV-1006 \(the checkout that holds the plan\)/);
+  assert.match(readied[0], /--dir "\/w\/ACME-100\/\.zero-friction\/deliveries\/DLV-9"/);
+  assert.doesNotMatch(readied[0], /from \/w\/ACME-100 \(the checkout that holds the plan\)/);
 });
 
 test('a finished block counts as done only while its branch exists; a dependent skips a removed branch', async () => {

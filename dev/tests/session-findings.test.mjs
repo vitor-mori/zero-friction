@@ -259,13 +259,13 @@ test('Java visibility: a delivery plan\'s Decided line naming the types counts a
 
 test('new units: .storybook and package entries are not units; Tested by, No own test and an importing spec cover a file', () => {
   const root = repo({ files: { unitFolders: true } });
-  write(root, 'libs/gluons/cli/keep.ts', 'export const k = 1;\n');
-  write(root, 'libs/gluons/package.json', JSON.stringify({ name: 'g', bin: { 'particles-mcp': './cli/particles-mcp.js' }, exports: { '.': './index.js' } }));
+  write(root, 'libs/glue/cli/keep.ts', 'export const k = 1;\n');
+  write(root, 'libs/glue/package.json', JSON.stringify({ name: 'g', bin: { 'acme-design-mcp': './cli/acme-design-mcp.js' }, exports: { '.': './index.js' } }));
   write(root, 'libs/ui/select/select.ts', 'export const s = 1;\n');
   commitAll(root, 'base');
   git(root, 'checkout', '-q', '-b', 'u');
   write(root, '.storybook/manager.ts', 'export const m = 1;\n');
-  write(root, 'libs/gluons/cli/particles-mcp.js', 'export function main() {}\n');
+  write(root, 'libs/glue/cli/acme-design-mcp.js', 'export function main() {}\n');
   write(root, 'libs/ui/select/format.ts', 'export function fmt() {}\n');
   write(root, 'libs/ui/select/parse.ts', 'export function parse() {}\n');
   write(root, 'libs/ui/select/pick.ts', 'export function pick() {}\n');
@@ -274,7 +274,7 @@ test('new units: .storybook and package entries are not units; Tested by, No own
   write(root, '.zero-friction/deliveries/u/plan.md', '# u\n\n## State\n\nTested by: libs/ui/select/format.ts (select.spec.ts covers it, 92% lines)\nNo own test: libs/ui/select/parse* (only re-exports a parser)\n');
   const r = run('checks/new-units.mjs', { cwd: root, args: ['--json', '--base', 'main'] });
   const k = new Set(r.json.items.map((i) => `${i.kind}|${i.file}`));
-  assert.ok(![...k].some((x) => x.includes('.storybook') || x.includes('particles-mcp')), [...k].join('\n'));
+  assert.ok(![...k].some((x) => x.includes('.storybook') || x.includes('acme-design-mcp')), [...k].join('\n'));
   assert.ok(!k.has('no test|libs/ui/select/format.ts') && !k.has('no test|libs/ui/select/parse.ts'), 'recorded in the plan');
   assert.ok(!k.has('no test|libs/ui/select/pick.ts'), 'a spec imports it');
   assert.ok(k.has('no test|libs/ui/select/plain.ts'));

@@ -9,49 +9,49 @@ import { installStackSkills, MARKER } from '../../scripts/setup/install-stack-sk
 
 const CFG = { gitHost: { baseBranch: 'main', kind: 'none', mode: 'branch-only' }, commands: { affectedChecks: [], formatFile: {}, lintFile: {} } };
 
-// main, an issue branch DEV-1006 on top of it, and two worktrees started from DEV-1006 (as wt.mjs records them).
+// main, an issue branch ACME-100 on top of it, and two worktrees started from ACME-100 (as wt.mjs records them).
 function issueRepo() {
   const root = repo(CFG);
   write(root, 'nx.json', '{}\n');
   write(root, 'tools/export/tsconfig.json', '{ "references": [] }\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'workspace');
-  git(root, 'checkout', '-q', '-b', 'DEV-1006');
+  git(root, 'checkout', '-q', '-b', 'ACME-100');
   write(root, 'libs/chat/index.ts', 'export const chat = 1;\n');
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'chat');
   git(root, 'checkout', '-q', 'main');
   const wts = tmp('zf-wts-');
   const add = (name) => {
     const wt = path.join(wts, name);
-    git(root, 'worktree', 'add', '-q', '-b', name, wt, 'DEV-1006');
-    recordStart(root, name, 'DEV-1006');
+    git(root, 'worktree', 'add', '-q', '-b', name, wt, 'ACME-100');
+    recordStart(root, name, 'ACME-100');
     return wt;
   };
-  return { root, a: add('DEV-1006-hadrons'), b: add('DEV-1006-elements') };
+  return { root, a: add('ACME-100-lattice'), b: add('ACME-100-elements') };
 }
 
 test('siblings: two worktrees from the same issue branch see each other and the files both change, staged ones included', () => {
   const { a, b } = issueRepo();
   write(a, 'nx.json', '{ "targetDefaults": { "@nx/angular:library": {} } }\n');
-  write(a, 'libs/hadrons/project.json', '{}\n');
+  write(a, 'libs/lattice/project.json', '{}\n');
   git(a, 'add', '-A');
   write(b, 'nx.json', '{ "targetDefaults": { "@angular/build:library": {} } }\n');
   write(b, 'tools/export/tsconfig.json', '{}\n');
   git(b, 'add', '-A');
 
   const fromB = siblingWork(b, CFG);
-  assert.equal(fromB.base, 'DEV-1006');
+  assert.equal(fromB.base, 'ACME-100');
   assert.equal(fromB.rows.length, 1);
-  assert.equal(fromB.rows[0].branch, 'DEV-1006-hadrons');
-  assert.deepEqual(fromB.rows[0].files.sort(), ['libs/hadrons/project.json', 'nx.json']);
+  assert.equal(fromB.rows[0].branch, 'ACME-100-lattice');
+  assert.deepEqual(fromB.rows[0].files.sort(), ['libs/lattice/project.json', 'nx.json']);
   assert.deepEqual(fromB.rows[0].shared, ['nx.json']);
   assert.ok(!fromB.rows[0].files.includes('libs/chat/index.ts'), 'the base branch\'s own commit is not the sibling\'s work');
-  assert.match(describeSiblings(fromB)[0], /DEV-1006-hadrons .*also changed here: nx\.json/);
+  assert.match(describeSiblings(fromB)[0], /ACME-100-lattice .*also changed here: nx\.json/);
 
   const out = run('delivery/status.mjs', { cwd: b }).stdout;
-  assert.match(out, /Other work on DEV-1006/);
-  assert.match(out, /DEV-1006-hadrons[^\n]*also changed here: nx\.json/);
+  assert.match(out, /Other work on ACME-100/);
+  assert.match(out, /ACME-100-lattice[^\n]*also changed here: nx\.json/);
   const json = JSON.parse(run('delivery/status.mjs', { cwd: b, args: ['--siblings', '--json'] }).stdout);
-  assert.equal(json.rows[0].branch, 'DEV-1006-hadrons');
+  assert.equal(json.rows[0].branch, 'ACME-100-lattice');
 });
 
 test('siblings: a worktree on another base, or one with no changes, is not listed', () => {
@@ -60,26 +60,26 @@ test('siblings: a worktree on another base, or one with no changes, is not liste
   git(root, 'worktree', 'add', '-q', '-b', 'feat-x', other, 'main');
   recordStart(root, 'feat-x', 'main');
   write(other, 'nx.json', '{ "x": 1 }\n');
-  assert.deepEqual(siblingWork(b, CFG).rows, [], 'hadrons has no changes and feat-x starts from main');
-  write(a, 'libs/hadrons/a.ts', 'x\n');
-  assert.deepEqual(siblingWork(b, CFG).rows.map((r) => r.branch), ['DEV-1006-hadrons']);
+  assert.deepEqual(siblingWork(b, CFG).rows, [], 'lattice has no changes and feat-x starts from main');
+  write(a, 'libs/lattice/a.ts', 'x\n');
+  assert.deepEqual(siblingWork(b, CFG).rows.map((r) => r.branch), ['ACME-100-lattice']);
 });
 
 test('siblings: the base branch\'s own checkout counts only what changed after this checkout started from it', () => {
   const { root, b } = issueRepo();
-  const base = path.join(tmp('zf-wts-'), 'DEV-1006');
-  git(root, 'worktree', 'add', '-q', base, 'DEV-1006');
+  const base = path.join(tmp('zf-wts-'), 'ACME-100');
+  git(root, 'worktree', 'add', '-q', base, 'ACME-100');
   assert.deepEqual(siblingWork(b, CFG).rows, [], 'its own commit on top of main is the base, not sibling work');
   write(base, 'apps/playground-e2e/form-chat.spec.ts', 'x\n');
   git(base, 'add', '-A');
-  assert.deepEqual(siblingWork(b, CFG).rows.map((r) => [r.branch, r.files]), [['DEV-1006', ['apps/playground-e2e/form-chat.spec.ts']]]);
+  assert.deepEqual(siblingWork(b, CFG).rows.map((r) => [r.branch, r.files]), [['ACME-100', ['apps/playground-e2e/form-chat.spec.ts']]]);
 });
 
 test('session start names the sibling work and its files', () => {
   const { a, b } = issueRepo();
   write(a, 'nx.json', '{ "a": 1 }\n');
   const ctx = run('hooks/session-start.mjs', { input: { cwd: b, hook_event_name: 'SessionStart' } }).json.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /Other work on DEV-1006[\s\S]*DEV-1006-hadrons[^\n]*nx\.json/);
+  assert.match(ctx, /Other work on ACME-100[\s\S]*ACME-100-lattice[^\n]*nx\.json/);
   assert.match(ctx, /one owner/);
 });
 

@@ -36,7 +36,7 @@ export function readBase(root, now = Date.now()) {
 }
 
 // Why a base that was set is not used any more, or null: expired, or its branch is gone. New worktrees say it, so a
-// base that vanished (the first DEV-1006 worktree started from the remote) is never silent.
+// base that vanished (the first ACME-100 worktree started from the remote) is never silent.
 export function staleBase(root, now = Date.now()) {
   const f = file(root);
   if (!f || !fs.existsSync(f) || readBase(root, now)) return null;

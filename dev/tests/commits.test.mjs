@@ -114,34 +114,34 @@ test('CLI: detect, check exit codes, message, schema', () => {
   assert.notEqual(run('config/config.mjs', { args: ['validate'], cwd: wrong }).code, 0);
 });
 
-test('a project like particles: fixed scope, change lines, breaking as a type, custom Nx types, no co-author footer', () => {
-  const root = repo({ commits: { convention: 'conventional', scopes: 'list', scopeList: ['particles'], requireScope: true, changeLines: '- [{type}] {text}', breaking: 'type', forbidFooters: ['Co-Authored-By'], landing: 'single' } });
+test('a project like acme-design: fixed scope, change lines, breaking as a type, custom Nx types, no co-author footer', () => {
+  const root = repo({ commits: { convention: 'conventional', scopes: 'list', scopeList: ['acme-design'], requireScope: true, changeLines: '- [{type}] {text}', breaking: 'type', forbidFooters: ['Co-Authored-By'], landing: 'single' } });
   write(root, 'nx.json', JSON.stringify({ release: { conventionalCommits: { types: { improve: { semverBump: 'patch' }, breaking: { semverBump: 'major' } } } } }));
   const { config } = loadConfig(root);
   const r = resolve(root, config);
   assert.ok(r.settings.types.includes('improve') && r.settings.types.includes('breaking'), 'types from nx.json join the preset');
-  const msg = buildMessage({ type: 'feat', scope: 'particles', subject: 'outline border on form fields', changes: [{ type: 'improve', text: 'select uses the shared border' }, { type: 'fix', text: 'text field keeps focus ring' }] }, { settings: r.settings });
-  assert.equal(msg, 'feat(particles): outline border on form fields\n\n- [improve] select uses the shared border\n- [fix] text field keeps focus ring\n');
+  const msg = buildMessage({ type: 'feat', scope: 'acme-design', subject: 'outline border on form fields', changes: [{ type: 'improve', text: 'select uses the shared border' }, { type: 'fix', text: 'text field keeps focus ring' }] }, { settings: r.settings });
+  assert.equal(msg, 'feat(acme-design): outline border on form fields\n\n- [improve] select uses the shared border\n- [fix] text field keeps focus ring\n');
   assert.deepEqual(checkMessage(msg, { settings: r.settings, scopes: scopesFor(config, r) }), []);
-  const br = buildMessage({ type: 'feat', scope: 'particles', subject: 'rename kind', changes: [{ type: 'breaking', text: 'kind is now variant' }], breaking: 'replace kind= with variant=' }, { settings: r.settings });
-  assert.match(br, /^breaking\(particles\): rename kind\n/);
+  const br = buildMessage({ type: 'feat', scope: 'acme-design', subject: 'rename kind', changes: [{ type: 'breaking', text: 'kind is now variant' }], breaking: 'replace kind= with variant=' }, { settings: r.settings });
+  assert.match(br, /^breaking\(acme-design\): rename kind\n/);
   assert.doesNotMatch(br, /BREAKING CHANGE|!/);
-  const bad = checkMessage('feat(particles)!: x\n\nno list here\n\nCo-Authored-By: someone', { settings: r.settings, scopes: ['particles'] }).join(' | ');
+  const bad = checkMessage('feat(acme-design)!: x\n\nno list here\n\nCo-Authored-By: someone', { settings: r.settings, scopes: ['acme-design'] }).join(' | ');
   assert.match(bad, /type "breaking", not "!"/);
   assert.match(bad, /Co-Authored-By/);
   assert.match(bad, /list each change/);
-  assert.match(checkMessage('feat(particles): x\n\n- [wat] y', { settings: r.settings, scopes: ['particles'] }).join(), /"wat"/);
-  const m = run('commits/commit-convention.mjs', { args: ['message', '--type', 'fix', '--scope', 'particles', '--subject', 'keep value', '--changes', 'fix:select keeps value;improve:faster list'], cwd: root });
+  assert.match(checkMessage('feat(acme-design): x\n\n- [wat] y', { settings: r.settings, scopes: ['acme-design'] }).join(), /"wat"/);
+  const m = run('commits/commit-convention.mjs', { args: ['message', '--type', 'fix', '--scope', 'acme-design', '--subject', 'keep value', '--changes', 'fix:select keeps value;improve:faster list'], cwd: root });
   assert.equal(m.code, 0, m.stderr);
   assert.match(m.stdout, /- \[fix\] select keeps value\n- \[improve\] faster list/);
   assert.equal(run('config/config.mjs', { args: ['validate'], cwd: root }).code, 0);
 });
 
 test('scopes: a fixed scope plus library names for changes specific to one library', () => {
-  const config = { projects: [{ name: 'acme-ui', type: 'library' }, { name: 'acme-icons', type: 'library' }, { name: 'shell', type: 'app' }], commits: { scopes: 'list', scopeList: ['particles'], projectScopes: 'libraries' } };
-  assert.deepEqual(scopesFor(config, { tools: [] }), ['particles', 'acme-ui', 'acme-icons']);
-  assert.deepEqual(scopesFor({ ...config, commits: { ...config.commits, projectScopes: 'all' } }, { tools: [] }), ['particles', 'acme-ui', 'acme-icons', 'shell']);
-  assert.deepEqual(scopesFor({ ...config, commits: { scopes: 'list', scopeList: ['particles'] } }, { tools: [] }), ['particles']);
+  const config = { projects: [{ name: 'acme-ui', type: 'library' }, { name: 'acme-icons', type: 'library' }, { name: 'shell', type: 'app' }], commits: { scopes: 'list', scopeList: ['acme-design'], projectScopes: 'libraries' } };
+  assert.deepEqual(scopesFor(config, { tools: [] }), ['acme-design', 'acme-ui', 'acme-icons']);
+  assert.deepEqual(scopesFor({ ...config, commits: { ...config.commits, projectScopes: 'all' } }, { tools: [] }), ['acme-design', 'acme-ui', 'acme-icons', 'shell']);
+  assert.deepEqual(scopesFor({ ...config, commits: { scopes: 'list', scopeList: ['acme-design'] } }, { tools: [] }), ['acme-design']);
   const s = settingsOf(config);
   assert.deepEqual(checkMessage('fix(acme-icons): arrow points the right way', { settings: s, scopes: scopesFor(config, { tools: [] }) }), []);
   assert.match(checkMessage('fix(shell): x', { settings: s, scopes: scopesFor(config, { tools: [] }) }).join(), /not a known scope/);

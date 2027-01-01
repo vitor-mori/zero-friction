@@ -31,7 +31,7 @@ export function trackedDeliveryFiles(root, config) {
 }
 
 // The Issue column: the delivery id when it is an issue key, else the plan's "Issue:" line, else the key in the
-// branch or the branch it started from (a worktree made from DEV-1006 works for DEV-1006), else the delivery id, so
+// branch or the branch it started from (a worktree made from ACME-100 works for ACME-100), else the delivery id, so
 // a row always says which work wrote it.
 export function historyRows(d, date, config, { issueKey = '' } = {}) {
   let pattern = /^[A-Z][A-Z0-9]+-\d+$/;

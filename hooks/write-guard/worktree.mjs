@@ -1,7 +1,7 @@
 // A session isolated in a worktree writes only inside it, except in the delivery folders of the repository's
 // checkouts and, for the run-delivery fix round, in the delivery's own worktree. A path in no git checkout at all
 // (the session's scratchpad in the system's temporary folder, a draft of a commit message) changes no checkout and
-// goes through: two sessions on particles were stopped writing a recorder script and a message draft there.
+// goes through: two sessions on a design-system monorepo were stopped writing a recorder script and a message draft there.
 import fs from 'node:fs';
 import path from 'node:path';
 import { deny, pathKey } from '../../scripts/lib/hookio.mjs';

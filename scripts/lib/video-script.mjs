@@ -50,7 +50,7 @@ export function validateSteps(steps, where = '') {
 // A scene's answers for the requests its page makes, so a flow that talks to a server (a model's streamed reply, an
 // API that needs a key) records without one: [{ url, method?, status?, contentType?, headers?, body? | files? }].
 // url is a Playwright glob (**/models/**); files are read from the script's folder and served one per request in
-// order, the last one again after that. Two sessions on particles wrote a recorder of their own for this, since the
+// order, the last one again after that. Two sessions on one project wrote a recorder of their own for this, since the
 // e2e suite simulated the model with page.route and record.mjs could not.
 export function validateMocks(mocks, where = '') {
   if (mocks === undefined) return null;

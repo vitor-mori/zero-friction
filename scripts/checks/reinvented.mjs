@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Hand-made copies of the project's own components in what a change adds: a class named like a library component
 // (`chip`, `model-chip`, `chips`) in a file that never uses that component's tag. A delivery once drew the chips of a
-// chat's model and tool pickers by hand next to the library's `mk-chip`, and built a model menu from nothing next to
+// chat's model and tool pickers by hand next to the library's `ui-chip`, and built a model menu from nothing next to
 // its options list.
 //
 // The components are read from the repository itself: Angular `selector: 'x-y'`, `customElements.define('x-y')` and
-// Lit's `@customElement('x-y')`, kept when their prefix (`mk` in `mk-chip`) is listed in designSystem.componentPrefixes,
+// Lit's `@customElement('x-y')`, kept when their prefix (`ui` in `ui-chip`) is listed in designSystem.componentPrefixes,
 // or, with no list, is shared by at least five components and is not an app's default (`app`). Words that name a
 // layout role more than a component (icon, text, item, header...) are left out, and so is a class that names a longer
-// component (`chip-list` is <mk-chip-list>, not <mk-chip>). Only markup and style files are read, not scripts, where
+// component (`chip-list` is <ui-chip-list>, not <ui-chip>). Only markup and style files are read, not scripts, where
 // `.select(` and `.options` are code. Each finding is a `check`: use the component, or say in the report why it does
 // not fit (then the person decides whether the component grows: see composing-screens, "Compose from what exists").
 // The component's own folder is left out.

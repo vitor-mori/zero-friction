@@ -250,7 +250,7 @@ test('session start sweeps hook records older than 14 days, and only those', asy
     assert.ok(fs.existsSync(stateFile('gate', 'new-session')));
     assert.ok(fs.existsSync(path.join(dir, 'someone-elses.json')), 'a file the hooks did not write stays');
     // Keys with long Windows paths give short file names.
-    const long = stateFile('reinvented-shown', `${'s'.repeat(40)}-${'a'.repeat(40)}-C:\\Dev\\worktrees\\mk-particles-lib\\DEV-1006\\${'libs\\x\\'.repeat(30)}file.ts`);
+    const long = stateFile('reinvented-shown', `${'s'.repeat(40)}-${'a'.repeat(40)}-C:\\Dev\\worktrees\\acme-design\\ACME-100\\${'libs\\x\\'.repeat(30)}file.ts`);
     assert.ok(path.basename(long).length < 60, path.basename(long));
   } finally { if (prev === undefined) delete process.env.CLAUDE_PLUGIN_DATA; else process.env.CLAUDE_PLUGIN_DATA = prev; }
 });
