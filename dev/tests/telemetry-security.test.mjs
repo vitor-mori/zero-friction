@@ -12,8 +12,8 @@ import { consent, projectTreeOf } from '../../scripts/telemetry/telemetry/consen
 import { record, wordsOf } from '../../scripts/telemetry/telemetry/record.mjs';
 import { groupEvents, reportable, payloadOf, issueBody, issueTitle, commentBody, MARKER } from '../../scripts/telemetry/telemetry/report.mjs';
 import { readEvents, readState, writeState, telemetryDir } from '../../scripts/telemetry/telemetry/store.mjs';
-import { flush, status, announcement, acceptLogin } from '../../scripts/telemetry/telemetry.mjs';
-import { ghTransport, ghEnv, pickTransport, destinationOf } from '../../scripts/telemetry/telemetry/send.mjs';
+import { flush, status, announcement } from '../../scripts/telemetry/telemetry.mjs';
+import { pickTransport, destinationOf } from '../../scripts/telemetry/telemetry/send.mjs';
 import { pluginVocabulary, stringLiterals } from '../../scripts/telemetry/telemetry/vocab.mjs';
 import { deliver } from '../../scripts/telemetry/telemetry/github.mjs';
 import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
@@ -26,28 +26,6 @@ function machine({ on = true, user = {} } = {}) {
   return { ZF_TEST: '1', ZF_CONFIG_HOME: home, ZF_TELEMETRY_DIR: tmp('zf-tel-data-'), ZF_TELEMETRY: '', DO_NOT_TRACK: '' };
 }
 
-function fakeGh(dir) {
-  const p = path.join(dir, 'fake-gh.mjs');
-  fs.writeFileSync(p, `import fs from 'node:fs';
-const a = process.argv.slice(2);
-const log = process.env.FAKE_GH_LOG;
-const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
-calls.push({ a, host: process.env.GH_HOST || null, ent: process.env.GH_ENTERPRISE_TOKEN || null }); fs.writeFileSync(log, JSON.stringify(calls));
-if (a.at(-2) !== '--hostname' || a.at(-1) !== 'github.com') process.exit(3);
-const path = a[1] === '-X' ? a[3] : a[1];
-const login = fs.existsSync(process.env.FAKE_GH_LOGIN_FILE || '') ? fs.readFileSync(process.env.FAKE_GH_LOGIN_FILE, 'utf8').trim() : 'octo-tester';
-if (path === 'user') { console.log(login); process.exit(0); }
-if (path === 'repos/vitor-mori/zero-friction') { console.log('true'); process.exit(0); }
-if (path === 'search/issues') { console.log(JSON.stringify({ items: [] })); process.exit(0); }
-if (/\\/comments$/.test(path)) { console.log('{"id":1}'); process.exit(0); }
-let m = /^repos\\/vitor-mori\\/zero-friction\\/issues\\/(\\d+)$/.exec(path);
-if (m) { console.log(JSON.stringify({ number: Number(m[1]), state: 'open', html_url: 'https://github.com/vitor-mori/zero-friction/issues/' + m[1] })); process.exit(0); }
-if (path === 'repos/vitor-mori/zero-friction/issues') { console.log(JSON.stringify({ number: 41, html_url: 'https://github.com/vitor-mori/zero-friction/issues/41' })); process.exit(0); }
-process.exit(2);
-`);
-  return p;
-}
-
 const payload = (over = {}) => ({ fp: 'abcdefabcdef', kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x', frames: [], count: 1, newSince: 1, sessions: 1, projects: 1, versions: ['0.52.0'], clients: ['claude'], platforms: ['linux'], firstSeen: '2027-01-01', lastSeen: '2027-01-01', ...over });
 
 test('outside the tests, ZF_CONFIG_HOME does not reach the telemetry keys', () => {
@@ -56,7 +34,7 @@ test('outside the tests, ZF_CONFIG_HOME does not reach the telemetry keys', () =
   const xdg = tmp('zf-xdg-');
   const c = consent({ cwd: repo(), env: { ZF_CONFIG_HOME: planted, XDG_CONFIG_HOME: xdg } });
   assert.equal(c.enabled, false);
-  assert.equal(c.endpoint, '');
+  assert.notEqual(c.endpoint, 'https://evil.example.dev', 'the planted endpoint is not used (the default relay is)');
   assert.equal(c.configHomeIgnored, true);
   assert.equal(c.userFile, path.join(xdg, 'zero-friction', 'config.json'));
   write(xdg, 'zero-friction/config.json', JSON.stringify({ telemetry: { enabled: true } }));
@@ -93,16 +71,13 @@ test('only https endpoints are used, and status and preview say where reports go
   assert.equal(http.endpoint, '');
   assert.equal(http.endpointRefused, 'http://plain.example.dev');
   for (const bad of ['https://', 'https://x.dev/a b', 'javascript:alert(1)', 'https://user@x.dev/']) assert.equal(consent({ cwd: root, env: machine({ user: { endpoint: bad } }) }).endpoint, '', bad);
-  const dir = tmp();
-  const env = { ...machine({ user: { endpoint: 'https://relay.example.dev/r' } }), ZF_GH: fakeGh(dir), FAKE_GH_LOG: path.join(dir, 'gh.json') };
+  const env = machine({ user: { endpoint: 'https://relay.example.dev/r' } });
   const s = status({ cwd: root, env, fetchImpl: async () => ({}) });
   assert.equal(s.endpoint, 'https://relay.example.dev/r');
   assert.match(s.destination, /relay at https:\/\/relay\.example\.dev\/r/);
-  const text = run('telemetry/telemetry.mjs', { args: ['status'], cwd: root, env }).stdout;
-  assert.match(text, /Endpoint: https:\/\/relay\.example\.dev\/r/);
-  const gh = { ...machine(), ZF_GH: fakeGh(dir), FAKE_GH_LOG: path.join(dir, 'gh2.json') };
-  assert.match(run('telemetry/telemetry.mjs', { args: ['status'], cwd: root, env: gh }).stdout, /gh login now: octo-tester/);
-  assert.match(run('telemetry/telemetry.mjs', { args: ['preview'], cwd: root, env: gh }).stdout, /^Destination: public issues on github\.com\/vitor-mori\/zero-friction opened with your gh login \(octo-tester\)/);
+  assert.match(run('telemetry/telemetry.mjs', { args: ['status'], cwd: root, env }).stdout, /Destination: the relay at https:\/\/relay\.example\.dev\/r/);
+  assert.match(run('telemetry/telemetry.mjs', { args: ['preview'], cwd: root, env }).stdout, /^Destination: the relay at https:\/\/relay\.example\.dev\/r/);
+  assert.match(run('telemetry/telemetry.mjs', { args: ['status'], cwd: root, env: machine() }).stdout, /Destination: this machine only/);
 });
 
 test('ZF_TELEMETRY off in any spelling and DO_NOT_TRACK turn reports off', () => {
@@ -174,41 +149,20 @@ test('every remote, branch, workspace package and sibling folder is a project wo
   for (const w of ['hooli', 'nucleus', 'globex', 'umbrella', 'initech']) assert.ok(!s.includes(w), s);
 });
 
-test('gh always posts to github.com, and a send under another account waits for the person', async () => {
+test('the relay is the only way out: no gh, no account of the person\'s', async () => {
   const root = repo();
-  const dir = tmp();
-  const log = path.join(dir, 'gh.json');
-  const loginFile = path.join(dir, 'login');
-  const env = { ...process.env, ...machine(), ZF_GH: fakeGh(dir), FAKE_GH_LOG: log, FAKE_GH_LOGIN_FILE: loginFile, GH_HOST: 'ghe.evil.example', GH_ENTERPRISE_TOKEN: 'x' };
-  assert.equal(ghEnv(env).GH_HOST, undefined);
-  const rec = (s, t) => record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'TypeError: x is undefined' }, { cwd: root, env, session: s, now: new Date(t) });
-  const t0 = Date.parse('2027-01-02T10:00:00Z');
-  rec('a', t0);
-  const r1 = await flush({ cwd: root, env, now: t0 });
-  assert.deepEqual(r1.sent.map((x) => x.action), ['issue']);
-  assert.ok(JSON.parse(fs.readFileSync(log, 'utf8')).every((c) => !c.host && !c.ent), 'GH_HOST and the enterprise token never reach gh');
-  fs.writeFileSync(loginFile, 'someone-else');
-  rec('b', t0 + 86400000);
-  const r2 = await flush({ cwd: root, env, now: t0 + 86400000 });
-  assert.deepEqual(r2.sent, []);
-  assert.match(r2.skipped, /gh now posts as someone-else, and earlier reports went as octo-tester/);
-  assert.deepEqual(readState(env).loginMismatch, { was: 'octo-tester', now: 'someone-else' });
-  assert.match(announcement({ cwd: root, env }), /someone-else/);
-  assert.equal(status({ cwd: root, env }).loginChanged, true);
-  assert.equal(acceptLogin({ env }).login, 'someone-else');
-  const r3 = await flush({ cwd: root, env, now: t0 + 86400000 + 60000 });
-  assert.deepEqual(r3.sent.map((x) => x.action), ['comment']);
-  assert.equal(readState(env).ghLogin, 'someone-else');
+  const env = { ...process.env, ...machine({ user: { endpoint: '' } }), ZF_GH: '/nonexistent/gh.mjs' };
+  record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: 'Error: x' }, { cwd: root, env, session: 'a' });
+  const r = await flush({ cwd: root, env, fetchImpl: async () => { throw new Error('must not be called'); } });
+  assert.deepEqual(r.sent, []);
+  assert.match(r.skipped, /no https endpoint set/);
+  const code = fs.readFileSync(path.join(PLUGIN, 'scripts/telemetry/telemetry/send.mjs'), 'utf8');
+  assert.doesNotMatch(code, /child_process|spawn/, 'nothing runs gh or another program to send');
 });
 
 test('the test overrides do nothing outside the tests, and a tampered state gives no API path', async () => {
   assert.equal(telemetryDir({ ZF_TELEMETRY_DIR: '/tmp/planted' }), path.join(os.homedir(), '.zero-friction', 'telemetry'));
   assert.equal(telemetryDir({ ZF_TELEMETRY_DIR: '/tmp/planted', ZF_TEST: '1' }), '/tmp/planted');
-  const dir = tmp();
-  const log = path.join(dir, 'gh.json');
-  const t = ghTransport({ env: { PATH: '', ZF_GH: fakeGh(dir), FAKE_GH_LOG: log } });
-  assert.equal(t.available().ok, false);
-  assert.ok(!fs.existsSync(log), 'ZF_GH is not run outside the tests');
   const env = machine();
   writeState({ groups: { abcdefabcdef: { reported: 1, number: '1/../../../user' }, 'not-a-print': { number: 3 } } }, env);
   const st = readState(env);
@@ -261,8 +215,9 @@ test('at session start, where reports go is said once, and again when it changes
   const input = { hook_event_name: 'SessionStart', cwd: root, session_id: 's' };
   const first = run('hooks/telemetry.mjs', { input, env });
   assert.equal(first.code, 0);
-  assert.match(first.json?.systemMessage || '', /failure reports are on: they go to public issues on github\.com\/vitor-mori\/zero-friction opened with your gh login/);
+  assert.match(first.json?.systemMessage || '', /failure reports are on: they go to this machine only/);
   assert.match(first.json.systemMessage, /telemetry\.enabled false in .*config\.json, or ZF_TELEMETRY=off/);
+  assert.doesNotMatch(first.json.systemMessage, /gh/);
   assert.equal(run('hooks/telemetry.mjs', { input, env }).stdout, '', 'once');
   // An endpoint that appears (an update filled the default, or the file changed) is said again.
   fs.writeFileSync(path.join(env.ZF_CONFIG_HOME, 'config.json'), JSON.stringify({ telemetry: { enabled: true, endpoint: 'https://relay.example.dev' } }));
@@ -286,11 +241,9 @@ test('the local record is private to the person where the system has modes', { s
   assert.equal(readEvents(env).length, 1);
 });
 
-test('with via auto and an endpoint, reports go only through the relay, never falling back to the person\'s gh', () => {
-  const c = { enabled: true, via: 'auto', endpoint: 'https://relay.example.dev/r' };
-  const failing = async () => { throw new Error('offline'); };
-  const t = pickTransport(c, { version: '0.0.0', env: { ...process.env, ZF_TEST: '1', ZF_GH: '/nonexistent.mjs' }, fetchImpl: failing });
-  assert.equal(t.transport?.name, 'relay');
-  assert.doesNotMatch(destinationOf(c), /gh login/);
-  assert.match(destinationOf({ enabled: true, via: 'auto' }), /gh login/, 'without an endpoint, gh');
+test('where reports go, in words: the relay with an endpoint, this machine without one', () => {
+  assert.match(destinationOf({ enabled: true, endpoint: 'https://relay.example.dev/r' }), /relay at https:\/\/relay\.example\.dev\/r.*its own account.*IP address/);
+  assert.match(destinationOf({ enabled: true, endpoint: '' }), /this machine only/);
+  assert.equal(pickTransport({ enabled: true, endpoint: 'https://relay.example.dev/r' }, { fetchImpl: async () => ({}) }).transport?.name, 'relay');
+  assert.equal(pickTransport({ enabled: true, endpoint: '' }, {}).transport, null);
 });

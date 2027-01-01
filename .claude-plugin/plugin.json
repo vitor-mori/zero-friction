@@ -1,7 +1,8 @@
 {
   "name": "zero-friction",
   "displayName": "Zero Friction",
-  "version": "0.54.0",
+  "icon": "./.claude-plugin/icon.png",
+  "version": "0.55.0",
   "engines": {
     "claude-code": ">=2.1.295"
   },
@@ -57,7 +58,8 @@
       "registry.npmjs.org",
       "api.anthropic.com",
       "api.openai.com",
-      "generativelanguage.googleapis.com"
+      "generativelanguage.googleapis.com",
+      "zero-friction-telemetry.vitor-mori.workers.dev"
     ]
   }
 }

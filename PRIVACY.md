@@ -23,16 +23,13 @@ zero-friction collects nothing unless you turn on its failure reports. This page
 
 There are no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. No session id, project path or finer time leaves the machine: sessions and projects are counted from short hashes kept only locally.
 
-**Where it goes.** Reports become **public, permanent GitHub issues** (or comments on them) in [vitor-mori/zero-friction](https://github.com/vitor-mori/zero-friction/issues), labelled `telemetry`:
+**Where it goes.** To the maintainer's relay at `https://zero-friction-telemetry.vitor-mori.workers.dev` (a Cloudflare Worker, source in [dev/telemetry-relay/](dev/telemetry-relay/)), which turns each report into a **public, permanent GitHub issue** (or a comment on one) in [vitor-mori/zero-friction](https://github.com/vitor-mori/zero-friction/issues), labelled `telemetry`, with the relay's own GitHub account. No account of yours is used, and the plugin runs no `gh` or other program to send. Your IP address reaches Cloudflare, which runs the relay, and the maintainer can see it in the relay's logs when those are on; the relay keeps only a hash of it, for two days, to limit posts per address. `telemetry.endpoint` in your user file points to another `https://` relay, or, set to `""`, keeps every report on your machine.
 
-- through your signed-in `gh`, always on github.com, **under your GitHub account**. The first send records which account that was; if `gh` later posts as another one, nothing is sent until you run `telemetry.mjs accept-login`;
-- or, when an `https://` relay endpoint is set (`telemetry.endpoint`; none is deployed yet), through that relay (with the default `via: auto`, an endpoint means the relay only: `gh` is used only when no endpoint is set or `via` is `gh`), which opens the issue with its own account. Your IP address then reaches Cloudflare, which runs the relay, and the maintainer can see it in the relay's logs when those are on. The relay keeps only a hash of it, for two days, to limit posts per address.
+When reports are on and where they go changes (the first time, or another endpoint), the next session shows one message saying so. The maintainer deletes an issue on request.
 
-When reports are on and where they go changes (the first time, another endpoint, another `gh` account), the next session shows one message saying so. You can delete your own comments on those issues; the maintainer deletes an issue on request.
+**What stays on your machine.** `~/.zero-friction/telemetry/` (folder 0700, files 0600 where the system has modes): `events.jsonl` (the cleaned events, kept 90 days and at most 1 MB) and `state.json` (what was reported where). `node <plugin>/scripts/telemetry/telemetry.mjs status` says whether reports are on and where they go; `preview` shows the exact text of the next send; `list` shows everything recorded; `purge` deletes it all.
 
-**What stays on your machine.** `~/.zero-friction/telemetry/` (folder 0700, files 0600 where the system has modes): `events.jsonl` (the cleaned events, kept 90 days and at most 1 MB) and `state.json` (what was reported where, the account of the first send). `node <plugin>/scripts/telemetry/telemetry.mjs status` says whether reports are on, where they go and as whom; `preview` shows the exact text of the next send; `list` shows everything recorded; `purge` deletes it all.
-
-**Turning off.** Any one of these: `telemetry.enabled: false` in your user file; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) or `DO_NOT_TRACK=1` in the environment; `telemetry.enabled: false` in a project's config for that project.
+**Turning off.** Any one of these, or `telemetry.endpoint: ""` to record without sending: `telemetry.enabled: false` in your user file; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) or `DO_NOT_TRACK=1` in the environment; `telemetry.enabled: false` in a project's config for that project.
 
 ## Other network use
 

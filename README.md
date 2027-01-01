@@ -1,3 +1,5 @@
+<img src=".claude-plugin/icon.png" width="96" alt="zero-friction icon: a green Z with speed lines">
+
 # zero-friction
 
 A plugin for Claude Code, also installable in Codex and Gemini CLI, that picks the steps of a delivery by the size of the request. A small change goes straight from the request to a pull request (PR); only a large one gets questions, a plan, worktrees and a full review.
@@ -69,14 +71,14 @@ Where things end up:
 
 ## Failure reports (opt-in)
 
-Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. The `telemetry` keys are read only from your user file in its default place (not from a folder a project's settings point to), and a project's committed config can only turn them off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) with paths, names, links, quoted values, keys, numbers, mentions and every word that is not in the plugin's own message strings removed as they are recorded, and at most once a day sends a summary per failure as a public issue to this repository: through your signed-in `gh` on github.com (the issue is under your GitHub account; a send under another account than the first one waits for `telemetry.mjs accept-login`), or through a relay once one is set (`telemetry.endpoint`, https only). It sends no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. The first session after reports turn on, or after where they go changes, shows one message saying where they go and how to turn them off. `scripts/telemetry/telemetry.mjs status` says whether it is on, where it would send and as whom, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) and `DO_NOT_TRACK=1` turn it off. What is sent, where and how to have it removed: [PRIVACY.md](PRIVACY.md). The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
+Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. The `telemetry` keys are read only from your user file in its default place (not from a folder a project's settings point to), and a project's committed config can only turn them off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) with paths, names, links, quoted values, keys, numbers, mentions and every word that is not in the plugin's own message strings removed as they are recorded, and at most once a day sends a summary per failure to the maintainer's relay on Cloudflare, which opens a public issue on this repository with its own account: no account of yours is used, and the relay sees your IP address. `telemetry.endpoint` (https only) points to another relay, or `""` keeps the reports on your machine. It sends no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. The first session after reports turn on, or after where they go changes, shows one message saying where they go and how to turn them off. `scripts/telemetry/telemetry.mjs status` says whether it is on and where it would send, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) and `DO_NOT_TRACK=1` turn it off. What is sent, where and how to have it removed: [PRIVACY.md](PRIVACY.md). The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
 
 ## What it runs and reaches
 
 The plugin's own code is all in this repository as readable source; it downloads no code of its own to run.
 
 - **Hooks** (`hooks/hooks.json`): base rules injected at session start and into this plugin's subagents in a set-up project; a write guard (read-only reviewer and researcher, worktree boundaries, shell edits the lint would miss); per-file format and lint after an edit and the affected checks at the end of a turn, both with the commands in the project's `.zero-friction/config.json`; report format for this plugin's agents; worktree creation and removal in `worktree.dir`; the opt-in failure report above. In a set-up project with RTK turned on, single read-only commands (such as `git status` or `ls`) are rewritten to `rtk <command>` to shorten their output; commands that write are never rewritten.
-- **Network**, only when you use the feature: your git host (GitHub, GitLab, Bitbucket) and tracker (Jira, through its MCP server, a CLI or REST with the token you set in `/plugin configure`), the model APIs an eval run you start calls, and the opt-in failure report. Declared in `network.hosts` in `plugin.json`.
+- **Network**, only when you use the feature: your git host (GitHub, GitLab, Bitbucket) and tracker (Jira, through its MCP server, a CLI or REST with the token you set in `/plugin configure`), the model APIs an eval run you start calls, and the opt-in failure report (the relay at zero-friction-telemetry.vitor-mori.workers.dev). Declared in `network.hosts` in `plugin.json`.
 - **Installs**, only after the setup briefing's yes, each with its exact command shown there: companion plugins (context-mode), and the add-ons you pick (codegraph, RTK, ffmpeg, MCP servers the stack packs name). Some add-ons have only a vendor install script piped to a shell, or use winget, which accepts package agreements; the briefing says so on that line. In Claude Code on the web, add-ons install at session start only when you opt in with `ZF_CLOUD_ADDONS` in that environment or in your user file, never from a project's committed list alone.
 - **Files outside the project**: the plugin's own data folder, your user config file, and, for worktrees, Claude Code's plugin records and folder trust for a new worktree of your own branch or the base branch (never for one started from someone else's commits, which also skips `worktree.install`).
 
@@ -92,7 +94,7 @@ The plugin's own code is all in this repository as readable source; it downloads
 Grouped by context. The first five folders are where Claude Code looks for plugin parts; everything the skills run sits in `scripts/`, one folder per context with its own templates; `dev/` is only for working on the plugin. A script or hook made of several units keeps its entry file where skills, hooks.json and imports name it, and its units, one per file, in a folder of the same name beside it (`hooks/exit-gate.mjs` and `hooks/exit-gate/`).
 
 ```text
-.claude-plugin/      plugin.json and marketplace.json (Codex reads the marketplace too)
+.claude-plugin/      plugin.json, marketplace.json (Codex reads the marketplace too) and icon.png, the listing icon
 PRIVACY.md           what the opt-in failure report sends, where, and how to have it removed
 LICENSE              Apache-2.0
 CREDITS.md           ideas it builds on, and the licenses of the tools it installs or recommends
@@ -136,7 +138,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
                      gates, known-failures, new-units, on-base, reinvented, unstable; affected/ and full-check/ hold their units (the uncommitted tree, nx affected and cache summary,
                      items skipped after a failed build)
   evals/             EDD runners for a project's skills and MCP servers
-  telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge, accept-login); telemetry/ holds its units
+  telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge); telemetry/ holds its units
                      (consent, sanitize, record, classify, store, report, payload, github, send)
   lib/               shared modules (git and commands, config, paths, hook records, files.mjs for small file helpers,
                      platform.mjs for WSL, unchecked.mjs for the paths no check reads); config/ and worktrees/ hold the units of config.mjs and worktrees.mjs, diff/ the lines a diff adds
@@ -144,7 +146,7 @@ dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese
   adr/               the plugin's own decision records (frontmatter fields, 0001; failure reports, 0002), in Portuguese
-  telemetry-relay/   the Cloudflare Worker that opens failure-report issues for people without gh (not deployed)
+  telemetry-relay/   the Cloudflare Worker that turns failure reports into issues (deployed at zero-friction-telemetry.vitor-mori.workers.dev; `node build.mjs` and `wrangler deploy` after each release)
   PRINCIPLES.md      the rule every change to the plugin is held against, in Portuguese
   skill-history/     the dated history of each skill (moved out of the skills so it is not loaded with them)
   tests/             node --test suite for scripts, hooks and the workflow

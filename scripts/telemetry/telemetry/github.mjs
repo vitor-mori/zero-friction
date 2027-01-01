@@ -1,4 +1,4 @@
-// One report onto the plugin's repository through any GitHub client (the gh CLI here, fetch in the relay): a comment
+// One report onto the plugin's repository through a GitHub client (fetch in the relay, dev/telemetry-relay/): a comment
 // on the open issue of the same group, or a new issue, pointing to a closed one when the failure came back. A group
 // whose issue was closed as not planned, or labelled wontfix, is not reported again ({ action: 'stopped' }).
 // `api` is { get(path, query), post(path, body) }, each resolving to the parsed JSON or null.

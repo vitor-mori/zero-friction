@@ -48,7 +48,7 @@ export function reportable(groups, state = { groups: {} }, { limit = MAX_PER_SEN
     .slice(0, limit);
 }
 
-// The one shape that leaves the machine, for gh and for the relay alike. Counts stop at MAX_COUNT; what was reported
+// The one shape that leaves the machine, sent to the relay. Counts stop at MAX_COUNT; what was reported
 // is kept from the group's own count (flush).
 export function payloadOf(g, state = { groups: {} }) {
   const before = state.groups?.[g.fp]?.reported || 0;
