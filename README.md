@@ -15,6 +15,8 @@ A plugin for Claude Code, also installable in Codex and Gemini CLI, that picks t
 - Turns the project's own flow into config (commit convention, push checks, ports per service, frozen files, mirrored folders, what to write on the issue), in three layers: plugin defaults, the person's user file, the project's file.
 - Sets the project up once, on any stack: stack and domain packs, a researched skill with caveats and a check for each for every part no pack covers (`detect-context.mjs`), the connections it is missing (design, API contract, CI, logs, hosting), add-ons (context-mode, codegraph, RTK, ffmpeg, the packs' MCP servers, which give agents tools through the Model Context Protocol), and EDD runners (eval-driven development: measure an AI piece before and after a change) for the project's skills and MCP servers. Skills the plugin writes for a project ship with eval cases.
 
+- In Claude Code, shows plan limits, context, the open delivery and plugins that failed to load on one line outside the conversation, with a pane (`/zf`) for the details ([Mods](#mods-claude-code-only)).
+
 The full design is in [dev/SPEC.md](dev/SPEC.md) (Portuguese), and the rule every change to the plugin is held against is [dev/PRINCIPLES.md](dev/PRINCIPLES.md); every script is in [scripts/README.md](scripts/README.md).
 
 ## Install
@@ -32,7 +34,7 @@ Then ask Claude to set the project up (the `setting-up-projects` skill); it also
 
 In Claude Code on the web (Anthropic-hosted cloud sessions), the marketplaces a repository declares are not added: add this marketplace at claude.ai/customize/plugins, or no hook of the plugin runs there.
 
-`/plugin configure zero-friction@<marketplace>` holds three optional values: a git host token, a tracker token and the Atlassian account email. Only a connection through the REST API needs them; a logged-in CLI (`gh`, `glab`) or an MCP server leaves them empty. Ask Claude "which token do I need?" and it says whether one is needed, which, where to create it and with which permissions (`scripts/setup/token-guide.mjs`). Paste the value only in that dialog, never in the chat.
+`/plugin configure zero-friction@<marketplace>` holds three optional connection values (a git host token, a tracker token and the Atlassian account email) and a switch for each [mod](#mods-claude-code-only). Only a connection through the REST API needs the first three; a logged-in CLI (`gh`, `glab`) or an MCP server leaves them empty. Ask Claude "which token do I need?" and it says whether one is needed, which, where to create it and with which permissions (`scripts/setup/token-guide.mjs`). Paste the value only in that dialog, never in the chat.
 
 The plugin declares no plugin dependencies on purpose: Claude Code refuses a plugin whose dependency is missing or turned off, and every hook and skill would be lost. Setup installs the companions instead.
 
@@ -69,6 +71,33 @@ Where things end up:
 - The code lands as one PR per delivery on the git host, opened after the checks, `records.mjs` and `ready.mjs` pass; the merge waits for your OK. Without a connected git host, the work waits on branch `delivery/<id>` and `integrate.mjs` takes it onto the base after your OK. Ask for it "staged on this branch" and it lands as staged changes, with no commit.
 - Screenshots and videos go to the delivery's `evidence/` folder and are attached to the issue or the PR at the end.
 
+## Mods (Claude Code only)
+
+One line, under the prompt in the terminal and above it in the desktop app, VS Code and mobile, outside the conversation:
+
+```text
+failed: some-plugin · 5h 42% · 7d 91% (1d 1h) · ctx 63% · DEV-9 1/3, 1 to decide · DEV-9 (worktree)
+```
+
+`/zf` opens a pane with the details: each limit with its reset, the context by category as `/context` breaks it down (an estimate made on your machine), the delivery's next step, model and cost, your most used commands as buttons that write them in the prompt box, and a switch for each item. It adds nothing to the chat; where no pane can open (`claude -p`) it answers in text.
+
+| Item (`userConfig` field) | Default | Shows |
+|---|---|---|
+| `mods_failed_plugins` | on | Plugins, and the MCP servers they bring, that failed to load (needs Claude Code 2.1.333) |
+| `mods_usage` | on | Share used of the 5-hour and 7-day limits; a model's own weekly limit is only in `/usage`. Yellow from 75% with the time to the reset, red from 90% |
+| `mods_context` | on | Share of the context in use, measured as `/context` does |
+| `mods_flow` | on | The delivery open in this checkout: items done, decisions waiting for you |
+| `mods_branch` | on | Branch and worktree |
+| `mods_model` | off | The model; always in the pane |
+| `mods_cost` | off | The session's cost, an estimate at API prices and not a charge on a subscription; always in the pane |
+| `mods_suggestions` | on | At most one notice a week, never twice for the same command: a command you run often is already on the line, or could be a mod (needs 2.1.333). Off, the prompt history is not read and `/zf` has no list of commands |
+
+Turn each on or off in the `/zf` pane or in `/config`; the change holds at once and for every session. A status line of your own stays as it is, drawn first, and the line goes under it. With every item off, only the `/zf` command is left. An item with nothing to say takes no room, and the last ones leave first when the window is narrow.
+
+Ask Claude "make a mod for /x" for one of your own (`making-mods`): it starts from the commands you type most, checks that nothing already does it, and keeps the mod in `~/.claude/skills/`, where every session loads it.
+
+Codex and Gemini CLI have no mods and never load these; the `making-mods` skill says so there.
+
 ## Failure reports (opt-in)
 
 Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. The `telemetry` keys are read only from your user file in its default place (not from a folder a project's settings point to), and a project's committed config can only turn them off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) and the friction in its flow (the same plugin call with the same result 3 times in a row, a guard or gate stopping the same thing again and again, a step the plugin scripts typed by hand, the exit gate cut off before it finished) with paths, names, links, quoted values, keys, numbers, mentions and every word that is not in the plugin's own message strings removed as they are recorded, and at most once a day sends a summary per failure to the maintainer's relay on Cloudflare, which opens a public issue on this repository with its own account: no account of yours is used, and the relay sees your IP address. `telemetry.endpoint` (https only) points to another relay, or `""` keeps the reports on your machine. It sends no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. The first session after reports turn on, or after where they go changes, shows one message saying where they go and how to turn them off. `scripts/telemetry/telemetry.mjs status` says whether it is on and where it would send, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) and `DO_NOT_TRACK=1` turn it off. What is sent, where and how to have it removed: [PRIVACY.md](PRIVACY.md). The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
@@ -78,6 +107,7 @@ Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/co
 The plugin's own code is all in this repository as readable source; it downloads no code of its own to run.
 
 - **Hooks** (`hooks/hooks.json`): base rules injected at session start and into this plugin's subagents in a set-up project; a write guard (read-only reviewer and researcher, worktree boundaries, shell edits the lint would miss); per-file format and lint after an edit and the affected checks at the end of a turn, both with the commands in the project's `.zero-friction/config.json`; report format for this plugin's agents; worktree creation and removal in `worktree.dir`; the opt-in failure report above. In a set-up project with RTK turned on, single read-only commands (such as `git status` or `ls`) are rewritten to `rtk <command>` to shorten their output; commands that write are never rewritten.
+- **Mods** (`hooks/mods.jsx`, Claude Code only): draw the line and the `/zf` pane from figures Claude Code already has, and run two local scripts with `node` after a turn or at the first drawing: `scripts/mods/facts.mjs` (branch, worktree, open delivery) and `scripts/mods/top-commands.mjs`, which counts the slash commands in Claude Code's prompt history (`~/.claude/history.jsonl`) and takes only names and counts, for the pane and the suggestions (off with `mods_suggestions`, then read only when you open `/zf`). They send nothing, call no model and add nothing to the conversation. A switch in the pane writes that one setting.
 - **Network**, only when you use the feature: your git host (GitHub, GitLab, Bitbucket) and tracker (Jira, through its MCP server, a CLI or REST with the token you set in `/plugin configure`), the model APIs an eval run you start calls, and the opt-in failure report (the relay at zero-friction-telemetry.vitor-mori.workers.dev). Declared in `network.hosts` in `plugin.json`.
 - **Installs**, only after the setup briefing's yes, each with its exact command shown there: companion plugins (context-mode), and the add-ons you pick (codegraph, RTK, ffmpeg, MCP servers the stack packs name). Some add-ons have only a vendor install script piped to a shell, or use winget, which accepts package agreements; the briefing says so on that line. In Claude Code on the web, add-ons install at session start only when you opt in with `ZF_CLOUD_ADDONS` in that environment or in your user file, never from a project's committed list alone.
 - **Files outside the project**: the plugin's own data folder, your user config file, and, for worktrees, Claude Code's plugin records and folder trust for a new worktree of your own branch or the base branch (never for one started from someone else's commits, which also skips `worktree.install`).
@@ -102,11 +132,12 @@ CREDITS.md           ideas it builds on, and the licenses of the tools it instal
 .codex-plugin/       plugin.json for Codex
 .claude/CLAUDE.md    rules for sessions that work on this repository
 agents/              implementer, reviewer, researcher
-skills/              28 skills: flow, quality and docs, building, project
+skills/              29 skills: flow, quality and docs, building, project
 workflows/           run-delivery.js
 hooks/               hooks.json, the hook scripts (telemetry.mjs records the opt-in failure report) and core.md (base rules injected at session start and, by
                      subagent-start.mjs, into each subagent); write-guard/ holds one module per write rule, exit-gate/
-                     the files it answers for, the check run and notes/ with one module per note
+                     the files it answers for, the check run and notes/ with one module per note; mods.json, mods.jsx and mods/,
+                     the mods for Claude Code, in a file of their own because Codex reads hooks.json
 stacks/              16 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
                      Flutter, lint and format, component workshops) and 10 domain packs (accessibility, screen
                      composition, web performance, API design over HTTP, gRPC and realtime, security, database
@@ -129,6 +160,7 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   ui/                capture, design-token comparison, contrast ratio, axe accessibility scan, serve (serve/: units,
                      probe, process) for the servers left running for the person's review
   friction/          skill lint, repeated work, feedback to the plugin, mirrored folders
+  mods/              what the mods read: branch, worktree and delivery (facts.mjs), most used commands (top-commands.mjs)
   memory/            machine memory found and promoted into the project
   tracker/           what is written to the issue a delivery works on, per event
   commits/           the commit convention and changelog source in use (commit-convention/: detect, settings, resolve,
@@ -158,6 +190,7 @@ dev/
 
 ```bash
 npm test                                  # scripts, hooks and workflow
+npm run test:mods                         # the mods, in Claude Code's own test host (claude plugin test .)
 node scripts/friction/lint-skill.mjs skills agents stacks
 claude plugin validate . --strict         # warnings fail too (npm run validate)
 claude plugin eval . --eval-dir dev/evals/cases  # needs a signed-in Claude Code v2.1.269+

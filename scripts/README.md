@@ -22,7 +22,7 @@ The keys `serve.mjs` reads: `ui.storybookStart` (Storybook's start, `{port}` = t
 
 ## Hooks (`hooks/`)
 
-Wired in `hooks/hooks.json`. Each reads the hook JSON on stdin. Codex runs the same file (same event names, `${CLAUDE_PLUGIN_ROOT}` set; `WorktreeCreate` and `WorktreeRemove` are Claude Code's alone). Gemini CLI runs session-start, write-guard, lint-file, exit-gate and the failure report's send at session start through the extension `setup/gemini-extension.mjs` builds, as `SessionStart`, `BeforeTool`, `AfterTool` and `AfterAgent`. `lib/hookio.mjs` reads both into Claude Code's shape: a Codex `apply_patch` becomes an Edit (or a Write when it only adds files) with every file of the patch checked, Gemini's `write_file`, `replace` and `run_shell_command` become Write, Edit and Bash, and a denial goes back in Gemini's `decision` form. Codex is told apart by an `apply_patch` call, or `PLUGIN_ROOT` together with `PLUGIN_DATA` or a `turn_id` field (`PLUGIN_ROOT` alone can come from a person's shell). In those two, session-start also tells the model the plugin's folder, since skills write `${CLAUDE_PLUGIN_ROOT}` and their shell has no such variable.
+Wired in `hooks/hooks.json`; the mods, for Claude Code alone, in `hooks/mods.json`, which only `.claude-plugin/plugin.json` names (Codex drops every hook of a file with a `modules` key). Each reads the hook JSON on stdin. Codex runs the same file (same event names, `${CLAUDE_PLUGIN_ROOT}` set; `WorktreeCreate` and `WorktreeRemove` are Claude Code's alone). Gemini CLI runs session-start, write-guard, lint-file, exit-gate and the failure report's send at session start through the extension `setup/gemini-extension.mjs` builds, as `SessionStart`, `BeforeTool`, `AfterTool` and `AfterAgent`. `lib/hookio.mjs` reads both into Claude Code's shape: a Codex `apply_patch` becomes an Edit (or a Write when it only adds files) with every file of the patch checked, Gemini's `write_file`, `replace` and `run_shell_command` become Write, Edit and Bash, and a denial goes back in Gemini's `decision` form. Codex is told apart by an `apply_patch` call, or `PLUGIN_ROOT` together with `PLUGIN_DATA` or a `turn_id` field (`PLUGIN_ROOT` alone can come from a person's shell). In those two, session-start also tells the model the plugin's folder, since skills write `${CLAUDE_PLUGIN_ROOT}` and their shell has no such variable.
 
 The entry files stay where `hooks.json` and the Codex and Gemini mappings name them. The two largest keep their units in a folder of the same name: `write-guard/` (`read-only.mjs` for the reviewer and researcher, `shell-writes.mjs`, `command-parts.mjs` for reading a command, `edit-shell.mjs` for in-place edits, `reason-edits.mjs` for the files a command let through with its reason changed, `scratch.mjs` for helper scripts that write, `frozen.mjs`, `generator.mjs`, `worktree.mjs`, `main-checkout.mjs`) and `exit-gate/` (`scope.mjs` for the files the gate answers for, `checks.mjs` for the check run, `failed.mjs`, `collect.mjs`, which holds the notes of one stop together, and `notes/` with one module per note: records, reuse, units, reinvented, new component, ready, gates, known failures, skipped for time, full check, finished worktrees, commit, start note, plugin version).
 
@@ -202,6 +202,15 @@ Off until the person sets `telemetry.enabled: true` in their user file; a projec
 | `telemetry.mjs purge` | Deletes everything recorded on this machine. |
 
 Units in `telemetry/`: `consent.mjs` (who turned it on; a user file inside the checkout being worked in does not count), `sanitize.mjs` (what is removed), `vocab.mjs` (the plugin's own words and files, the only ones a report keeps), `record.mjs` (one cleaned event, and the crash monitor), `classify.mjs` (a failed shell call read for a plugin script), `store.mjs` (events, state, lock), `report.mjs` (groups, what is due, issue text), `payload.mjs` (the closed shape that leaves the machine, also checked by the relay), `github.mjs` (one report onto the repository, run by the relay), `send.mjs` (the POST to the relay). The relay itself is `dev/telemetry-relay/worker.mjs`.
+
+## Mods (`scripts/mods/`)
+
+Run by `hooks/mods.jsx` in Claude Code, and by hand.
+
+| Command | What it does |
+|---|---|
+| `facts.mjs [--json]` | The branch, the worktree and the delivery touched last in this checkout (items done, decisions pending, next step, how many more are open). |
+| `top-commands.mjs [--days 30] [--limit 5] [--json]` | The slash commands typed most, counted from `history.jsonl` in Claude Code's config folder: names and counts, never arguments; commands that only steer the session (`/clear`, `/resume`) are left out. Nothing is written or sent. |
 
 ## Memory (`scripts/memory/`)
 

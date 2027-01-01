@@ -1,3 +1,19 @@
+# EDD and routing results (2027-01-01, 0.57.0)
+
+Mods for Claude Code and the `making-mods` skill. The line and the pane are code, covered by `dev/tests/mods.test.mjs` (11 tests) and `dev/tests/mods-engine.test.tsx` (16, in the engine's own host). The skill has the case `cov-making-mods`, run with `run-local.mjs cli`, 2 runs per arm.
+
+| Case | Without the plugin | 0.57.0 |
+|---|---|---|
+| cov-making-mods | 2/4, 1/4 | 4/4, 4/4 |
+| cov-improving-friction (neighbour, 1 run) | not run | 5/5 |
+
+- The first round gave 3/4 and 3/4 (1/4 and 1/4 without the plugin). The case was wrong: the skill reads the machine's real history, which had `/to-spec` twice, and advised against a mod. The prompt now says that the use is on another machine.
+- `usage-covered` looks for `/zf`, which an arm without the plugin cannot name: read that arm as out of 3.
+- Routing (`dev/evals/routing`, 183 cases, one judge per half): 181/183, should-trigger 135/135, near misses 31/33, none 15/15; `making-mods` 3/3. No round of 0.56.0 was run to compare.
+- Real CLIs (`dev/agents/real-run.mjs`, WSL, Codex 0.180.0 and Gemini 0.74.1): 6/6 each. With `modules` inside `hooks/hooks.json`, Codex fell to 1/6.
+- A separate review found 12 points, all fixed before the release; the ones a person would have seen: a wrong context share after a model switch, suggestions dead when they were the only item on, and long plugin names hiding the limits.
+- Limits: the line and the pane were seen in a real terminal in WSL; the desktop app, VS Code, mobile and a Windows terminal were only tested in the engine's host, and so was the suggestion. On Windows `npm test` fails the same 27 tests as 0.56.0 on this machine.
+
 # EDD results (2027-01-01, 0.52.0)
 
 Failure reports (telemetry). The AI part is one briefing item in setup; the rest is scripts and hooks, covered by `dev/tests/telemetry.test.mjs` and `telemetry-relay.test.mjs` (18 tests: cleaning, consent, crash monitor, classification of failed calls, grouping, sending through a fake `gh` and a fake relay, daily cap, compaction). Case `setup-existing`, one run each, llm graders judged by the thread (no signed-in CLI), rounds `2027-01-01-062329-v051` (0.51.0 from a snapshot) and `2027-01-01-062329-v052`.
