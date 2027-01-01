@@ -81,7 +81,7 @@ export function deny(reason) {
   // The opt-in report counts a guard denying the same thing again and again (flow.mjs); the exit gate counts its own.
   try {
     const source = process.argv[1] ? path.relative(TELEMETRY_ROOT, path.resolve(process.argv[1])).replace(/\\/g, '/') : '';
-    if (source && source !== 'hooks/exit-gate.mjs') trackDenial({ source, reason, cwd: current.cwd || process.cwd(), session: current.session_id, client: current.client });
+    if (source && source !== 'hooks/exit-gate.mjs') trackDenial({ source, reason, cwd: current.cwd || process.cwd(), session: current.session_id, agent: current.agent_id, client: current.client });
   } catch {}
   if (current.client === 'gemini') out({ decision: 'deny', reason });
   else out({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });

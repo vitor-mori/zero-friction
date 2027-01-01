@@ -32,7 +32,7 @@ function main() {
   let cacheNote = null;
   if (input.tool_name === 'Bash') { try { cacheNote = cacheFlagNote(input); } catch {} }
   // The opt-in report's count of repeated plugin calls and steps typed by hand (flow.mjs; nothing when reports are off).
-  if (input.tool_name === 'Bash') trackCall({ command: input.tool_input?.command, ok: true, output: outputOf(input.tool_response), cwd, session: input.session_id, client: input.client });
+  if (input.tool_name === 'Bash') trackCall({ command: input.tool_input?.command, ok: true, output: () => outputOf(input.tool_response), cwd, session: input.session_id, agent: input.agent_id, client: input.client });
   if (input.tool_name === 'Bash' && !reasoned?.files.length) {
     if (cacheNote) out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: cacheNote } });
     process.exit(0);

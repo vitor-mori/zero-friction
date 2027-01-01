@@ -17,6 +17,9 @@ export const RULES = {
   exit: null,
 };
 export const MAX_PER_SEND = 5;
+// Which groups go first when more are due than one send takes: what broke, then the plugin refusing or giving up, then
+// the friction in the flow, which comes back in nearly every session and would otherwise take every place.
+export const PRIORITY = { crash: 0, usage: 1, 'gave-up': 1, loop: 2, 'cut-short': 2, repeat: 3, manual: 3 };
 // The counts a report carries are capped, so one failure in a loop cannot make a number that means nothing.
 export const MAX_COUNT = 1000;
 export const MARKER = 'zf-telemetry-';
@@ -43,13 +46,14 @@ export function groupEvents(events) {
   }));
 }
 
-// The groups that meet their rule and have something new since the last report, newest first, at most `limit`. A
+// The groups that meet their rule and have something new since the last report, by PRIORITY and then newest first,
+// at most `limit`. A
 // group whose issue was closed as not planned (stopped) is not reported again.
 export function reportable(groups, state = { groups: {} }, { limit = MAX_PER_SEND } = {}) {
   return groups
     .filter((g) => RULES[g.kind] && g.sessions >= RULES[g.kind].sessions && looksClean(g.signature) && !state.groups?.[g.fp]?.stopped)
     .filter((g) => g.count > (state.groups?.[g.fp]?.reported || 0))
-    .sort((a, b) => (b.lastSeen > a.lastSeen ? 1 : b.lastSeen < a.lastSeen ? -1 : b.count - a.count))
+    .sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9) || (b.lastSeen > a.lastSeen ? 1 : b.lastSeen < a.lastSeen ? -1 : b.count - a.count))
     .slice(0, limit);
 }
 

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, tmp } from './helpers.mjs';
-import { trackCall, trackDenial, trackGateBlock, gateStarted, sessionEnded, sweepFlow, manualStep, subcommandOf, SIGNATURES, SAME_CALL, GATE_BLOCKS } from '../../scripts/telemetry/telemetry/flow.mjs';
+import { trackCall, trackDenial, trackGateBlock, gateStarted, sessionEnded, sweepFlow, manualStep, subcommandOf, SIGNATURES, SAME_CALL, GATE_BLOCKS, CALL_WINDOW } from '../../scripts/telemetry/telemetry/flow.mjs';
 import { readEvents, telemetryDir } from '../../scripts/telemetry/telemetry/store.mjs';
-import { groupEvents, reportable, payloadOf, issueTitle } from '../../scripts/telemetry/telemetry/report.mjs';
+import { groupEvents, reportable, payloadOf, issueTitle, MAX_PER_SEND } from '../../scripts/telemetry/telemetry/report.mjs';
 import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
 import { vocabularyOf } from '../../scripts/telemetry/telemetry/record.mjs';
 
@@ -36,6 +36,18 @@ test('the same plugin call with the same result is recorded once, at the third t
   assert.equal(call('changed', 's2').kind, 'repeat');
   for (let i = 0; i < SAME_CALL + 1; i++) assert.equal(call('pending', 's3', 'node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/pr-pipeline.mjs" --json'), null, 'a script made to be called again is left out');
   assert.equal(readEvents(env).length, 2);
+  for (let i = 0; i < SAME_CALL; i++) assert.equal(call('ready', 's4', 'node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/serve.mjs" status'), null, 'serve.mjs is polled too');
+});
+
+test('repeats are counted per agent and only close together', () => {
+  const root = repo({});
+  const env = machine();
+  const t0 = Date.now();
+  for (const agent of ['a1', 'a2', 'a3']) assert.equal(trackCall({ command: SCRIPT, output: 'x', cwd: root, env, session: 's1', agent, now: t0 }), null, 'three agents once each');
+  for (let i = 0; i < SAME_CALL; i++) assert.equal(trackCall({ command: SCRIPT, output: 'x', cwd: root, env, session: 's2', now: t0 + i * (CALL_WINDOW + 1) }), null, 'far apart');
+  for (const agent of ['a1', 'a2', 'a3']) trackDenial({ source: 'hooks/write-guard.mjs', reason: 'No.', cwd: root, env, session: 's1', agent });
+  for (const key of ['k1', 'k2', 'k3', 'k4', 'k5']) trackGateBlock({ key, cwd: root, env, session: 's1' });
+  assert.equal(readEvents(env).length, 0);
 });
 
 test('nothing is counted or kept when reports are off', () => {
@@ -59,6 +71,8 @@ test('a standard step typed by hand counts only in a project set up with the plu
   assert.equal(manualStep('git worktree add ../x').script, 'scripts/worktree/wt.mjs');
   assert.equal(manualStep('git worktree list'), null);
   assert.equal(manualStep('git status'), null);
+  for (const legit of ['git push origin --delete x', 'git push --tags', 'git push origin :old', 'git push --dry-run', 'git commit --no-edit']) assert.equal(manualStep(legit), null, legit);
+  assert.equal(manualStep('git -C ../x push').script, 'scripts/delivery/push.mjs');
   assert.equal(trackCall({ command: 'git push', cwd: bare, env, session: 's1' }), null);
   const e = trackCall({ command: 'git push -u origin x', cwd: setUp, env, session: 's1' });
   assert.equal(e.kind, 'manual');
@@ -84,9 +98,9 @@ test('a guard denying the same thing three times is a loop, cleaned like any rec
 test('the exit gate: the same failure three stops in a row, five blocks in a session, and a run that never finished', () => {
   const root = repo({});
   const env = machine();
-  const block = (repeated) => trackGateBlock({ repeated, cwd: root, env, session: 's1' });
+  const block = (repeated) => trackGateBlock({ key: 's1-main', repeated, cwd: root, env, session: 's1' });
   block(1); block(2); block(3);
-  for (let i = 3; i < GATE_BLOCKS; i++) block(0);
+  for (let i = 3; i < GATE_BLOCKS; i++) block(4);
   const sigs = readEvents(env).map((e) => e.sig);
   assert.deepEqual(sigs, [SIGNATURES.gateSame, SIGNATURES.gateBlocks]);
 
@@ -130,6 +144,9 @@ test('the new kinds leave the machine from the second session, in the checked sh
     assert.equal(checkReport(p, { vocab }), null, `${g.kind}: ${g.signature}`);
     assert.ok(!/[@|]/.test(issueTitle(p)));
   }
+  const mixed = [...due, ...due.map((g) => ({ ...g, fp: `${g.fp}x` })), { ...due[0], fp: 'c', kind: 'crash', lastSeen: '2000-01-01' }];
+  assert.equal(reportable(mixed, { groups: {} })[0].kind, 'crash', 'a crash goes ahead of newer friction');
+  assert.equal(reportable(mixed, { groups: {} }).length, MAX_PER_SEND);
   const one = groupEvents(readEvents(env).filter((e) => e.s === readEvents(env)[0].s));
   assert.equal(reportable(one, { groups: {} }).length, 0, 'one session is not yet a pattern');
 });
@@ -150,6 +167,30 @@ test('the hooks count in silence: lint-file on a shell call, write-guard on a de
   assert.equal(readEvents(env).filter((e) => e.kind === 'manual').length, 1);
   const end = run('hooks/telemetry.mjs', { input: { hook_event_name: 'SessionEnd', cwd: root, session_id: 'h1' }, env });
   assert.equal(end.stdout, '');
+});
+
+test('a session start sweeps old counts even with reports off', () => {
+  const root = repo({});
+  const env = machine();
+  trackCall({ command: SCRIPT, output: 'x', cwd: root, env, session: 's1' });
+  const dir = path.join(telemetryDir(env), 'flow');
+  const old = new Date(Date.now() - 8 * 86400000);
+  for (const f of fs.readdirSync(dir)) fs.utimesSync(path.join(dir, f), old, old);
+  write(env.ZF_CONFIG_HOME, 'config.json', JSON.stringify({ telemetry: { enabled: false } }));
+  run('hooks/telemetry.mjs', { input: { hook_event_name: 'SessionStart', cwd: root, session_id: 'other' }, env });
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('a gate still running in another process keeps its mark', () => {
+  const root = repo({});
+  const env = machine();
+  const dir = path.join(telemetryDir(env), 'running');
+  gateStarted({ key: 'k', cwd: root, env, session: 's1' });
+  const [mark] = fs.readdirSync(dir);
+  fs.writeFileSync(path.join(dir, mark), JSON.stringify({ cwd: root, session: 's1', client: 'claude', pid: process.ppid }));
+  sessionEnded({ env, session: 's1' });
+  assert.equal(readEvents(env).filter((e) => e.kind === 'cut-short').length, 0);
+  assert.deepEqual(fs.readdirSync(dir), [mark]);
 });
 
 test('subcommands are read after the script, and only as words', () => {

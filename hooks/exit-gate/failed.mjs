@@ -14,13 +14,14 @@ export function failedStop({ root, config, key, files, stop, input = {} }, { fai
   let repeated = 0;
   try { repeated = countFailures(root, failed); } catch {}
   const same = repeated >= REPEAT ? `\n\n${sameFailureNote(repeated)}` : '';
-  trackGateBlock({ repeated, sameAt: REPEAT, cwd: root, session: input.session_id, client: input.client });
   if (attempt > max) {
     resetCounter('gate', key);
     record({ kind: 'gave-up', source: 'hooks/exit-gate.mjs', signature: `exit checks still failing after ${max} attempts${same ? ', same failure each time' : ''}` }, { cwd: root, session: key });
     process.stderr.write(`zero-friction: checks still failing after ${max} attempts; stopping anyway. Say so in your report.${same ? ` ${sameFailureNote(repeated)}` : ''}\n`);
     process.exit(0);
   }
+  // The opt-in report counts the blocks of this gate and the same failure coming back (flow.mjs).
+  trackGateBlock({ key, repeated, sameAt: REPEAT, cwd: root, session: input.session_id, client: input.client });
   // A failure outside what the change touches (a shared file such as nx.json widened what the check reaches, or this
   // checkout lacks a build output the main one has) is not a reason to edit another project: two sessions once removed
   // a tool's tsconfig reference to pass this gate. Name the projects the change touches, so the session can tell.
