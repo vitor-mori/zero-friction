@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { withoutCredentials } from './plugin-options.mjs';
+import { withWslDistro } from './platform.mjs';
 
 // Room for the output of a full check, a test run or git in a large monorepo. Node's default (1 MB) cuts the output
 // and fails the call (ENOBUFS), so a passing run would read as failed and git ls-files as "no files".
@@ -11,7 +12,7 @@ export const MAX_BUFFER = 256 * 1024 * 1024;
 // test runner it started can keep running (spawnSync has no process group to stop). The plugin's tokens are left out
 // of its environment: no check, formatter or install needs them.
 export function sh(command, cwd, timeoutMs = 120000) {
-  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_BUFFER, env: withoutCredentials(process.env) });
+  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_BUFFER, env: withWslDistro(withoutCredentials(process.env)) });
   const output = `${r.stdout || ''}${r.stderr || ''}`;
   return { ok: r.status === 0, code: r.status ?? 1, signal: r.signal || null, output: r.error ? `${output}\n${r.error.message}` : output };
 }

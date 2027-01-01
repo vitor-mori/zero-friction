@@ -47,4 +47,4 @@ Two or three lines: the pull request, the folder, the page's address, and what d
 ## Maintenance
 
 - Sources: `gh pr view --help` (gh) for the fields read; the script's header for the steps.
-- Known limits: the page opens on one screen, not all; a project with no `ui` config is served only when package.json has a script that runs `storybook dev` itself; a fork's branch has no upstream to push to; GitLab is opened by branch name.
+- Known limits: the page opens on one screen, not all; a project with no `ui` config is served only when package.json has a script that runs `storybook dev` itself; a fork's branch has no upstream to push to; GitLab is opened by branch name; from WSL, `nx` run outside the plugin's scripts, or by a commit hook, in a session without `WSL_DISTRO_NAME` opens empty VS Code windows (its daemon calls `code`).

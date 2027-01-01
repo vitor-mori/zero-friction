@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, tmp } from './helpers.mjs';
-import { isWsl, windowsDrive, decodeWslOutput, runningDistros } from '../../scripts/lib/platform.mjs';
+import { sh } from '../../scripts/lib/run.mjs';
+import { startDetached } from '../../scripts/ui/serve/process.mjs';
+import { readNxProjects } from '../../scripts/setup/nx-projects.mjs';
+import { isWsl, wslDistro, windowsDrive, decodeWslOutput, runningDistros, windowsExe, withWslDistro } from '../../scripts/lib/platform.mjs';
 import { wslCheck } from '../../scripts/setup/wsl-check.mjs';
 import { findings, portableCommand, programsOf, checkHooks } from '../../scripts/setup/hook-portability.mjs';
 import { portsOf, testPortsOf } from '../../scripts/lib/worktrees.mjs';
@@ -23,6 +26,44 @@ test('WSL is told by WSL_DISTRO_NAME or the kernel release; /mnt/<letter>/ is a 
   assert.equal(windowsDrive('/mnt/D'), 'd');
   assert.equal(windowsDrive('/mnt/wsl/x'), null);
   assert.equal(windowsDrive('/home/v/dev/acme-design'), null);
+});
+
+test("Windows' programs are found from the mounts, without PATH: any drive, any mount root", () => {
+  const only = (p) => (f) => f === p;
+  const c = 'drivers /usr/lib/wsl/drivers 9p ro,aname=drivers;fmask=222 0 0\nC:\\134 /mnt/c 9p rw,noatime,aname=drvfs;path=C:\\;uid=1000,cache=0x5 0 0\n';
+  const at = '/mnt/c/Windows/System32/rundll32.exe';
+  assert.equal(windowsExe('rundll32.exe', { platform: 'linux', mounts: c, exists: only(at) }), at);
+  const two = `${c}D:\\134 /win\\040dows/d 9p rw,aname=drvfs;path=D:\\ 0 0\n`;
+  assert.equal(windowsExe('cmd.exe', { platform: 'linux', mounts: two, exists: only('/win dows/d/Windows/System32/cmd.exe') }), '/win dows/d/Windows/System32/cmd.exe');
+  assert.equal(windowsExe('cmd.exe', { platform: 'linux', mounts: 'C: /c drvfs rw,noatime 0 0', exists: () => true }), '/c/Windows/System32/cmd.exe', 'WSL 1');
+  assert.equal(windowsExe('cmd.exe', { platform: 'linux', mounts: '/dev/sda / ext4 rw 0 0', exists: () => true }), 'cmd.exe', 'no Windows drive: the bare name');
+  assert.equal(windowsExe('rundll32.exe', { platform: 'win32', env: { SystemRoot: 'D:\\Windows' }, exists: () => true }), 'D:\\Windows\\System32\\rundll32.exe');
+  assert.equal(windowsExe('rundll32.exe', { platform: 'win32', env: {}, exists: () => true }), 'rundll32.exe');
+});
+
+test('a project command started from WSL gets the distro name, which `code` needs to not open an empty window', () => {
+  const distro = () => 'zero';
+  assert.deepEqual(withWslDistro({ A: '1', WSL_DISTRO_NAME: '' }, { wsl: true, distro }), { A: '1', WSL_DISTRO_NAME: 'zero' });
+  const named = { WSL_DISTRO_NAME: 'x' };
+  assert.equal(withWslDistro(named, { wsl: true, distro }), named);
+  assert.deepEqual(withWslDistro({ A: '1' }, { wsl: false, distro }), { A: '1' });
+  assert.deepEqual(withWslDistro({ A: '1' }, { wsl: true, distro: () => '' }), { A: '1' });
+});
+
+test('in a real WSL without WSL_DISTRO_NAME, the commands the plugin runs still see the name', { skip: !(isWsl({ env: {} }) && wslDistro({})) && 'not WSL' }, async () => {
+  const name = wslDistro({});
+  const dir = tmp();
+  const had = process.env.WSL_DISTRO_NAME;
+  process.env.WSL_DISTRO_NAME = '';
+  try {
+    assert.equal(wslDistro(), name, 'set but empty, which wslpath refuses');
+    assert.equal(sh('echo "[$WSL_DISTRO_NAME]"', dir).output.trim(), `[${name}]`);
+    const { child } = startDetached(dir, 0, { name: 'app', start: 'echo "$WSL_DISTRO_NAME" > seen' });
+    await new Promise((r) => child.once('close', r));
+    assert.equal(fs.readFileSync(path.join(dir, 'seen'), 'utf8').trim(), name);
+    try { readNxProjects(dir, 'echo "$WSL_DISTRO_NAME" > nx-seen; false'); } catch {}
+    assert.equal(fs.readFileSync(path.join(dir, 'nx-seen'), 'utf8').trim(), name);
+  } finally { if (had === undefined) delete process.env.WSL_DISTRO_NAME; else process.env.WSL_DISTRO_NAME = had; }
 });
 
 test('running distros are read from wsl.exe in UTF-16 or UTF-8, and a missing wsl.exe is unknown, not none', () => {
