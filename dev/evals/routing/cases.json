@@ -166,5 +166,17 @@
   {"id":"c165","prompt":"What states should the new orders list page handle besides the success state?","expect":"composing-screens","lang":"en","kind":"direct","heldOut":false},
   {"id":"c166","prompt":"What is assigned to me in Jira that has no spec, plan or branch yet? Recommend what to do with each.","expect":"picking-up-issues","lang":"en","kind":"direct","heldOut":false},
   {"id":"c167","prompt":"Which tests should this small bug fix get before I touch the code, and what do I run after editing?","expect":"implementing","lang":"en","kind":"indirect","heldOut":false},
-  {"id":"c168","prompt":"Run an eval round of the new handling-requests text against the baseline and compare.","expect":"running-evals","lang":"en","kind":"direct","heldOut":true}
+  {"id":"c168","prompt":"Run an eval round of the new handling-requests text against the baseline and compare.","expect":"running-evals","lang":"en","kind":"direct","heldOut":true},
+  {"id":"c169","prompt":"Our admin list runs one SQL query per order to load its items; how do I load them in one go?","expect":"working-with-databases","lang":"en","kind":"direct","heldOut":false},
+  {"id":"c170","prompt":"The API falls over when we deploy to Vercel functions: too many connections to Postgres.","expect":"working-with-databases","lang":"en","kind":"indirect","heldOut":true},
+  {"id":"c171","prompt":"vale colocar busca semântica nos artigos com pgvector no postgres que já temos ou subir outro banco?","expect":"working-with-databases","lang":"pt","kind":"indirect","heldOut":false},
+  {"id":"c172","prompt":"How much will this change add to our cloud bill, and where can we cut cost?","expect":"keeping-costs-down","lang":"en","kind":"direct","heldOut":false},
+  {"id":"c173","prompt":"We log every request body at debug level in production and the Datadog invoice tripled.","expect":"keeping-costs-down","lang":"en","kind":"indirect","heldOut":false},
+  {"id":"c174","prompt":"esse cron rodando a cada minuto vai manter o banco serverless acordado o mês todo? quanto isso custa?","expect":"keeping-costs-down","lang":"pt","kind":"indirect","heldOut":true},
+  {"id":"c175","prompt":"How do I stop users from making our support chatbot ignore its instructions through a pasted document?","expect":"building-ai-features","lang":"en","kind":"direct","heldOut":false},
+  {"id":"c176","prompt":"Switch the ticket classifier from Opus to a cheaper model without making answers worse.","expect":"building-ai-features","lang":"en","kind":"indirect","heldOut":false},
+  {"id":"c177","prompt":"a resposta do claude às vezes quebra o parser de JSON no nosso endpoint de resumo, como resolvo?","expect":"building-ai-features","lang":"pt","kind":"indirect","heldOut":true},
+  {"id":"c178","prompt":"Add a Flyway migration that creates an index on orders.customer_id without locking the table.","expect":"migrating-databases","lang":"en","kind":"near-miss","heldOut":false},
+  {"id":"c179","prompt":"The nightly CI build takes 40 minutes; cut it with caching and affected-only runs.","expect":"tuning-pipelines","lang":"en","kind":"near-miss","heldOut":false},
+  {"id":"c180","prompt":"Write eval cases that check whether our plugin skill description triggers on the right requests.","expect":"running-evals","lang":"en","kind":"near-miss","heldOut":false}
 ]

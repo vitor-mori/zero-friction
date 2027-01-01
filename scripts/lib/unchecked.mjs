@@ -11,6 +11,9 @@ import { matches } from './glob.mjs';
 export const UNCHECKED_DEFAULTS = [
   '.claude/**', '.codex/**', '.gemini/**', '.cursor/**', '.zero-friction/**', '.zf-slot',
   '**/AGENTS.md', '**/CLAUDE.md', '**/GEMINI.md',
+  // Setup writes these and nothing compiles or tests them; whole-repository formatters and linters still run on a
+  // change of them (readsWholeRepo), so an ignore rule that hides files from a linter is still checked.
+  '.gitignore', '.worktreeinclude', '**/.gitkeep',
 ];
 
 const norm = (f) => String(f).replace(/\\/g, '/').replace(/^\.\/+/, '');

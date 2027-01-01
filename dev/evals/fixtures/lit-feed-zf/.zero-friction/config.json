@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "projects": [{ "path": ".", "type": "app" }],
+  "languages": { "specs": "pt-BR", "release": "pt-BR" },
+  "paths": { "specs": "docs/specs", "decisions": "docs/adr", "glossary": "docs/GLOSSARY.md", "deliveries": ".zero-friction/deliveries" },
+  "deliveriesInGit": false,
+  "commands": {
+    "lintFile": {},
+    "formatFile": {},
+    "affectedChecks": [],
+    "affectedTests": "npm test",
+    "fullCheck": [{ "name": "test", "run": "npm test" }]
+  },
+  "gitHost": { "kind": "none", "mode": "branch-only", "baseBranch": "main", "connection": "" },
+  "tracker": { "kind": "none", "connection": "" },
+  "stackSkills": { "src/**/*.ts": ["writing-lit-components"] },
+  "protectMainCheckout": false
+}

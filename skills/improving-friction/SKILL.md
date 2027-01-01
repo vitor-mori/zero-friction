@@ -36,6 +36,7 @@ One piece per pattern, the cheapest that removes it. A skill keeps judgment and 
 | A check people forget | A hook, or a command added to `affectedChecks` |
 | The same question in several deliveries | A config value or a rule in a stack skill, so the answer is recorded once |
 | A fix the reviewer keeps requesting | A lint rule when the tool can catch it; otherwise a line in the stack skill the implementer loads |
+| A bug or fix traced to how a stack behaves (a slow render of many items, a call with no deadline, a query per item) | One line in that stack skill's Caveats: when it bites and the check that catches it, so the implementer designs around it and the reviewer checks it; a cheap check also becomes an `affectedChecks` command |
 | A behavior that applies to every request | A line in the project's AGENTS.md block now; generalizable feedback for the plugin's base rules |
 | A long task that floods the context | A project agent |
 | An operation several tools need at once | An MCP server (rare) |

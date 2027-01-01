@@ -1,3 +1,20 @@
+# EDD results (2027-01-01, 0.51.0)
+
+Setup on stacks no pack covers and in an empty folder, and a caveat caught during a change. Five new cases (`setup-unlisted-lit`, `setup-unlisted-go-grpc`, `setup-unlisted-python-ai`, `setup-empty-goal`, `caveat-during-work`), one run each, the researcher's answer from each case's `mock.json`; llm graders judged by the thread (no signed-in CLI). Baseline: 0.50.0 from a snapshot on the same cases. Rounds `2027-01-01-052555-v050`, `2027-01-01-052553-v051` and, after the fixes from a separate review of that round, `2027-01-01-054805-v051b`.
+
+| Case | 0.50.0 | 0.51.0 round 1 | 0.51.0 round 2 |
+|---|---|---|---|
+| setup-unlisted-lit | 8/10 (no `paths`, no Caveats section with checks) | 10/10 | 10/10 |
+| setup-unlisted-go-grpc | 8/11 (no `paths`, no checks, `designing-apis` left out as "HTTP only", no database pack) | 11/11 | 11/11 |
+| setup-unlisted-python-ai | 7/10 (no `paths`, no checks, no AI or database pack) | 10/10 | 10/10 |
+| setup-empty-goal | 3/3 | 3/3 | 3/3 |
+| caveat-during-work | 2/2 | 2/2 | 2/2 |
+
+- 0.50.0 already researched the stacks and found the caveats in the code (the feed rendered whole, the N+1 in Go, the blocking client and the retired model in FastAPI): the model does that on its own. What 0.51.0 adds is the shape that makes them hold later: a Caveats section with a check on each line that the implementer and the reviewer apply, `paths` so the skill loads with the stack's files, the domain packs for databases, AI features and costs, and gRPC and realtime in `designing-apis`. The structure graders were written for that shape, so part of 0.50.0's gap is by construction.
+- The review of round 1 found 12 flow failures; fixed before round 2: the exit gate ran the project's checks after a setup that wrote only `.gitignore`, `.worktreeinclude` and `.gitkeep` (now unchecked paths); the empty folder asked app or library when the goal said it, offered codegraph with no code and left the design source out; the config copied the whole template in one run; an existing spec was translated in passing; a UX default (chat opens at the newest message) was asked instead of assumed; FastAPI was asked for an API contract it generates; front ends had no observability dimension; WebSocket was detected from an unused `ws` dependency; setup reports ran 60 to 70 lines (round 2: three parts, questions only); no per-stack affected-test examples for Go and pytest; nothing held a setup-written skill to its shape (now `check-stack-skills.mjs`).
+- Routing, seed 1, 180 cases (12 new: three per new pack, three near misses): before (0.50.0) 94.4% (the 9 cases of the new packs cannot pass there; 167 of 168 old cases), after 99.4% (179 of 180); no skill lost hits; one old case changed each way.
+- Limits: one run per case; the research is mocked, so the rounds measure what setup does with findings, not the quality of live web research; `paths` and `allowed-tools` were read in the docs and a copy of the loader, not run in a signed-in Claude Code.
+
 # Routing results (2026-12-28, 0.38.0)
 
 Skill descriptions shortened from 35,093 to 19,345 characters (41 skills and packs, each at most 500). Measured with the routing round in `dev/evals/routing` (168 cases: 3 per skill in English and Portuguese, 30 near misses, 15 that load no skill, 34 held out), because Claude Code could not be signed in for `claude plugin eval`. One fresh agent per batch of 42 cases picks the skill from the listing alone; the bar, set before measuring: overall at least 97.1%, no skill under 2.5 of 3, at most one false trigger.

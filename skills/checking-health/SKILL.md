@@ -1,6 +1,18 @@
 ---
 name: checking-health
 description: Checks that a project's zero-friction setup still works (the commands in .zero-friction/config.json, add-ons, connections, stale deliveries) and proposes fixes. Use when the person says "check health", "is the setup ok", hooks behave oddly, the exit gate keeps failing on a command, after a stack or tool change, or at the end of setting-up-projects. Not for setting up (setting-up-projects), new skills or hooks (improving-friction), or a delivery's pre-PR checks (delivering).
+allowed-tools:
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-stacks.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-context.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/detect-docs.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse/list-generators.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" get*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" list*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/addons.mjs" check*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/wsl-check.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"*)
 ---
 
 # Checking health
@@ -42,7 +54,7 @@ A command or `package.json` script with an unquoted `**` glob (`node --test src/
 
 - Project dependencies installed and in sync with the lockfile, using the package manager's own check (for example `npm ls --depth=0`, `pnpm ls --depth=0`, `./mvnw -q -o dependency:resolve`); a missing or mismatched package is the finding, and the fix is the install command, run after the yes.
 - **Add-ons:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/addons.mjs" check` reports each binary, its version and its wiring in this project (codegraph's MCP server, index and prompt hook, RTK and whether it is the real one, the packs' MCP servers); `addons.mjs plan` names the fix, which `apply` runs after the person's yes. For codegraph, also compare the index with the last commit that touched source files (`codegraph status`); an older index is stale, and the fix is to re-index.
-- **Project rules and copies:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"` lists skills `stackSkills` names that are missing and pack skills older than the plugin's pack (fix: its `--update` command); `config.mjs for <file>` on one file per library shows no `missingSkills`, so the reviewer finds every rule it should apply; `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/mirror.mjs" check` exits 0 when `mirror` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/git-hook.mjs" status` says whether commits made by hand are checked.
+- **Project rules and copies:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"` lists skills `stackSkills` names that are missing and pack skills older than the plugin's pack (fix: its `--update` command); `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-context.mjs" --json` lists in `withoutSkill` the stack parts that arrived with no pack and no project skill (a new framework, runtime or language), each a finding whose fix is the skill `setting-up-projects` writes for it (research, caveats with checks, `paths`) after the yes; `config.mjs for <file>` on one file per library shows no `missingSkills`, so the reviewer finds every rule it should apply; `node "${CLAUDE_PLUGIN_ROOT}/scripts/friction/mirror.mjs" check` exits 0 when `mirror` is set; `node "${CLAUDE_PLUGIN_ROOT}/scripts/commits/git-hook.mjs" status` says whether commits made by hand are checked.
 - **Companion plugins:** `addons.mjs check` lists context-mode as installed and on for this project, unless `addons.plugins.skip` names it; the fix is `addons.mjs apply --only plugins` after the yes. They are not plugin dependencies, so a missing one only loses what it adds.
 - **Project hooks:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/hook-portability.mjs"` exits 1 when a hook or the status line in the committed `.claude/settings.json` runs on one system only (a `.cmd`, `.bat`, `.exe` or `.ps1` program, a `C:\` or `%VAR%` path, an absolute path of one machine); everyone who clones the project runs that file, in Git Bash on Windows and in sh on macOS, Linux and WSL. Each is a finding with its advice. The fix is `hook-portability.mjs --fix`, after the person's yes, since the file is committed; it rewrites only the safe cases and names the rest. A codegraph hook goes through `addons.mjs apply --only codegraph` instead.
 - **WSL:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/wsl-check.mjs"` reports nothing outside WSL. A repository under `/mnt/<drive>/` is a finding (slow file access across the Windows boundary, watchers miss changes, line endings and permissions differ); the fix is a clone inside the distro (`~/dev`). With more than one distro running and `worktree.portShift` 0, a note: the distros share one network, so each distro that runs a project needs its own `worktree.portShift` in its user file (0, 100, 200); ports a project's own commands fix without `{port}` still conflict.

@@ -1,0 +1,17 @@
+{
+  "skill": "building-ai-features",
+  "kind": "domain",
+  "label": "AI features in the product (LLM calls, agents, tools, evals, prompt injection, token cost)",
+  "suggest": "Recommend yes whenever the product calls an LLM or exposes tools to one: prompt injection, unmeasured prompt changes and uncached prompts are the usual failures, and none shows up in ordinary tests.",
+  "detect": {
+    "packageDeps": ["@anthropic-ai/sdk", "@anthropic-ai/claude-agent-sdk", "openai", "@google/genai", "ai", "langchain", "@langchain/core", "llamaindex", "@mastra/core", "ollama", "@modelcontextprotocol/sdk"],
+    "contains": [
+      { "files": "**/requirements*.txt", "pattern": "anthropic|openai|google-genai|langchain|llama-index|litellm|pydantic-ai|ollama|claude-agent-sdk" },
+      { "files": "**/pyproject.toml", "pattern": "anthropic|openai|google-genai|langchain|llama-index|litellm|pydantic-ai|ollama|claude-agent-sdk" },
+      { "files": "**/go.mod", "pattern": "anthropics/anthropic-sdk-go|openai/openai-go|google\\.golang\\.org/genai" },
+      { "files": "**/pom.xml", "pattern": "com\\.anthropic|spring-ai|langchain4j" },
+      { "files": "**/build.gradle*", "pattern": "com\\.anthropic|spring-ai|langchain4j" }
+    ]
+  },
+  "globs": ["**/*{llm,prompt,prompts,agent,agents,ai,chat,assistant,rag,embedding,embeddings}*/**", "**/*{llm,prompt,agent,assistant,rag,embedding}*.{ts,js,py,go,java,kt}", "**/prompts/**", "**/evals/**", "**/tools/**"]
+}

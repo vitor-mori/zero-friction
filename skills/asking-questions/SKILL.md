@@ -31,7 +31,7 @@ For each candidate, ask: if the person answered the other way, would the code, t
 
 If nothing survives the filter, ask nothing and say nothing about it (base rule 7).
 
-Leave for steps the request already covers is never a question ("Quer que eu faça os itens 1 a 4?", "Posso seguir?", "Subo o Storybook?"): do them. A step is asked only when it goes past the request (a commit, push, PR or merge nobody asked for, removing or breaking something), is a choice between options, or is a choice of cost, access or security; such a question ends the turn.
+Leave for steps the request already covers is never a question ("Quer que eu faça os itens 1 a 4?", "Posso seguir?", "Subo o Storybook?"): do them. A step is asked only when it goes past the request (a commit, push, PR or merge nobody asked for, removing or breaking something), is a choice between options, or is a choice of cost, access or security; such a question ends the turn. A choice the domain's convention or the product's current behavior already settles (a chat feed opens at the newest message and follows new ones; a form keeps what was typed after an error) is not asked: it goes in the plan as an `Assumed:` line the person can overturn with a word.
 
 A tool or build migration always leaves some of these open; check each against the code before dropping it:
 

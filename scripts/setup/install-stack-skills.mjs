@@ -56,7 +56,9 @@ export function packHash(dir) {
   }
   return h.digest('hex').slice(0, 16);
 }
-const writeMarker = (dir, pack) => fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ pack: pack.skill, hash: packHash(pack.dir) }, null, 2) + '\n');
+// format 2: stack packs carry `paths` in their frontmatter; an older copy counts as outdated so --update adds it.
+export const MARKER_FORMAT = 2;
+const writeMarker = (dir, pack) => fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ pack: pack.skill, hash: packHash(pack.dir), format: MARKER_FORMAT }, null, 2) + '\n');
 export function readMarker(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8')); } catch { return null; } }
 
 const normDir = (p) => String(p).replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '');
@@ -84,7 +86,7 @@ export function outdatedPacks(root, { stacksDir = STACKS_DIR, config } = {}) {
       const marker = readMarker(dir);
       const fromPack = marker ? marker.pack === pack.skill : e.name === pack.skill && hasSkill(dir) && thisProject(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')) !== null;
       if (!fromPack) continue;
-      if (!marker || marker.hash !== packHash(pack.dir)) out.push({ skill: e.name, pack: pack.skill });
+      if (!marker || marker.hash !== packHash(pack.dir) || (marker.format || 1) < MARKER_FORMAT) out.push({ skill: e.name, pack: pack.skill });
     }
   }
   return out;
@@ -109,6 +111,7 @@ export function updateStackSkills(root, { skills = [], dryRun = false, stacksDir
       // A skill folder named apart from its pack keeps its own name in the frontmatter.
       const named = skill === packName ? md : md.replace(/^name:\s*.*$/m, `name: ${skill}`);
       fs.writeFileSync(path.join(d, 'SKILL.md'), fillThisProject(named, own) ?? named);
+      addPaths(d, pack);
       writeMarker(d, pack);
     }, dir);
     done.push({ skill, pack: packName, kept: extra });
@@ -138,6 +141,28 @@ export function fillThisProject(md, body) {
   const text = String(body).trim();
   return [...lines.slice(0, start + 1), '', ...(text ? text.split('\n') : []), '', ...lines.slice(end)].join('\n');
 }
+
+// A stack pack (not a domain pack) gets `paths` in its frontmatter: Claude Code then lists the skill only once a file
+// of that stack is read or edited, so a monorepo's other stacks stay out of the skill listing. Domain packs are
+// concerns (security, cost) a request names before any file is open, so they stay listed.
+export function packPaths(pack) {
+  if ((pack.kind || 'stack') === 'domain') return [];
+  return [...new Set([...(pack.globs || []), ...((pack.detect || {}).files || [])])];
+}
+
+export function withPaths(md, globs) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(md);
+  if (!m || !globs.length) return md;
+  const kept = [];
+  const lines = m[1].split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (/^paths:/.test(lines[i])) { while (i + 1 < lines.length && /^\s+-\s/.test(lines[i + 1])) i++; continue; }
+    kept.push(lines[i]);
+  }
+  const block = ['paths:', ...globs.map((g) => `  - ${JSON.stringify(g)}`)];
+  return `---\n${[...kept, ...block].join('\n')}\n---\n${md.slice(m[0].length)}`;
+}
+const addPaths = (dir, pack) => { const f = path.join(dir, 'SKILL.md'); const g = packPaths(pack); if (g.length) fs.writeFileSync(f, withPaths(fs.readFileSync(f, 'utf8'), g)); };
 
 const emptyDir = (dir) => { for (const e of fs.readdirSync(dir)) fs.rmSync(path.join(dir, e), { recursive: true, force: true }); };
 
@@ -180,7 +205,7 @@ export function installStackSkills(root, skills, { force = false, dryRun = false
     const target = path.join(skillsDir, name);
     if (hasSkill(target) && !force) skipped.push({ skill: name, reason: 'exists; pass --force to replace it' });
     else {
-      if (!dryRun) placeDir((d) => { copyDir(pack.dir, d); writeMarker(d, pack); }, target);
+      if (!dryRun) placeDir((d) => { copyDir(pack.dir, d); addPaths(d, pack); writeMarker(d, pack); }, target);
       installed.push({ skill: name, path: path.relative(root, target), from: 'pack' });
     }
     for (const g of pack.globs || []) (stackSkills[g] ||= []).includes(name) || stackSkills[g].push(name);

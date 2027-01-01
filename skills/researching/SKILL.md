@@ -47,6 +47,7 @@ The person asks about what they already thought of. Once the answer is ready, sp
 Where to look, cheapest first:
 
 - **Domain packs not installed:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-stacks.mjs" --json --not-installed --kind domain`. Offer one when the request touches its concern (a new screen without `making-uis-accessible`, a migration without `migrating-databases`), using its `suggest` text.
+- **Stack parts with no skill:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/detect-context.mjs" --json`, `withoutSkill`. When the request touches one (a new framework the change adds, a runtime no pack covers), offer the project skill `setting-up-projects` writes for it, naming the caveats that matter for the request.
 - **A check a script already does:** contrast ratio, axe scan, bundle size, migration lint. A suggestion that replaces a manual review with a script is worth more than advice.
 - **Official tools from the vendor of what the project uses:** a vendor-published skill, MCP server, Claude Code plugin or CLI (for example the database vendor's own Postgres skill, or a framework's plugin that bundles its MCP server). The researcher agent checks that it exists today, who publishes it and its release date, since these appear and change faster than anything else here.
 

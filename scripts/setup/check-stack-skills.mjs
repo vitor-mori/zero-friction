@@ -16,6 +16,24 @@ import { hasSkill, PLACEHOLDER, outdatedPacks, skillsHome } from './install-stac
 const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), 'install-stack-skills.mjs');
 export const DRAFTS = '.zero-friction/stack-skills';
 
+// A skill setup wrote for a stack with no pack (templates/stack-skill.md, marked `written-by: zero-friction setup`)
+// has to carry what makes it worth loading: paths, and caveats that each say how to check them; and no effort or
+// model, which would override the person's own level. Returns the problems, empty when the shape holds.
+export function setupSkillShape(md) {
+  const text = String(md).replace(/\r\n/g, '\n');
+  const fm = (/^---\n([\s\S]*?)\n---/.exec(text) || [, ''])[1];
+  if (!/written-by:\s*zero-friction setup/.test(fm)) return [];
+  const out = [];
+  if (!/^paths:/m.test(fm)) out.push('no paths in the frontmatter');
+  if (/^(effort|model):/m.test(fm)) out.push('effort or model in the frontmatter');
+  const m = /^## Caveats[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
+  const bullets = m ? m[1].split('\n').filter((l) => /^\s*[-*] /.test(l)) : [];
+  if (!bullets.length) out.push('no caveats under "## Caveats"');
+  const unchecked = bullets.filter((b) => !/\bcheck\b/i.test(b)).length;
+  if (unchecked) out.push(`${unchecked} caveat(s) without "Check:"`);
+  return out;
+}
+
 export function checkStackSkills(root, { stacksDir = STACKS_DIR } = {}) {
   const file = path.join(root, '.zero-friction', 'config.json');
   if (!fs.existsSync(file)) return { root, error: 'no .zero-friction/config.json' };
@@ -44,6 +62,8 @@ export function checkStackSkills(root, { stacksDir = STACKS_DIR } = {}) {
       pending.push({ skill: name, problem: '"This project" still has setup placeholders', fix: fillArg ? node(fillArg.trim()) : `write ${DRAFTS}/fill.json with {"${name}": "<This project text>"}, then ${node(`--fill ${DRAFTS}/fill.json`)}` });
       continue;
     }
+    const shape = setupSkillShape(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'));
+    if (shape.length) { pending.push({ skill: name, problem: shape.join('; '), fix: `copy ${home}/${name} to ${DRAFTS}/${name}, fix it there, then ${node(`--drafts ${DRAFTS} --force`)}` }); continue; }
     ok.push(name);
   }
   const empty = fs.existsSync(skillsDir)
