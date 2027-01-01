@@ -18,10 +18,14 @@ const facts = { branch: 'feat/x', worktree: 'x', delivery: { id: 'DEV-1', title:
 
 // Hooks here stand for the engine, beneath the plugin.
 function engine(on: any, { commands = [] as { name: string; count: number }[], plugins = [] as object[], stored = {} as Record<string, unknown>, now = 0, isBeaten = false } = {}) {
-  const seen = { scripts: [] as string[], toasts: [] as string[], filled: [] as string[], set: [] as object[], isBroken: false, writes: 0, usage: usage as any }
+  const seen = { scripts: [] as string[], toasts: [] as string[], filled: [] as string[], set: [] as object[], isBroken: false, writes: 0, surfaces: ['desktop'] as any, panes: [] as any, usage: usage as any }
   const clock = mock.clock(on, { now });
   if (isBeaten) { on('store.get', () => ({ value: undefined, version: 1 })); on('store.set', () => { seen.writes++; return { value: { isSet: false, version: 2 } } as any }) } else mock.store(on, stored)
   on('session.usage', () => ({ value: seen.usage }))
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('command.register', (_: unknown, e: any) => ({ value: { command: e.name } }) as any)
+  on('session.surfaces', () => ({ value: seen.surfaces }))
+  on('ui.panes', () => ({ value: seen.panes }))
   on('session.model', () => ({ value: 'Opus' }))
   on('session.cwd', () => ({ value: '/p' }))
   on('state.get', (_: unknown, e: any) => ({ value: { value: e.key === 'plugins' ? plugins : [], version: 1 } }))
@@ -34,11 +38,13 @@ function engine(on: any, { commands = [] as { name: string; count: number }[], p
   on('config.set', (_: unknown, e: any) => { seen.set.push({ key: e.key, value: e.value }); return { value: e.value } })
   return Object.assign(seen, { tick: () => clock.advance(1) })
 }
+const START = { cwd: '/p', surface: 'desktop', isInteractive: true } as const
 const words = async (ui: any) => (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('|')
 
 for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
   test(`the line draws above the prompt on ${surface}`, async ($, on) => {
     const { tick } = engine(on)
+    await $.session.start(START)
     const ui = await $.ui.mount({ ...BAND, surface })
     await tick()
     const said = await words(ui)
@@ -51,6 +57,7 @@ for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
 test('in the terminal the line goes under the prompt, after the own status line', async ($, on) => {
   engine(on)
   on('ui.render', ($: any, e: any) => { const { Text } = $.ui.resolve(e); return <Text>{e.props.text ?? 'none'}</Text> })
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...STATUS, props: { ...statusProps, text: 'my own line' } })
   const said = await words(ui)
   expect(said.indexOf('my own line')).toBe(0)
@@ -67,6 +74,7 @@ test('in the terminal the line goes under the prompt, after the own status line'
 test('a script that fails keeps the last answer', async ($, on) => {
   const seen = engine(on)
   on('turn.complete', () => ({ text: 'ok' }))
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await seen.tick()
   seen.isBroken = true
@@ -80,14 +88,37 @@ test('a script that fails keeps the last answer', async ($, on) => {
 const off = Object.fromEntries(['failed_plugins', 'usage', 'context', 'flow', 'branch', 'model', 'cost', 'suggestions'].map((k) => [`mods_${k}`, false]))
 test('every item off draws nothing and runs no script', { options: off }, async ($, on) => {
   const seen = engine(on)
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await words(ui)).not.toContain('ctx')
   expect(seen.scripts.length).toBe(0)
   await ui.unmount()
 })
 
+test('a drawing starts no script: what it starts is cut when the site draws again', async ($, on) => {
+  const seen = engine(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await seen.tick()
+  expect(seen.scripts.length).toBe(0)
+  await ui.unmount()
+})
+
+test('a session that draws nowhere runs no script, until a surface attaches', async ($, on) => {
+  const seen = engine(on)
+  on('session.attach', (_: unknown, e: any) => ({ clientId: e.clientId }))
+  seen.surfaces = []
+  await $.session.start({ ...START, surface: null, isInteractive: false })
+  await seen.tick()
+  expect(seen.scripts.length).toBe(0)
+  seen.surfaces = ['mobile']
+  await $.session.attach({ surface: 'mobile', clientId: 'p' } as any)
+  await seen.tick()
+  expect(seen.scripts).toContain('facts')
+})
+
 test('a failed plugin is named, a disabled one is not', async ($, on) => {
   engine(on, { plugins: [{ name: 'broken', scope: 'user', state: 'failed' }, { name: 'quiet', scope: 'user', state: 'disabled' }] })
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const said = await words(ui)
   expect(said).toContain('failed: broken')
@@ -97,6 +128,7 @@ test('a failed plugin is named, a disabled one is not', async ($, on) => {
 
 test('after a model switch the context share follows the new window', async ($, on) => {
   const seen = engine(on)
+  await $.session.start(START)
   const before = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await seen.tick()
   expect(await words(before)).toContain('ctx 63%')
@@ -110,6 +142,7 @@ test('after a model switch the context share follows the new window', async ($, 
 const only = (key: string) => ({ ...off, [key]: true })
 test('the suggestions work with every other item off', { options: only('mods_suggestions') }, async ($, on) => {
   const seen = engine(on, { commands: [{ name: 'to-spec', count: 40 }] })
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await seen.tick()
   expect(seen.toasts.length).toBe(1)
@@ -119,6 +152,7 @@ test('the suggestions work with every other item off', { options: only('mods_sug
 
 test('the context alone runs no script', { options: only('mods_context') }, async ($, on) => {
   const seen = engine(on)
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await seen.tick()
   expect(await words(ui)).toContain('ctx 63%')
@@ -128,6 +162,8 @@ test('the context alone runs no script', { options: only('mods_context') }, asyn
 
 test('with the suggestions off the prompt history is not read, not even for the pane', { options: { mods_suggestions: false } }, async ($, on) => {
   const seen = engine(on, { commands: [{ name: 'to-spec', count: 40 }] })
+  seen.panes = [{ id: 'zero-friction' }]
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await seen.tick()
   expect(seen.scripts).toEqual(['facts'])
@@ -137,6 +173,7 @@ test('with the suggestions off the prompt history is not read, not even for the 
 const DAY = 86400000
 test('what the store holds stops a second suggestion within a week', async ($, on) => {
   const seen = engine(on, { commands: [{ name: 'to-spec', count: 40 }], stored: { suggested: { at: 99 * DAY, commands: ['usage'] } }, now: 100 * DAY })
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await seen.tick()
   expect(seen.scripts).toContain('top-commands')
@@ -146,6 +183,7 @@ test('what the store holds stops a second suggestion within a week', async ($, o
 
 test('a session whose write loses to another one shows nothing', async ($, on) => {
   const seen = engine(on, { commands: [{ name: 'to-spec', count: 40 }], isBeaten: true })
+  await $.session.start(START)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await seen.tick()
   expect(seen.writes).toBe(1)
@@ -155,13 +193,18 @@ test('a session whose write loses to another one shows nothing', async ($, on) =
 
 test('a command run often is suggested once', async ($, on) => {
   const seen = engine(on, { commands: [{ name: 'usage', count: 40 }, { name: 'to-spec', count: 20 }] })
-  for (let i = 0; i < 2; i++) { const ui = await $.ui.mount({ ...BAND, surface: 'desktop' }); await seen.tick(); await ui.unmount() }
+  on('turn.complete', () => ({ text: 'ok' }))
+  await $.session.start(START)
+  await seen.tick()
+  await $.turn.complete({ turnId: 't', answer: 'ok' } as any)
+  await seen.tick()
   expect(seen.toasts.length).toBe(1)
   expect(seen.toasts[0]).toContain('/usage ran 40 times')
 })
 
 test('the pane shows the details, writes a command in the box and switches an item', async ($, on) => {
   const seen = engine(on, { commands: [{ name: 'to-spec', count: 20 }] })
+  await $.session.start(START)
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     await seen.tick()
@@ -169,6 +212,8 @@ test('the pane shows the details, writes a command in the box and switches an it
     expect(said).toContain('Messages: 90k')
     expect(said).not.toContain('Free space')
     expect(said).toContain('an estimate at API prices')
+    expect((await ui.findAll({ type: 'Button' })).map((b: any) => b.props.hotkey).filter(Boolean)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
+    expect(said.includes('Press the number')).toBe(surface === 'terminal')
     await ui.press({ key: 'run-to-spec' })
     await ui.press({ key: 'mods_cost' })
     await ui.unmount()
@@ -179,10 +224,12 @@ test('the pane shows the details, writes a command in the box and switches an it
 
 test('/zf leaves the chat alone when a pane opens, and answers in text when none can', async ($, on) => {
   engine(on)
-  let isPlaced = true
-  on('ui.open', () => ({ value: isPlaced ? { isPlaced } : { isPlaced, reason: 'no surface' } }))
+  let isPlaced = true; let asked: any
+  on('ui.open', (_: unknown, e: any) => (asked = e, { value: isPlaced ? { isPlaced } : { isPlaced, reason: 'no surface' } }))
+  await $.session.start(START)
   const run = { command: 'zf', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as any
   expect((await $.command.run(run)).text).toBe(undefined)
+  expect([asked.focus, asked.closeOnEscape]).toEqual([true, true])
   isPlaced = false
   const r = await $.command.run(run)
   expect(r.text).toContain('Context: 126k of 200k')

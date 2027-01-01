@@ -10,7 +10,7 @@ const SERVERS = { plugin: 'engine', key: 'servers' };
 
 // What the node scripts answered, for this load of the module: a reload reads it again.
 let options = {};
-let facts = null; let commands = null; let measured = null; let isStale = true; let isReading = false; let hasSuggested = false; let isPaneSeen = false;
+let facts = null; let commands = null; let measured = null; let isReading = false; let isAgain = false; let hasSuggested = false; let isPaneSeen = false;
 const shown = (key) => isOn(options, key);
 
 async function script($, name) {
@@ -48,24 +48,25 @@ async function suggest($) {
 }
 
 async function read($) {
-  isReading = true;
-  try { await Promise.all([readFacts($), isPaneSeen && !commands ? readCommands($) : null]); } finally { isReading = false; }
+  try {
+    do { isAgain = false; await Promise.all([readFacts($), isPaneSeen && !commands ? readCommands($) : null]); } while (isAgain);
+  } finally { isReading = false; }
   $.ui.invalidate('ui.render');
   await suggest($);
 }
 
-// Started by a drawing, so a session that draws nothing (claude -p) runs no script; on a timer, because what a drawing
-// started is cut when the site draws again.
-function refresh($) {
-  if (!isStale || isReading) return;
-  isStale = false;
+// Started by events, never by a drawing: what a drawing starts is cut when its site draws again. A session with no
+// surface (claude -p) runs no script.
+async function refresh($) {
+  if (!ITEMS.some((i) => shown(i.key)) && !isPaneSeen) return;
+  if (!(await $.session.surfaces()).length) return;
+  if (isReading) { isAgain = true; return; }
+  isReading = true;
   $.clock.after(0, () => read($).catch(() => {}));
 }
 
 async function line($, e, columns) {
   const usage = await $.session.usage();
-  if (measured && measured.window !== usage.context?.window) isStale = true;
-  refresh($);
   const list = fit(parts({ options, usage, measured, facts, failed: await failed($), model: shown('mods_model') ? await $.session.model() : '', now: await $.clock.now() }), columns);
   if (!list.length) return null;
   const { Box, Text } = $.ui.resolve(e);
@@ -79,18 +80,21 @@ async function line($, e, columns) {
 /** @type {import('claude-code').Register} */
 export const register = (on, given) => {
   options = given;
-  // The suggestions alone need the sites too: a drawing starts them.
-  const hasLine = ITEMS.some((i) => shown(i.key));
+  const hasLine = ITEMS.some((i) => i.key !== 'mods_suggestions' && shown(i.key));
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'zf', description: 'Limits, context, delivery and failed plugins in a pane, with a switch for each item', immediate: true });
+    isPaneSeen = (await $.ui.panes()).some((p) => p.id === PANE);
+    await refresh($);
     return next(e);
   });
 
+  on('session.attach', async ($, e, next) => { const r = await next(e); await refresh($); return r; });
+
   on('command.run', { command: 'zf' }, async ($) => {
-    isStale = true; isPaneSeen = true;
-    const { isPlaced } = await $.ui.open({ id: PANE, title: 'zero-friction' });
-    if (isPlaced) return {};
+    isPaneSeen = true;
+    const { isPlaced } = await $.ui.open({ id: PANE, title: 'zero-friction', focus: true, closeOnEscape: true });
+    if (isPlaced) { await refresh($); return {}; }
     await Promise.all([readFacts($), readCommands($)]);
     const usage = await $.session.usage({ breakdown: 'summary' });
     return { text: summary({ usage, facts, failed: await failed($), commands, model: await $.session.model(), now: await $.clock.now() }), isTextDisplayOnly: true };
@@ -98,8 +102,8 @@ export const register = (on, given) => {
 
   on('session.measure', ($, e, next) => { $.ui.invalidate('ui.render'); return next(e); });
 
-  on('turn.complete', ($, e, next) => {
-    if (e.agentId === undefined) { isStale = true; $.ui.invalidate('ui.render'); }
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) { await refresh($); $.ui.invalidate('ui.render'); }
     return next(e);
   });
 
@@ -120,8 +124,6 @@ export const register = (on, given) => {
   }
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    if (!isPaneSeen) { isPaneSeen = true; isStale = true; }
-    refresh($);
     const { Box, Text, Button, Progress } = $.ui.resolve(e);
     const now = await $.clock.now();
     const usage = await $.session.usage({ breakdown: 'summary' });
@@ -146,10 +148,10 @@ export const register = (on, given) => {
         {ctx && Section(`Context (estimate): ${tokens(ctx.totalTokens)} of ${tokens(ctx.maxTokens)}, ${ctx.percentage}%`, contextRows(ctx).map((c) => <Text dimColor>{c.name}: {tokens(c.tokens)}</Text>))}
         {Section('This session', state.map((t) => <Text>{t}</Text>))}
         {/* Before the commands, which arrive later: a button added above would move the keyboard focus. */}
-        {Section('Show on the line', ITEMS.map((i) => <Button key={i.key} label={`${shown(i.key) ? 'on ' : 'off'}  ${i.label}`} onPress={async () => {
+        {Section('Show on the line', [...ITEMS.map((i, n) => <Button key={i.key} hotkey={String(n + 1)} plain label={`${shown(i.key) ? 'on ' : 'off'}  ${i.label}`} onPress={async () => {
           const r = await $.config.set({ key: `${$.plugin.name}.${i.key}`, value: !shown(i.key) });
           if (r.deny) $.ui.toast(`Not changed: ${r.deny}`);
-        }} />))}
+        }} />), e.surface === 'terminal' && <Text dimColor>Press the number, or Tab and Enter. Esc closes; ctrl+x tab comes back here.</Text>].filter(Boolean))}
         {commands?.length > 0 && Section('Your most used commands, last 30 days', [
           ...commands.map((c) => <Button key={`run-${c.name}`} label={`/${c.name} (${c.count})`} onPress={() => $.prompt.fill({ text: `/${c.name} ` })} />),
           <Text dimColor>A press writes the command in the prompt box. To go further, ask Claude: make a mod for one of them.</Text>,

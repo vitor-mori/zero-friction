@@ -1,6 +1,6 @@
 # EDD and routing results (2027-01-01, 0.57.0)
 
-Mods for Claude Code and the `making-mods` skill. The line and the pane are code, covered by `dev/tests/mods.test.mjs` (11 tests) and `dev/tests/mods-engine.test.tsx` (16, in the engine's own host). The skill has the case `cov-making-mods`, run with `run-local.mjs cli`, 2 runs per arm.
+Mods for Claude Code and the `making-mods` skill. The line and the pane are code, covered by `dev/tests/mods.test.mjs` (11 tests) and `dev/tests/mods-engine.test.tsx` (18, in the engine's own host). The skill has the case `cov-making-mods`, run with `run-local.mjs cli`, 2 runs per arm.
 
 | Case | Without the plugin | 0.57.0 |
 |---|---|---|
