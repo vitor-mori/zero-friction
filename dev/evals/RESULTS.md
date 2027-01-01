@@ -1,3 +1,9 @@
+# EDD results (2027-01-01, 0.58.0)
+
+- Routing with the new skill in the listing (185 cases, one seed, answered by an agent that saw only the listing): 184/185; should trigger 135/135, opening-prs 3/3, its two near misses included in the 34/35.
+- The script: `dev/tests/open-pr.test.mjs` (9 tests, a local origin, a real server), and a real run on a GitHub pull request in WSL with the editor and the page as dry runs.
+- Limits: the skill's text was not measured on a real request; no real run on Bitbucket, or with a project's Storybook.
+
 # EDD results (2027-01-01, 0.52.0)
 
 Failure reports (telemetry). The AI part is one briefing item in setup; the rest is scripts and hooks, covered by `dev/tests/telemetry.test.mjs` and `telemetry-relay.test.mjs` (18 tests: cleaning, consent, crash monitor, classification of failed calls, grouping, sending through a fake `gh` and a fake relay, daily cap, compaction). Case `setup-existing`, one run each, llm graders judged by the thread (no signed-in CLI), rounds `2027-01-01-062329-v051` (0.51.0 from a snapshot) and `2027-01-01-062329-v052`.
@@ -206,12 +212,6 @@ Domain packs and proactive research. Runner and judge subagents (`run-local.mjs 
 - domain-a11y-contrast: both runs measured 2.6:1 with the script, named the 4.5:1 AA threshold, pointed to the passing token already in use and found the same token on the input border (1.4.11), without changing a file.
 - cov-researching-proactive: the answer (enum, record, service) came first; the one unasked suggestion was `designing-apis` for enum evolution, marked optional with its cost.
 - Regression: Spring briefings now also offer `designing-apis` and `securing-services` (recommended) and `instrumenting-services` (later); Nx+Angular offer the two UI packs and leave `keeping-pages-fast` for later.
-
-## 2027-01-01, 0.58.0: opening-prs
-
-- Routing with the new skill in the listing (185 cases, one seed, answered by an agent that saw only the listing): 184/185; should trigger 135/135, opening-prs 3/3, its two near misses included in the 34/35.
-- The script: `dev/tests/open-pr.test.mjs` (9 tests, a local origin, a real server), and a real run on a GitHub pull request in WSL with the editor and the page as dry runs.
-- Limits: the skill's text was not measured on a real request; no real run on Bitbucket, or with a project's Storybook.
 
 ## What failed and what changed
 
