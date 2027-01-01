@@ -178,5 +178,8 @@
   {"id":"c177","prompt":"a resposta do claude às vezes quebra o parser de JSON no nosso endpoint de resumo, como resolvo?","expect":"building-ai-features","lang":"pt","kind":"indirect","heldOut":true},
   {"id":"c178","prompt":"Add a Flyway migration that creates an index on orders.customer_id without locking the table.","expect":"migrating-databases","lang":"en","kind":"near-miss","heldOut":false},
   {"id":"c179","prompt":"The nightly CI build takes 40 minutes; cut it with caching and affected-only runs.","expect":"tuning-pipelines","lang":"en","kind":"near-miss","heldOut":false},
-  {"id":"c180","prompt":"Write eval cases that check whether our plugin skill description triggers on the right requests.","expect":"running-evals","lang":"en","kind":"near-miss","heldOut":false}
+  {"id":"c180","prompt":"Write eval cases that check whether our plugin skill description triggers on the right requests.","expect":"running-evals","lang":"en","kind":"near-miss","heldOut":false},
+  {"id":"c181","prompt":"Make me a button for the /deploy-check command so I stop typing it in every session.","expect":"making-mods","lang":"en","kind":"direct","heldOut":false},
+  {"id":"c182","prompt":"vivo abrindo um comando só pra ver um número, dá pra deixar isso sempre na tela do Claude Code?","expect":"making-mods","lang":"pt","kind":"indirect","heldOut":false},
+  {"id":"c183","prompt":"I want a small pane of my own beside the chat, loaded in all my sessions and not only this one.","expect":"making-mods","lang":"en","kind":"indirect","heldOut":true}
 ]

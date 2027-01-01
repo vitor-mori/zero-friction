@@ -2,7 +2,7 @@
   "name": "zero-friction",
   "displayName": "Zero Friction",
   "icon": "./.claude-plugin/icon.png",
-  "version": "0.56.0",
+  "version": "0.57.0",
   "engines": {
     "claude-code": ">=2.1.295"
   },
@@ -24,6 +24,8 @@
     "hooks",
     "evals"
   ],
+  "hooks": "./hooks/mods.json",
+  "types": "./types/index.d.ts",
   "userConfig": {
     "git_host_token": {
       "type": "string",
@@ -43,6 +45,62 @@
       "type": "string",
       "title": "Atlassian account email (only for Bitbucket or Jira over REST)",
       "description": "The email of the Atlassian account that owns the token above; Bitbucket and Jira REST calls send it with the token. Leave empty for GitHub, GitLab, Linear, or any connection through a CLI or MCP server.",
+      "required": false
+    },
+    "mods_failed_plugins": {
+      "type": "boolean",
+      "title": "Line: plugins that failed to load",
+      "description": "Names the plugins, and the MCP servers plugins bring, that failed to load; a press opens /plugin on its errors.",
+      "default": true,
+      "required": false
+    },
+    "mods_usage": {
+      "type": "boolean",
+      "title": "Line: plan limits (5-hour, 7-day)",
+      "description": "Share used of the 5-hour and 7-day limits; a model's own weekly limit is only in /usage. The time to the reset shows when there is room, and always from 75%.",
+      "default": true,
+      "required": false
+    },
+    "mods_context": {
+      "type": "boolean",
+      "title": "Line: context window (as /context)",
+      "description": "Context in use, its size and share; a press breaks it down as /context does, outside the chat.",
+      "default": true,
+      "required": false
+    },
+    "mods_flow": {
+      "type": "boolean",
+      "title": "Line: open delivery and agents",
+      "description": "The delivery open in this checkout (items done, decisions waiting for you) and the agents running; a press on them shows their conversation.",
+      "default": true,
+      "required": false
+    },
+    "mods_branch": {
+      "type": "boolean",
+      "title": "Line: branch and worktree",
+      "description": "The branch, and the worktree when the session is in one.",
+      "default": true,
+      "required": false
+    },
+    "mods_model": {
+      "type": "boolean",
+      "title": "Line: model and effort",
+      "description": "The model and the effort of the main conversation; a press opens /model or /effort.",
+      "default": true,
+      "required": false
+    },
+    "mods_cost": {
+      "type": "boolean",
+      "title": "Line: session cost (estimate)",
+      "description": "Estimate at API prices for this session. On a subscription it is not a charge.",
+      "default": false,
+      "required": false
+    },
+    "mods_suggestions": {
+      "type": "boolean",
+      "title": "Mods: suggestions from your most used commands",
+      "description": "At most one a week: when you run a command often, says the line already shows it or that a mod could do it. Reads command names from the prompt history on this machine, and nothing is sent; off, that history is not read and /zf has no list of commands.",
+      "default": true,
       "required": false
     }
   },

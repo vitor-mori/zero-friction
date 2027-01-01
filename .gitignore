@@ -6,3 +6,7 @@ dev/evals/cases/results/
 *.log
 dev/telemetry-relay/vocab.json
 dev/telemetry-relay/wrangler.toml
+
+# Written by Claude Code when it loads the plugin from this folder (--plugin-dir)
+/tsconfig.json
+/.claude-plugin/types/

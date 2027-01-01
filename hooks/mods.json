@@ -1,0 +1,4 @@
+{
+  "description": "zero-friction mods for Claude Code: the line with limits, context and state, the /zf pane and the mod suggestions. Kept out of hooks.json because Codex reads that file too and drops every hook of a file with a `modules` key.",
+  "modules": ["./mods.jsx"]
+}
