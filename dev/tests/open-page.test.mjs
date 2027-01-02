@@ -18,3 +18,13 @@ test('open-page: the person\'s default browser by platform, no shell reading the
   assert.equal(validUrl('file:///etc/passwd'), false);
   assert.equal(validUrl('javascript:alert(1)'), false);
 });
+
+test('open-page: a browser that cannot start says why on stderr, for callers that keep only stderr', async () => {
+  const { repo, run } = await import('./helpers.mjs');
+  const root = repo({ browser: { command: '/nonexistent/zf-browser {url}' } });
+  const r = run('ui/open-page.mjs', { cwd: root, args: ['http://localhost:4200/'] });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /Could not open http:\/\/localhost:4200\/: .*ENOENT.*Set browser\.command/);
+  const j = run('ui/open-page.mjs', { cwd: root, args: ['http://localhost:4200/', '--json'] });
+  assert.deepEqual([j.code, j.json.started, /ENOENT/.test(j.json.error)], [1, false, true], 'the JSON keeps it too');
+});

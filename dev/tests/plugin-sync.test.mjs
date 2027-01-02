@@ -55,9 +55,10 @@ test('plugin-sync: the plan names the worktree left behind and leaves other repo
 test('plugin-sync: dry run lists, --apply points the worktree at the newest copy after a backup', () => {
   const s = setup();
   const dry = run('setup/plugin-sync.mjs', { cwd: s.w, env: s.env });
-  assert.equal(dry.code, 1, dry.stderr);
-  assert.match(dry.stdout, /ACME-100  0\.44\.0  -> 0\.47\.0 \(record pointed at the newest copy\)/);
-  assert.match(dry.stdout, /--apply/);
+  // The main checkout has the newest: the worktree's record is not loaded and the session start aligns it.
+  assert.equal(dry.code, 0, dry.stderr);
+  assert.match(dry.stdout, /ACME-100  0\.44\.0  -> 0\.47\.0 \(aligned at next session start; not loaded, --apply does it now\)/);
+  assert.match(dry.stdout, /catch up at their next session start/);
   assert.equal(s.read()[ID].find((r) => r.projectPath === s.w).version, '0.44.0', 'the dry run changes nothing');
   const r = run('setup/plugin-sync.mjs', { args: ['--apply', '--json'], cwd: s.w, env: s.env });
   assert.equal(r.code, 0, r.stderr);

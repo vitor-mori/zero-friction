@@ -14,7 +14,7 @@
 // What the push verifies follows fullCheckBeforePush (pushVerification): true asks for the full check on every push,
 // false for none; unset or "auto" asks for it when the project file lists commands.fullCheck, except that with a PR
 // pipeline (gitHost.kind set, mode pr, a CI file on HEAD) the pipeline runs the whole suite, so the push needs only
-// the affected checks of the branch's files on HEAD's tree (checks/affected/pass.mjs: a pass recorded for that tree,
+// the affected checks and tests of the branch's files on HEAD's tree (checks/affected/pass.mjs: a pass recorded for that tree,
 // else push.mjs runs them itself and records the pass), and the full check only when the change reaches what the
 // affected checks do not cover (root and workspace config, a lockfile, CI files, build config, a deleted file, a file
 // whose project lists no affected checks). The report says what was verified and that the pipeline runs the rest
@@ -38,9 +38,9 @@ import { records } from './records.mjs';
 import { readiness } from './ready.mjs';
 import { listDeliveries, readDelivery, validId } from '../lib/delivery.mjs';
 import { DELIVERIES, deliveryDir } from '../lib/config.mjs';
-import { affectedGroups, checkedFiles } from '../checks/affected.mjs';
+import { affectedGroups, checkedFiles, runAffectedTests, TEST_BUDGET } from '../checks/affected.mjs';
 import { affectedPassed, readAffectedPass, recordAffectedPass } from '../checks/affected/pass.mjs';
-import { runAffected } from '../../hooks/exit-gate/checks.mjs';
+import { runAffected, gateDeadline } from '../../hooks/exit-gate/checks.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
 import { isUnchecked } from '../lib/unchecked.mjs';
 import { WORKSPACE } from './records/files.mjs';
@@ -115,28 +115,67 @@ export function pushVerification(root, config, layers = [], { files = null } = {
   return { full: false, affected: true, pipeline, files: checkedFiles(root, changed, config), why: `the PR pipeline (${pipeline}) runs the full suite` };
 }
 
-// The affected checks of the branch's files on HEAD's tree: { ok, how, ran, problem? }. A full-check pass on that tree
-// counts; so does a recorded affected pass (checks/affected/pass.mjs). Otherwise they run here, the same checks and
-// grouping as the exit gate, on the files on disk, which must be HEAD's for the pass to stand for the push.
-export function verifyAffected(root, config, files) {
+// The affected checks and tests of the branch's files on HEAD's tree: { ok, how, ran, tested?, problem? }. The tests
+// run here too, because a session that left them for later met them failing in the pipeline on nearly every first
+// push (19 of 22 failed runs, 2027-01), each a round trip of minutes. A full-check pass on that tree counts; so does a
+// recorded affected pass (checks/affected/pass.mjs: the files whose checks passed, and apart from them those whose
+// tests did; the exit gate records only the checks). Otherwise what the record lacks runs here, the checks with the
+// same grouping as the exit gate and the tests the same way (affected.mjs runAffectedTests), on the files on disk,
+// which must be HEAD's for the pass to stand for the push. The tests get at most 8 minutes (TEST_BUDGET), and no more
+// than is left of the 9 the checks share (gateDeadline), so the push answers inside one Bash call; tests with no time
+// left do not hold the push, since the pipeline runs them: they are named in `untested` with a note. A dry run runs
+// the checks but only lists the tests (`untested`, note "dry run").
+export function verifyAffected(root, config, files, { dryRun = false, testBudget = TEST_BUDGET } = {}) {
   const groups = affectedGroups(config, files);
-  if (!files.length || !groups.size) return { ok: true, how: 'none', ran: [] };
+  const tests = affectedGroups(config, files, 'affectedTests');
+  if (!files.length || (!groups.size && !tests.size)) return { ok: true, how: 'none', ran: [] };
   const tree = tryGit(['rev-parse', 'HEAD^{tree}'], root);
   try { if (fullCheckStatus(root, config, { committed: true }).stamped) return { ok: true, how: 'full check', ran: [] }; } catch {}
-  if (affectedPassed(root, tree, files)) return { ok: true, how: 'recorded', ran: [] };
+  if (affectedPassed(root, tree, files) && affectedPassed(root, tree, files, { tests: true })) return { ok: true, how: 'recorded', ran: [] };
   // A pass recorded for this tree that covers some of the files: only the rest run.
   const kept = readAffectedPass(root);
-  const covered = new Set(kept && kept.tree === tree ? kept.files : []);
-  const todo = files.filter((f) => !covered.has(f));
+  const same = kept && kept.tree === tree;
+  const checked = new Set(same ? kept.files : []);
+  const tested = new Set(same ? kept.tests : []);
+  const todo = files.filter((f) => !checked.has(f));
+  const todoTests = files.filter((f) => !tested.has(f));
   const dirty = (workingChanges(root) || []).flatMap((l) => l.slice(3).split(' -> ')).map((f) => f.replace(/^"(.*)"$/, '$1'))
     .filter((f) => !isUnchecked(config, f) && !f.endsWith('.md'));
   if (dirty.length) return { ok: false, how: 'dirty', ran: [], problem: `the affected checks run on the files on disk, and ${dirty.slice(0, 5).join(', ')}${dirty.length > 5 ? `, … (${dirty.length})` : ''} differ from HEAD, which is what the push sends: push once HEAD holds them or they are set aside` };
-  const run = runAffected({ root, config, files: todo });
-  const ran = [...affectedGroups(config, todo).keys()];
-  if (run.failures.length) return { ok: false, how: 'ran', ran, problem: `the affected checks failed on HEAD's tree:\n${run.failures.join('\n')}` };
-  if (run.skipped.length) return { ok: false, how: 'ran', ran, problem: `the affected checks did not finish in time: ${run.skipped.join(', ')}; run them, or checks/full-check.mjs` };
+  const ran = [];
+  const accepted = [];
+  if (todo.length && affectedGroups(config, todo).size) {
+    const run = runAffected({ root, config, files: todo });
+    ran.push(...affectedGroups(config, todo).keys());
+    accepted.push(...run.accepted);
+    if (run.failures.length) return { ok: false, how: 'ran', ran, problem: `the affected checks failed on HEAD's tree:\n${run.failures.join('\n')}` };
+    if (run.skipped.length) return { ok: false, how: 'ran', ran, problem: `the affected checks did not finish in time: ${run.skipped.join(', ')}; run them, or checks/full-check.mjs` };
+  }
+  // The checks passed: recorded now, so a failing test does not run them again on this tree.
   recordAffectedPass(root, files, tree);
-  return { ok: true, how: 'ran', ran, ...(run.accepted.length ? { accepted: run.accepted.map((a) => a.id).filter(Boolean) } : {}) };
+  let testsRan = [];
+  let untested = [];
+  let note = '';
+  const testGroups = todoTests.length ? affectedGroups(config, todoTests, 'affectedTests') : new Map();
+  if (testGroups.size && dryRun) {
+    untested = [...testGroups.keys()];
+    note = `a dry run does not run the affected tests; the push would run ${untested.join(', ')}`;
+  } else if (testGroups.size) {
+    const total = Math.max(0, Math.min(testBudget, gateDeadline() - Date.now()));
+    const t = runAffectedTests({ root, config, files: todoTests, each: total, total });
+    testsRan = t.ran.filter((c) => !t.skipped.includes(c));
+    ran.push(...testsRan);
+    accepted.push(...t.accepted);
+    if (t.failures.length) return { ok: false, how: 'ran', ran, tested: testsRan, problem: `the affected tests failed on HEAD's tree (the pipeline would fail the same way):\n${t.failures.join('\n')}` };
+    if (t.skipped.length) {
+      untested = t.skipped;
+      note = `the affected tests ${untested.join(', ')} did not finish within the push's ${Math.round(testBudget / 60000)} minutes and did not run here; the PR pipeline runs them`;
+    }
+  }
+  // The tests' pass is recorded only when every one of them ran.
+  if (!untested.length) recordAffectedPass(root, [], tree, { tests: files });
+  const ids = accepted.map((a) => a.id).filter(Boolean);
+  return { ok: true, how: ran.length ? 'ran' : 'recorded', ran, ...(testsRan.length ? { tested: testsRan } : {}), ...(ids.length ? { accepted: ids } : {}), ...(untested.length ? { untested, note } : {}) };
 }
 
 // One line for the report: what was verified before the push and what the pipeline runs.
@@ -145,8 +184,8 @@ export function describeVerified(plan, v) {
   const what = !v || v.how === 'none' ? 'no affected check reads the changed files'
     : v.how === 'full check' ? 'the full check passed on this tree'
       : v.how === 'recorded' ? 'the affected checks passed on this tree (recorded)'
-        : `the affected checks ran on this tree: ${v.ran.join(', ')}`;
-  return `${what}; ${plan.why}: watch it with pr-pipeline.mjs`;
+        : `the affected ${!v.tested?.length ? 'checks' : v.tested.length === v.ran.length ? 'tests' : 'checks and tests'} ran on this tree: ${v.ran.join(', ')}`;
+  return `${what}${v?.note ? ` (${v.note})` : ''}; ${plan.why}: watch it with pr-pipeline.mjs`;
 }
 
 // The open deliveries of this checkout that the branch carries. The delivery worktree of delivery/<id> holds no plan
@@ -163,7 +202,7 @@ export function branchDeliveries(root, config, branch) {
   } catch { return []; }
 }
 
-export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false, affected = null, verified = {}, squashing = false } = {}) {
+export function pushProblems(root, config, branch, { skipFullCheck = false, fullCheck = config.fullCheckBeforePush === true, wip = false, affected = null, verified = {}, squashing = false, dryRun = false } = {}) {
   const problems = [];
   const base = config.gitHost?.baseBranch || 'main';
   const def = (tryGit(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], root) || '').replace(/^origin\//, '');
@@ -205,7 +244,7 @@ export function pushProblems(root, config, branch, { skipFullCheck = false, full
   // With a PR pipeline (pushVerification), the affected checks of the branch's files on HEAD's tree; `verified` gets
   // what was found, for the report.
   if (affected && !skipFullCheck && !wip) {
-    const v = verifyAffected(root, config, affected.files || []);
+    const v = verifyAffected(root, config, affected.files || [], { dryRun });
     Object.assign(verified, v);
     if (!v.ok) problems.push(`${v.problem}; for a work-in-progress push the person asked for, --skip-full-check, and say so`);
   }
@@ -313,7 +352,7 @@ if (isMain(import.meta.url)) {
   const plan = pushVerification(root, config, layers);
   const fullCheck = plan.full;
   const verified = {};
-  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip, affected: plan.affected ? plan : null, verified, squashing: !!squashed && !!flags['dry-run'] });
+  const problems = pushProblems(root, config, branch, { skipFullCheck: !!flags['skip-full-check'], fullCheck, wip: !!flags.wip, affected: plan.affected ? plan : null, verified, squashing: !!squashed && !!flags['dry-run'], dryRun: !!flags['dry-run'] });
   let command = '';
   try { command = pushCommand(root, config, branch, !!flags.force); } catch (e) { problems.push(e.message); }
   // A pass carried over from an earlier tree is said in the report, so the person knows no check ran on this one.
@@ -324,7 +363,7 @@ if (isMain(import.meta.url)) {
   const skipped = flags['skip-full-check'] || flags.wip;
   const said = !skipped && !problems.length ? describeVerified(plan, verified) : '';
   const shownVerified = skipped ? { mode: 'skipped', why: flags.wip ? '--wip' : '--skip-full-check' }
-    : { mode: plan.affected ? 'affected' : plan.full ? 'full' : 'none', why: plan.why, ...(plan.pipeline ? { pipeline: plan.pipeline } : {}), ...(plan.wide ? { wide: plan.wide } : {}), ...(plan.affected && verified.how ? { how: verified.how, ran: verified.ran } : {}), ...(said ? { summary: said } : {}) };
+    : { mode: plan.affected ? 'affected' : plan.full ? 'full' : 'none', why: plan.why, ...(plan.pipeline ? { pipeline: plan.pipeline } : {}), ...(plan.wide ? { wide: plan.wide } : {}), ...(plan.affected && verified.how ? { how: verified.how, ran: verified.ran, ...(verified.tested ? { tested: verified.tested } : {}), ...(verified.untested ? { untested: verified.untested, note: verified.note } : {}) } : {}), ...(said ? { summary: said } : {}) };
   const result = { branch, remoteBranch: remoteName(branch, config), command, problems, verified: shownVerified, ...(carried ? { fullCheckCarried: carried } : {}), ...(squashed ? { squashed: { ...squashed, done: !flags['dry-run'] } } : {}) };
   if (carried && !flags.json) console.log(`Full check: ${describeCarried(carried)}.`);
   if (said && !flags.json) console.log(`Verified before the push: ${said}.`);

@@ -2,9 +2,9 @@
 // ports filled into its start, URL and environment, and the order their `needs` ask for.
 import { fillPorts } from '../../lib/worktrees.mjs';
 
-// The port a URL names, or its scheme's default; null for no URL.
-function urlPort(url) {
-  try { const u = new URL(url); return Number(u.port) || (u.protocol === 'https:' ? 443 : 80); } catch { return null; }
+// The port a URL names, or its scheme's default (`explicit`: only a port written in it); null for no URL.
+function urlPort(url, { explicit = false } = {}) {
+  try { const u = new URL(url); return Number(u.port) || (explicit ? null : u.protocol === 'https:' ? 443 : 80); } catch { return null; }
 }
 
 // One unit, with every {port} / {port:<service>} filled. A placeholder that names no service of this slot leaves the
@@ -16,15 +16,19 @@ function unit({ kind, name, start = '', service, named = false, url = '', env = 
     u.start = fillPorts(start, ports, service);
     u.url = url ? fillPorts(url, ports, service) : '';
     u.env = Object.fromEntries(Object.entries(env || {}).map(([k, v]) => [k, fillPorts(v, ports, service)]));
-    u.port = Number.isInteger(ports[service]) ? ports[service] : urlPort(u.url);
+    // A start that never names the slot's port listens on its own default port, which is another worktree's in a slot
+    // other than 0: said in the output, so the person is not sent to a server of another branch.
+    u.ownPort = /\{port(:[\w-]+)?\}/.test(`${start} ${Object.values(env || {}).join(' ')}`);
+    // Such a server is looked for where its URL says it listens, not on the slot's port it never gets (a Storybook on
+    // 6017 reported down while the slot's port was 6211).
+    const written = urlPort(u.url, { explicit: true });
+    u.slotPort = Number.isInteger(ports[service]) ? ports[service] : null;
+    u.port = !u.ownPort && written ? written : Number.isInteger(ports[service]) ? ports[service] : urlPort(u.url);
     const r = ready ? fillPorts(ready, ports, service) : '';
     if (/^https?:\/\//i.test(r)) u.health = r;
     else if (r.startsWith('/')) u.health = `${u.url ? new URL(u.url).origin : `http://localhost:${u.port}`}${r}`;
     else if (r) u.readyText = r;
     if (!u.health && !u.readyText) u.health = u.url;
-    // A start that never names the slot's port listens on its own default port, which is another worktree's in a slot
-    // other than 0: said in the output, so the person is not sent to a server of another branch.
-    u.ownPort = /\{port(:[\w-]+)?\}/.test(`${start} ${Object.values(env || {}).join(' ')}`);
   } catch (e) { u.error = e.message; }
   if (!u.port && !u.health && !u.readyText && !u.error) u.error = `no port: set ${kind === 'service' ? 'port' : 'url'} or a worktree.ports service named ${name}`;
   return u;

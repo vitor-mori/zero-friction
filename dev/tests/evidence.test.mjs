@@ -453,3 +453,21 @@ test('evidence check: with video on, a visual change has a video or the reason i
   const empty = tmpDir('zf-ev-');
   assert.deepEqual(checkEvidence(empty, on, { visual: true }).items.map((i) => i.what), ['no screenshots for a visual change', 'no video, and no no-video.md saying why']);
 });
+
+test('launchBrowser: after Playwright\'s own build, Chrome and Edge, the newest other build in Playwright\'s cache', async () => {
+  const { cachedChromiums, launchBrowser } = await import('../../scripts/lib/evidence.mjs');
+  const cache = tmpDir('zf-pw-cache-');
+  write(cache, 'chromium_headless_shell-1260/.keep', '');                                  // the wanted one, not downloaded
+  const shell = write(cache, 'chromium_headless_shell-1248/chrome-linux/headless_shell', '');
+  const full = write(cache, 'chromium-1100/chrome-linux64/chrome', '');
+  const mac = write(cache, 'chromium-1000/chrome-mac/Chromium.app/Contents/MacOS/Chromium', '');
+  write(cache, 'ffmpeg-1011/ffmpeg-linux', '');
+  assert.deepEqual(cachedChromiums(cache), [shell, full, mac]);
+  assert.deepEqual(cachedChromiums(path.join(cache, 'none')), []);
+  const tried = [];
+  const pw = (ok) => ({ chromium: { launch: async (o) => { tried.push(o); if (ok(o)) return { browser: o }; throw new Error("Executable doesn't exist"); } } });
+  const got = await launchBrowser(pw((o) => o.executablePath === full), { cache });
+  assert.deepEqual(got, { browser: { executablePath: full } });
+  assert.deepEqual(tried.map((o) => o.channel || o.executablePath || 'own'), ['own', 'chrome', 'msedge', shell, full]);
+  assert.equal(await launchBrowser(pw(() => false), { cache }), null);
+});

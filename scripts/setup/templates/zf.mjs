@@ -15,7 +15,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const ALIASES = { wt: 'worktree/wt.mjs', ports: 'delivery/ports.mjs', status: 'delivery/status.mjs', config: 'config/config.mjs', base: 'delivery/worktree-base.mjs', agents: 'setup/other-agents.mjs', gemini: 'setup/gemini-extension.mjs' };
+const ALIASES = { wt: 'worktree/wt.mjs', ports: 'delivery/ports.mjs', status: 'delivery/status.mjs', config: 'config/config.mjs', base: 'delivery/worktree-base.mjs', agents: 'setup/other-agents.mjs', gemini: 'setup/gemini-extension.mjs', plugin: 'setup/plugin-sync.mjs' };
 
 function isPlugin(dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'zero-friction'; } catch { return false; }

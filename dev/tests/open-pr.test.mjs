@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { repo, write, git, tmp, run } from './helpers.mjs';
-import { parseRef, repoOfRemote, readPr, withScreens, screenOf, openPr } from '../../scripts/worktree/open-pr.mjs';
+import { parseRef, repoOfRemote, readPr, withScreens, screenOf, openPr, runTool, lockChanged, recordInstall } from '../../scripts/worktree/open-pr.mjs';
 import { unitsOf } from '../../scripts/ui/serve/units.mjs';
 import { stop } from '../../scripts/ui/serve.mjs';
 
@@ -151,4 +151,61 @@ test('a failed install stops the server and is tried again; what cannot be found
   await assert.rejects(openPr('nope', { cwd: root, tool: tool(), editor }), /no such branch/);
   await assert.rejects(openPr('https://github.com/a/b/pull/1', { cwd: root, tool: tool(), editor }), /That pull request is of a\/b/);
   assert.equal(run('worktree/open-pr.mjs', { cwd: root }).code, 2);
+});
+
+test('a tool that prints its failure on stdout: the reason is kept', () => {
+  const out = runTool(process.execPath, ['-e', 'console.log("first"); console.log("Could not open it: no browser"); process.exit(1)'], '.');
+  assert.deepEqual([out.ok, out.err], [false, 'Could not open it: no browser']);
+  assert.equal(runTool(process.execPath, ['-e', 'console.log("x"); console.error("on stderr"); process.exit(1)'], '.').err, 'on stderr');
+  assert.equal(runTool(process.execPath, ['-e', 'process.exit(5)'], '.').err, 'exit code 5');
+});
+
+test('a lockfile changed by commits from elsewhere is installed again, and the servers it started are restarted', async () => {
+  const count = `${node} -e "const f=require('fs');f.appendFileSync('installs','x')"`;
+  const { root, other, push } = await cloned({ author: 'noreply@anthropic.com', install: count });
+  write(other, 'package-lock.json', '{"v":1}'); push('lock.txt');
+  const installs = (f) => fs.readFileSync(path.join(f, 'installs'), 'utf8').length;
+  const r = await openPr('7', { cwd: root, tool: tool(), editor, timeoutMs: 20000 });
+  const slot = () => JSON.parse(fs.readFileSync(path.join(r.folder, '.zf-slot'), 'utf8')).slot;
+  try {
+    assert.equal(r.code, 0, JSON.stringify(r.steps));
+    assert.equal(installs(r.folder), 1);
+    assert.equal(lockChanged(r.folder), false, 'recorded at the install');
+    assert.equal(state(await openPr('7', { cwd: root, tool: tool(), editor }), 'install'), undefined, 'nothing new: no install');
+
+    // New commits reach the folder from elsewhere (a pull in it), so open-pr finds nothing to move.
+    write(other, 'package-lock.json', '{"v":2}'); push('lock2.txt');
+    git(r.folder, 'pull', '-q', '--ff-only');
+    assert.equal(lockChanged(r.folder), true);
+    const again = await openPr('7', { cwd: root, tool: tool(), editor, timeoutMs: 20000 });
+    assert.equal(again.code, 0, JSON.stringify(again.steps));
+    assert.deepEqual([state(again, 'install'), installs(r.folder)], ['ok', 2]);
+    assert.match(again.steps.find((x) => x.name === 'serve').note, /restarted/, 'a running dev server keeps the old dependencies');
+
+    const asked = await openPr('7', { cwd: root, tool: tool(), editor, restarts: true, timeoutMs: 20000 });
+    assert.equal(state(asked, 'install'), undefined);
+    assert.match(asked.steps.find((x) => x.name === 'serve').note, /restarted/, '--restart');
+    assert.equal(await (await fetch(asked.url)).text(), 'pr');
+  } finally { await stop({ root: r.folder, slot: slot(), all: true }); }
+});
+
+test('the install record: no lockfile is never a change; none recorded yet is one only without node_modules', () => {
+  const root = repo({});
+  assert.equal(lockChanged(root), false);
+  write(root, 'pnpm-lock.yaml', 'a');
+  assert.equal(lockChanged(root), true, 'no record and no node_modules: the install is owed');
+  recordInstall(root);
+  assert.equal(lockChanged(root), false);
+  assert.ok(fs.existsSync(path.join(root, '.git', 'zero-friction-install.json')), 'in the git folder, never in the tree');
+  write(root, 'pnpm-lock.yaml', 'b');
+  assert.equal(lockChanged(root), true, 'another lockfile than the recorded one');
+
+  const old = repo({});
+  write(old, 'pnpm-lock.yaml', 'a');
+  fs.mkdirSync(path.join(old, 'node_modules'));
+  const file = path.join(old, '.git', 'zero-friction-install.json');
+  assert.equal(lockChanged(old), false, 'a folder installed before the record is taken as current');
+  assert.ok(fs.existsSync(file), 'and its hash is recorded now');
+  write(old, 'pnpm-lock.yaml', 'b');
+  assert.equal(lockChanged(old), true, 'a later change is seen');
 });

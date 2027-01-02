@@ -12,7 +12,8 @@ import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, configFor } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
-import { changedFiles, shellQuote, tryGit } from '../lib/run.mjs';
+import { changedFiles, shellQuote, shCheck, tryGit } from '../lib/run.mjs';
+import { classify } from './known-failures.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
 import { isUnchecked } from '../lib/unchecked.mjs';
 
@@ -36,6 +37,51 @@ export function affectedGroups(config, files, kind = 'affectedChecks') {
 }
 
 const fill = (cmd, files) => cmd.replaceAll('{files}', files.map(shellQuote).join(' '));
+
+// File lists are split so that one command line stays under what the shell takes (cmd.exe: 8,191 characters), as in
+// the exit gate (hooks/exit-gate/checks.mjs).
+const LINE_MAX = process.platform === 'win32' ? 7800 : 100000;
+function parts(cmd, own) {
+  const quoted = own.map(shellQuote);
+  if (!cmd.includes('{files}')) return [quoted];
+  const room = Math.max(200, LINE_MAX - cmd.replaceAll('{files}', '').length);
+  const out = [[]];
+  let len = 0;
+  for (const q of quoted) {
+    if (out.at(-1).length && len + q.length + 1 > room) { out.push([]); len = 0; }
+    out.at(-1).push(q); len += q.length + 1;
+  }
+  return out;
+}
+
+// Runs the affectedTests of `files`, grouped as above (push.mjs, before a push a PR pipeline checks: a test that fails
+// there costs a pipeline round trip). Each command gets at most `each` ms and all of them `total` ms (8 minutes by
+// default, so the push stays under the 10 minutes a Bash call may take); a command with no time left, or one that ran
+// out of it, is named in `skipped`. A failure whose every error line the person accepted (known-failures.mjs)
+// passes, as in the exit gate. Returns { ran, failures, accepted, skipped }.
+export const TEST_BUDGET = 480000;
+export function runAffectedTests({ root, config, files, each = TEST_BUDGET, total = TEST_BUDGET, now = Date.now }) {
+  const groups = affectedGroups(config, files, 'affectedTests');
+  const deadline = now() + total;
+  const ran = []; const failures = []; const accepted = []; const skipped = [];
+  for (const [cmd, own] of groups) {
+    ran.push(cmd);
+    for (const part of parts(cmd, own)) {
+      const left = deadline - now();
+      if (left < 15000) { skipped.push(cmd); break; }
+      const r = shCheck(cmd.replaceAll('{files}', part.join(' ')), root, Math.min(each, left));
+      if (r.ok) continue;
+      if (/\bETIMEDOUT\b/.test(r.output)) { skipped.push(cmd); break; }
+      let k = null;
+      try { k = classify(root, cmd, r.output); } catch {}
+      if (k && !k.unknown.length) { accepted.push(...k.matched); continue; }
+      const out = String(r.output || '');
+      failures.push(`$ ${fill(cmd, own)}\n${out.length > 2500 ? `...${out.slice(-2500)}` : out}`);
+      break;
+    }
+  }
+  return { ran, failures, accepted, skipped };
+}
 
 export function affected(root, config, { base } = {}) {
   // A named base counts from where this branch left it, so commits the base gained since are not this change.

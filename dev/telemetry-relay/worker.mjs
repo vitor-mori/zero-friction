@@ -7,8 +7,10 @@
 // and comments for the whole relay, and a daily cap of posts per client address, kept as a hash of the address),
 // REPO (optional, default vitor-mori/zero-friction), LIMITER (optional Workers rate limit binding for bursts, keyed
 // by client address). Without GITHUB_TOKEN or SEEN the relay answers 503 to everything. vocab.json (build.mjs) holds
-// the plugin's files and words: a report must name one of those files and keep only those words, and its signature
-// must be one the sender's scrub leaves as it is and looksClean accepts (no @, # before a digit, | or quote).
+// the plugin's files and words over its last releases and the version it was built from: a report must name one of
+// those files and keep only those words, and its signature must be one the sender's scrub leaves as it is and
+// looksClean accepts (no @, # before a digit, | or quote). A report a newer plugin sent that fails on a file or a word
+// is answered "relay older than <version>", so the sender knows it is the relay that lags.
 import { checkReport } from '../../scripts/telemetry/telemetry/payload.mjs';
 import { deliver, REPO } from '../../scripts/telemetry/telemetry/github.mjs';
 
@@ -20,6 +22,28 @@ export const DAILY_CAP = { issue: 10, comment: 50 };
 // address and none for a flood from one.
 export const ADDRESS_DAILY_CAP = 20;
 // Approximate: see under() below.
+
+// The refusals that come from the vocabulary: a file or a word the relay's build does not know.
+const VOCAB_REASONS = new Set(['source', 'frames', 'signature']);
+const VERSION = /^\d{1,4}(?:\.\d{1,4}){0,2}(?:-[\w.]{1,20})?$/;
+export function compareVersions(a, b) {
+  const pa = String(a).split('-')[0].split('.').map(Number); const pb = String(b).split('-')[0].split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+}
+// The sender's plugin version, when it is a version (the post's own, else the newest its report names).
+function senderVersion(body, r) {
+  const own = typeof body?.plugin === 'string' && VERSION.test(body.plugin) ? body.plugin : '';
+  const named = Array.isArray(r?.versions) ? r.versions.filter((v) => typeof v === 'string' && VERSION.test(v)).sort(compareVersions).at(-1) : '';
+  return own || named || '';
+}
+// Why a report is refused, in words the sender can act on: a report from a newer plugin than the relay's build is
+// refused because the relay lags (the maintainer deploys again), not because the report is wrong.
+export function refusal(bad, { body, report, vocab }) {
+  const from = senderVersion(body, report);
+  if (VOCAB_REASONS.has(bad) && vocab?.version && from && compareVersions(from, vocab.version) > 0) return `report refused: relay older than ${from} (built from ${vocab.version}): ${bad}`;
+  return `report refused: ${bad}`;
+}
 
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -72,7 +96,7 @@ export async function handle(request, env, { fetchImpl = fetch, today = new Date
   // Each report is judged alone: one that names a file of another release than the relay's is refused, the rest go.
   for (const r of body.reports) {
     const bad = checkReport(r, { vocab }) || (await fingerprint(r) !== r.fp ? 'fp' : null);
-    if (bad) { results.push({ fp: typeof r?.fp === 'string' ? r.fp.slice(0, 12) : '', error: `report refused: ${bad}` }); continue; }
+    if (bad) { results.push({ fp: typeof r?.fp === 'string' ? r.fp.slice(0, 12) : '', error: refusal(bad, { body, report: r, vocab }) }); continue; }
     let known = {};
     try { known = JSON.parse(await env.SEEN.get(r.fp) || '{}') || {}; } catch {}
     // A group closed as not planned is not reported again.

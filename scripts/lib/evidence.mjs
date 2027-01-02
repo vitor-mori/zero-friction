@@ -168,11 +168,33 @@ export async function loadPlaywright(root) {
 
 export const NO_ANIMATIONS_CSS = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}';
 
-// Launches Chromium: Playwright's own build first, then the installed Chrome or Edge, so no download is needed.
+// The Chromium builds in Playwright's browsers cache, newest revision first: chromium_headless_shell-<rev> and
+// chromium-<rev>, each its executable (found within a few folders, as the layout differs by platform and release).
+const EXECUTABLES = new Set(['headless_shell', 'chrome-headless-shell', 'chrome', 'Chromium', 'headless_shell.exe', 'chrome-headless-shell.exe', 'chrome.exe']);
+export function cachedChromiums(cache) {
+  let dirs = [];
+  try { dirs = fs.readdirSync(cache, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, rev: Number(e.name.match(/^chromium(?:_headless_shell)?-(\d+)$/)?.[1]) })).filter((d) => d.rev); } catch { return []; }
+  const find = (dir, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+    const hit = entries.find((e) => e.isFile() && EXECUTABLES.has(e.name));
+    if (hit) return path.join(dir, hit.name);
+    for (const e of depth ? entries.filter((x) => x.isDirectory()) : []) { const f = find(path.join(dir, e.name), depth - 1); if (f) return f; }
+    return null;
+  };
+  return dirs.sort((a, b) => b.rev - a.rev).map((d) => find(path.join(cache, d.name), 4)).filter(Boolean);
+}
+
+// Launches Chromium: Playwright's own build first, then the installed Chrome or Edge, so no download is needed, then
+// any other build in Playwright's cache (another Playwright version's: WSL had revision 1248 where 1260 was wanted).
 // Returns null when none starts (callers exit 3 and say how to see the page by hand).
-export async function launchBrowser(pw) {
+export async function launchBrowser(pw, { cache } = {}) {
   for (const opts of [{}, { channel: 'chrome' }, { channel: 'msedge' }]) {
     try { return await pw.chromium.launch(opts); } catch { /* try the next one */ }
+  }
+  const dir = cache ?? (await import('../evidence/check-recorder.mjs')).browsersPath();
+  for (const executablePath of dir ? cachedChromiums(dir) : []) {
+    try { return await pw.chromium.launch({ executablePath }); } catch { /* try the next one */ }
   }
   return null;
 }

@@ -49,6 +49,12 @@ export const MANUAL = [
   { rx: /^git\s+(?:-[cC]\s+\S+\s+)*push(?![^]*(?:\s--delete\b|\s-d\b|\s--tags\b|\s--dry-run\b|\s-n\b|\s:\S))(?:\s|$)/, script: 'scripts/delivery/push.mjs', signature: 'git push run by hand instead of this script' },
   { rx: /^git\s+(?:-[cC]\s+\S+\s+)*commit(?![^]*\s--no-edit\b)(?:\s|$)/, script: 'scripts/commits/commit.mjs', signature: 'git commit run by hand instead of this script' },
   { rx: /^git\s+(?:-[cC]\s+\S+\s+)*worktree\s+(?:add|remove)(?:\s|$)/, script: 'scripts/worktree/wt.mjs', signature: 'git worktree run by hand instead of this script' },
+  // A PR's pipeline watched by hand (sessions looped sleep 60 with gh api …/actions/runs or …/check-runs, or blocked
+  // on gh pr checks --watch): pr-pipeline.mjs reads it once and stops the runs a newer push replaced. Only these
+  // reads: other gh api calls (comments, a PR's files) and gh run view --log-failed, the log command it prints, stay.
+  // Opening and merging a PR have no script on GitHub (delivering, references/github.md), so they are not counted.
+  { rx: /^gh\s+pr\s+checks(?:\s|$)/, script: 'scripts/delivery/pr-pipeline.mjs', signature: 'gh pr checks run by hand instead of this script' },
+  { rx: /^gh\s+api\s(?:.*\s)?\/?repos\/\S+\/(?:check-runs|actions\/runs)(?=[/?\s]|$)/, script: 'scripts/delivery/pr-pipeline.mjs', signature: 'pipeline runs read by hand instead of this script' },
 ];
 
 const hash = (s, n = 16) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, n);

@@ -1,4 +1,4 @@
-# Copy to wrangler.toml, run build.mjs, then: npx wrangler deploy (README.md has the whole list).
+# Copy to wrangler.toml (this machine's own, not committed), then: node dev/telemetry-relay/deploy.mjs (README.md has the whole list).
 name = "zero-friction-telemetry"
 main = "entry.mjs"
 compatibility_date = "2026-12-01"

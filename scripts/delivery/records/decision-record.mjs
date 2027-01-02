@@ -3,18 +3,51 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { linesAdded, linesRemoved } from '../../lib/diff/lines.mjs';
+import { tryGit } from '../../lib/run.mjs';
 import { walk, rel, WORKSPACE } from './files.mjs';
+
+// The blocks of package.json that list dependencies. Any other "x": "1.2.3" line (version, packageManager, engines,
+// an override) is no dependency: a release bump once asked for a decision record every time.
+export const DEP_BLOCKS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+const parse = (text) => { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+const depsOf = (pkg) => Object.assign({}, ...DEP_BLOCKS.map((b) => (pkg?.[b] && typeof pkg[b] === 'object' ? pkg[b] : {})));
+
+// The dependencies package.json adds, removes or moves to another version since `start` (HEAD when there is none),
+// from the two files parsed; null when either does not parse (the caller reads the diff's lines then).
+export function dependencyChanges(root, start, file = 'package.json') {
+  let now = null;
+  try { now = parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { now = {}; }
+  const text = tryGit(['show', `${start || 'HEAD'}:${file}`], root);
+  const before = text === null ? {} : parse(text);
+  if (!now || !before) return null;
+  const a = depsOf(before); const b = depsOf(now);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort();
+}
+// True when package.json changes only its own version since `start` (a release bump): no workspace decision.
+export function versionBumpOnly(root, start, file = 'package.json') {
+  let now = null;
+  try { now = parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return false; }
+  const text = tryGit(['show', `${start || 'HEAD'}:${file}`], root);
+  const before = text === null ? null : parse(text);
+  if (!now || !before || now.version === before.version) return false;
+  const rest = (o) => JSON.stringify({ ...o, version: undefined });
+  return rest(now) === rest(before);
+}
+const NOT_DEP = new Set(['version', 'name', 'packageManager', 'node', 'npm', 'pnpm', 'yarn']);
 
 // What a tool or workspace decision is about: executors, builders and dependencies the change adds or removes.
 function decisionTerms(root, start, files) {
   const terms = new Set();
   for (const f of files) {
     if (!/(^|\/)(project|angular|workspace)\.json$|(^|\/)package\.json$|^nx\.json$/.test(f)) continue;
+    const deps = f === 'package.json' ? dependencyChanges(root, start, f) : null;
+    if (deps) for (const d of deps) terms.add(d);
     for (const l of [...linesAdded(root, start, f), ...linesRemoved(root, start, f)]) {
       const ex = /"(executor|builder)"\s*:\s*"([^"]+)"/.exec(l);
       if (ex) terms.add(ex[2]);
+      // A package.json that does not parse: its lines, without the keys that are never a dependency.
       const dep = /^\s*"(@?[\w.-]+(?:\/[\w.-]+)?)"\s*:\s*"[\^~]?\d/.exec(l);
-      if (dep && f === 'package.json') terms.add(dep[1]);
+      if (dep && f === 'package.json' && !deps && !NOT_DEP.has(dep[1])) terms.add(dep[1]);
     }
   }
   return [...terms];
@@ -29,7 +62,7 @@ export function namesOf(term) {
 
 export function decisionRecord(ctx) {
   const { root, start, files, inDiff, decisions } = ctx;
-  const ws = files.filter((f) => WORKSPACE.test(f));
+  const ws = files.filter((f) => WORKSPACE.test(f) && !(f === 'package.json' && versionBumpOnly(root, start, f)));
   const terms = decisionTerms(root, start, files);
   if (!ws.length && !terms.length) return;
   const adrs = walk(path.join(root, decisions), (q) => /\.md$/i.test(q)).map((q) => rel(root, q));

@@ -38,6 +38,18 @@ In Claude Code on the web (Anthropic-hosted cloud sessions), the marketplaces a 
 
 The plugin declares no plugin dependencies on purpose: Claude Code refuses a plugin whose dependency is missing or turned off, and every hook and skill would be lost. Setup installs the companions instead.
 
+### Updating the plugin
+
+With auto-update on, new versions arrive by themselves. To take one now:
+
+```bash
+claude plugin marketplace update zero-friction
+claude plugin update zero-friction@zero-friction --scope local    # in the main checkout; --scope project if `claude plugin list` says so
+node .zero-friction/bin/zf.mjs plugin --apply                      # in each repository: brings every checkout's record to it
+```
+
+`zf.mjs plugin` is `scripts/setup/plugin-sync.mjs`: without `--apply` it only lists the records and what it would change, and `--all` covers every repository with a record on this machine, from any folder. A worktree's own record left behind is harmless while the main checkout has the newest: a session there loads the main checkout's record, and the worktree's catches up at its next session start (the dry run marks it "aligned at next session start"). Each WSL distro, and Windows itself, is a separate machine with its own Claude Code and its own records: update in each one you use. A session already running, a session reached over Remote Control included, keeps the version it loaded until a new session starts there.
+
 ### Other agents
 
 **Codex** installs the plugin from the same marketplace and runs its hooks as they are:
@@ -104,7 +116,7 @@ Codex and Gemini CLI have no mods and never load these; the `making-mods` skill 
 
 ## Failure reports (opt-in)
 
-Off unless you turn it on, on your own machine: `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, or answer yes to that item when setup asks. The `telemetry` keys are read only from your user file in its default place (not from a folder a project's settings point to), and a project's committed config can only turn them off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) and the friction in its flow (the same plugin call with the same result 3 times in a row, a guard or gate stopping the same thing again and again, a step the plugin scripts typed by hand, the exit gate cut off before it finished) with paths, names, links, quoted values, keys, numbers, mentions and every word that is not in the plugin's own message strings removed as they are recorded, and at most once a day sends a summary per failure to the maintainer's relay on Cloudflare, which opens a public issue on this repository with its own account: no account of yours is used, and the relay sees your IP address. `telemetry.endpoint` (https only) points to another relay, or `""` keeps the reports on your machine. It sends no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. The first session after reports turn on, or after where they go changes, shows one message saying where they go and how to turn them off. `scripts/telemetry/telemetry.mjs status` says whether it is on and where it would send, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) and `DO_NOT_TRACK=1` turn it off. What is sent, where and how to have it removed: [PRIVACY.md](PRIVACY.md). The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
+Off unless you turn it on, on your own machine: `node .zero-friction/bin/zf.mjs config set telemetry.enabled true --user` from any project set up with the plugin, or answer yes to that item when setup asks. Outside such a project, run `node <plugin>/scripts/config/config.mjs set telemetry.enabled true --user`, with `<plugin>` the `installPath` of `zero-friction@zero-friction` in `~/.claude/plugins/installed_plugins.json`. The `telemetry` keys are read only from your user file in its default place (not from a folder a project's settings point to), and a project's committed config can only turn them off. When on, the plugin records its own failures (a script or hook that crashed, a call a script refused, a gate that gave up after its last attempt) and the friction in its flow (the same plugin call with the same result 3 times in a row, a guard or gate stopping the same thing again and again, a step the plugin scripts typed by hand, the exit gate cut off before it finished) with paths, names, links, quoted values, keys, numbers, mentions and every word that is not in the plugin's own message strings removed as they are recorded, and at most once a day sends a summary per failure to the maintainer's relay on Cloudflare, which opens a public issue on this repository with its own account: no account of yours is used, and the relay sees your IP address. `telemetry.endpoint` (https only) points to another relay, or `""` keeps the reports on your machine. It sends no counts of installs or of runs that did not fail; each report carries occurrence, session and project counts, versions, agents and operating systems. The first session after reports turn on, or after where they go changes, shows one message saying where they go and how to turn them off. `scripts/telemetry/telemetry.mjs status` says whether it is on and where it would send, `preview` shows the exact text of the next send, `list` every failure recorded here, and `purge` deletes them; `ZF_TELEMETRY=off` (or `0`, `false`, `no`) and `DO_NOT_TRACK=1` turn it off. What is sent, where and how to have it removed: [PRIVACY.md](PRIVACY.md). The design is in [dev/adr/0002-failure-telemetry.md](dev/adr/0002-failure-telemetry.md).
 
 ## What it runs and reaches
 
@@ -133,6 +145,7 @@ PRIVACY.md           what the opt-in failure report sends, where, and how to hav
 LICENSE              Apache-2.0
 CREDITS.md           ideas it builds on, and the licenses of the tools it installs or recommends
 .github/FUNDING.yml  the Sponsor button
+.github/workflows/   ci.yml: tests on Node 20 and 22, skill lint and plugin validation on every pull request and on main
 .codex-plugin/       plugin.json for Codex
 .claude/CLAUDE.md    rules for sessions that work on this repository
 agents/              implementer, reviewer, researcher
@@ -182,8 +195,9 @@ dev/
   README.md          how to work on the plugin; where EDD rounds, logs and snapshots go
   SPEC.md            the design, in Portuguese
   adr/               the plugin's own decision records (frontmatter fields, 0001; failure reports, 0002), in Portuguese
-  telemetry-relay/   the Cloudflare Worker that turns failure reports into issues (deployed at zero-friction-telemetry.vitor-mori.workers.dev; `node build.mjs` and `wrangler deploy` after each release)
+  telemetry-relay/   the Cloudflare Worker that turns failure reports into issues (deployed at zero-friction-telemetry.vitor-mori.workers.dev; `deploy.mjs` after each release)
   PRINCIPLES.md      the rule every change to the plugin is held against, in Portuguese
+  release.mjs        a release's file edits: the version in every manifest and the history row in SPEC.md
   skill-history/     the dated history of each skill (moved out of the skills so it is not loaded with them)
   tests/             node --test suite for scripts, hooks and the workflow
   evals/             EDD: cases, fixtures, the local runner and RESULTS.md (README.md explains them)
@@ -203,7 +217,7 @@ node dev/evals/run-local.mjs prepare all  # without one; rounds go to the work f
 
 Requires Node 20 or newer. The scripts have no dependencies.
 
-Installed copies update only when `version` goes up, so bump it on every release in `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `package.json` (a test checks they match).
+Installed copies update only when `version` goes up: `node dev/release.mjs <version> "<change>"` writes it in `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `package.json` and adds the history row to `dev/SPEC.md` (a test checks they match; `--check` says so too). CI runs the tests, the skill lint and the validation on every pull request; after a release, `node dev/telemetry-relay/deploy.mjs` deploys the failure report relay ([dev/telemetry-relay/README.md](dev/telemetry-relay/README.md)).
 
 ## License
 

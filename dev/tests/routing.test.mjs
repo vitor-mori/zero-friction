@@ -9,6 +9,8 @@ import {
 } from '../evals/routing/route.mjs';
 
 const ROUTE = path.join(PLUGIN, 'dev', 'evals', 'routing', 'route.mjs');
+// The plugin's skills and stack packs, counted from the folders, so a new skill needs no edit here.
+const skillNames = () => ['skills', 'stacks'].flatMap((top) => fs.readdirSync(path.join(PLUGIN, top)).filter((d) => fs.existsSync(path.join(PLUGIN, top, d, 'SKILL.md'))));
 const skill = (name, description) => `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nBody.\n`;
 
 function skillRepo() {
@@ -128,7 +130,7 @@ test('cli: grade and compare a fake answers file over the real cases; prompt wri
   assert.equal(g.status, 0, g.stderr);
   const graded = JSON.parse(g.stdout);
   assert.equal(graded.overall.rate, 1);
-  assert.equal(Object.keys(graded.perSkill).length, 46);
+  assert.equal(Object.keys(graded.perSkill).length, skillNames().length, 'every skill and stack pack is graded');
   const c = spawnSync(process.execPath, [ROUTE, 'compare', '--before', a, '--after', b], { encoding: 'utf8', env });
   assert.equal(c.status, 0, c.stderr);
   assert.match(c.stdout, /Skills whose hits dropped: .*reviewing 3\/3 -> 0\/3/);
@@ -146,7 +148,7 @@ test('cli: grade and compare a fake answers file over the real cases; prompt wri
 
 test('cases.json: every skill and stack pack has three should-trigger cases, ids give nothing away', () => {
   const cases = loadCases();
-  const names = ['skills', 'stacks'].flatMap((top) => fs.readdirSync(path.join(PLUGIN, top)).filter((d) => fs.existsSync(path.join(PLUGIN, top, d, 'SKILL.md'))));
+  const names = skillNames();
   const known = new Set([...names, 'none']);
   assert.equal(new Set(cases.map((c) => c.id)).size, cases.length, 'unique ids');
   for (const c of cases) {
@@ -160,8 +162,12 @@ test('cases.json: every skill and stack pack has three should-trigger cases, ids
     assert.equal(own.length, 3, n);
     assert.ok(own.some((c) => c.lang === 'pt'), `${n}: one case in Portuguese`);
   }
-  assert.equal(cases.filter((c) => c.kind === 'near-miss').length, 35);
-  assert.equal(cases.filter((c) => c.kind === 'none').length, 15);
+  // Every case is one of a skill's three own, a near miss or none; the last two are kept, whatever the skill count.
+  const nearMiss = cases.filter((c) => c.kind === 'near-miss').length;
+  const none = cases.filter((c) => c.kind === 'none').length;
+  assert.equal(cases.filter((c) => c.kind === 'direct' || c.kind === 'indirect').length, 3 * names.length);
+  assert.equal(nearMiss + none, cases.length - 3 * names.length);
+  assert.ok(nearMiss >= 10 && none >= 10, `near misses ${nearMiss}, none ${none}: at least 10 of each`);
   const held = cases.filter((c) => c.heldOut).length / cases.length;
   assert.ok(held > 0.15 && held < 0.25, `held out share ${held}`);
 });

@@ -73,6 +73,15 @@ test('a standard step typed by hand counts only in a project set up with the plu
   assert.equal(manualStep('git status'), null);
   for (const legit of ['git push origin --delete x', 'git push --tags', 'git push origin :old', 'git push --dry-run', 'git commit --no-edit']) assert.equal(manualStep(legit), null, legit);
   assert.equal(manualStep('git -C ../x push').script, 'scripts/delivery/push.mjs');
+  // A PR's pipeline watched by hand, as sessions did (2027-01): pr-pipeline.mjs reads it.
+  for (const polled of ['sleep 60; gh api repos/o/r/actions/runs?branch=x', 'sleep 75 && gh api repos/o/r/commits/abc/check-runs --jq .total_count',
+    'gh api --paginate /repos/{owner}/{repo}/actions/runs/12/jobs', 'gh api -X POST repos/o/r/actions/runs/12/cancel', 'gh pr checks 31 --watch --fail-fast', 'rtk gh pr checks']) {
+    assert.equal(manualStep(polled)?.script, 'scripts/delivery/pr-pipeline.mjs', polled);
+  }
+  for (const legit of ['gh api repos/o/r/pulls/22/comments', 'gh api repos/o/r/pulls/22/files', 'gh run view 12 --log-failed', 'gh pr view 22 --json mergeable',
+    'gh pr create --base main --head x --title t', 'gh pr merge 22 --squash --delete-branch', 'gh api -X PUT repos/o/r/pulls/22/merge', 'gh api repos/o/r/contents/actions/runs.md', 'echo "gh pr checks"']) {
+    assert.equal(manualStep(legit), null, legit);
+  }
   assert.equal(trackCall({ command: 'git push', cwd: bare, env, session: 's1' }), null);
   const e = trackCall({ command: 'git push -u origin x', cwd: setUp, env, session: 's1' });
   assert.equal(e.kind, 'manual');
