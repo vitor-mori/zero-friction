@@ -5,14 +5,20 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-data-'));
+// Every folder the helpers make is removed when the test process exits (a run used to leave about 1,300 folders and
+// 300 MB behind). They stay directly in the system temp folder, not under one root: some tests build paths that count
+// the levels from there (w2-write-guard's `../../`), and the write guard treats that folder as scratch space.
+const made = [];
+const mkTemp = (prefix) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); made.push(d); return d; };
+process.on('exit', () => { for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 2 }); } catch {} } });
+export const DATA = mkTemp('zf-data-');
 // Tests never read the person's own user config: every test process and the scripts it spawns use an empty folder.
-export const USER_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-user-'));
+export const USER_CONFIG_HOME = mkTemp('zf-user-');
 process.env.ZF_CONFIG_HOME = USER_CONFIG_HOME;
 process.env.ZF_TEST = '1';
 process.env.ZF_TELEMETRY = 'off';
 
-export function tmp(prefix = 'zf-') { return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); }
+export function tmp(prefix = 'zf-') { return mkTemp(prefix); }
 
 export function write(root, rel, content) {
   const p = path.join(root, rel);
@@ -36,6 +42,17 @@ export function repo(config) {
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'init');
   return root;
+}
+
+// A repository whose worktrees go outside it, as ../worktrees/{repo} next to the clone.
+// The clone sits in a fresh folder, so ../worktrees is the test's own.
+export function outsideWorktrees(extra = {}) {
+  const clone = repo({ worktree: { dir: '../worktrees/{repo}', ...extra } });
+  const root = path.join(tmp('zf-parent-'), 'app');
+  fs.renameSync(clone, root);
+  write(root, '.gitignore', '.env\n'); write(root, '.env', 'SECRET=1\n'); write(root, '.worktreeinclude', '.env\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'env');
+  return { root, dir: path.join(path.dirname(root), 'worktrees', path.basename(root)) };
 }
 
 export function run(script, { args = [], input, cwd, env = {} } = {}) {

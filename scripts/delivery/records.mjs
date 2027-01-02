@@ -2,7 +2,8 @@
 // The records a change owes, and whether the change brings them: the subject spec's History (zero-friction's format,
 // and the spec formats the project already keeps, such as OpenSpec or Spec Kit), a decision record for a tool or
 // workspace decision, the changelog the project uses, the consumers' migration buffer (CHANGES.md), a library's usage
-// skill, and stack skills that name a changed file. Read-only. Each kind of record has its producer in records/; this
+// skill, stack skills that name a changed file, and for a decision record in the change, the specs and skills that
+// link it or cite its terms and the links it and its specs owe each other (records/decision-links.mjs). Read-only. Each kind of record has its producer in records/; this
 // command joins them.
 //
 // It finds the candidates; it does not decide. Each item is `present` (the change touches it), `missing` (a record
@@ -28,6 +29,7 @@ import { specCoverage } from './records/spec-coverage.mjs';
 import { otherFormats } from './records/spec-formats.mjs';
 import { libraryRecords } from './records/library-records.mjs';
 import { decisionRecord } from './records/decision-record.mjs';
+import { decisionLinks } from './records/decision-links.mjs';
 import { staleSkills } from './records/stack-skills.mjs';
 
 export { linesAdded as added, linesRemoved as removed } from '../lib/diff/lines.mjs';
@@ -87,6 +89,7 @@ export function records(root, config, { base, only } = {}) {
   }
   repeatedHistory(ctx);
   decisionRecord(ctx);
+  decisionLinks(ctx);
   staleSkills(ctx);
   return { base: start, files: files.length, items };
 }

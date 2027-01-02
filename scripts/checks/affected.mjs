@@ -16,6 +16,7 @@ import { changedFiles, shellQuote, shCheck, tryGit } from '../lib/run.mjs';
 import { classify } from './known-failures.mjs';
 import { ownBase } from '../lib/branch-start.mjs';
 import { isUnchecked } from '../lib/unchecked.mjs';
+import { missingBrowser, NO_BROWSER } from './affected/missing-browser.mjs';
 
 // The files the checks look at: changed, still on disk, not Markdown, not a path no check reads (lib/unchecked.mjs:
 // .zero-friction/, .claude/ and the other agents' folders, paths.unchecked).
@@ -58,20 +59,24 @@ function parts(cmd, own) {
 // there costs a pipeline round trip). Each command gets at most `each` ms and all of them `total` ms (8 minutes by
 // default, so the push stays under the 10 minutes a Bash call may take); a command with no time left, or one that ran
 // out of it, is named in `skipped`. A failure whose every error line the person accepted (known-failures.mjs)
-// passes, as in the exit gate. Returns { ran, failures, accepted, skipped }.
+// passes, as in the exit gate. A browser-mode run that failed only because no browser is installed here
+// (affected/missing-browser.mjs) is skipped too, not a failure: the PR pipeline installs its browsers and runs it.
+// Returns { ran, failures, accepted, skipped, why }: `skipped` names the commands, `why` maps each to its reason.
 export const TEST_BUDGET = 480000;
 export function runAffectedTests({ root, config, files, each = TEST_BUDGET, total = TEST_BUDGET, now = Date.now }) {
   const groups = affectedGroups(config, files, 'affectedTests');
   const deadline = now() + total;
-  const ran = []; const failures = []; const accepted = []; const skipped = [];
+  const ran = []; const failures = []; const accepted = []; const skipped = []; const why = {};
+  const skip = (cmd, reason) => { skipped.push(cmd); why[cmd] = reason; };
   for (const [cmd, own] of groups) {
     ran.push(cmd);
     for (const part of parts(cmd, own)) {
       const left = deadline - now();
-      if (left < 15000) { skipped.push(cmd); break; }
+      if (left < 15000) { skip(cmd, 'no time left'); break; }
       const r = shCheck(cmd.replaceAll('{files}', part.join(' ')), root, Math.min(each, left));
       if (r.ok) continue;
-      if (/\bETIMEDOUT\b/.test(r.output)) { skipped.push(cmd); break; }
+      if (/\bETIMEDOUT\b/.test(r.output)) { skip(cmd, 'did not finish in time'); break; }
+      if (missingBrowser(r.output)) { skip(cmd, NO_BROWSER); break; }
       let k = null;
       try { k = classify(root, cmd, r.output); } catch {}
       if (k && !k.unknown.length) { accepted.push(...k.matched); continue; }
@@ -80,7 +85,7 @@ export function runAffectedTests({ root, config, files, each = TEST_BUDGET, tota
       break;
     }
   }
-  return { ran, failures, accepted, skipped };
+  return { ran, failures, accepted, skipped, why };
 }
 
 export function affected(root, config, { base } = {}) {

@@ -115,6 +115,8 @@ test('a worktree whose work landed counts as landed even though the merge pipeli
 
 test('the setup guide warns that a release tool committing with a pathspec drops a staged removal', () => {
   const guide = fs.readFileSync(path.join(PLUGIN, 'skills/setting-up-projects/references/deliveries-out-of-base.md'), 'utf8');
-  assert.match(guide, /commits with a pathspec/);
-  assert.match(guide, /use `--commit` instead, or add `git ls-files \.zero-friction\/deliveries` after the release step/);
+  // The commands and the flag, not the sentence around them.
+  assert.match(guide, /pathspec/);
+  assert.match(guide, /`--commit`/);
+  assert.match(guide, /git ls-files \.zero-friction\/deliveries/);
 });

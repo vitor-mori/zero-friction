@@ -137,11 +137,19 @@ test('changed-lines checks and the reuse engine skip with a note once the gate\'
   const r = runChangedLines(root, config, { deadline: Date.now() + 1000 });
   assert.ok(Date.now() - t0 < 10000);
   assert.deepEqual(r.skipped, ['slow']);
-  const before = fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('zf-reuse-')).length;
-  const s = scan(root, { reuse: { scan: 'command', command: 'echo {files}' }, gitHost: { baseBranch: 'main' } }, { files: ['src/a.js'], deadline: Date.now() + 1000 });
-  assert.match(s.note, /skipped for time/);
-  scan(root, { reuse: { scan: 'command', command: 'echo {files}' }, gitHost: { baseBranch: 'main' } }, { files: ['src/a.js'] });
-  assert.equal(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('zf-reuse-')).length, before, 'the engine\'s temporary folder goes');
+  // The engine makes its folder in os.tmpdir(): a private one here, so no other test's folders are counted.
+  const own = tmp('zf-own-tmp-');
+  const saved = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].map((k) => [k, process.env[k]]));
+  for (const k of Object.keys(saved)) process.env[k] = own;
+  try {
+    assert.equal(os.tmpdir(), own);
+    const s = scan(root, { reuse: { scan: 'command', command: 'echo {files}' }, gitHost: { baseBranch: 'main' } }, { files: ['src/a.js'], deadline: Date.now() + 1000 });
+    assert.match(s.note, /skipped for time/);
+    scan(root, { reuse: { scan: 'command', command: 'echo {files}' }, gitHost: { baseBranch: 'main' } }, { files: ['src/a.js'] });
+    assert.deepEqual(fs.readdirSync(own), [], 'the engine\'s temporary folder goes');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
 });
 
 test('lint-file and the exit gate end with one stderr line and exit 0 on an internal error', () => {

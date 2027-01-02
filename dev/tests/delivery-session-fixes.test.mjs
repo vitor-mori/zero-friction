@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { repo, write, git, run, tmp } from './helpers.mjs';
 import { wantsHelp, usageOf } from '../../scripts/lib/args.mjs';
 import { headAt, changedBetween } from '../../scripts/delivery/ready.mjs';
@@ -62,10 +62,11 @@ test('ready: a review with no tree recorded is compared by content with the comm
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'reviewed');
   const reviewed = git(root, 'rev-parse', 'HEAD');
   const at = Date.now();
-  // HEAD moves only after the review: the reflog keeps when (whole seconds).
-  const wait = Date.now() + 2100; while (Date.now() < wait) { /* the reflog counts seconds */ }
+  // HEAD moves only after the review: the reflog keeps when (whole seconds, the committer's time), so the second
+  // commit is dated a few seconds ahead instead of waiting.
   write(root, 'b.ts', 'b changed\n');
-  git(root, 'commit', '-q', '-am', 'after');
+  const ahead = `@${Math.floor(at / 1000) + 5} +0000`;
+  execFileSync('git', ['commit', '-q', '-am', 'after'], { cwd: root, stdio: 'ignore', env: { ...process.env, GIT_COMMITTER_DATE: ahead, GIT_AUTHOR_DATE: ahead } });
   const later = new Date(Date.now() + 5000);
   for (const f of ['a.ts', 'b.ts', 'README.md']) fs.utimesSync(path.join(root, f), later, later); // a restart's checkout
   assert.equal(headAt(root, at), reviewed);
@@ -82,7 +83,7 @@ test('full check: with every change staged, the tree is the index as it is, and 
   write(root, 'b.ts', 'b\n');
   assert.equal(unstaged(root), true, 'an untracked file');
   assert.ok(workingTree(root));
-  const notRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'zf-norepo-'));
+  const notRepo = tmp('zf-norepo-');
   assert.equal(workingTree(notRepo), null);
   assert.match(treeError(), /not a git repository/);
 });

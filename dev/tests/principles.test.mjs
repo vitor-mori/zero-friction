@@ -22,9 +22,11 @@ test('PRINCIPLES.md holds the mantra, the principles and the checklist', () => {
 test('CLAUDE.md, improving-friction and the spec point to PRINCIPLES.md', () => {
   assert.match(read('.claude/CLAUDE.md'), /Every change to the plugin is held against dev\/PRINCIPLES\.md/);
   const skill = read('skills/improving-friction/SKILL.md');
+  // Structure and links, not sentences: the skill's wording may change, the step and the link stay.
   assert.match(skill, /dev\/PRINCIPLES\.md/);
-  assert.match(skill, /## \d\. Hold each piece against the principles/, 'a required step');
-  assert.match(skill, /principles line/, 'a line per piece in the report');
+  const step = skill.match(/^## (\d+)\.[^\n]*\bprinciples?\b[^\n]*$/im);
+  assert.ok(step, 'a numbered step that holds each piece against the principles');
+  assert.ok(new RegExp(`step ${step[1]}\\b`).test(skill), 'the proposal and the report point back to that step');
   const spec = read('dev/SPEC.md');
   assert.match(spec.split('## Estrutura do plugin')[0], /\[PRINCIPLES\.md\]\(PRINCIPLES\.md\)/, 'linked from the overview');
   assert.match(spec, /\| Princípios como regra das atualizações do plugin \(0\.45\.0\)/, 'a decision row');

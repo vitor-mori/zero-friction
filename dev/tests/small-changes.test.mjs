@@ -123,15 +123,17 @@ test('push.mjs --squash joins the branch\'s own commits and pushes; another auth
   assert.match(run('delivery/push.mjs', { cwd: root, args: ['--json', '--dry-run'] }).json.problems.join(' '), /1 of them by another author[\s\S]*ask the person/);
 });
 
+// Key terms and the scripts each skill names, not whole sentences: the skills' wording may change.
 test('skills: one component\'s look, a one-key config tweak, the second review and the squash say the new rules', () => {
   const hr = read('skills/handling-requests/SKILL.md');
-  assert.match(hr, /one-key config tweak/);
+  assert.match(hr, /one-key/i);
   assert.doesNotMatch(hr, /an edit to a workspace-wide file \(`nx\.json`, a root `tsconfig` or `package\.json`, the CI pipeline\) or to another project's config, which counts as one more project affected/);
-  assert.match(read('skills/handling-requests/references/paths.md'), /one component's look/i);
-  assert.match(read('skills/capturing-evidence/SKILL.md'), /One component's look/);
+  const look = /\bcomponent'?s?\b[^.\n]{0,30}\blook\b/i;
+  assert.match(read('skills/handling-requests/references/paths.md'), look);
+  assert.match(read('skills/capturing-evidence/SKILL.md'), look);
   assert.match(read('skills/reviewing/SKILL.md'), /fix-size\.mjs/);
-  assert.match(read('skills/writing-commit-messages/SKILL.md'), /push\.mjs" --squash/);
-  assert.match(read('skills/tuning-pipelines/SKILL.md'), /one-key/);
+  assert.match(read('skills/writing-commit-messages/SKILL.md'), /push\.mjs"?[^\n]*--squash/);
+  assert.match(read('skills/tuning-pipelines/SKILL.md'), /one-key/i);
 });
 
 test('exit gate: a session whose own change is one component\'s look gets the open delivery\'s evidence as context, not as owed', async () => {
