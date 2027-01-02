@@ -180,3 +180,74 @@ test('read-only agent: git settings, tar and xargs in the checkout', () => {
   assert.equal(r('unzip -l /tmp/a.zip'), 'allow', 'unzip lists');
   assert.equal(r('unzip /tmp/a.zip'), 'deny', 'unzip extracts');
 });
+
+// Second review of the read-only guard (2027-01-02): shell scripts and programs run by path were never read, several
+// git commands that move refs were missing, rsync wrote unseen, and a wrapper (env, exec) hid a shell in scratch work.
+test('read-only agent: shell scripts and programs run by path are read; one that writes is refused', () => {
+  const root = repo({ commands: {} });
+  write(root, 'bin/check.sh', 'mkdir -p out\n');
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'bin');
+  const t = tmp('zf-repro-');
+  const r = (command, cwd) => guard(root, command, { agent: 'reviewer', cwd });
+  const exe = (name, text) => { const p = path.join(t, name); fs.writeFileSync(p, text); fs.chmodSync(p, 0o755); return p; };
+  const commits = exe('x.sh', `git -C ${root} commit --allow-empty -m x\n`);
+  const run1 = exe('run', '#!/bin/sh\ngit commit --allow-empty -m x\n');
+  const plain = exe('plain', 'git commit --allow-empty -m x\n');
+  const envNode = exe('tool', "#!/usr/bin/env node\nrequire('child_process').execSync('git commit --allow-empty -m x')\n");
+  exe('n', "require('child_process').execSync('git commit --allow-empty -m x')\n");
+  exe('b', 'bash x.sh\n');
+  const reads = exe('read.sh', '#!/bin/sh\n# rm -rf is only a comment\ngit log --oneline\n');
+  for (const c of [`sh ${commits}`, `bash ${commits}`, `bash -x ${commits}`, `source ${commits}`, `. ${commits}`, `bash < ${commits}`, run1, plain, envNode,
+    `env ${run1}`, `nohup ${run1}`, `node ${path.join(t, 'n')}`, `node -r ${path.join(t, 'n')} --version`, `bash -c "bash ${commits}"`, `cd ${t} && bash b`,
+    `bash ${path.join(t, 'missing.sh')}`, `bash $SCRIPT`, `cd src && ../x.sh`, `PATH=${t}:$PATH git status`, `cat > ${t}/new.sh <<'EOF'\ngit commit -m x\nEOF\nbash ${t}/new.sh`]) {
+    assert.equal(r(c), 'deny', c);
+  }
+  fs.copyFileSync(process.execPath, path.join(t, 'bin'));
+  assert.equal(r(`${path.join(t, 'bin')} --version`), 'deny', 'a binary in a scratch folder');
+  assert.equal(r(`cd ${t} && source x.sh`), 'deny', 'a sourced script that writes, in scratch work');
+  assert.equal(r(`cd ${t} && env sh -c "git -C ${root} commit --allow-empty -m x"`), 'deny', 'a wrapper hid the shell from the scratch rule');
+  assert.equal(r(`cd ${t} && exec bash x.sh`), 'deny');
+  // Scripts that only read, and the project's own, still run.
+  for (const c of [`bash ${reads}`, reads, `cd ${t} && source read.sh`, 'bash bin/check.sh', './bin/check.sh', 'PATH=$HOME/.local/bin:$PATH git status', '/usr/bin/env git status']) {
+    assert.equal(r(c), 'allow', c);
+  }
+});
+
+test('read-only agent: git commands that move refs or rewrite the repository are refused in the checkout; their list forms and scratch copies are not', () => {
+  const root = repo({ commands: {} });
+  const r = (command, cwd) => guard(root, command, { agent: 'reviewer', cwd });
+  for (const c of ['git branch foo', 'git branch -f main HEAD', 'git branch -d x', 'git branch -D x', 'git branch -m a b', 'git branch -c a b', 'git branch --set-upstream-to=o/m',
+    'git update-ref refs/heads/main HEAD', 'git fetch . HEAD:main', 'git fetch origin main:main', 'git fetch origin +refs/heads/*:refs/heads/*', 'git pull', 'git pull --rebase',
+    'git symbolic-ref HEAD refs/heads/x', 'git read-tree HEAD', 'git notes add -m x', 'git notes --ref=r remove', 'git replace a b', 'git gc', 'git prune',
+    'git send-pack /tmp/x main', 'git receive-pack .', 'git worktree add /tmp/w', 'git worktree remove w', 'git worktree move a b', 'git worktree prune',
+    'git reflog expire --all', 'git reflog delete HEAD@{1}', 'git filter-branch --tree-filter x', 'git filter-repo --path x', 'git -C . branch foo', 'git --no-pager update-ref a b',
+    'git update-index --assume-unchanged a', 'git remote add x /tmp/x', 'git bisect start']) {
+    assert.equal(r(c), 'deny', c);
+  }
+  for (const c of ['git branch', 'git branch --list', 'git branch -a', 'git branch -r', 'git branch -v', 'git branch -vv', 'git branch --show-current', 'git branch --contains HEAD',
+    'git branch --merged main', 'git branch --list "fix/*"', 'git fetch', 'git fetch origin', 'git fetch origin main', 'git fetch --depth 1 git@host:x.git', 'git symbolic-ref HEAD',
+    'git symbolic-ref --short HEAD', 'git notes', 'git notes list', 'git notes show HEAD', 'git replace -l', 'git worktree list', 'git reflog', 'git reflog show', 'git remote -v']) {
+    assert.equal(r(c), 'allow', c);
+  }
+  const t = tmp('zf-repro-');
+  assert.equal(r(`cd ${t} && git clone -q ${root} c && cd ${path.join(t, 'c')} && git branch feature && git branch -D feature && git update-ref refs/heads/x HEAD`), 'allow', 'in a clone in temp');
+  assert.equal(r(`cd ${t} && git init -q s && cd ${path.join(t, 's')} && git send-pack ${root} main`), 'deny', 'send-pack reaches another repository');
+  assert.equal(r(`cd ${path.join(t, 'c')} && git receive-pack .`), 'deny');
+});
+
+test('read-only agent: rsync writes its destination (and its sources with --remove-source-files or --delete)', () => {
+  const root = repo({ commands: {} });
+  write(root, 'src/a.js', 'a\n');
+  const t = tmp('zf-repro-');
+  fs.mkdirSync(path.join(t, 'w'));
+  const r = (command) => guard(root, command, { agent: 'reviewer' });
+  assert.equal(r(`rsync -a ${t}/w/ src/`), 'deny', 'into the checkout');
+  assert.equal(r(`cd ${t} && rsync -a w/ ${root}/src/`), 'deny', 'from temp into the checkout');
+  assert.equal(r(`cd ${t} && rsync -a --remove-source-files ${root}/src/ y/`), 'deny', 'removes the checkout files it copied');
+  assert.equal(r(`cd ${t} && rsync -a --delete ${root}/src/ y/`), 'deny', 'its sources count as written');
+  assert.equal(r(`cd ${t} && rsync -a w/ host:/y`), 'deny', 'to another machine');
+  assert.equal(r(`cd ${t} && rsync -e ssh w/ y/`), 'deny', 'through a program of its choosing');
+  assert.equal(r(`cd ${t} && rsync -a --link-dest=${root} w/ y/`), 'deny', 'hard links into the checkout');
+  assert.equal(r(`cd ${t} && rsync -a ${root}/src/ copy/`), 'allow', 'a copy of the checkout into temp');
+  assert.equal(r(`cd ${t} && rsync -a ${root}/ c2/ && cd ${path.join(t, 'c2')} && git commit --allow-empty -m x`), 'deny', 'as after cp -r, a copy holding a .git made in the same command is not trusted for git');
+});

@@ -34,8 +34,10 @@ export function scratchPlace(abs, { checkouts = [], exempt = [], temps = tempRoo
 // Commands that reach past the machine (a push, a publish, a request) or change the user's own setup: never from a
 // read-only agent, scratch folder or not.
 const OUTWARD = [
-  /\bgit\b[^;&|]*\s(push|send-email|request-pull)\b/,
-  /(^|[\s;&|(])(gh|glab|curl|wget|scp|rsync|ssh|sftp|ftp|sudo|doas|claude|codex|gemini)(\s|$)/,
+  /\bgit\b[^;&|]*\s(push|send-email|request-pull|send-pack|receive-pack)\b/,
+  /(^|[\s;&|(])(gh|glab|curl|wget|scp|ssh|sftp|ftp|sudo|doas|claude|codex|gemini)(\s|$)/,
+  // rsync to or from another machine, or through a program of its choosing (a local copy is judged like cp below).
+  /(^|[\s;&|(])rsync\s[^;&|\n]*(\s(-e|--rsh|--rsync-path|--daemon|--connect-program)\b|\s-[a-zA-Z]*e[a-zA-Z]*(\s|$)|\s[^\s/:]+:|::|rsync:\/\/)/,
   /\b(npm|pnpm|yarn|bun)\s+(publish|unpublish|login|logout|adduser|deprecate|dist-tag|owner|token|config|link)\b/,
   /\bnx\s+release\b/,
   /(^|\s)(--global|--system|-g)(\s|$)/,
@@ -93,7 +95,9 @@ function readHead(file) {
 // another folder, builds paths from the environment or the home folder, or climbs out of its own folder.
 // Known limit: a path built by joining strings ('/home/us' + 'er/project') or read from a file or an argument's text
 // still gets past namesFolder; the script also runs only where a cd the guard followed put it, and its git commands
-// meet the repository check below only through the folder it runs in.
+// meet the repository check below only through the folder it runs in. So a scratch node script that spawns git with a
+// `cwd` it builds at run time (a copied worktree whose `.git` file points at the real repository) is not seen: the
+// guard reads the script's text, not the paths it computes.
 export const SCRIPT_RISK = /\bchdir\b|process\.env|\bCLAUDE_PROJECT_DIR\b|\bos\.environ\b|\bgetenv\b|\bhomedir\b|expanduser|\$HOME\b|\.\.[\\/]|['"`]\.\.['"`]/;
 const SCRIPT_EXT = /\.(mjs|cjs|js|ts|mts|cts|py)$/i;
 
@@ -142,7 +146,10 @@ const GIT_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
 // Programs that only change the files they are given and run nothing else: in a copy whose repository lives
 // elsewhere they change the copy's files only. Any other writing command (git, a script, a package manager that may
 // run git hooks) goes through the repository check.
-const FILE_TOOLS = /^(rm|rmdir|mkdir|touch|cp|mv|chmod|tee|truncate|sed|patch|unlink|shred)$/;
+const FILE_TOOLS = /^(rm|rmdir|mkdir|touch|cp|mv|rsync|chmod|tee|truncate|sed|patch|unlink|shred)$/;
+// Words that run the command after them (env, exec, nohup, time ...): the program is the word they run, so a shell or
+// a script behind one is judged as itself. env's and nice's own options, and timeout's duration, are skipped.
+const WRAPPERS = /^(env|exec|command|builtin|nohup|time|nice|ionice|stdbuf|timeout|chronic)$/;
 // Programs a read-only agent never runs in its scratch work: links it does not need (and a link or a hard link into a
 // checkout makes a later write land there), commands whose targets come from their input (xargs, parallel), find's
 // actions, and a shell given a script or a heredoc (its own cd and variables the guard cannot follow).
@@ -271,7 +278,14 @@ export function scratchWork(cmd, cwd, { checkouts = [], exempt = [], isRead = ()
     }
     written.push(...redirectAbs);
     if (bare.some((x) => !x.quoted && x.w === '<<HEREDOC')) heredocFiles.push(...redirectAbs);
-    const k = bare.findIndex((x) => x.quoted || !/^\w+=/.test(x.w));
+    let k = bare.findIndex((x) => x.quoted || !/^\w+=/.test(x.w));
+    while (k >= 0 && !bare[k].quoted && WRAPPERS.test(bare[k].w)) {
+      const wrapper = bare[k].w;
+      k++;
+      while (k < bare.length && !bare[k].quoted && (bare[k].w.startsWith('-') || /^\w+=/.test(bare[k].w))) k += /^-(u|n|S|s|k)$/.test(bare[k].w) ? 2 : 1;
+      if (wrapper === 'timeout' && k < bare.length) k++;
+    }
+    if (k >= bare.length) k = -1;
     const program = k >= 0 ? bare[k].w : '';
     const name = path.basename(program);
     const interp = INTERPRETERS.test(name);
@@ -287,19 +301,23 @@ export function scratchWork(cmd, cwd, { checkouts = [], exempt = [], isRead = ()
     if (dir === null || !place(realTarget(dir, '.'))) return false;
     const folder = realTarget(dir, '.');
     if (k < 0) continue;
-    if (NEVER.test(name) || /^(bash|sh|zsh|dash|ksh|fish)$/.test(name)) return false;
+    if (NEVER.test(name) || /^(bash|sh|zsh|dash|ksh|mksh|fish|source|\.)$/.test(name) || WRAPPERS.test(name)) return false;
     const args = bare.slice(k + 1);
     if (name === 'git' && !inTemp(folder)) return false;
     if (name === 'git' && gitSettings(words.map((x) => x.w)).unsafe) return false;
     if (name === 'cp' && args.some((x) => !x.quoted && (/^-[a-zA-Z]*[ls]/.test(x.w) || /^--(link|symbolic-link)$/.test(x.w)))) return false;
     if (name === 'sed' && args.some((x) => SED_WRITES.test(x.w))) return false;
     const sources = new Set();
-    if (name === 'cp' || name === 'mv') {
+    // rsync: hard links into another tree are links into a checkout; --remove-source-files and --delete change more than
+    // the destination, so then the sources count as written too.
+    if (name === 'rsync' && args.some((x) => !x.quoted && /^--(link-dest|copy-dest|compare-dest)\b/.test(x.w))) return false;
+    const rsyncMoves = name === 'rsync' && args.some((x) => !x.quoted && /^--(remove-source-files|remove-sent-files|delete)/.test(x.w));
+    if (name === 'cp' || name === 'mv' || name === 'rsync') {
       const ops = args.filter((x) => x.quoted || !x.w.startsWith('-'));
       const t = args.findIndex((x) => /^(-t|--target-directory)/.test(x.w));
       const dest = t >= 0 ? (args[t].w.includes('=') ? args[t].w.split('=')[1] : args[t + 1]?.w) : ops[ops.length - 1]?.w;
       const srcs = (t >= 0 ? ops.filter((x) => x !== args[t + 1]) : ops.slice(0, -1));
-      if (name === 'cp') srcs.forEach((x) => sources.add(x));
+      if (name === 'cp' || (name === 'rsync' && !rsyncMoves)) srcs.forEach((x) => sources.add(x));
       // A copy that may carry a `.git` pointing elsewhere marks where it lands.
       const linked = (x) => {
         if (!x.quoted && GLOB.test(x.w)) return true;

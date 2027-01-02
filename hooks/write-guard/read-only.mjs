@@ -3,11 +3,12 @@ import { deny } from '../../scripts/lib/hookio.mjs';
 import { loadConfig, PLUGIN_ROOT } from '../../scripts/lib/config.mjs';
 import { isWriteShell } from './shell-writes.mjs';
 import { unquoted, packageCalls, pluginScripts, inlineCode } from './command-parts.mjs';
-import { editShell } from './edit-shell.mjs';
+import { editShell, segmentFolders, commandWords, realTarget } from './edit-shell.mjs';
 import { scriptRun, EXEMPT, checkoutsOf } from './scratch.mjs';
-import { scratchWork, tempRoots, gitSettings } from './scratch-work.mjs';
+import { scratchWork, tempRoots, gitSettings, scratchPlace } from './scratch-work.mjs';
 import { isScratch, outsideAll } from './scratch.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 // More ways a command writes, held only for the read-only agents (a project's own sessions run them on purpose):
@@ -49,23 +50,148 @@ const SCRIPT_CHANGES = /\bchild_process\b|\b(execSync|execFileSync|spawnSync|exe
 const GIT_ENV_SET = /(^|[\s;&|(])(export\s+|env\s+)?(GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+|GLOBAL|SYSTEM)|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|SSH_COMMAND|SSH|ASKPASS|EXEC_PATH|PROXY_COMMAND))=/;
 const GIT_GREP_PAGER = /\bgit\b[^;&|\n]*\sgrep\b[^;&|\n]*\s(-O|--open-files-in-pager)/;
 
-// A script that writes or runs commands, run from outside every checkout and the plugin (a scratch script), or null:
-// the scratch rule (scratch-work.mjs) then decides whether it only works in a scratch folder.
-function scratchScriptChanges(cmd, checkouts, exempt, cwd) {
-  for (const m of String(cmd || '').matchAll(/(?:^|[;&|(\s])(?:node|python3?|bun|deno\s+run|tsx|ts-node)\s+(?:-[\w-]+(?:=\S+)?\s+)*("[^"]+"|'[^']+'|[^\s;&|]+\.(?:mjs|cjs|js|ts|mts|cts|py))/g)) {
-    const file = path.resolve(cwd, m[1].replace(/^["']|["']$/g, ''));
-    if (/[\\/]node_modules[\\/]/.test(file) || !outsideAll(file, checkouts) || !isScratch(file, checkouts, exempt)) continue;
-    let text = '';
-    try { const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(200000); const n = fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd); text = buf.subarray(0, n).toString('utf8'); } catch { continue; }
-    if (SCRIPT_CHANGES.test(text)) return file;
+// Reading the scripts a command runs. A read-only agent can write only in scratch folders (scratch-work.mjs), so a
+// script there may be one it wrote: run from a checkout, its `git commit` moved the real branch. Each script is read
+// and held to the same checks as the command itself.
+const SHELLS = /^(sh|bash|zsh|dash|ksh|mksh|fish)$/;
+const CODE_RUNNERS = /^(node|nodejs|python[\d.]*|bun|deno|tsx|ts-node|perl|ruby|php|lua)$/;
+const WRAPPERS = /^(env|exec|command|builtin|nohup|time|nice|ionice|stdbuf|timeout|chronic)$/;
+// node's options whose value is a file it runs first (node -r /tmp/x.cjs --version runs x.cjs).
+const NODE_PRELOAD = /^(-r|--require|--import|--loader|--experimental-loader)$/;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g;
+
+// The scripts and programs by path that a command runs: { word, file (absolute, or null when the guard cannot read
+// its path: a variable, a relative path after a cd it cannot follow), kind, runner, dir }. kind is 'shell' (sh x.sh,
+// source x.sh, . x.sh, sh < x.sh), 'code' (node, python and the like with a file) or 'program' (a path run directly:
+// /tmp/x.sh, ./run, an executable with a shebang). Heredoc bodies are taken out (the shell checks read them as they
+// are); the code given to sh -c and eval is read too.
+export function scriptRuns(cmd, cwd, depth = 0) {
+  const root = process.env.CLAUDE_PLUGIN_ROOT || PLUGIN_ROOT;
+  const text = String(cmd || '').replace(/\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT\b/g, root).replace(HEREDOC, (_, q, tag, rest) => `<<HEREDOC ${rest}`);
+  const out = [];
+  const add = (x, kind, runner, dir) => {
+    if (!x) return;
+    let w = x.w;
+    if (!x.quoted && (w === '~' || w.startsWith('~/'))) w = path.join(os.homedir(), w.slice(1));
+    const known = !x.unknown && !(!x.quoted && /[*?[]/.test(w)) && (path.isAbsolute(w) || dir !== null);
+    out.push({ word: x.w, file: known ? realTarget(dir ?? cwd, w) : null, kind, runner, dir });
+  };
+  for (const { text: seg, dir, cd } of segmentFolders(text, cwd)) {
+    if (cd || !seg.trim()) continue;
+    const words = commandWords(seg);
+    let i = 0;
+    while (i < words.length && !words[i].quoted && (/^\w+=/.test(words[i].w) || WRAPPERS.test(words[i].w))) {
+      const wrapper = WRAPPERS.test(words[i].w) ? words[i].w : '';
+      i++;
+      if (!wrapper) continue;
+      while (i < words.length && !words[i].quoted && (words[i].w.startsWith('-') || /^\w+=/.test(words[i].w))) i += /^-(u|n|S|s|k)$/.test(words[i].w) ? 2 : 1;
+      if (wrapper === 'timeout' && i < words.length) i++;
+    }
+    const prog = words[i];
+    if (!prog) continue;
+    const name = path.basename(prog.w);
+    const rest = words.slice(i + 1);
+    // An input redirection feeds a shell its script (sh < x.sh).
+    const input = rest.findIndex((x) => !x.quoted && /^<(?!<)/.test(x.w));
+    const fromInput = input >= 0 ? (rest[input].w === '<' ? rest[input + 1] : { ...rest[input], w: rest[input].w.slice(1) }) : null;
+    if (!prog.quoted && SHELLS.test(name)) {
+      let file = null;
+      for (let j = 0; j < rest.length; j++) {
+        const x = rest[j];
+        if (!x.quoted && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(x.w)) { if (rest[j + 1] && depth < 3) out.push(...scriptRuns(rest[j + 1].w, dir ?? cwd, depth + 1)); file = undefined; break; }
+        if (!x.quoted && /^[-+]o$/.test(x.w)) { j++; continue; }
+        if (!x.quoted && (/^[-+]/.test(x.w) || /^[<>]|^\d*>/.test(x.w) || x.w === '<<HEREDOC')) { if (/^[<>]$|^\d*>>?$/.test(x.w)) j++; continue; }
+        file = x; break;
+      }
+      if (file !== undefined) add(file || fromInput, 'shell', name, dir);
+    } else if (!prog.quoted && /^(source|\.)$/.test(prog.w)) {
+      add(rest[0], 'shell', 'source', dir);
+    } else if (!prog.quoted && prog.w === 'eval') {
+      if (depth < 3) out.push(...scriptRuns(rest.map((x) => x.w).join(' '), dir ?? cwd, depth + 1));
+    } else if (!prog.quoted && CODE_RUNNERS.test(name)) {
+      let j = 0;
+      if (name === 'deno' && rest[0]?.w === 'run') j = 1;
+      for (; j < rest.length; j++) {
+        const x = rest[j];
+        if (x.quoted || !x.w.startsWith('-')) { add(x, 'code', name, dir); break; }
+        if (/^(-e|-c|-p|-pe|-m|--eval|--print|-)$/.test(x.w)) break;
+        const eq = x.w.match(/^(--require|--import|--loader|--experimental-loader)=(.+)$/);
+        if (eq) add({ w: eq[2] }, 'code', name, dir);
+        else if (NODE_PRELOAD.test(x.w)) { add(rest[j + 1], 'code', name, dir); j++; }
+      }
+    } else if (/[\\/]/.test(prog.w) || (!prog.quoted && prog.w.startsWith('~'))) {
+      add(prog, 'program', '', dir);
+    }
+  }
+  return out;
+}
+
+const under = (abs, d) => { const a = path.resolve(abs); const k = path.resolve(d); return a === k || a.startsWith(k.endsWith(path.sep) ? k : k + path.sep); };
+// The interpreter a script's first line names (#!/bin/sh, #!/usr/bin/env -S node --flag), or '' for none.
+function shebang(text) {
+  const m = String(text).match(/^#!\s*(\S+)((?:[ \t]+\S+)*)/);
+  if (!m) return '';
+  const words = [path.basename(m[1]), ...m[2].trim().split(/\s+/).filter(Boolean)];
+  if (words[0] !== 'env') return words[0];
+  return path.basename(words.slice(1).find((w) => !w.startsWith('-') && !/^\w+=/.test(w)) || '');
+}
+
+// Why a script a command runs would write, or null. A node or python script outside every checkout is read for writes
+// and child processes, as before. A shell script or a program run by path in a scratch folder (where a read-only agent
+// can write) is read: a shell script's commands go through readOnlyWrite themselves, a node or python one through the
+// script check, and one the guard cannot read (not there yet, a binary, another language, a path it cannot follow)
+// is refused. Scripts in a checkout, the plugin or a system folder are the project's or the machine's tools.
+function scriptWrites(run, opts, depth) {
+  const { checkouts = [], exempt = [], cwd } = opts;
+  const guarded = [...exempt, PLUGIN_ROOT];
+  if (run.kind === 'code' && /^(node|nodejs|python[\d.]*|bun|deno|tsx|ts-node)$/.test(run.runner)) {
+    const file = run.file;
+    if (!file || /[\\/]node_modules[\\/]/.test(file) || !outsideAll(file, checkouts) || !isScratch(file, checkouts, guarded)) return null;
+    const text = readHead(file);
+    return text !== null && SCRIPT_CHANGES.test(text) ? `${file} writes files or runs commands` : null;
+  }
+  const what = run.kind === 'program' ? `the program ${run.word}` : `the script ${run.word}`;
+  if (!run.file) return `${what} is named through a variable or a relative path the guard cannot follow, so it cannot be read`;
+  const file = run.file;
+  if (!outsideAll(file, checkouts) || guarded.some((d) => under(file, d)) || !scratchPlace(file, { checkouts, exempt: guarded })) return null;
+  const text = readHead(file);
+  if (text === null) return `${what} cannot be read (not there yet, or not a file)`;
+  if (text.includes('\0')) return `${what} is a binary in a scratch folder, which the guard cannot read`;
+  // A script run by path with no shebang is run by the shell; one given to a shell is read as a shell script.
+  const interp = run.kind === 'program' ? shebang(text) || 'sh' : run.kind === 'shell' ? 'sh' : run.runner;
+  if (/^(node|nodejs|python[\d.]*|bun|deno|tsx|ts-node)$/.test(interp)) return SCRIPT_CHANGES.test(text) ? `${file} writes files or runs commands` : null;
+  if (!SHELLS.test(interp)) return `${what} runs through ${interp}, which the guard cannot read`;
+  if (depth >= 3) return `${what} runs scripts nested deeper than the guard follows`;
+  const body = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const why = readOnlyWrite(body, { ...opts, cwd: run.dir ?? cwd, depth: depth + 1 });
+  return why ? `${what} runs a command that writes (${why})` : null;
+}
+
+function readHead(file) {
+  try { const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(200000); const n = fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd); return buf.subarray(0, n).toString('utf8'); } catch { return null; }
+}
+
+// A PATH that puts a scratch folder, a relative folder or one the guard cannot read first runs a program there under
+// a known name (PATH=/tmp/x git status). $PATH, $HOME and ~ are fine.
+function pathWrites(words, checkouts, exempt) {
+  for (const x of words) {
+    const m = String(x.w).match(/^PATH=(.*)$/);
+    if (!m) continue;
+    for (let e of m[1].split(':')) {
+      if (/^\$\{?PATH\}?$/.test(e) || e === '') continue;
+      e = e.replace(/^(\$\{?HOME\}?|~)(?=\/|$)/, os.homedir());
+      if (/[$`]/.test(e) || !path.isAbsolute(e)) return 'a PATH with a folder the guard cannot read can run a program from anywhere under a known name';
+      if (scratchPlace(path.resolve(e), { checkouts, exempt })) return 'a PATH with a scratch folder runs a program from there under a known name';
+    }
   }
   return null;
 }
 
 // Why a command would write, for a read-only agent, or null. Also catches what the edit checks catch for everyone
 // (`node -e` writing files, a scratch script that writes).
-export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts = [], exempt = [] } = {}) {
+export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts = [], exempt = [], depth = 0 } = {}) {
   const c = String(cmd || '');
+  const opts = { cwd, root, checkouts, exempt };
   // Write patterns read the command without its quoted text, so a search (rg "nx g ") is not a write.
   const u = unquoted(c);
   if (isWriteShell(u)) return 'this shell command writes';
@@ -109,8 +235,14 @@ export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts
   // The plugin's scripts were judged above, by name.
   const script = scriptRun(c, cwd, root, { exempt: [...exempt, PLUGIN_ROOT], checkouts });
   if (script) return `${script} writes files`;
-  const runs = scratchScriptChanges(c, checkouts, [...exempt, PLUGIN_ROOT], cwd);
-  if (runs) return `${runs} writes files or runs commands`;
+  for (const { text: seg } of segmentFolders(c.replace(HEREDOC, (_, q, tag, rest) => `<<HEREDOC ${rest}`), cwd)) {
+    const p = pathWrites(commandWords(seg), checkouts, [...exempt, PLUGIN_ROOT]);
+    if (p) return p;
+  }
+  for (const run of scriptRuns(c, cwd)) {
+    const why = scriptWrites(run, opts, depth);
+    if (why) return why;
+  }
   return null;
 }
 
