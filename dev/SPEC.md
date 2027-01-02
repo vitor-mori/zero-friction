@@ -38,15 +38,16 @@ O critério vem da documentação do Claude Code: roteiro repetido é skill, tar
 | Base (`hooks/core.md`) | As regras da base, injetadas no início da sessão | 1 arquivo |
 | Skills de fluxo | `handling-requests`, `picking-up-issues`, `updating-issues`, `writing-commit-messages`, `asking-questions`, `researching`, `writing-specs`, `recording-decisions`, `planning-deliveries`, `implementing`, `reviewing`, `delivering`, `opening-prs` | 13 |
 | Skills de qualidade e docs | `checking-ui`, `checking-design-system`, `capturing-evidence`, `writing-stories`, `writing-changelogs` | 5 |
-| Skills de construção | `authoring-skills`, `building-mcp-servers`, `running-evals`, `tuning-pipelines`, `speeding-up-builds`, `generating-code`, `extracting-generators` | 7 |
+| Skills de construção | `authoring-skills`, `building-mcp-servers`, `running-evals`, `tuning-pipelines`, `speeding-up-builds`, `generating-code`, `extracting-generators`, `making-mods` | 8 |
 | Skills de projeto | `setting-up-projects`, `checking-health`, `improving-friction`, `promoting-machine-memory` | 4 |
 | Agentes | `implementer` (skills da stack pela lista `stackSkills` da config), `reviewer` (só leitura, contexto limpo), `researcher` (código e web, só leitura, devolve o achado com fontes) | 3 |
 | Workflow | `run-delivery`: implementa, checa, revisa e entrega fora da sessão principal | 1 |
 | Hooks | SessionStart, SubagentStart, PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStop, SessionEnd, WorktreeCreate, WorktreeRemove | 10 eventos, 11 scripts |
-| Pacotes (`stacks/`) | 6 de stack (`working-in-nx`, `working-in-angular`, `working-in-spring-boot`, `working-in-flutter`, `linting-and-formatting`, `using-component-workshops`) e 7 de domínio (`making-uis-accessible`, `composing-screens`, `keeping-pages-fast`, `designing-apis`, `securing-services`, `migrating-databases`, `instrumenting-services`) | 13 |
+| Mods (só Claude Code) | Módulo de hooks `hooks/mods.jsx`, citado por `hooks/mods.json` só no `.claude-plugin/plugin.json`: as duas linhas acima do prompt, o painel `/zf` e o de detalhes ([Mods](#mods-só-claude-code)) | 1 módulo |
+| Pacotes (`stacks/`) | 6 de stack (`working-in-nx`, `working-in-angular`, `working-in-spring-boot`, `working-in-flutter`, `linting-and-formatting`, `using-component-workshops`) e 10 de domínio (`making-uis-accessible`, `composing-screens`, `keeping-pages-fast`, `designing-apis`, `securing-services`, `migrating-databases`, `instrumenting-services`, `working-with-databases`, `keeping-costs-down`, `building-ai-features`) | 16 |
 | Gerado no projeto pelo setup | Cópias dos pacotes escolhidos, cada uma com a seção "This project"; config, comandos, playgrounds, bloco do `AGENTS.md`; em lib, as skills de uso | Uma por pacote |
 
-São 29 skills, mas só o nome e a descrição de cada uma ficam no contexto; o corpo carrega quando a skill é usada. `setting-up-projects`, `checking-health`, `improving-friction` e `promoting-machine-memory` só rodam quando a pessoa pede (ou quando o início da sessão sugere uma vez).
+São 30 skills, mas só o nome e a descrição de cada uma ficam no contexto; o corpo carrega quando a skill é usada. `setting-up-projects`, `checking-health`, `improving-friction` e `promoting-machine-memory` só rodam quando a pessoa pede (ou quando o início da sessão sugere uma vez).
 
 A organização das pastas do plugin está no "Layout" do [README.md](../README.md). Um projeto depois do setup fica assim:
 
