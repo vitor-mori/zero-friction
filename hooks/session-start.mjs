@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../scripts/lib/args.mjs';
-import { readInput, out, sweepState } from '../scripts/lib/hookio.mjs';
+import { readInput, out, sweepState, readCore, appendEnvLines } from '../scripts/lib/hookio.mjs';
 import { loadConfig, deliveriesDir, checkoutRoot, mainCheckoutRoot, PLUGIN_ROOT } from '../scripts/lib/config.mjs';
 import { samePath } from '../scripts/lib/worktree-paths.mjs';
 import { recordSessionStart } from '../scripts/lib/session-work.mjs';
@@ -22,6 +22,7 @@ import { spawnSync } from 'node:child_process';
 import { hookState, hookScript } from '../scripts/commits/git-hook.mjs';
 import { resolve as commitConvention } from '../scripts/commits/commit-convention/resolve.mjs';
 import { isWsl, windowsDrive, wslDistro } from '../scripts/lib/platform.mjs';
+import { blockDrift } from '../scripts/setup/agents-block.mjs';
 
 // Claude Code's limit is 10,000 characters; the rest is room for what other text the session start adds.
 export const LIMIT = 9000;
@@ -33,11 +34,7 @@ function partOf(name, fn, { deadline, late } = {}) {
   try { return fn(); } catch (e) { process.stderr.write(`zero-friction: session start skipped ${name}: ${String(e?.message || e).split('\n')[0]}\n`); return undefined; }
 }
 
-export function readCore(env = process.env) {
-  // An eval run that measures a skill alone (evals.coreRules false) sets ZF_CORE_RULES=off.
-  if (env.ZF_CORE_RULES === 'off') return '';
-  try { return fs.readFileSync(path.join(PLUGIN_ROOT, 'hooks', 'core.md'), 'utf8').trim(); } catch { return ''; }
-}
+export { readCore };
 
 const part = (name, fn) => partOf(name, fn);
 
@@ -68,10 +65,7 @@ export function exportWslDistro(env = process.env, envFile = env.CLAUDE_ENV_FILE
   if (!envFile || !wsl || env.WSL_DISTRO_NAME) return '';
   const name = distro();
   if (!/^[\w.-]+$/.test(name || '')) return '';
-  const line = `export WSL_DISTRO_NAME='${name}'`;
-  let have = '';
-  try { have = fs.readFileSync(envFile, 'utf8'); } catch {}
-  if (!have.split(/\r?\n/).includes(line)) fs.appendFileSync(envFile, `${have && !have.endsWith('\n') ? '\n' : ''}${line}\n`);
+  appendEnvLines(envFile, [`export WSL_DISTRO_NAME='${name}'`]);
   return name;
 }
 
@@ -133,7 +127,9 @@ export function coreFor(cwd, env = process.env) {
 
 // The project state as lines, each part on its own. `budgetMs` bounds the reading (hooks.json gives the whole hook 15
 // seconds): a part that would start after it is left out, and one line names what was left out.
-export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = Date.now() } = {}) {
+// With `upkeep` false (after /compact or /clear: the session's startup already did it) nothing is changed on the
+// disk: stack skills are only named, never updated.
+export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = Date.now(), upkeep = true } = {}) {
   let loaded;
   try { loaded = loadConfig(cwd); }
   catch (e) { return [`- The project config is invalid: ${e.message}. Run checking-health.`]; }
@@ -192,10 +188,16 @@ export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = D
     // The update keeps "This project" and the files the project added, and a skill the project never edited, committed
     // with no changes of its own, comes back with git, so it runs without asking; any other is left to the person.
     part('stack skill versions', () => {
-      const { updated, left, worktree } = refreshStackSkills(root, { config });
+      const { updated, left, worktree } = refreshStackSkills(root, { config, ...(upkeep ? {} : { canRestore: () => false }) });
       const home = skillsHome(root, config);
       if (updated.length) lines.push(`- Updated stack skill(s) ${updated.map((u) => u.skill).join(', ')} to this plugin's packs; their "This project" section and the project's own files in them were kept. The change is uncommitted in ${home}/: commit it on its own (or with this work), or undo it with \`git checkout -- ${updated.map((u) => `${home}/${u.skill}`).join(' ')}\`. Tell the person in one line.`);
       if (left.length) lines.push(`- Stack skills older than this plugin's packs: ${left.map((o) => o.skill).join(', ')}. For their generic part (versions, executors, migrations, commands) read the plugin's copy, ${path.join(PLUGIN_ROOT, 'stacks')}/<pack>/, and trust the installed packages over either copy; the project's "This project" section still holds. ${worktree ? 'This is a linked worktree, where they are not updated (the main checkout\'s session does it): offer it in the main checkout' : 'They were not updated because the project changed their generic part, their marker predates the record of what the plugin wrote, or git could not bring them back (not committed, or changed since): offer once'} \`node "${path.join(PLUGIN_ROOT, 'scripts', 'setup', 'install-stack-skills.mjs')}" --update\` (it keeps "This project").`);
+    });
+    // The AGENTS.md block is rendered from the config; a command added to the config later (a fullCheck entry) left
+    // the block without it and nothing said so. A project that keeps no block is left alone.
+    part('agents block', () => {
+      const d = blockDrift(root, config);
+      if (d && !/has no zero-friction block/.test(d.line)) lines.push(`- ${d.line} Do it once and say so in one line.`);
     });
     part('docs detection', () => {
       const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
@@ -215,6 +217,24 @@ export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = D
   });
   if (late.length) lines.push(`- Session start ran out of time before: ${late.join(', ')} (status.mjs and checking-health read them).`);
   return lines;
+}
+
+// Project dependencies that run tests in a real browser (Playwright, Vitest's browser mode, WebdriverIO and others).
+const BROWSER_TEST_DEPS = ['playwright', '@playwright/test', '@vitest/browser', '@vitest/browser-playwright', '@vitest/browser-webdriverio', 'webdriverio', '@web/test-runner', 'cypress'];
+
+// In a cloud session (CLAUDE_CODE_REMOTE), a project whose tests run in a browser, with no browser on this machine:
+// the proxy often refuses Playwright's download, so the agent learns at the start that those tests run only in CI
+// instead of trying to install one again and again. Looks only at files (`cached`: Playwright's browsers cache;
+// `onPath`: Chrome or Chromium on PATH), never starts one. Returns the line, or ''.
+export function cloudBrowserLine(root, { env = process.env, cached = () => false, onPath = () => false } = {}) {
+  if (env.CLAUDE_CODE_REMOTE !== 'true') return '';
+  let pkg = {};
+  try { pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')); } catch { return ''; }
+  const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+  if (!BROWSER_TEST_DEPS.some((d) => deps[d])) return '';
+  if (cached()) return '';
+  if (['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'].some((b) => onPath(b))) return '';
+  return '- Browser tests can\'t run in this cloud session (no browser here, and the proxy usually refuses the download); they run in CI, so push early and read CI\'s result instead of installing one.';
 }
 
 // `state`: the state lines when they were read already (the hook reads them before the worktree upkeep).
@@ -262,6 +282,16 @@ if (isMain(import.meta.url)) {
   const started = Date.now();
   const input = readInput();
   const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  // After /compact or /clear the session goes on where its startup already did the upkeep: only the context comes
+  // back (base rules and state lines), with no sweep, adoption, plugin sync, stack skill update or hook install.
+  if (['compact', 'clear'].includes(input.source)) {
+    const state = part('project state', () => stateLines(cwd, started, { started, budgetMs: 4000, upkeep: false }));
+    // /clear starts a new session id: its start is recorded (the exit gate counts changes from it); after /compact
+    // the record is there already and this only reads it.
+    part('session start record', () => { const l = loadConfig(cwd); if (l.configured) recordSessionStart(l.root, input.session_id); });
+    out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd, started, process.env, [], clientNote(input.client), state || []) } });
+    process.exit(0);
+  }
   // The project state is read first, so the upkeep below has only what is left of the hook's time and a slow one
   // costs its own notes, never the base rules or the state.
   const state = part('project state', () => stateLines(cwd, started, { started, budgetMs: 4000 }));
@@ -297,5 +327,12 @@ if (isMain(import.meta.url)) {
     if (fileOnly.length) notes.push(`- Plugin options kept for the plugin's REST scripts only, not in the shell: ${names(fileOnly)}.`);
     if (bad.length) notes.push(`- Plugin options not exported because they contain a quote or line break: ${names(bad)}. Ask the person to set them again in /plugin configure.`);
   });
+  if (process.env.CLAUDE_CODE_REMOTE === 'true') {
+    try {
+      const [{ cachedChromiums }, { browsersPath }, { findOnPath }] = await Promise.all([import('../scripts/lib/evidence.mjs'), import('../scripts/evidence/check-recorder.mjs'), import('../scripts/lib/run.mjs')]);
+      const line = cloudBrowserLine(loadConfig(cwd).root, { cached: () => { const d = browsersPath(); return !!d && cachedChromiums(d).length > 0; }, onPath: (b) => !!findOnPath(b) });
+      if (line) notes.push(line);
+    } catch (e) { process.stderr.write(`zero-friction: session start skipped browser check: ${String(e?.message || e).split('\n')[0]}\n`); }
+  }
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(cwd, started, process.env, notes, clientNote(input.client), state || []) } });
 }

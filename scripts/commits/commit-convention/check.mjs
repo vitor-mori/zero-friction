@@ -3,7 +3,8 @@ import { HEADER, settingsOf } from './settings.mjs';
 
 // Returns the problems found.
 export function checkMessage(message, { convention = 'conventional', settings = settingsOf({}), scopes = [] } = {}) {
-  const text = String(message || '').replace(/\r\n/g, '\n').replace(/^#.*\n?/gm, '').trim();
+  // `git commit -v` puts the diff below a scissors line in the message file; git drops it, and so does the check.
+  const text = String(message || '').replace(/\r\n/g, '\n').split(/^# -{24} >8 -{24}$/m)[0].replace(/^#.*\n?/gm, '').trim();
   const errors = [];
   if (!text) return ['the message is empty'];
   const [header, second, ...rest] = text.split('\n');

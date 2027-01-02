@@ -179,3 +179,23 @@ export function sweepState(days = 14, now = Date.now()) {
   }
   return removed;
 }
+
+// The plugin's base rules (hooks/core.md), as SessionStart and SubagentStart give them. An eval run that measures a
+// skill alone (evals.coreRules false) sets ZF_CORE_RULES=off.
+export function readCore(env = process.env) {
+  if (env.ZF_CORE_RULES === 'off') return '';
+  try { return fs.readFileSync(path.join(TELEMETRY_ROOT, 'hooks', 'core.md'), 'utf8').trim(); } catch { return ''; }
+}
+
+// Adds lines to the env file Claude Code sources before each Bash command (CLAUDE_ENV_FILE): each line only once (a
+// resume, or a second SessionStart hook, runs it again), and on a line of its own when the file does not end in a line
+// break. Returns the lines written.
+export function appendEnvLines(file, lines) {
+  if (!file) return [];
+  let have = '';
+  try { have = fs.readFileSync(file, 'utf8'); } catch {}
+  const present = new Set(have.split(/\r?\n/));
+  const fresh = [...new Set(lines)].filter((l) => l && !present.has(l));
+  if (fresh.length) fs.appendFileSync(file, `${have && !have.endsWith('\n') ? '\n' : ''}${fresh.join('\n')}\n`);
+  return fresh;
+}

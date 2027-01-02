@@ -8,6 +8,7 @@
 // Values are never printed: only whether each one is set.
 import fs from 'node:fs';
 import path from 'node:path';
+import { appendEnvLines } from './hookio.mjs';
 
 export const OPTIONS = [
   { key: 'git_host_token', env: 'ZF_GIT_HOST_TOKEN', label: 'git host token' },
@@ -80,10 +81,7 @@ export function exportOptions(env = process.env, envFile = env.CLAUDE_ENV_FILE, 
   const stored = Object.keys(values).length ? storeValues(values, dataDir) : '';
   if (stored && quotable(stored)) lines.push(`export ZF_OPTIONS_FILE='${stored}'`);
   // A line already in the file (a resume, or the second SessionStart hook of the session) is not written again.
-  let have = '';
-  try { have = envFile ? fs.readFileSync(envFile, 'utf8') : ''; } catch {}
-  const fresh = lines.filter((l) => !have.split(/\r?\n/).includes(l));
-  if (envFile && fresh.length) fs.appendFileSync(envFile, `${fresh.join('\n')}\n`);
+  appendEnvLines(envFile, lines);
   return { exported: envFile ? exported : [], stored: stored ? OPTIONS.filter((o) => values[o.env]).map((o) => o.key) : [], skipped };
 }
 

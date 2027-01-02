@@ -13,6 +13,7 @@
 // Usage: cache-flags.mjs [--json]
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { tryGit } from '../lib/run.mjs';
 import { bumpCounter, readState, writeState } from '../lib/hookio.mjs';
@@ -104,11 +105,69 @@ function instructionFiles(root) {
   return out;
 }
 
-// A line that names a flag only to say not to use it ("Do not set NX_NO_CLOUD", "nunca use --skip-nx-cache").
-const AGAINST = /\b(do not|don't|never|avoid|instead of|n[aã]o|nunca|evite|sem)\b/i;
+// A line that names a flag only to say not to use it, or to say what it is for ("Do not set NX_NO_CLOUD", "nunca use
+// --skip-nx-cache", "are for a measured cold run", "belongs to the pipeline", "only for a cold run"), or that tells
+// what CI does ("CI runs with NX_NO_CLOUD=true"): no instruction to agents.
+const AGAINST = /\b(do not|don't|never|no|avoid|instead of|are for|is for|belongs? to|only|n[aã]o|nunca|evite|sem|s[oó]|apenas)\b|\b(CI|pipelines?)\s+(runs?|uses?|sets?)\b/i;
+
+const STACKS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../stacks');
+const MARKER = '.zero-friction-pack.json';
+let packDirs;
+// The plugin's stack packs by skill name: { 'working-in-nx': '<plugin>/stacks/working-in-nx' }.
+function packs() {
+  if (packDirs) return packDirs;
+  packDirs = {};
+  try {
+    for (const e of fs.readdirSync(STACKS, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      try { packDirs[JSON.parse(fs.readFileSync(path.join(STACKS, e.name, 'stack.json'), 'utf8')).skill] = path.join(STACKS, e.name); } catch {}
+    }
+  } catch {}
+  return packDirs;
+}
+
+// The lines the plugin wrote into an installed stack skill's file (`<skills>/<skill>/<rel>`): the same file of the
+// pack it came from (the marker's pack, or a folder named like a pack), without SKILL.md's "## This project" body,
+// which is the project's own. An empty set for any other file.
+function packLines(root, file) {
+  const parts = file.split('/');
+  const at = parts.lastIndexOf('skills', parts.length - 3);
+  if (at < 0) return new Set();
+  const skillDir = path.join(root, ...parts.slice(0, at + 2));
+  let pack = parts[at + 1];
+  try { pack = JSON.parse(fs.readFileSync(path.join(skillDir, MARKER), 'utf8')).pack || pack; } catch {}
+  const dir = packs()[pack];
+  if (!dir) return new Set();
+  let text = '';
+  try { text = fs.readFileSync(path.join(dir, ...parts.slice(at + 2)), 'utf8'); } catch { return new Set(); }
+  const lines = text.split(/\r?\n/);
+  const out = new Set();
+  let own = false;
+  for (const l of lines) {
+    if (/^## /.test(l)) own = /^## This project\s*$/.test(l);
+    if (!own && l.trim()) out.add(l.trim());
+  }
+  return out;
+}
+
+// The commands a line gives: its code spans, or the whole line inside a fenced block. Prose is no command.
+function commandsOf(text, fenced) {
+  if (fenced) return [text.trim()];
+  return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
+}
+
+// Whether a command sets flag f: it runs Nx with it (`NX_NO_CLOUD=true nx test`, `nx build --skip-nx-cache`), or it
+// is the setting itself (`NX_NO_CLOUD=true`, `--skip-nx-cache`) for the agent to add.
+function sets(cmd, f) {
+  if (flagsIn(cmd).includes(f.id)) return true;
+  const first = cmd.replace(/^export\s+/, '').split(/\s+/)[0];
+  return f.rx.test(first) && first.replace(f.rx, '') === '';
+}
 
 // Lines of the repository's instructions that tell agents to set one of the flags: [{ file, line, flag, text }].
-// NX_NO_CLOUD and --no-cloud count only when nx.json connects Nx Cloud.
+// Only a command counts (a code span or a line in a fenced block that sets the flag), not prose that names it; the
+// plugin's own text in an installed stack skill is left out, since the plugin wrote it. NX_NO_CLOUD and --no-cloud
+// count only when nx.json connects Nx Cloud.
 export function flagSources(root, ids = FLAGS.map((f) => f.id)) {
   const cloud = nxCloudConnected(root);
   const wanted = FLAGS.filter((f) => ids.includes(f.id) && (!f.cloud || cloud));
@@ -117,9 +176,13 @@ export function flagSources(root, ids = FLAGS.map((f) => f.id)) {
   for (const file of instructionFiles(root)) {
     let lines = [];
     try { lines = fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/); } catch { continue; }
+    const plugin = packLines(root, file);
+    let fenced = false;
     lines.forEach((text, i) => {
-      if (AGAINST.test(text)) return;
-      for (const f of wanted) if (f.text.test(text)) hits.push({ file, line: i + 1, flag: f.id, text: text.trim().slice(0, 160) });
+      if (/^\s*(```|~~~)/.test(text)) { fenced = !fenced; return; }
+      if (AGAINST.test(text) || plugin.has(text.trim())) return;
+      const cmds = commandsOf(text, fenced);
+      for (const f of wanted) if (cmds.some((c) => sets(c, f))) hits.push({ file, line: i + 1, flag: f.id, text: text.trim().slice(0, 160) });
     });
   }
   return hits;

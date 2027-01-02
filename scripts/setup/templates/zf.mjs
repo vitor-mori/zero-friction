@@ -32,6 +32,15 @@ const same = (a, b) => {
   return process.platform === 'win32' || process.platform === 'darwin' ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b);
 };
 
+// Newest version folder first, compared as numbers (0.53.0 after 0.9.0); a name that is no version goes last.
+const byVersionDesc = (a, b) => {
+  const num = (v) => (/^\d+(\.\d+)*$/.test(v) ? v.split('.').map(Number) : null);
+  const x = num(a); const y = num(b);
+  if (!x || !y) return x ? -1 : y ? 1 : b.localeCompare(a);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+  return 0;
+};
+
 // The plugin folders to try, best first.
 export function candidates(env = process.env, cwd = process.cwd()) {
   const out = [];
@@ -50,7 +59,7 @@ export function candidates(env = process.env, cwd = process.cwd()) {
     const cache = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'plugins', 'cache');
     for (const m of fs.readdirSync(cache)) {
       const dir = path.join(cache, m, 'zero-friction');
-      if (fs.existsSync(dir)) for (const v of fs.readdirSync(dir).sort().reverse()) if (isPlugin(path.join(dir, v))) codex.push(path.join(dir, v));
+      if (fs.existsSync(dir)) for (const v of fs.readdirSync(dir).sort(byVersionDesc)) if (isPlugin(path.join(dir, v))) codex.push(path.join(dir, v));
     }
   } catch {}
   return [...new Set([...out, ...recs.map((r) => path.resolve(r.installPath)), ...codex])];

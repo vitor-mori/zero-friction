@@ -14,7 +14,7 @@
 // with zero-friction (its .zero-friction/config.json): a default in the person's user file alone does not turn it on.
 import { spawnSync } from 'node:child_process';
 import { isMain } from '../scripts/lib/args.mjs';
-import { readInput, out, bumpCounter } from '../scripts/lib/hookio.mjs';
+import { readInput, out, bumpCounter, readState } from '../scripts/lib/hookio.mjs';
 import { loadConfig } from '../scripts/lib/config.mjs';
 import { which, extraBinDirs, addonsConfig } from '../scripts/setup/addons.mjs';
 
@@ -74,8 +74,12 @@ export function answer(updated, client = 'claude', mode = '', firstNote = true) 
 
 if (isMain(import.meta.url)) {
   const input = readInput();
-  const updated = rewrite(input);
-  const first = () => bumpCounter('rtk-auto-note', input.session_id || 'nosession') === 1;
+  const key = input.session_id || 'nosession';
+  // Whether an answer can come at all is known before the config, rtk and `rtk rewrite` are read: none under Codex,
+  // and in auto mode none after the session's first note.
+  const silent = input.client === 'codex' || (input.permission_mode === 'auto' && (readState('rtk-auto-note', key)?.n || 0) >= 1);
+  const updated = silent ? null : rewrite(input);
+  const first = () => bumpCounter('rtk-auto-note', key) === 1;
   const reply = updated && answer(updated, input.client, input.permission_mode, input.permission_mode === 'auto' ? first() : true);
   if (reply) out(reply);
 }

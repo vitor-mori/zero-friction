@@ -15,6 +15,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const version = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8')).version; } catch { return null; } };
 const isPlugin = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8')).name === 'zero-friction'; } catch { return false; } };
 
+// Newest version folder first, compared as numbers (0.53.0 after 0.9.0); a name that is no version goes last.
+const byVersionDesc = (a, b) => {
+  const num = (v) => (/^\d+(\.\d+)*$/.test(v) ? v.split('.').map(Number) : null);
+  const x = num(a); const y = num(b);
+  if (!x || !y) return x ? -1 : y ? 1 : b.localeCompare(a);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+  return 0;
+};
+
 function findRoot(env = process.env) {
   const out = [];
   try { out.push(JSON.parse(fs.readFileSync(path.join(here, 'plugin-root.json'), 'utf8')).root); } catch {}
@@ -30,7 +39,7 @@ function findRoot(env = process.env) {
     const cache = path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'plugins', 'cache');
     for (const m of fs.readdirSync(cache)) {
       const dir = path.join(cache, m, 'zero-friction');
-      if (fs.existsSync(dir)) for (const v of fs.readdirSync(dir).sort().reverse()) out.push(path.join(dir, v));
+      if (fs.existsSync(dir)) for (const v of fs.readdirSync(dir).sort(byVersionDesc)) out.push(path.join(dir, v));
     }
   } catch {}
   return out.find((d) => d && isPlugin(d)) || null;
