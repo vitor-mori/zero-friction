@@ -1,0 +1,54 @@
+# The plugin's checks on every pull request and on main: the test suite on Node 20 and 22, the skill lint, and
+# Claude Code's own plugin validation. Locally, before a commit, the tests tied to the changed files are enough
+# (.claude/CLAUDE.md); the full suite runs here.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Some tests commit in temporary repositories.
+  GIT_AUTHOR_NAME: ci
+  GIT_AUTHOR_EMAIL: ci@example.com
+  GIT_COMMITTER_NAME: ci
+  GIT_COMMITTER_EMAIL: ci@example.com
+  ZF_TELEMETRY: 'off'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: node scripts/friction/lint-skill.mjs skills agents stacks
+
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Validation needs no sign-in (checked with an empty home, Claude Code 2.1.358).
+      - run: npm i -g @anthropic-ai/claude-code
+      - run: claude plugin validate . --strict

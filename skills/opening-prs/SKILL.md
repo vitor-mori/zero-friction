@@ -19,6 +19,7 @@ In the background when the agent can: the install of a large project takes longe
 - No number given: list the open ones (`gh pr list`, or the project's Bitbucket connection) and take the one the request describes; ask only when two fit.
 - Bitbucket with no API token (exit 2): read the pull request's source branch through the connected MCP and pass the branch.
 - "Only the editor", "without the server": `--skip` with `editor`, `install`, `serve` or `page`. Another screen: `--serve <name>` (names in `ui.playgrounds`, or `storybook`).
+- To see the latest commits of the pull request, run it again (with `--restart` if its servers are up). It installs again when the lockfile changed, and then restarts the servers it started by itself. A single server: `serve.mjs restart <name>` in the folder, never a kill by hand.
 
 ## 2. Act on the exit code
 
@@ -34,7 +35,17 @@ In the background when the agent can: the install of a large project takes longe
 
 `NOT up to date` means the folder has changes or commits of its own, and the script left them alone. Say so; the person decides what happens to them.
 
-## 3. Report
+## 3. Check the page
+
+Before saying the page works, confirm it renders with the plugin's capture script, run in the pull request's folder, never a hand-written Playwright script:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/capture.mjs" --story <story-id>   # or --url <page> | --playground <name>
+```
+
+It prints the link, a screenshot path and the console errors (exit 1 with errors, 3 with no browser or no Playwright). Look at the screenshot; a console error such as `Failed to resolve import` means dependencies are missing: run open-pr again.
+
+## 4. Report
 
 Two or three lines: the pull request, the folder, the page's address, and what did not work. A server left running is stopped with `serve.mjs stop --all` in that folder, and the folder removed with `wt.mjs finish <folder>` once the pull request is merged; offer neither before the person has looked.
 
@@ -47,4 +58,4 @@ Two or three lines: the pull request, the folder, the page's address, and what d
 ## Maintenance
 
 - Sources: `gh pr view --help` (gh) for the fields read; the script's header for the steps.
-- Known limits: the page opens on one screen, not all; a project with no `ui` config is served only when package.json has a script that runs `storybook dev` itself; a fork's branch has no upstream to push to; GitLab is opened by branch name; from WSL, `nx` run outside the plugin's scripts, or by a commit hook, in a session without `WSL_DISTRO_NAME` opens empty VS Code windows (its daemon calls `code`).
+- Known limits: the page opens on one screen, not all; a project with no `ui` config is served only when package.json has a script that runs `storybook dev` itself; a fork's branch has no upstream to push to; GitLab is opened by branch name; from WSL, `nx` run outside the plugin's scripts when the plugin's session start did not run may open empty VS Code windows (its daemon calls `code`); after `claude plugin update`, a session reached over Remote Control keeps the old version until a new session starts, and meanwhile the new version's scripts can be run by their path.

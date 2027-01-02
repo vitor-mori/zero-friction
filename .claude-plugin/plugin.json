@@ -2,7 +2,7 @@
   "name": "zero-friction",
   "displayName": "Zero Friction",
   "icon": "./.claude-plugin/icon.png",
-  "version": "0.58.1",
+  "version": "0.59.0",
   "engines": {
     "claude-code": ">=2.1.295"
   },

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { repo, write, run, git, tmp } from './helpers.mjs';
 import { unitsOf, waves, defaultNames } from '../../scripts/ui/serve/units.mjs';
-import { filesOf, stateDir, bootTime, startOf } from '../../scripts/ui/serve/process.mjs';
+import { filesOf, stateDir, bootTime, startOf, running } from '../../scripts/ui/serve/process.mjs';
 
 // A free port of this machine, so test files running at the same time never share one.
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
@@ -204,4 +204,93 @@ test('config validate: needs that name nothing and names used twice', () => {
   assert.ok(r.json.warnings.some((w) => /web needs "ghost"/.test(w)), r.stdout);
   assert.ok(r.json.warnings.some((w) => /"web" names more than one/.test(w)), r.stdout);
   assert.ok(!r.json.warnings.some((w) => /needs "api"/.test(w)));
+});
+
+test('serve: a start with no {port} is looked for on its URL\'s port, and a server already answering is never started again', async () => {
+  const [fixed, slotPort, health, api] = [await freePort(), await freePort(), await freePort(), await freePort()];
+  const root = repo({
+    worktree: { ports: { storybook: { base: slotPort }, api: { base: api } } },
+    ui: { storybookUrl: `http://localhost:${fixed}`, storybookStart: `${node} srv.mjs ${fixed} sb`, services: [{ name: 'api', start: `${node} srv.mjs {port} api`, ready: `http://127.0.0.1:${health}/` }] },
+  });
+  write(root, 'srv.mjs', SERVER);
+  const units = unitsOf(JSON.parse(fs.readFileSync(path.join(root, '.zero-friction/config.json'), 'utf8')), { storybook: slotPort, api });
+  assert.deepEqual([units.get('storybook').port, units.get('storybook').slotPort], [fixed, slotPort], 'the URL\'s port, not the slot\'s it never gets');
+  // Servers of their own process: the test's own would not answer while the script runs in spawnSync.
+  const own = spawn(process.execPath, ['srv.mjs', String(fixed), 'mine'], { cwd: root, stdio: 'ignore' });
+  const up = spawn(process.execPath, ['srv.mjs', String(health), 'health'], { cwd: root, stdio: 'ignore' });
+  try {
+    while (!(await get(fixed)) || !(await get(health))) await new Promise((r) => setTimeout(r, 100));
+    const st = serve(root, 'status');
+    assert.equal(st.json.results.find((x) => x.name === 'storybook').up, true, 'up while its URL\'s port listens');
+    const r = serve(root, 'storybook', 'api');
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.deepEqual(Object.fromEntries(r.json.results.map((x) => [x.name, x.state])), { storybook: 'reused', api: 'reused' }, 'no second server, taken for a new one because the old one answers');
+    assert.equal(await get(api), null, 'nothing was started on the api\'s own port');
+  } finally { own.kill(); up.kill(); serve(root, 'stop', '--all'); }
+});
+
+test('serve: a process is its own on Linux by the boot\'s id, whatever the clock says; old records still go by the clock', { skip: process.platform !== 'linux' && 'boot id is Linux only' }, async () => {
+  const { ownership, bootId: idOf, identity } = await import('../../scripts/ui/serve/process.mjs');
+  const id = idOf();
+  assert.match(id, /^[\w-]{8,}$/);
+  assert.equal(identity(process.pid).bootId, id, 'recorded with each start');
+  const rec = { pid: process.pid, procStart: startOf(process.pid) };
+  const drift = bootTime() - 8 * 60000;
+  assert.equal(ownership({ ...rec, boot: drift, bootId: id }), 'own', 'WSL\'s clock 8 minutes off the uptime');
+  assert.equal(ownership({ ...rec, boot: bootTime(), bootId: 'another-boot' }), 'other', 'another boot');
+  assert.equal(ownership({ ...rec, boot: bootTime(), bootId: id, procStart: 'ticks:1' }), 'other', 'another start in this boot');
+  assert.equal(ownership({ ...rec, boot: bootTime() }), 'own', 'an old record without the id');
+  assert.equal(ownership({ ...rec, boot: drift }), 'other', 'an old record is still held to the clock');
+  assert.equal(ownership({ ...rec, boot: drift, bootId: id }, { id: null }), 'other', 'no id to read now: the clock');
+});
+
+test('serve restart: stops its own process and starts it again; leaves one it did not start; names checked first', async () => {
+  const [web, other] = [await freePort(), await freePort()];
+  const root = repo({ worktree: { ports: { web: { base: web }, other: { base: other } } }, ui: { playgrounds: [{ name: 'web', url: 'http://localhost:{port}/', start: `${node} srv.mjs {port} web` }, { name: 'other', url: 'http://localhost:{port}/', start: `${node} srv.mjs {port} other` }] } });
+  write(root, 'srv.mjs', SERVER);
+  const mine = spawn(process.execPath, ['srv.mjs', String(other), 'mine'], { cwd: root, stdio: 'ignore' });
+  try {
+    while (!(await get(other))) await new Promise((r) => setTimeout(r, 100));
+    const first = serve(root, 'web').json.results[0];
+    const r = serve(root, 'restart', 'web');
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.equal(r.json.results[0].state, 'started');
+    assert.notEqual(r.json.results[0].pid, first.pid);
+    assert.match(r.json.results[0].note, /restarted/);
+    assert.equal(running(first.pid), false, 'the old process ended');
+    assert.equal(JSON.parse(await get(web)).mode, 'web');
+    const left = serve(root, 'restart', 'other').json.results[0];
+    assert.deepEqual([left.state, JSON.parse(await get(other)).mode], ['reused', 'mine']);
+    assert.match(left.note, /not started by serve\.mjs, so not stopped/);
+    const all = serve(root, 'restart', '--all');
+    assert.deepEqual(all.json.results.map((x) => [x.name, x.state]), [['web', 'started']], 'every unit it recorded');
+    const unknown = run('ui/serve.mjs', { cwd: root, args: ['restart', 'web', 'nope'] });
+    assert.equal(unknown.code, 2);
+    assert.ok(serve(root, 'status').json.results.find((x) => x.name === 'web').pid, 'nothing stopped for a name the config does not have');
+    assert.equal(run('ui/serve.mjs', { cwd: root, args: ['restart'] }).code, 2, 'a name or --all');
+  } finally { mine.kill(); serve(root, 'stop', '--all'); }
+});
+
+test('serve: in a worktree, the note on a start without {port} says what to change, once per start command', async () => {
+  const { serve: start, stop, status } = await import('../../scripts/ui/serve.mjs');
+  const [fixed, slotPort] = [await freePort(), await freePort()];
+  const root = repo({});
+  write(root, 'srv.mjs', SERVER);
+  const config = (cmd) => ({ ui: { playgrounds: [{ name: 'web', url: `http://localhost:${fixed}/`, start: cmd }] } });
+  const ports = { app: slotPort };
+  const one = `${node} srv.mjs ${fixed} web`;
+  try {
+    const down = (await status({ root, config: config(one), slot: 1, ports })).results[0];
+    assert.match(down.note, new RegExp(`default port \\(${fixed}, from its URL\\) instead of this worktree's ${slotPort}.*--port=\\{port\\}.*ui\\.playgrounds\\[\\]\\.start`));
+    const a = (await start({ root, config: config(one), slot: 1, ports, timeoutMs: 20000 })).results[0];
+    assert.equal(a.state, 'started');
+    assert.match(a.note, /never passes \{port\}/, 'said at its first start');
+    assert.equal((await status({ root, config: config(one), slot: 1, ports })).results[0].note, undefined, 'not while it is up');
+    await stop({ root, slot: 1, names: ['web'] });
+    const b = (await start({ root, config: config(one), slot: 1, ports, timeoutMs: 20000 })).results[0];
+    assert.deepEqual([b.state, b.note], ['started', ''], 'not again for the same command');
+    await stop({ root, slot: 1, names: ['web'] });
+    const c = (await start({ root, config: config(`${one} again`), slot: 1, ports, timeoutMs: 20000 })).results[0];
+    assert.match(c.note, /never passes \{port\}/, 'a new command is said once more');
+  } finally { await stop({ root, slot: 1, all: true }); }
 });

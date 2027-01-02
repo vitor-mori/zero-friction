@@ -10,7 +10,7 @@
 // `rundll32.exe url.dll,FileProtocolHandler <url>` (Windows' default browser, no shell reads the address, so & and ?
 // stay as they are; found by its full path, so Windows' folders need not be on PATH; from WSL a localhost address reaches the distro through WSL's localhost forwarding), macOS `open`,
 // Linux `xdg-open`. Only http and https addresses.
-// Exit 0 started (or a dry run); 1 the command could not start; 2 usage.
+// Exit 0 started (or a dry run); 1 the command could not start (the reason on stderr); 2 usage.
 import { spawn } from 'node:child_process';
 import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -42,8 +42,10 @@ if (isMain(import.meta.url)) {
   const result = { url, browser: c.browser, command: [c.bin, ...c.args].join(' ') };
   const done = (ok, error) => {
     const out = { ...result, started: ok && !flags['dry-run'], ...(error ? { error } : {}) };
+    // A failure goes to stderr too, where a caller that keeps only its last line (open-pr.mjs) finds the reason.
+    if (!ok) console.error(`Could not open ${url}: ${error}. Set browser.command in the config ("<browser> {url}").`);
     if (flags.json) console.log(JSON.stringify(out, null, 2));
-    else console.log(ok ? `${flags['dry-run'] ? 'Would open' : 'Opened'} ${url} in ${c.browser}.` : `Could not open ${url}: ${error}. Set browser.command in the config ("<browser> {url}").`);
+    else if (ok) console.log(`${flags['dry-run'] ? 'Would open' : 'Opened'} ${url} in ${c.browser}.`);
     process.exit(ok ? 0 : 1);
   };
   if (flags['dry-run']) done(true);

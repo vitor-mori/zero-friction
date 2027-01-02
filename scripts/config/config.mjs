@@ -12,11 +12,13 @@
 //   config.mjs for <file>                    the file's project, stack skills, commands, sizing, generators and specs
 //   config.mjs projects                      the projects list
 //   config.mjs validate [--json]             checks the project file and the user file against config.schema.json
+//   config.mjs tidy [--write] [--json]       the project file's keys equal to the template's value (setup leaves them
+//                                            out, so a later template change still reaches the project); --write removes them
 // Exit codes: 0 found or valid, 1 key not found or invalid, 2 usage. Prints "not set up" to stderr when the project has no config.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig, configFor, originOf, PLUGIN_ROOT, PROJECT_ONLY, userConfigFile, projectConfigFile, userIgnoredKeys, userMaySet } from '../lib/config.mjs';
+import { loadConfig, configFor, originOf, PLUGIN_ROOT, PROJECT_ONLY, userConfigFile, projectConfigFile, userIgnoredKeys, userMaySet, defaultConfig } from '../lib/config.mjs';
 import { matches } from '../lib/glob.mjs';
 import { validate } from '../lib/schema.mjs';
 
@@ -97,7 +99,53 @@ export function validateConfig(root, fileRaw, { layer = 'project', userRaw } = {
   const names = servable.map((u) => u.name);
   for (const n of new Set(names.filter((n, i) => names.indexOf(n) !== i))) warnings.push(`ui: "${n}" names more than one playground, service or Storybook; serve.mjs uses the first`);
   for (const u of servable) for (const n of u.needs || []) if (!names.includes(n)) warnings.push(`ui: ${u.name} needs "${n}", which no playground or ui.services entry names`);
+  let same = [];
+  try { same = tidyKeys(raw, defaultConfig(), userRaw); } catch {}
+  if (same.length) warnings.push(`${same.length} key(s) equal the template's value and hold a later template change back (${same.slice(0, 4).map((k) => k.key).join(', ')}${same.length > 4 ? ', …' : ''}); config.mjs tidy --write removes them`);
   return { errors, warnings };
+}
+
+// The project file's keys whose value is the template's: setup leaves them out (setting-up-projects, "a key equal
+// to the template's stays out"), so a later change of the template still reaches the project; a session once wrote
+// two node -e diffs to find them. Kept: $schema and version, commands (setup writes every key, empty ones included)
+// and projects (the project's own list), and a key the person's user file sets to another value, which the project
+// value overrides. [{ key, parts, value }], leaves only (a list or an empty object is a leaf).
+export const TIDY_KEEP = ['$schema', 'version', 'commands', 'projects'];
+export function tidyKeys(projectRaw, template, userRaw = {}) {
+  const out = [];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const has = (o, parts) => parts.reduce((x, p) => (x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, p) ? x[p] : undefined), o);
+  const walk = (o, parts) => {
+    for (const [k, v] of Object.entries(o || {})) {
+      const here = [...parts, k];
+      if (!parts.length && TIDY_KEEP.includes(k)) continue;
+      if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) { walk(v, here); continue; }
+      const t = has(template, here);
+      if (t === undefined || !same(v, t)) continue;
+      const u = has(userRaw, here);
+      if (u !== undefined && !same(u, v)) continue;
+      out.push({ key: here.map((p) => (/^[\w-]+$/.test(p) ? p : `[${JSON.stringify(p)}]`)).join('.').replace(/\.\[/g, '['), parts: here, value: v });
+    }
+  };
+  walk(projectRaw, []);
+  return out;
+}
+
+// The project file without the keys tidyKeys found; an object they leave empty goes too.
+export function tidied(projectRaw, keys) {
+  const copy = structuredClone(projectRaw || {});
+  for (const { parts } of keys) {
+    const chain = [copy];
+    for (const p of parts.slice(0, -1)) chain.push(chain.at(-1)?.[p]);
+    if (!chain.at(-1) || typeof chain.at(-1) !== 'object') continue;
+    delete chain.at(-1)[parts.at(-1)];
+    for (let i = parts.length - 1; i > 0; i--) {
+      const o = chain[i];
+      if (o && typeof o === 'object' && !Array.isArray(o) && !Object.keys(o).length) delete chain[i - 1][parts[i - 1]];
+      else break;
+    }
+  }
+  return copy;
 }
 
 export function setKey(obj, key, value) {
@@ -182,7 +230,7 @@ export function writeKey(file, key, value) {
 const print = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
 if (isMain(import.meta.url)) {
-  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'origin', 'user', 'project']);
+  const { _, flags } = parseArgs(process.argv.slice(2), ['json', 'origin', 'user', 'project', 'write']);
   const [cmd, arg, value] = _;
   if (cmd === 'set' || cmd === 'unset') {
     if (!arg || (cmd === 'set' && value === undefined) || flags.user === flags.project) { console.error(`Usage: config.mjs ${cmd} <key>${cmd === 'set' ? ' <value>' : ''} --user|--project`); process.exit(2); }
@@ -271,5 +319,27 @@ if (isMain(import.meta.url)) {
       if (!errors.length && !results.some((r) => r.warnings.length)) console.log('config is valid');
     }
     process.exit(errors.length ? 1 : 0);
-  } else { console.error('Usage: config.mjs get [<key>] [--origin] | list [--origin] | where | set <key> <value> --user|--project | unset <key> --user|--project | for <file> | projects | validate [--json]'); process.exit(2); }
+  } else if (cmd === 'tidy') {
+    if (!configured) { console.error('zero-friction is not set up in this project: no project file to tidy.'); process.exit(1); }
+    const file = projectConfigFile(root);
+    let raw;
+    try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { console.error(`Invalid JSON in ${file}: ${e.message}`); process.exit(1); }
+    const user = layers.find((l) => l.name === 'user');
+    let userRaw = {};
+    try { if (user?.exists) userRaw = JSON.parse(fs.readFileSync(user.file, 'utf8')); } catch {}
+    const keys = tidyKeys(raw, defaultConfig(), userRaw);
+    const write = !!flags.write && keys.length;
+    if (write) {
+      const tmpFile = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(tidied(raw, keys), null, 2) + '\n');
+      fs.renameSync(tmpFile, file);
+    }
+    if (flags.json) print({ file, keys: keys.map(({ key, value }) => ({ key, value })), removed: !!write });
+    else if (!keys.length) console.log('No key of the project file equals the template\'s value.');
+    else {
+      for (const k of keys) console.log(`${k.key} = ${JSON.stringify(k.value)}`);
+      console.log(write ? `removed ${keys.length} key(s) from ${file}` : `${keys.length} key(s) equal the template's value; config.mjs tidy --write removes them`);
+    }
+    process.exit(0);
+  } else { console.error('Usage: config.mjs get [<key>] [--origin] | list [--origin] | where | set <key> <value> --user|--project | unset <key> --user|--project | for <file> | projects | validate [--json] | tidy [--write] [--json]'); process.exit(2); }
 }

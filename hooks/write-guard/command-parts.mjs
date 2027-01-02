@@ -72,7 +72,7 @@ function cdTargets(cmd, cwd) {
   return out;
 }
 
-// The plugin's scripts a command runs: { name, rest }, wherever the path is spelled from (absolute, through
+// The plugin's scripts a command runs: { folder, name, rest }, wherever the path is spelled from (absolute, through
 // ${CLAUDE_PLUGIN_ROOT}, or relative to the working folder or a folder the command changes into).
 export function pluginScripts(cmd, cwd = process.cwd()) {
   const c = String(cmd || '');
@@ -82,21 +82,21 @@ export function pluginScripts(cmd, cwd = process.cwd()) {
   const bases = [cwd, ...cdTargets(c, cwd)];
   const out = [];
   const SCRIPT = /(?<![\w.-])scripts[\\/]([\w-]+)[\\/]([\w-]+)\.mjs\b/;
-  const consider = (prefixRaw, name, rest) => {
+  const consider = (prefixRaw, folder, name, rest) => {
     const prefix = prefixRaw.replace(/\$\{?CLAUDE_PLUGIN_ROOT\}?/g, process.env.CLAUDE_PLUGIN_ROOT || PLUGIN_ROOT);
     const at = prefix.split('\\').join('/').replace(/\/+$/, '');
     const dirs = path.isAbsolute(prefix) || /^[A-Za-z]:[\\/]/.test(prefix) ? [prefix] : bases.map((b) => path.resolve(b, prefix || '.'));
     const inPlugin = dirs.some((d) => keys.includes(pathKey(path.resolve(d)))) || (at && fwd.some((r) => at.endsWith(r)));
-    if (inPlugin) out.push({ name, rest: rest.trim() });
+    if (inPlugin) out.push({ folder, name, rest: rest.trim() });
   };
   // A path in quotes is one word, spaces included; the rest of the command is read with the quoted parts blanked.
   const restAfter = (end) => (c.slice(end).match(/^["']?((?:\s+[^;&|]*)?)/) || [])[1] || '';
   for (const q of c.matchAll(/"[^"]*"|'[^']*'/g)) {
     const m = q[0].slice(1, -1).match(new RegExp(`^(.*?)${SCRIPT.source}$`));
-    if (m) consider(m[1], m[3], restAfter(q.index + q[0].length));
+    if (m) consider(m[1], m[2], m[3], restAfter(q.index + q[0].length));
   }
   const blank = c.replace(/"[^"]*"|'[^']*'/g, (s) => ' '.repeat(s.length));
-  for (const m of blank.matchAll(new RegExp(`([^\\s;&|()\`]*?)${SCRIPT.source}`, 'g'))) consider(m[1], m[3], restAfter(m.index + m[0].length));
+  for (const m of blank.matchAll(new RegExp(`([^\\s;&|()\`]*?)${SCRIPT.source}`, 'g'))) consider(m[1], m[2], m[3], restAfter(m.index + m[0].length));
   return out;
 }
 

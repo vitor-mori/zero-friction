@@ -71,9 +71,16 @@ export function running(pid) {
   try { return !/^\d+ \(.*\) Z/s.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return true; }
 }
 
-// When this machine booted, in ms. Computed from the clock, so it moves when the clock is set: compared with a slack.
+// When this machine booted, in ms. Computed from the clock, so it moves when the clock is set or drifts against the
+// uptime (WSL's did by 8 minutes): compared with a slack, and only where the boot's id cannot be read.
 export const bootTime = () => Date.now() - os.uptime() * 1000;
 const BOOT_SLACK_MS = 60000;
+
+// This boot's id: Linux (WSL included) gives each boot a random one, which no clock moves. Null elsewhere.
+export function bootId({ file = '/proc/sys/kernel/random/boot_id' } = {}) {
+  if (process.platform !== 'linux') return null;
+  try { return fs.readFileSync(file, 'utf8').trim() || null; } catch { return null; }
+}
 
 // When the process started, as text compared only with itself: Linux the start in clock ticks since boot
 // (/proc/<pid>/stat field 22), Windows the creation time from PowerShell, else `ps -o lstart=`. Null when unreadable.
@@ -93,14 +100,16 @@ export function startOf(pid) {
   } catch { return null; }
 }
 
-export const identity = (pid) => ({ boot: Math.round(bootTime()), procStart: startOf(pid) });
+export const identity = (pid) => ({ boot: Math.round(bootTime()), bootId: bootId(), procStart: startOf(pid) });
 
 // Whether a record's pid is still the process this script started: 'own', 'gone' (no such process) or 'other' (a
-// process of another boot, or one that started at another time, so the pid was reused). A record with no boot is
-// 'other'; with a start time that cannot be read now, the boot alone decides.
-export function ownership(rec) {
+// process of another boot, or one that started at another time, so the pid was reused). The boot is told by its id
+// where the record and this machine have one (Linux), else by the clock; a record with neither is 'other'. With a
+// start time that cannot be read now, the boot alone decides.
+export function ownership(rec, { id = bootId() } = {}) {
   if (!rec?.pid || !running(rec.pid)) return 'gone';
-  if (!Number.isFinite(rec.boot) || Math.abs(bootTime() - rec.boot) > BOOT_SLACK_MS) return 'other';
+  if (rec.bootId && id) { if (rec.bootId !== id) return 'other'; }
+  else if (!Number.isFinite(rec.boot) || Math.abs(bootTime() - rec.boot) > BOOT_SLACK_MS) return 'other';
   if (!rec.procStart) return 'own';
   const now = startOf(rec.pid);
   if (!now) return running(rec.pid) ? 'own' : 'gone';

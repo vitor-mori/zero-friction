@@ -4,8 +4,9 @@
 import { deny } from '../../scripts/lib/hookio.mjs';
 import { loadConfig } from '../../scripts/lib/config.mjs';
 import { SED_I, PERL_I } from './shell-writes.mjs';
-import { inlineCode } from './command-parts.mjs';
+import { inlineCode, unquoted } from './command-parts.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { scriptRun, EXEMPT, checkoutsOf, isScratch, hasFileChecks, fileChecked } from './scratch.mjs';
 import { recordReasonedEdit } from './reason-edits.mjs';
@@ -26,18 +27,40 @@ export function editShell(cmd, { inPlace = true } = {}) {
   return null;
 }
 
-// The commands of a command line, split on ; && || | and line ends outside quotes.
+// The commands of a command line, split on ; && || | and line ends outside quotes: { text, op } with the operator
+// that follows each one ('' after the last).
 function splitCommands(c) {
   const out = []; let cur = ''; let q = '';
   for (let i = 0; i < c.length; i++) {
     const ch = c[i];
     if (q) { cur += ch; if (ch === q && (q === "'" || c[i - 1] !== '\\')) q = ''; continue; }
     if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
-    if (ch === ';' || ch === '\n' || ch === '|' || (ch === '&' && c[i + 1] === '&')) { out.push(cur); cur = ''; if (c[i + 1] === ch) i++; continue; }
+    if (ch === ';' || ch === '\n' || ch === '|' || (ch === '&' && c[i + 1] === '&')) {
+      const op = c[i + 1] === ch ? ch + ch : ch;
+      out.push({ text: cur, op }); cur = ''; if (c[i + 1] === ch) i++; continue;
+    }
     cur += ch;
   }
-  out.push(cur);
+  out.push({ text: cur, op: '' });
   return out;
+}
+
+// The folder a `cd` or `pushd` segment moves to, when the guard can be sure of it: one literal absolute path (or ~,
+// ~/… for the home folder), followed by &&, so the commands after it run only once it has moved there. Undefined when
+// the segment is no cd; null when it is one whose folder the guard cannot know (a variable, a relative path, `cd -`,
+// a cd that may fail and let the next command run where it was, one in a pipe or a subshell).
+function cdTarget(seg) {
+  const t = words(seg.text.trim());
+  if (!t.length) return undefined;
+  if (t[0].quoted || !/^(cd|pushd|popd)$/.test(t[0].w)) {
+    return t.some((x, k) => k > 0 && !x.quoted && /^(cd|pushd|popd)$/.test(x.w)) || /(?:^|[(\s])\(?(?:cd|pushd|popd)\s/.test(seg.text) ? null : undefined;
+  }
+  if (t[0].w === 'popd' || t.length !== 2 || seg.op !== '&&') return null;
+  const x = t[1];
+  if (x.unknown) return null;
+  let dir = x.w;
+  if (!x.quoted && (dir === '~' || dir.startsWith('~/'))) dir = path.join(os.homedir(), dir.slice(1));
+  return path.isAbsolute(dir) && !dir.startsWith('~') ? path.resolve(dir) : null;
 }
 
 // The words of one shell command, quotes taken off; a word that holds `$` or a backtick (a variable, a substitution)
@@ -61,20 +84,46 @@ const SED_WRITES = /(?:^|[;{}\n]|\s)\s*[\d,$!]*\s*[wWe](?:\s|$)|(?:^|[;{}\n\s])s
 const PERL_WRITES = /\bopen\b|\bsystem\b|\bexec\b|`|\bqx\b|\brename\b|\bunlink\b/;
 
 // The path a target resolves to, links followed (a link in the system temp to a file of the checkout edits that file).
-function realTarget(cwd, w) {
+export function realTarget(cwd, w) {
   const abs = path.resolve(cwd, w);
   try { return fs.realpathSync(abs); } catch {}
   try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return abs; }
 }
 
-// The files a sed or perl call edits in place: { files: [absolute], unknown } (unknown: a target the guard cannot
-// read, such as a variable, or a `cd` earlier in the command). Null when no part of the command edits in place.
-export function inPlaceTargets(cmd, cwd) {
+// Each command of a command line with the folder it runs in: { text, op, dir, cd } (dir null when the guard cannot
+// be sure of it; cd true for a cd, pushd or popd). The folder is `cwd` at the start; after `cd /literal/absolute/path`
+// reached only through && from the start of its list, it is that folder for the commands joined to it by && or a pipe.
+// After any other operator the cd may have failed, so the folder is lost for the rest of the line; a subshell or a
+// command sent to the background (where a cd does not last) loses it at the first cd.
+export function segmentFolders(cmd, cwd) {
   const c = String(cmd || '');
   const segments = splitCommands(c);
-  const moved = /(?:^|[;&|(\s])(?:cd|pushd)\s/.test(c);
+  const u = unquoted(c).replace(/\$\([^()]*\)/g, '');
+  const subshell = /[()]/.test(u) || /(?<![&>|])&(?![&>])/.test(u);
+  let dir = cwd; let state = 'start';
+  return segments.map(({ text, op }, k) => {
+    const before = k ? segments[k - 1].op : '';
+    if (state === 'moved' && !['&&', '|'].includes(before)) state = 'lost';
+    const moveTo = cdTarget({ text, op });
+    if (moveTo !== undefined) {
+      if (moveTo && !subshell && state !== 'lost' && ['', ';', '\n', '&&'].includes(before)) { dir = moveTo; state = 'moved'; } else state = 'lost';
+      return { text, op, dir: state === 'lost' ? null : dir, cd: true };
+    }
+    return { text, op, dir: state === 'lost' ? null : dir, cd: false };
+  });
+}
+
+// The words of one shell command, as the guard reads them (see words below).
+export const commandWords = (segment) => words(segment);
+
+// The files a sed or perl call edits in place: { files: [absolute], unknown } (unknown: a target the guard cannot
+// read, such as a variable, or a relative one after a `cd` whose folder it cannot know). Relative targets after
+// `cd /literal/absolute/path &&` resolve against that folder (segmentFolders): a session that moved to its scratch
+// folder and edited check.cjs there was turned away. Null when no part of the command edits in place.
+export function inPlaceTargets(cmd, cwd) {
   let found = false; let unknown = false; const files = [];
-  for (const seg of segments) {
+  for (const { text: seg, dir, cd } of segmentFolders(cmd, cwd)) {
+    if (cd) continue;
     const sed = SED_I.test(seg); const perl = PERL_I.test(seg);
     if (!sed && !perl) continue;
     found = true;
@@ -128,8 +177,8 @@ export function inPlaceTargets(cmd, cwd) {
     if (code.some((x) => (tool === 'sed' ? SED_WRITES : PERL_WRITES).test(x))) unknown = true;
     const targets = program ? rest : rest.slice(1);
     for (const x of targets) {
-      if (x.unknown || (moved && !path.isAbsolute(x.w))) { unknown = true; continue; }
-      files.push(realTarget(cwd, x.w));
+      if (x.unknown || (dir === null && !path.isAbsolute(x.w))) { unknown = true; continue; }
+      files.push(realTarget(dir ?? cwd, x.w));
     }
   }
   return found ? { files, unknown } : null;

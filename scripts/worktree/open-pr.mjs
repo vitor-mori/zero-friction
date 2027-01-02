@@ -4,16 +4,19 @@
 // running and that page in their browser. Only when the person asks: it opens windows on their screen.
 //
 //   open-pr.mjs <number | url | branch> [--serve <name,...>] [--skip editor,install,serve,page] [--run-code]
-//               [--timeout <s>] [--json]
+//               [--restart] [--timeout <s>] [--json]
 //
 // 1. The branch: a number or URL is read with `gh` (GitHub) or bitbucket.mjs (Bitbucket, with its token); a branch name
 //    needs neither. A GitHub pull request from a fork, or whose branch is gone, is taken from refs/pull/<n>/head.
 // 2. The folder: the checkout that already has the branch, brought up to date only when that loses nothing (no local
 //    change, a fast-forward); else a new worktree on that same branch, so a push from it reaches the pull request. The
 //    checkout it runs in is never switched.
-// 3. Install, when the folder is new, has no node_modules, was left without its install, or moved in the update: worktree.install, else the lockfile's.
+// 3. Install, when the folder is new, has no node_modules, was left without its install, moved in the update, or its
+//    lockfile is not the one of its last install (new commits from elsewhere): worktree.install, else the lockfile's.
 // 4. The server, through serve.mjs: --serve, else the first playground, else Storybook; with no ui config, the
-//    package.json script that runs `storybook dev`. 5. The page, through open-page.mjs.
+//    package.json script that runs `storybook dev`. A server serve.mjs started is restarted with --restart, and after
+//    an install (a running dev server keeps the old dependencies); one it did not start is left as it is.
+// 5. The page, through open-page.mjs. Run again, it brings the folder to the pull request's latest commits.
 // Install and server run the project's code. They wait for --run-code, given after the person's yes, unless the code is
 // the person's own (isOwn): every commit past the default branch has their git email, and a GitHub pull request was also
 // opened by their account; there the commits of a cloud session (noreply@anthropic.com) count as theirs. An email can be
@@ -23,6 +26,7 @@
 // pull request was not found; 3 a server is still starting (run it again); 4 waiting for --run-code.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, isMain, list } from '../lib/args.mjs';
@@ -32,7 +36,7 @@ import { createWorktree, installCommandFor, defaultBranch, hooksOff } from '../l
 import { listWorktreeEntries, mainCheckoutRoot } from '../lib/worktree-paths.mjs';
 import { currentPorts } from '../delivery/ports.mjs';
 import { unitsOf, waves } from '../ui/serve/units.mjs';
-import { serve, DEFAULT_TIMEOUT_S } from '../ui/serve.mjs';
+import { serve, restart, DEFAULT_TIMEOUT_S } from '../ui/serve.mjs';
 import { openEditor } from './open-editor.mjs';
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,9 +63,11 @@ function ghRepo(remote) {
   return { repo: [own, repoOfRemote(remote)].filter(Boolean).join('/'), host: own };
 }
 
-const runTool = (bin, args, cwd) => {
+// { ok, out, err }: err is the last line of stderr, else of stdout (a tool that prints its failure there), else the exit.
+export const runTool = (bin, args, cwd) => {
   const r = spawnSync(bin, args, { cwd, encoding: 'utf8', timeout: 30000, windowsHide: true });
-  return { ok: r.status === 0, out: (r.stdout || '').trim(), err: r.error?.code === 'ENOENT' ? `${bin} not found` : (r.stderr || r.error?.message || '').trim().split('\n').slice(-1)[0] };
+  const last = (t) => String(t || '').trim().split('\n').slice(-1)[0];
+  return { ok: r.status === 0, out: (r.stdout || '').trim(), err: r.error?.code === 'ENOENT' ? `${bin} not found` : last(r.stderr) || last(r.error?.message) || last(r.stdout) || (r.status ? `exit code ${r.status}` : '') };
 };
 
 // What the host says of a pull request: { number, url, title, state, branch, fork, mine, login }.
@@ -114,6 +120,23 @@ export function update(wt, start, own) {
 // Left in the worktree's own git folder while an install is owed: one that waits for the person's yes, or that failed.
 const owedFile = (wt) => path.join(tryGit(['rev-parse', '--absolute-git-dir'], wt), 'zf-install-owed');
 
+// The lockfiles' hash at the last install, kept in the worktree's own git folder: a branch that got new commits from
+// elsewhere (a pull in the folder, another session) has another lockfile, and a dev server then fails on imports.
+const LOCKFILES = ['pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json'];
+const installFile = (wt) => path.join(tryGit(['rev-parse', '--absolute-git-dir'], wt), 'zero-friction-install.json');
+export function lockHash(wt) {
+  const h = crypto.createHash('sha256'); let any = false;
+  for (const f of LOCKFILES) { try { h.update(`${f}\0`).update(fs.readFileSync(path.join(wt, f))); any = true; } catch {} }
+  return any ? h.digest('hex') : '';
+}
+// True when the folder has a lockfile and it is not the one recorded at the last install (or none was recorded).
+export function lockChanged(wt) {
+  const now = lockHash(wt);
+  if (!now) return false;
+  try { return JSON.parse(fs.readFileSync(installFile(wt), 'utf8')).lockHash !== now; } catch { return true; }
+}
+export const recordInstall = (wt) => fs.writeFileSync(installFile(wt), `${JSON.stringify({ lockHash: lockHash(wt), at: new Date().toISOString() })}\n`);
+
 const PM_RUN = (wt) => (fs.existsSync(path.join(wt, 'pnpm-lock.yaml')) ? 'pnpm run storybook' : fs.existsSync(path.join(wt, 'yarn.lock')) ? 'yarn storybook' : 'npm run storybook --');
 
 // The config to serve with: the project's, or, when it names no screen, its package.json Storybook script on this slot's port.
@@ -129,7 +152,7 @@ export function withScreens(config, wt) {
 // The one screen to open when none is named: the first playground that can start, else Storybook.
 export const screenOf = (units) => [...units.values()].filter((u) => u.kind !== 'service' && u.start).map((u) => u.name)[0] || '';
 
-export async function openPr(text, { cwd = process.cwd(), skip = [], names = [], runCode = false, timeoutMs = DEFAULT_TIMEOUT_S * 1000, tool = runTool, editor = openEditor, say = () => {} } = {}) {
+export async function openPr(text, { cwd = process.cwd(), skip = [], names = [], runCode = false, restarts = false, timeoutMs = DEFAULT_TIMEOUT_S * 1000, tool = runTool, editor = openEditor, say = () => {} } = {}) {
   const here = gitRoot(cwd);
   if (!here) throw new NotFound(`Not a git repository: ${cwd}`);
   const root = mainCheckoutRoot(here);
@@ -169,7 +192,7 @@ export async function openPr(text, { cwd = process.cwd(), skip = [], names = [],
   const units = unitsOf(config, ports);
   const wanted = names.length ? names : [screenOf(units)].filter(Boolean);
   const install = installCommandFor(folder, config.worktree?.install || 'auto');
-  const needsInstall = !skip.includes('install') && install && (fresh || moved || fs.existsSync(owedFile(folder)) || (fs.existsSync(path.join(folder, 'package.json')) && !fs.existsSync(path.join(folder, 'node_modules'))));
+  const needsInstall = !skip.includes('install') && install && (fresh || moved || fs.existsSync(owedFile(folder)) || (fs.existsSync(path.join(folder, 'package.json')) && !fs.existsSync(path.join(folder, 'node_modules'))) || lockChanged(folder));
   if (needsInstall) fs.writeFileSync(owedFile(folder), '');
   const serves = !skip.includes('serve');
   if (!mayRun && (needsInstall || (serves && wanted.length))) {
@@ -181,13 +204,14 @@ export async function openPr(text, { cwd = process.cwd(), skip = [], names = [],
     say(`install: ${install}`);
     const r = sh(install, folder, 900000);
     installed = r.ok;
-    if (r.ok) fs.rmSync(owedFile(folder), { force: true });
+    if (r.ok) { fs.rmSync(owedFile(folder), { force: true }); recordInstall(folder); }
     step('install', r.ok ? 'ok' : 'failed', r.ok ? install : `${install}: ${r.output.trim().split('\n').slice(-8).join('\n')}`);
   }
   if (serves && !wanted.length) step('serve', 'nothing', 'no playground or Storybook is configured (ui.playgrounds, ui.storybookStart) and package.json has no script that runs storybook dev');
   else if (serves && !installed) step('serve', 'skipped', 'the install failed');
   else if (serves) {
-    const r = await serve({ root: folder, config, slot, ports, names: wanted, timeoutMs });
+    const again = restarts || (needsInstall && installed);
+    const r = await (again ? restart : serve)({ root: folder, config, slot, ports, names: wanted, timeoutMs });
     for (const x of r.results) {
       // On a fixed port in a second checkout, what answers may be another branch's server: never shown as this one.
       const other = x.state === 'reused' && slot !== 0 && !units.get(x.name)?.ownPort;
@@ -204,11 +228,11 @@ export async function openPr(text, { cwd = process.cwd(), skip = [], names = [],
 }
 
 if (isMain(import.meta.url)) {
-  const { _, flags } = parseArgs(process.argv.slice(2), ['run-code', 'json']);
+  const { _, flags } = parseArgs(process.argv.slice(2), ['run-code', 'restart', 'json']);
   const skip = list(flags.skip); const timeoutMs = Number(flags.timeout || DEFAULT_TIMEOUT_S) * 1000;
-  if (_.length !== 1 || skip.some((s) => !STEPS.includes(s)) || !(timeoutMs > 0)) { console.error(`Usage: open-pr.mjs <number | url | branch> [--serve <name,...>] [--skip ${STEPS.join(',')}] [--run-code] [--timeout <s>] [--json]`); process.exit(2); }
+  if (_.length !== 1 || skip.some((s) => !STEPS.includes(s)) || !(timeoutMs > 0)) { console.error(`Usage: open-pr.mjs <number | url | branch> [--serve <name,...>] [--skip ${STEPS.join(',')}] [--run-code] [--restart] [--timeout <s>] [--json]`); process.exit(2); }
   try {
-    const r = await openPr(_[0], { skip, names: list(flags.serve), runCode: !!flags['run-code'], timeoutMs, say: (l) => process.stderr.write(`${l}\n`) });
+    const r = await openPr(_[0], { skip, names: list(flags.serve), runCode: !!flags['run-code'], restarts: !!flags.restart, timeoutMs, say: (l) => process.stderr.write(`${l}\n`) });
     if (flags.json) console.log(JSON.stringify(r, null, 2));
     else {
       console.log(`${r.pr ? `#${r.pr.number} ${r.pr.title} (${r.pr.state}) ${r.pr.url}\n` : ''}branch ${r.branch}\nfolder ${r.folder}${r.url ? `\npage   ${r.url}` : ''}`);

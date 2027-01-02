@@ -98,6 +98,20 @@ export function frontmatterFields(fm, kind) {
 
 const isGerund = (name) => /^[a-z0-9]+ing(-[a-z0-9]+)*$/.test(name) || name.split('-').some((w, i) => i === 0 && w.endsWith('ing'));
 
+// A project's own skill (<root>/.claude/skills/<name>/SKILL.md, a stack skill's "This project" section among them)
+// may link the project's decision records and specs: the AGENTS block of zero-friction sends what a session learns
+// there. The folders from the project's paths.decisions and paths.specs (docs/adr and docs/specs by default); none
+// for a skill anywhere else.
+export function projectDocDirs(file) {
+  const dir = path.resolve(path.dirname(file));
+  const skills = path.dirname(dir);
+  if (path.basename(skills) !== 'skills' || path.basename(path.dirname(skills)) !== '.claude') return [];
+  const root = path.dirname(path.dirname(skills));
+  let paths = {};
+  try { paths = JSON.parse(fs.readFileSync(path.join(root, '.zero-friction', 'config.json'), 'utf8')).paths || {}; } catch {}
+  return [paths.decisions || 'docs/adr', paths.specs || 'docs/specs'].filter((p) => typeof p === 'string' && p).map((p) => path.resolve(root, p));
+}
+
 export function lintFile(file, kind) {
   const issues = [];
   const add = (level, msg) => issues.push({ file, level, msg });
@@ -138,12 +152,13 @@ export function lintFile(file, kind) {
   if (kind === 'skill' && tokens > BODY_TOKEN_SOFT_MAX) add('warning', `body is about ${tokens} tokens (characters / 4); keep it under about ${BODY_TOKEN_SOFT_MAX} and move detail to references/`);
   if (kind === 'skill') {
     const dir = path.resolve(path.dirname(file));
+    const docs = projectDocDirs(file);
     // A link with an anchor (#section) points into another file on purpose; it is checked for existence only.
     for (const link of localLinks(text)) {
       const file = link.split('#')[0];
       const target = path.resolve(dir, file);
       if (!fs.existsSync(target)) add('error', `broken link ${link}`);
-      else if (file === link && link.endsWith('.md') && !target.startsWith(dir + path.sep)) add('warning', `link ${link} leaves the skill folder`);
+      else if (file === link && link.endsWith('.md') && !target.startsWith(dir + path.sep) && !docs.some((d) => target.startsWith(d + path.sep))) add('warning', `link ${link} leaves the skill folder`);
     }
     const refs = path.join(dir, 'references');
     if (fs.existsSync(refs)) for (const r of fs.readdirSync(refs).filter((f) => f.endsWith('.md'))) {

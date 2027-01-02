@@ -12,6 +12,7 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/check-stack-skills.mjs"*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/addons.mjs" check*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/wsl-check.mjs"*)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/server-ports.mjs"*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/status.mjs"*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" validate*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/agents-block.mjs" --dry-run*)
@@ -67,7 +68,7 @@ Commands can differ per project. For each project, pick one tracked file inside 
 | `worktree.install` | do not run; check the binary resolves (`command -v <first word>`) | found |
 | worktrees (`git worktree list`) | each linked worktree has `.zf-slot`; session start reserves a slot for one made outside the plugin (marked `adopted`, never removed automatically); report any still missing; `wt.mjs finish --all --dry-run` names worktrees whose work already landed (remove them) | every worktree has its own ports |
 | `fullCheck` | do not run any item; it is the slow suite. Check that each item's binary resolves | each item found, reported by its `name` |
-| servers (`ui.playgrounds[].start`, `ui.storybookStart`, `ui.services`), only with `ui.storybookUrl` or `ui.playgrounds` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/serve.mjs" --json` once; then `serve.mjs stop <name...>` for the ones it reports `started`, never the `running` or `reused` ones | every playground and Storybook answers on this checkout's port with the services it needs; report each that does not come up with its note and log path, and each with no start command (the fix is the command read from its Nx target or `package.json` script, with `{port}`) |
+| servers (`ui.playgrounds[].start`, `ui.storybookStart`, `ui.services`), only with `ui.storybookUrl` or `ui.playgrounds` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/ui/serve.mjs" --json` once; then `serve.mjs stop <name...>` for the ones it reports `started`, never the `running` or `reused` ones | every playground and Storybook answers on this checkout's port with the services it needs; report each that does not come up with its note and log path, and each with no start command (the fix is the command read from its Nx target or `package.json` script, with `{port}`). `node "${CLAUDE_PLUGIN_ROOT}/scripts/setup/server-ports.mjs"` exits 1 when a start never passes `{port}` while linked worktrees exist (a note before the first one): every worktree's server then takes the main checkout's port. Each is a finding with the exact edit it prints (for an Nx target, `--port={port}` appended), applied after the yes |
 
 An empty command is fine (the hooks skip it); say so only when the stack now has the tool it would run.
 

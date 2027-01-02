@@ -20,7 +20,7 @@ Replace `<pr>` with the PR number or URL. Check flags with `gh <command> --help`
 | 3. Open the PR | `gh pr create --base <base> --head <branch> --title "<title>" --body-file <file>` |
 | 4. Read the pipeline once | `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/pr-pipeline.mjs" --json`: check runs and statuses of the head commit, the failed log command, a Self-Healing proposal from Nx Cloud's PR comment |
 | 4. Head commit | `gh pr view <pr> --json headRefOid --jq .headRefOid` |
-| 4. Wait for checks | `gh pr checks <pr> --watch --fail-fast` (exit code is non-zero when a check fails) |
+| 4. Wait for checks | `node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/pr-pipeline.mjs" --json` again, a minute or two after the last read, while it exits 3 (running, or no run for the head commit yet); each read also stops the runs a newer push replaced. Not `gh pr checks --watch` or a loop over `gh api …/check-runs`: they block the session and stop nothing |
 | 4. Failed log | `gh run list --branch <branch> --limit 5`, then `gh run view <run-id> --log-failed` |
 | 4. Rerun failed jobs | `gh run rerun <run-id> --failed` |
 | 4. Stop older runs | `pr-pipeline.mjs` cancels them on each read once the head commit's workflow has a run (`POST /repos/{o}/{r}/actions/runs/{id}/cancel`, Actions write, read 2026-12-31); a `concurrency` group with `cancel-in-progress: true` in the workflow does it in the pipeline itself |

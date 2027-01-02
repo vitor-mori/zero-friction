@@ -5,6 +5,8 @@ import { isWriteShell } from './shell-writes.mjs';
 import { unquoted, packageCalls, pluginScripts, inlineCode } from './command-parts.mjs';
 import { editShell } from './edit-shell.mjs';
 import { scriptRun, EXEMPT, checkoutsOf } from './scratch.mjs';
+import { scratchWork, tempRoots } from './scratch-work.mjs';
+import path from 'node:path';
 
 // More ways a command writes, held only for the read-only agents (a project's own sessions run them on purpose):
 // a formatter or linter that rewrites, a generator, an output file, a stream sent to a file.
@@ -90,13 +92,28 @@ export function powershellWrite(cmd) {
 
 // A read-only agent's call: an edit tool is denied, a shell command (Bash or PowerShell) only when it writes; anything
 // else goes through. Ends the hook either way.
+// The checkouts a read-only agent's scratch work must keep out of: the project's (CLAUDE_PROJECT_DIR) and, unless the
+// agent already works in the system temp while the project is known, those of the folder it runs in.
+export function keptCheckouts(cwd, env = process.env) {
+  const rootOf = (dir) => { try { return loadConfig(dir).root; } catch { return null; } };
+  const project = env.CLAUDE_PROJECT_DIR ? rootOf(env.CLAUDE_PROJECT_DIR) : null;
+  const inTemp = tempRoots(env).some((d) => { const r = path.relative(d, path.resolve(cwd)); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); });
+  const here = project && inTemp ? null : rootOf(cwd);
+  return [...new Set([...(project ? checkoutsOf(project) : []), ...(here ? checkoutsOf(here) : [])])];
+}
+
 export function readOnlyRule(agent, tool, cwd, command, { writes }) {
   if (writes) deny(`The ${agent} agent is read-only. Report the change as a finding instead of making it.`);
   if (tool === 'Bash' || tool === 'PowerShell') {
     let root = null;
     try { ({ root } = loadConfig(cwd)); } catch {}
-    const why = (tool === 'PowerShell' && powershellWrite(command)) || readOnlyWrite(command, { cwd, root, checkouts: checkoutsOf(root), exempt: EXEMPT() });
-    if (why) deny(`The ${agent} agent is read-only; ${why}. Use read-only commands: git diff, git log, git show, cat, grep, the project's test, lint and check scripts without --fix, --write or --update, through npx or dlx only ${READ_ONLY_TOOLS.join(', ')}, and the plugin's read-only scripts (${READ_ONLY_SCRIPTS.join(', ')}).`);
+    const kept = keptCheckouts(cwd);
+    const opts = { cwd, root, checkouts: kept.length ? kept : checkoutsOf(root), exempt: EXEMPT() };
+    const why = (tool === 'PowerShell' && powershellWrite(command)) || readOnlyWrite(command, opts);
+    // Work on a copy in a scratch folder (git init, a commit, a plugin script run on it) reproduces a finding and
+    // changes no checkout: it goes through when the guard can follow every path of it (scratch-work.mjs).
+    const scratch = why && tool === 'Bash' && scratchWork(command, cwd, { checkouts: kept, exempt: EXEMPT(), isRead: (seg, dir) => !readOnlyWrite(seg, { ...opts, cwd: dir }) });
+    if (why && !scratch) deny(`The ${agent} agent is read-only; ${why}. Use read-only commands: git diff, git log, git show, cat, grep, the project's test, lint and check scripts without --fix, --write or --update, through npx or dlx only ${READ_ONLY_TOOLS.join(', ')}, and the plugin's read-only scripts (${READ_ONLY_SCRIPTS.join(', ')}). To reproduce something, work on a copy in the system temp: \`cd /tmp/<folder> && <commands joined by &&>\`, with literal paths (no variables), naming no path in a checkout except as what cp or git clone copies from.`);
   }
   process.exit(0);
 }

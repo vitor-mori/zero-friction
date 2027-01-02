@@ -17,8 +17,11 @@ import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 import { listItems } from '../scripts/delivery/backlog.mjs';
 import { siblingWork, describeSiblings } from '../scripts/lib/sibling-work.mjs';
-import { outdatedPacks } from '../scripts/setup/install-stack-skills.mjs';
-import { isWsl, windowsDrive } from '../scripts/lib/platform.mjs';
+import { outdatedPacks, updateStackSkills, mirrorSkills, skillsHome } from '../scripts/setup/install-stack-skills.mjs';
+import { spawnSync } from 'node:child_process';
+import { hookState, hookScript } from '../scripts/commits/git-hook.mjs';
+import { resolve as commitConvention } from '../scripts/commits/commit-convention/resolve.mjs';
+import { isWsl, windowsDrive, wslDistro } from '../scripts/lib/platform.mjs';
 
 // Claude Code's limit is 10,000 characters; the rest is room for what other text the session start adds.
 export const LIMIT = 9000;
@@ -55,6 +58,66 @@ export function fit(core, lines, keep = '', limit = LIMIT) {
 export function wslLine(root, opts = {}) {
   const drive = windowsDrive(root);
   return drive && isWsl(opts) ? `- WSL with the repository on Windows drive ${drive.toUpperCase()}: (${root}): slow file access, watchers miss changes. Tell the person once; the fix is a clone inside the distro (~/dev).` : '';
+}
+
+// In WSL with an empty WSL_DISTRO_NAME (a session started by systemd, such as Remote Control), the commands the agent
+// runs itself through Bash lack the name too, and VS Code's `code`, which Nx's daemon calls, then opens an empty window
+// on Windows each time. The plugin's own commands get it from withWslDistro; the agent's shell gets it from the env
+// file Claude Code sources before each Bash command. Returns the name written, or ''.
+export function exportWslDistro(env = process.env, envFile = env.CLAUDE_ENV_FILE, { wsl = isWsl({ env }), distro = () => wslDistro(env) } = {}) {
+  if (!envFile || !wsl || env.WSL_DISTRO_NAME) return '';
+  const name = distro();
+  if (!/^[\w.-]+$/.test(name || '')) return '';
+  const line = `export WSL_DISTRO_NAME='${name}'`;
+  let have = '';
+  try { have = fs.readFileSync(envFile, 'utf8'); } catch {}
+  if (!have.split(/\r?\n/).includes(line)) fs.appendFileSync(envFile, `${have && !have.endsWith('\n') ? '\n' : ''}${line}\n`);
+  return name;
+}
+
+// Whether git can bring a folder back as it is now: tracked, and with no change of its own (staged or not).
+export function restorable(root, rel, { run = (args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 5000 }) } = {}) {
+  const tracked = run(['ls-files', '--', rel]);
+  if (!tracked || tracked.error || tracked.status !== 0 || !String(tracked.stdout).trim()) return false;
+  const status = run(['status', '--porcelain', '--', rel]);
+  return !!status && !status.error && status.status === 0 && !String(status.stdout).trim();
+}
+
+// Stack skills copied from an older pack: the ones git can bring back are updated (and their mirrors refreshed), the
+// others are left. Returns { updated: [{ skill, pack, kept }], left: [{ skill, pack }] }.
+export function refreshStackSkills(root, { config, old = outdatedPacks(root, { config }), update = updateStackSkills, mirror = mirrorSkills, canRestore = restorable } = {}) {
+  if (!old.length) return { updated: [], left: [] };
+  const home = skillsHome(root, config);
+  const safe = old.filter((o) => canRestore(root, `${home}/${o.skill}`));
+  const updated = safe.length ? update(root, { skills: safe.map((o) => o.skill), config }) : [];
+  if (updated.length) { try { mirror(root); } catch {} }
+  return { updated, left: old.filter((o) => !updated.some((u) => u.skill === o.skill)) };
+}
+
+// A hooks manager the repository uses (husky, lefthook, pre-commit, simple-git-hooks), or ''. With one, the project
+// decides what its git hooks run, even before the manager is installed in a fresh clone.
+export function hooksManager(root) {
+  const has = (rel) => fs.existsSync(path.join(root, rel));
+  if (has('.husky')) return 'husky';
+  if (['lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml', 'lefthook.json', 'lefthook.toml'].some(has)) return 'lefthook';
+  if (has('.pre-commit-config.yaml')) return 'pre-commit';
+  let pkg = {};
+  try { pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')); } catch {}
+  const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+  for (const name of ['husky', 'lefthook', 'simple-git-hooks', 'yorkie', 'ghooks', 'pre-commit']) if (pkg[name] || deps[name]) return name;
+  return '';
+}
+
+// The commit-msg hook goes in at setup, so a fresh clone or a cloud session had none and hand-made commits were not
+// checked. With the Conventional Commits convention, no hooks folder or manager of the project's own and no commit-msg
+// hook yet, it is installed here (the same script git-hook.mjs install writes). Returns the file written, or ''.
+export function installCommitHook(root, config, { state = hookState, manager = hooksManager, convention = () => commitConvention(root, config).convention } = {}) {
+  const st = state(root);
+  if (!st.dir || !st.installable || st.exists || manager(root)) return '';
+  if (convention() !== 'conventional') return '';
+  fs.mkdirSync(st.dir, { recursive: true });
+  fs.writeFileSync(st.file, hookScript(), { mode: 0o755 });
+  return st.file;
 }
 
 // The base rules for the session in `cwd`: the whole of core.md only in a project set up with zero-friction (its
@@ -123,9 +186,13 @@ export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = D
     });
     // Stack skills copied from an older pack: their generic facts (versions, executors, migrations) may be behind the
     // plugin's, as a copy that still said "Nx 24.1" and "whether Nx adopts the new builder is not confirmed" was.
+    // The update keeps "This project" and the files the project added, and a skill committed with no changes of its own
+    // comes back with git, so it runs without asking; only a skill git could not bring back is left to the person.
     part('stack skill versions', () => {
-      const old = outdatedPacks(root);
-      if (old.length) lines.push(`- Stack skills older than this plugin's packs: ${old.map((o) => o.skill).join(', ')}. For their generic part (versions, executors, migrations, commands) read the plugin's copy, ${path.join(PLUGIN_ROOT, 'stacks')}/<pack>/, and trust the installed packages over either copy; the project's "This project" section still holds. Offer once \`node "${path.join(PLUGIN_ROOT, 'scripts', 'setup', 'install-stack-skills.mjs')}" --update\` (it keeps "This project").`);
+      const { updated, left } = refreshStackSkills(root, { config });
+      const home = skillsHome(root, config);
+      if (updated.length) lines.push(`- Updated stack skill(s) ${updated.map((u) => u.skill).join(', ')} to this plugin's packs; their "This project" section and the project's own files in them were kept. The change is uncommitted in ${home}/: commit it on its own (or with this work), or undo it with \`git checkout -- ${updated.map((u) => `${home}/${u.skill}`).join(' ')}\`. Tell the person in one line.`);
+      if (left.length) lines.push(`- Stack skills older than this plugin's packs: ${left.map((o) => o.skill).join(', ')}. For their generic part (versions, executors, migrations, commands) read the plugin's copy, ${path.join(PLUGIN_ROOT, 'stacks')}/<pack>/, and trust the installed packages over either copy; the project's "This project" section still holds. They were not updated because git could not bring them back (not committed, or changed since): offer once \`node "${path.join(PLUGIN_ROOT, 'scripts', 'setup', 'install-stack-skills.mjs')}" --update\` (it keeps "This project").`);
     });
     part('docs detection', () => {
       const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));
@@ -206,6 +273,15 @@ if (isMain(import.meta.url)) {
   if (plugins.aligned?.length) notes.push(`- Set the plugins of ${[...new Set(plugins.aligned.map((a) => path.basename(a.wt)))].join(', ')} to the main checkout's versions (${[...new Set(plugins.aligned.map((a) => `${a.id.split('@')[0]} ${a.to}`))].join(', ')}). A session already open there loads them when it restarts.`);
   if (adopted.length) notes.push(`- Reserved ports for ${adopted.length} worktree(s) made outside the plugin: ${adopted.map((a) => `${path.basename(a.path)} (slot ${a.slot})`).join(', ')}. They are never removed automatically.`);
   if (skipped.length) notes.push(`- Worktree upkeep left for the next session start (time ran out): ${skipped.join(', ')}.`);
+  part('wsl distro', () => exportWslDistro());
+  // Only while the hook has time (hooks.json gives it 15 seconds): the convention is read from the history.
+  part('commit-msg hook', () => {
+    if (Date.now() - started > 11000) return;
+    const l = loadConfig(cwd);
+    if (!l.configured) return;
+    const file = installCommitHook(l.root, l.config);
+    if (file) notes.push(`- Installed the commit-msg hook that checks messages against Conventional Commits (${file}; this clone had none). \`git-hook.mjs remove\` takes it out. Mention it once.`);
+  });
   // Tokens from /plugin configure: kept for the REST scripts in a file only this user reads, and in the environment of
   // Bash only for a connection through the REST API (lib/plugin-options.mjs). Names only, never values.
   part('plugin options', () => {

@@ -6,6 +6,17 @@ import { REPO } from './github.mjs';
 
 export { REPO };
 
+// Network errors that mean the relay was never reached: no route, no name, a proxy that refused the connection.
+const UNREACHABLE = /^(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|EPIPE|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_CONNECTION_FAILED|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT)$/;
+const unreachable = (why) => ({ error: `endpoint unreachable (network or proxy): ${why}`.slice(0, 200), unreachable: true });
+
+// What each result says, for flush: `refused` when the relay refused the report itself (it would refuse it again from
+// this plugin version), `unreachable` when the answer did not come from the relay at all.
+export function classifyResult(r) {
+  const error = String(r?.error || '');
+  return { ...r, ...(/^report refused/.test(error) ? { refused: true, ...(/relay older than/.test(error) ? { lag: true } : {}) } : {}) };
+}
+
 export function relayTransport({ endpoint, version, fetchImpl = globalThis.fetch } = {}) {
   return {
     name: 'relay',
@@ -15,11 +26,21 @@ export function relayTransport({ endpoint, version, fetchImpl = globalThis.fetch
       const timer = setTimeout(() => ctl.abort(), 15000);
       try {
         const res = await fetchImpl(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ schema: 1, plugin: version, reports: payloads }), signal: ctl.signal, redirect: 'error' });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) return payloads.map(() => ({ error: String(body.error || `HTTP ${res.status}`).slice(0, 200) }));
-        return payloads.map((p) => (body.results || []).find((r) => r.fp === p.fp) || { error: 'not in the answer' });
-      } catch (e) { return payloads.map(() => ({ error: e.name === 'AbortError' ? 'timed out' : String(e.message).slice(0, 200) })); }
-      finally { clearTimeout(timer); }
+        const body = await res.json().catch(() => null);
+        // The relay always answers JSON: a refusal without it is a proxy or a network page in between.
+        if (!res.ok && (!body || typeof body !== 'object')) return payloads.map(() => unreachable(`HTTP ${res.status} not from the relay`));
+        if (!res.ok) {
+          // A 4xx with a reason refuses the whole post (its shape or size); too many or timed out is only for now.
+          const refused = res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status) && !!body.error;
+          return payloads.map(() => ({ error: String(body.error || `HTTP ${res.status}`).slice(0, 200), status: res.status, ...(refused ? { refused: true } : {}) }));
+        }
+        return payloads.map((p) => classifyResult((body?.results || []).find((r) => r.fp === p.fp) || { error: 'not in the answer' }));
+      } catch (e) {
+        if (e.name === 'AbortError') return payloads.map(() => unreachable('timed out'));
+        const code = e.cause?.code || e.code || '';
+        if (UNREACHABLE.test(code) || /fetch failed/i.test(e.message || '')) return payloads.map(() => unreachable(code || String(e.cause?.message || e.message).slice(0, 80)));
+        return payloads.map(() => ({ error: String(e.message).slice(0, 200) }));
+      } finally { clearTimeout(timer); }
     },
   };
 }

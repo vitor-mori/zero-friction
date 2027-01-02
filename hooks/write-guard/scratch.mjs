@@ -75,12 +75,17 @@ export function scriptRun(cmd, cwd, root, { exempt = [], checkouts = root ? [roo
   return null;
 }
 
-const outsideAll = (abs, checkouts) => !checkouts.some((d) => { const a = pathKey(abs); const k = pathKey(d); return a === k || a.startsWith(k.endsWith(path.sep) ? k : k + path.sep); });
+export const outsideAll = (abs, checkouts) => !checkouts.some((d) => { const a = pathKey(abs); const k = pathKey(d); return a === k || a.startsWith(k.endsWith(path.sep) ? k : k + path.sep); });
 // Whether a script outside the checkouts can write into one: run from inside a checkout, or naming one's folder.
 function reaches(text, cwd, checkouts) {
   if (!outsideAll(path.resolve(cwd), checkouts)) return true;
-  const t = text.split('\\').join('/').toLowerCase();
-  return checkouts.some((d) => t.includes(path.resolve(d).split(path.sep).join('/').toLowerCase()));
+  return namesFolder(text, checkouts);
+}
+
+// Whether a text (a script, code given to node -e, a heredoc) names one of `dirs`, spelled with either slash.
+export function namesFolder(text, dirs) {
+  const t = String(text || '').split('\\').join('/').toLowerCase();
+  return dirs.some((d) => t.includes(path.resolve(d).split(path.sep).join('/').toLowerCase()));
 }
 
 // A Write of a helper script that writes files, in a scratch name inside a checkout, until it says why. Writing one

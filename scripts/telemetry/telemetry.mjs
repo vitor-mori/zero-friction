@@ -27,12 +27,22 @@ import { sweepFlow } from './telemetry/flow.mjs';
 
 export const INTERVAL_MS = 24 * 3600 * 1000;
 
-export function pending({ env = process.env } = {}) {
+// A group the relay refused is left out until the plugin version changes (the new release may send it in a shape the
+// relay takes), so it does not take one of the MAX_PER_SEND places every day. A refusal because the relay lags behind
+// this version is tried again after LAG_RETRY_MS, by when the relay is usually deployed again.
+export const LAG_RETRY_MS = 2 * 24 * 3600 * 1000;
+export function refusedNow(entry, { version = pluginVersion(), now = Date.now() } = {}) {
+  const r = entry?.refused;
+  return !!r && r.version === version && (!r.until || now < Date.parse(r.until));
+}
+
+export function pending({ env = process.env, version = pluginVersion(), now = Date.now() } = {}) {
   const state = readState(env);
   const groups = groupEvents(readEvents(env));
   const vocab = vocabularyOf();
-  const due = reportable(groups, state, { limit: Infinity }).map((g) => payloadOf(g, state)).filter((p) => !checkReport(p, { vocab })).slice(0, MAX_PER_SEND);
-  return { state, groups, due };
+  const open = groups.filter((g) => !refusedNow(state.groups[g.fp], { version, now }));
+  const due = reportable(open, state, { limit: Infinity }).map((g) => payloadOf(g, state)).filter((p) => !checkReport(p, { vocab })).slice(0, MAX_PER_SEND);
+  return { state, groups, due, refused: groups.length - open.length };
 }
 
 // Once a day, counted from the last try (a send, a try that could not send, or one that found nothing due), so a
@@ -42,7 +52,7 @@ export const isDue = (state, now = Date.now()) => now - lastTryOf(state) >= INTE
 
 export function status({ cwd = process.cwd(), env = process.env, fetchImpl } = {}) {
   const c = consent({ cwd, env });
-  const { state, groups, due } = pending({ env });
+  const { state, groups, due, refused } = pending({ env });
   const t = c.enabled ? pickTransport(c, { version: pluginVersion(), fetchImpl }) : { transport: null, why: 'off' };
   return {
     enabled: c.enabled, why: c.why, userFile: c.userFile, endpoint: c.endpoint || null, endpointRefused: c.endpointRefused,
@@ -50,11 +60,15 @@ export function status({ cwd = process.cwd(), env = process.env, fetchImpl } = {
     destination: destinationOf(c),
     transport: t.transport?.name || null, transportWhy: t.why || null,
     dir: telemetryDir(env), events: groups.reduce((n, g) => n + g.count, 0), groups: groups.length,
-    pending: due.length, lastSend: state.lastSend, lastTryWhy: state.lastTryFailed ? state.lastTryWhy || null : null, projectAsksOn: c.projectAsksOn,
+    pending: due.length, refused, lastSend: state.lastSend, lastTryWhy: state.lastTryFailed ? state.lastTryWhy || null : null,
+    // Why the last try did not send: 'unreachable' (no answer from the relay: no network or a proxy in between, as in
+    // cloud sessions), 'refused' (the relay refused every report) or 'failed'; null when it sent or had nothing to send.
+    lastTryReach: state.lastTryFailed ? state.lastTryReach || 'failed' : null,
+    projectAsksOn: c.projectAsksOn,
   };
 }
 
-export async function flush({ cwd = process.cwd(), env = process.env, force = false, now = Date.now(), fetchImpl } = {}) {
+export async function flush({ cwd = process.cwd(), env = process.env, force = false, now = Date.now(), fetchImpl, version = pluginVersion() } = {}) {
   const c = consent({ cwd, env });
   if (!c.enabled) return { sent: [], skipped: c.why };
   const release = takeLock(env, now);
@@ -69,11 +83,11 @@ export async function flush({ cwd = process.cwd(), env = process.env, force = fa
       writeState(st, env);
     }
     const at = new Date(now).toISOString();
-    const { state, groups, due } = pending({ env });
+    const { state, groups, due } = pending({ env, version, now });
     if (!force && !isDue(state, now)) return { sent: [], skipped: Date.parse(state.lastSend || '') >= lastTryOf(state) ? 'sent less than a day ago' : 'tried less than a day ago' };
-    if (!due.length) { writeState({ ...state, lastTry: at, lastTryFailed: false, lastTryWhy: null }, env); return { sent: [], skipped: 'nothing to report' }; }
-    const { transport, why } = pickTransport(c, { version: pluginVersion(), fetchImpl });
-    const fail = (reason, extra = {}) => { writeState({ ...state, ...extra, lastTry: at, lastTryFailed: true, lastTryWhy: reason }, env); return { sent: [], skipped: reason, pending: due.length }; };
+    if (!due.length) { writeState({ ...state, lastTry: at, lastTryFailed: false, lastTryWhy: null, lastTryReach: null }, env); return { sent: [], skipped: 'nothing to report' }; }
+    const { transport, why } = pickTransport(c, { version, fetchImpl });
+    const fail = (reason, extra = {}) => { writeState({ ...state, ...extra, lastTry: at, lastTryFailed: true, lastTryWhy: reason, lastTryReach: 'failed' }, env); return { sent: [], skipped: reason, pending: due.length }; };
     if (!transport) return fail(why);
     const results = await transport.sendAll(due);
     const sent = [];
@@ -81,15 +95,20 @@ export async function flush({ cwd = process.cwd(), env = process.env, force = fa
     const countOf = Object.fromEntries(groups.map((g) => [g.fp, g.count]));
     due.forEach((p, i) => {
       const r = results[i] || {};
-      if (r.error || !r.url) { errors.push({ fp: p.fp, error: String(r.error || 'no link').slice(0, 200) }); return; }
+      if (r.error || !r.url) {
+        errors.push({ fp: p.fp, error: String(r.error || 'no link').slice(0, 200), ...(r.unreachable ? { unreachable: true } : {}), ...(r.refused ? { refused: true } : {}) });
+        if (r.refused) state.groups[p.fp] = { ...state.groups[p.fp], refused: { version, why: String(r.error).slice(0, 200), at: at.slice(0, 10), ...(r.lag ? { until: new Date(now + LAG_RETRY_MS).toISOString() } : {}) } };
+        return;
+      }
       const number = Number.isInteger(r.number) && r.number > 0 ? r.number : null;
       // What was reported is the group's own count, not the capped one the payload carried.
       state.groups[p.fp] = { reported: countOf[p.fp] ?? p.count, number, url: String(r.url), at: at.slice(0, 10), ...(r.action === 'stopped' ? { stopped: true } : {}) };
       sent.push({ fp: p.fp, action: r.action || 'sent', url: r.url });
     });
     if (sent.length) state.lastSend = at;
-    writeState({ ...state, lastTry: at, lastTryFailed: !sent.length, lastTryWhy: errors.length ? errors.map((e) => e.error).join('; ').slice(0, 300) : null }, env);
-    return { via: transport.name, sent, errors };
+    const reach = sent.length ? null : errors.length && errors.every((e) => e.unreachable) ? 'unreachable' : errors.length && errors.every((e) => e.refused) ? 'refused' : 'failed';
+    writeState({ ...state, lastTry: at, lastTryFailed: !sent.length, lastTryWhy: errors.length ? [...new Set(errors.map((e) => e.error))].join('; ').slice(0, 300) : null, lastTryReach: reach }, env);
+    return { via: transport.name, sent, errors, ...(reach === 'unreachable' ? { unreachable: true } : {}) };
   } finally { release(); }
 }
 
@@ -135,7 +154,8 @@ if (isMain(import.meta.url)) {
         s.endpointRefused ? `telemetry.endpoint ${s.endpointRefused} is ignored: only https:// addresses are used.` : '',
         s.enabled ? `Destination: ${s.destination}.` : '',
         s.enabled ? `Sending now: ${s.transport ? `to ${s.endpoint}` : `no (${s.transportWhy})`}.` : '',
-        s.lastTryWhy ? `Last try could not send: ${s.lastTryWhy}.` : '',
+        s.lastTryReach === 'unreachable' ? `Last try could not reach the endpoint from here (${s.lastTryWhy}): the reports stay on this machine until a session with network access to it sends them. Cloud sessions whose proxy does not let the relay's host through keep them here.` : s.lastTryWhy ? `Last try could not send: ${s.lastTryWhy}.` : '',
+        s.refused ? `${s.refused} group(s) the relay refused are left out until the plugin version changes (\`list\` shows why).` : '',
         `Recorded: ${s.events} event(s) in ${s.groups} group(s), ${s.pending} to report. Last send: ${s.lastSend || 'never'}. Folder: ${s.dir}`,
       ].filter(Boolean).join('\n'));
       break;
@@ -158,8 +178,8 @@ if (isMain(import.meta.url)) {
     }
     case 'list': {
       const { state, groups } = pending();
-      const rows = groups.map((g) => ({ kind: g.kind, source: g.source, signature: g.signature, count: g.count, sessions: g.sessions, lastSeen: g.lastSeen, reported: state.groups[g.fp]?.url || null }));
-      print(rows, rows.length ? rows.map((r) => `${r.kind}\t${r.count}x/${r.sessions} session(s)\t${r.source}: ${r.signature}${r.reported ? ` (${r.reported})` : ''}`).join('\n') : 'Nothing recorded.');
+      const rows = groups.map((g) => ({ kind: g.kind, source: g.source, signature: g.signature, count: g.count, sessions: g.sessions, lastSeen: g.lastSeen, reported: state.groups[g.fp]?.url || null, refused: refusedNow(state.groups[g.fp]) ? state.groups[g.fp].refused.why : null }));
+      print(rows, rows.length ? rows.map((r) => `${r.kind}\t${r.count}x/${r.sessions} session(s)\t${r.source}: ${r.signature}${r.reported ? ` (${r.reported})` : ''}${r.refused ? ` [relay: ${r.refused}]` : ''}`).join('\n') : 'Nothing recorded.');
       break;
     }
     case 'purge': purge(); console.log('Deleted the recorded failures on this machine.'); break;
