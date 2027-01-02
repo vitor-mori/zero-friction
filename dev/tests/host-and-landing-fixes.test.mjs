@@ -38,6 +38,8 @@ test('integrate: the default message follows the convention, so the commit-msg h
   const s = settingsOf({});
   assert.equal(defaultMessage('delivery/ACME-100', { convention: 'conventional', settings: s }), 'feat: deliver ACME-100\n\nRefs: ACME-100');
   assert.equal(defaultMessage('tidy-up', { convention: 'none', settings: s }), 'Deliver tidy-up');
+  const fixed = settingsOf({ commits: { requireScope: true, scopes: 'list', scopeList: ['particles'], issueKey: 'none' } });
+  assert.match(defaultMessage('delivery/DEV-1', { convention: 'conventional', settings: fixed }), /^feat\(particles\): deliver DEV-1/);
   const root = repo({ commits: { convention: 'conventional' } });
   fs.writeFileSync(path.join(root, '.git', 'hooks', 'commit-msg'), hookScript(PLUGIN), { mode: 0o755 });
   git(root, 'checkout', '-q', '-b', 'DEV-1');

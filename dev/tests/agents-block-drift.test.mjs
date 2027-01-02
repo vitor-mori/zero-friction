@@ -18,6 +18,8 @@ test('agents-block lists every package script, not the first twelve', () => {
   const text = commandLines({ commands: {} }, root);
   assert.match(text, /lint:root/);
   assert.doesNotMatch(text, /prebuild/);
+  write(root, 'package.json', JSON.stringify({ scripts: Object.fromEntries(Array.from({ length: 34 }, (_, i) => [`s${i}`, 'x'])) }));
+  assert.match(commandLines({ commands: {} }, root), /s29, and 4 more \(package\.json\)\./);
 });
 
 test('agents-block --check says when the block no longer matches the config, and keeps reference folders', () => {

@@ -1,3 +1,5 @@
+import path from 'node:path';
+import fs from 'node:fs';
 // Nx Cloud refusing to write the remote cache in a run that passed: the run is green, so nobody reads its log, and
 // every later run computes everything again (an organization over its plan's limits answered 401 on each write for
 // days in a Nx + pnpm monorepo). After a read of the pipeline, the logs of the jobs or steps that passed are searched
@@ -36,7 +38,11 @@ export async function scanLogs(sources, { budgetMs = 30000, maxBytes = 4 * 1024 
     const left = end - now();
     if (left < 2000) { unread++; continue; }
     let text = '';
-    try { text = String(await s.read(Math.min(left, 20000)) ?? ''); } catch { unread++; continue; }
+    // A reader that ignores the time it is given (the Bitbucket client keeps its own 30 s) is cut at it anyway.
+    const each = Math.min(left, 20000);
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('late')), each); });
+    try { text = String(await Promise.race([s.read(each), late]) ?? ''); } catch { unread++; continue; } finally { clearTimeout(timer); }
     const lines = nxCloudRefusals(text.length > maxBytes ? text.slice(-maxBytes) : text);
     if (lines.length) found.push({ name: s.name, lines });
   }
@@ -64,6 +70,8 @@ export async function nxCloudWrite(root, { host, state, items = [], pipeline = n
   let sources = [];
   const passed = items.filter((i) => i.state === 'passed');
   if (readLog) sources = passed.map((i) => ({ name: i.name, read: () => readLog(i) }));
+  // Only an Nx workspace can have Nx Cloud refuse a write; anywhere else no log is downloaded for it.
+  else if (!fs.existsSync(path.join(root, 'nx.json'))) return {};
   else if (host === 'github' && !gh) {
     const repo = (String(tryGit(['remote', 'get-url', 'origin'], root) || '').match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/) || [])[1];
     if (repo) sources = passed.map((i) => ({ name: i.name, job: jobOf(i) })).filter((s) => s.job).map((s) => ({ name: s.name, read: ghLog(root, repo, s.job) }));

@@ -1,3 +1,5 @@
+import path from 'node:path';
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { repo, write, git, run } from './helpers.mjs';
@@ -24,7 +26,7 @@ test('proposedDecisions: records a spec of the delivery links, the plan names or
   assert.deepEqual(proposedDecisions(root, CFG, { subjects: ['ui/none'] }), [], 'a spec that does not exist');
 });
 
-test('ready.mjs asks the person about a proposed record the delivery\'s spec links', () => {
+test('ready.mjs names a proposed record the delivery\'s spec links as a check, and asks the person only about one the plan names', () => {
   const root = repo({ commands: { affectedChecks: [] }, files: { unitTests: false }, ...CFG });
   write(root, 'docs/adr/0015-builder-i18n.md', '# 0015. Builder i18n\n\nStatus: proposed\n');
   write(root, 'docs/specs/builder/i18n/spec.md', '# i18n\n\n## Related\n\n- [0015](../../../adr/0015-builder-i18n.md)\n');
@@ -35,6 +37,11 @@ test('ready.mjs asks the person about a proposed record the delivery\'s spec lin
   const r = run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] });
   const item = r.json.items.find((i) => i.kind === 'decision' && /0015/.test(i.what));
   assert.ok(item, JSON.stringify(r.json.items));
-  assert.equal(item.owner, 'person');
+  assert.notEqual(item.owner, 'person', 'a record a spec only links does not bring the question back every delivery');
   assert.match(item.what, /still Status: proposed and docs\/specs\/builder\/i18n\/spec\.md links it/);
+  write(root, '.zero-friction/deliveries/d1/plan.md', fs.readFileSync(path.join(root, '.zero-friction/deliveries/d1/plan.md'), 'utf8').replace('Reason: r', 'Reason: r\nDecisions: 0015-builder-i18n'));
+  const asked = run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] }).json.items.find((i) => i.kind === 'decision' && /0015/.test(i.what));
+  assert.equal(asked.owner, 'person');
+  write(root, 'docs/adr/0015-builder-i18n.md', '# 0015. Builder i18n\n\nStatus: proposed\nKept proposed: Vitor, 2027-01-02\n');
+  assert.equal(run('delivery/ready.mjs', { cwd: root, args: ['d1', '--json'] }).json.items.find((i) => i.kind === 'decision' && /0015/.test(i.what)), undefined);
 });

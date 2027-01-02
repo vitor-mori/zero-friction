@@ -41,7 +41,7 @@ Edit the files as base rule 6 says, with Edit or Write, so the hook sees them. T
 
 At the end of the turn the Stop hook runs `commands.affectedChecks` of each changed file's project and returns any failure; fix it before handing off. A failure in a project the change does not touch is not a licence to edit that project: find whether the change caused it (a shared config such as `nx.json` widens what the check reaches) or it fails without it (only in this checkout, for one); fix the first, and for the second leave the project alone, say what fails in the report and ask. When the person answers that it stays out of this work (they will fix it apart), record their decision with `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/known-failures.mjs" add --reason "<their reason>" --by "<who>"`: the gate then accepts exactly those error lines, in that check, for 14 days (30 at most), says once that they still fail, and blocks any other error. Never record one without their answer; `known-failures.mjs list` shows the records and `remove <id>` drops one when it is fixed. When the checks pass, it also shows once any block of your change that repeats code elsewhere: reuse what exists, extract it on the third copy (`extracting-generators`), or say in one line of the report why the copies stay apart.
 
-Verify: `push.mjs` lists the affected tests under `verified`; quote the count in one line only if the person will want it.
+Verify: `push.mjs` lists the affected tests under `verified`, or `full-check.mjs` passed where `push.mjs --dry-run` asked for the full check; quote the count in one line only if the person will want it.
 
 ## 5. Where to validate
 

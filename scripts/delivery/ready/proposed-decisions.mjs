@@ -35,7 +35,10 @@ export function proposedDecisions(root, config, { files = [], subjects = [], pla
   const decided = [...String(plan).matchAll(/^\s*[-*]?\s*Decided:.*$/gim)].map((m) => m[0]);
   const out = [];
   for (const [adr, from] of found) {
-    if (!isProposed(read(root, adr))) continue;
+    const text = read(root, adr);
+    if (!isProposed(text)) continue;
+    // "Kept proposed: <who>, <date>" in the record is an answer given once, for every later delivery.
+    if (/^\s*[-*]?\s*Kept proposed:/im.test(text)) continue;
     const name = path.posix.basename(adr, '.md');
     if (decided.some((l) => l.includes(name) || l.includes(path.posix.basename(adr)))) continue;
     out.push({ adr, from });

@@ -38,7 +38,10 @@ export function defaultMessage(branch, { convention, settings }) {
   const type = ['feat', 'chore'].find((t) => settings.types.includes(t)) || settings.types[0];
   const issue = /^[A-Z][A-Z0-9]+-\d+$/.test(id) ? id : '';
   const subject = `deliver ${issue && settings.issueKey === 'subject' ? 'the change' : id}`;
-  return buildMessage({ type, subject, issue, changes: settings.changeLines ? [{ type, text: subject }] : [] }, { convention, settings }).trimEnd();
+  // A required scope the project fixes to one name (particles) is that name; otherwise none is guessed.
+  const list = settings.scopeList || [];
+  const scope = settings.requireScope && list.length === 1 ? list[0] : undefined;
+  return buildMessage({ type, ...(scope ? { scope } : {}), subject, issue, changes: settings.changeLines ? [{ type, text: subject }] : [] }, { convention, settings }).trimEnd();
 }
 
 // Whether the delivery folds into the base's one commit: landing single, a base that is a branch of its own, and a

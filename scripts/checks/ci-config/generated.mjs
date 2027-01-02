@@ -14,7 +14,9 @@ export const GENERATED = [
 ];
 
 export function generatedFindings(root, files = null) {
-  const tracked = files ?? (tryGit(['ls-files', '-z'], root) || '').split('\0').filter(Boolean);
+  // Test fixtures keep outputs on purpose (a storybook-static index a test reads).
+  const fixture = (f) => /(^|\/)(fixtures|__fixtures__|testdata|test\/data)\//.test(f);
+  const tracked = (files ?? (tryGit(['ls-files', '-z'], root) || '').split('\0').filter(Boolean)).filter((f) => !fixture(f));
   const out = [];
   for (const g of GENERATED) {
     const hit = tracked.filter(g.test);

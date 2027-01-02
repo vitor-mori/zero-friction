@@ -54,3 +54,8 @@ test('records: no decision items when no ADR or spec with ADR links changes', ()
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'code');
   assert.deepEqual(records(root, CFG, { base: 'main' }).items.filter((i) => /^decision (follow-up|link)$/.test(i.kind)), []);
 });
+
+test('keyTerms keeps identifier-like terms, not plain words every spec cites', async () => {
+  const { keyTerms } = await import('../../scripts/delivery/records/decision-links.mjs');
+  assert.deepEqual(keyTerms('# 0016\n\n## Decision\n\nUse `@nx/oxlint` and `sharedGlobals` for `code` in `main` and `design`.\n'), ['@nx/oxlint', 'sharedGlobals']);
+});

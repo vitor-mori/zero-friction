@@ -194,8 +194,8 @@ scripts/             what skills and hooks run, by context (see scripts/README.m
   commits/           the commit convention and changelog source in use (commit-convention/: detect, settings, resolve,
                      check, build, suggest); commit (one commit per branch when the project lands that way) and a local
                      commit-msg hook; changelog-renderer.mjs puts templates/changelog-renderer.cjs in an Nx project
-  checks/            13 scripts: affected, angular-typecheck, cache-flags, changed-lines, component-home, fix-size, full-check,
-                     gates, known-failures, new-units, on-base, reinvented, unstable; affected/, fix-size/ and full-check/ hold their units (the uncommitted tree, nx affected and cache summary,
+  checks/            14 scripts: affected, angular-typecheck, cache-flags, changed-lines, ci-config, component-home, fix-size,
+                     full-check, gates, known-failures, new-units, on-base, reinvented, unstable; affected/, ci-config/, fix-size/ and full-check/ hold their units (the uncommitted tree, nx affected and cache summary,
                      the test beside a fix, items skipped after a failed build)
   evals/             EDD runners for a project's skills and MCP servers
   telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge); telemetry/ holds its units

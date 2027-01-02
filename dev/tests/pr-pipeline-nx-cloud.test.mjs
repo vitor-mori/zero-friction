@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { repo } from './helpers.mjs';
+import { write, repo } from './helpers.mjs';
 import { client } from '../../scripts/delivery/bitbucket.mjs';
 import { prPipeline, describe } from '../../scripts/delivery/pr-pipeline.mjs';
 import { nxCloudRefusals, scanLogs } from '../../scripts/delivery/pr-pipeline/nx-cloud-logs.mjs';
@@ -51,8 +51,9 @@ test('prPipeline warns when a job that passed shows Nx Cloud refusing the cache 
   assert.equal(quiet.nxCloudWrite, undefined, 'an injected gh reads no real logs');
 });
 
-test('prPipeline reads the logs of Bitbucket steps that passed', async () => {
+test('prPipeline reads the logs of Bitbucket steps that passed, in an Nx workspace only', async () => {
   const root = repo();
+  write(root, 'nx.json', '{}');
   const routes = {
     '/pipelines?': { values: [{ uuid: '{p1}', build_number: 5, state: { name: 'COMPLETED', result: { name: 'SUCCESSFUL' } }, target: { commit: { hash: 'abc' }, ref_name: 'feat' }, created_on: '2027-01-02T10:00:00Z' }] },
     '/pipelines/%7Bp1%7D/steps/%7Bs1%7D/log': REFUSED,

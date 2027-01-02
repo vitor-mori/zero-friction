@@ -47,11 +47,12 @@ export function githubFindings(root) {
     if (on.push && !on.push.filtered && pr) {
       out.push({ kind: 'double runs', file, what: 'runs on push to every branch and on pull_request, so each commit pushed to a pull request runs it twice', fix: 'limit push to the default branch (`push: { branches: [main] }`) and let pull_request cover the rest' });
     }
-    const runsOnCode = on.push || pr;
+    // A push on tags alone is a release or deploy: a newer push must not cancel it, so it needs no group.
+    const runsOnCode = (on.push && !on.push.tagsOnly) || pr;
     const jobs = child(tree, 'jobs');
     const anyJobGroup = (jobs?.children || []).some((j) => child(j, 'concurrency'));
     if (runsOnCode && !child(tree, 'concurrency') && !anyJobGroup) {
-      out.push({ kind: 'no concurrency', file, what: 'has no concurrency group, so a run superseded by a newer push keeps going', fix: 'add at the top level: `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`' });
+      out.push({ kind: 'no concurrency', file, what: 'has no concurrency group, so a run superseded by a newer push keeps going', fix: 'add at the top level: `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: ${{ github.event_name == \'pull_request\' }} }` (only pull requests cancel; a run on the default branch finishes)' });
     }
   }
   return out;

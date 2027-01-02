@@ -39,6 +39,10 @@ test('lint hook on Bash: a plain command loads nothing and answers nothing', () 
   const r = run('hooks/lint-file.mjs', { input: { tool_name: 'Bash', cwd: root, session_id: 'plain', tool_input: { command: 'ls -la' } } });
   assert.equal(r.code, 0);
   assert.equal(r.stdout, '');
+  // The modules a plain command does not need are loaded with import() only: the static imports stay two.
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'hooks', 'lint-file.mjs'), 'utf8');
+  const statics = [...src.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]).filter((m) => !m.startsWith('node:'));
+  assert.deepEqual(statics, ['../scripts/lib/hookio.mjs', '../scripts/telemetry/telemetry/flow.mjs']);
 });
 
 test('lint hook: a lint that passed because Nx had no project graph asks to warm it and lint again', () => {

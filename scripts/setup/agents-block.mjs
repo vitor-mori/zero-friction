@@ -44,9 +44,10 @@ export function commandLines(config, root) {
     let scripts = {};
     try { scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {}; } catch {}
     const pm = (PM.find(([f]) => fs.existsSync(path.join(root, f))) || [null, 'npm'])[1];
-    // Every script: a cut here dropped the ones past the cut without a word (lint:root in a monorepo with 13).
+    // Up to 30 scripts, and a count of the rest: a silent cut at 12 dropped lint:root in a monorepo with 13.
     const names = Object.keys(scripts).filter((n) => !/^(pre|post)/.test(n));
-    if (names.length) lines.push(`- Package scripts (\`${pm} run <name>\`): ${names.join(', ')}.`);
+    const shown = names.slice(0, 30);
+    if (names.length) lines.push(`- Package scripts (\`${pm} run <name>\`): ${shown.join(', ')}${names.length > shown.length ? `, and ${names.length - shown.length} more (package.json)` : ''}.`);
   }
   for (const g of (config.generators || []).slice(0, 8)) lines.push(`- New ${g.name}: \`${g.command}\`${g.dryRun ? ` (preview with ${g.dryRun})` : ''}.`);
   if (root) {
@@ -120,7 +121,10 @@ export function blockDrift(root, config, { file = 'AGENTS.md', references } = {}
   const missing = want.filter((l) => !have.includes(l));
   const extra = have.filter((l) => !want.includes(l));
   const shim = path.join(root, SHIM);
-  const shimOld = !fs.existsSync(shim) || fs.readFileSync(shim, 'utf8') !== fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'setup', 'templates', 'zf.mjs'), 'utf8');
+  // Line endings and trailing spaces aside: a checkout with core.autocrlf, or a formatter, would otherwise ask for
+  // the rewrite at every session start.
+  const same = (t) => t.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trimEnd();
+  const shimOld = !fs.existsSync(shim) || same(fs.readFileSync(shim, 'utf8')) !== same(fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'setup', 'templates', 'zf.mjs'), 'utf8'));
   if (!missing.length && !extra.length && !shimOld) return null;
   const parts = [];
   if (missing.length || extra.length) {
