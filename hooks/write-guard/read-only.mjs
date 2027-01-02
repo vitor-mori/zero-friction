@@ -33,7 +33,7 @@ const readTask = (name) => READ_TASK.test(name) && !WRITE_TASK.test(name);
 export const READ_ONLY_TOOLS = ['nx', 'vitest', 'jest', 'mocha', 'ava', 'eslint', 'oxlint', 'stylelint', 'prettier', 'biome', 'markdownlint', 'markdownlint-cli2', 'cspell', 'knip', 'jscpd', 'depcheck', 'madge', 'tsc', 'vue-tsc', 'playwright'];
 // The plugin's own scripts a reviewer runs (lenses 2 to 4) and that only read; any other plugin script writes
 // (plans, worktrees, records) and is not for a read-only agent. `config.mjs set`, `ready.mjs reviewed` and `ready.mjs blocked` write.
-export const READ_ONLY_SCRIPTS = ['reuse-scan', 'list-generators', 'reinvented', 'records', 'new-units', 'changed-lines', 'component-home', 'published', 'status', 'config', 'ready', 'detect-docs', 'commit-convention'];
+export const READ_ONLY_SCRIPTS = ['reuse-scan', 'list-generators', 'reinvented', 'records', 'new-units', 'changed-lines', 'component-home', 'published', 'status', 'config', 'ready', 'detect-docs', 'commit-convention', 'ci-config'];
 
 const toolName = (pkg) => ({ '@biomejs/biome': 'biome', '@playwright/test': 'playwright', typescript: 'tsc' }[pkg] || pkg);
 

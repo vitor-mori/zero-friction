@@ -97,6 +97,6 @@ test('tests with no time left do not hold the push: they are named, the pipeline
   assert.equal(v.ok, true, v.problem);
   assert.deepEqual(ran(log), ['check src/a.js']);
   assert.equal(v.untested.length, 1);
-  assert.match(v.note, /did not finish within the push's .* did not run here; the PR pipeline runs them/);
+  assert.match(v.note, /did not run here .*: no time left\); the PR pipeline runs them/);
   assert.ok(!affectedPassed(root, git(root, 'rev-parse', 'HEAD^{tree}'), ['src/a.js'], { tests: true }));
 });

@@ -7,11 +7,10 @@
 // those add-ons) or with addons.cloud.install in their user file. Without an opt-in the hook only says how to give one.
 // Puts ~/.local/bin on PATH through CLAUDE_ENV_FILE. Does nothing on a local machine or when no list is set.
 // An environment setup script (addons.mjs cloud-script) is faster: it is cached with the environment.
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isMain } from '../scripts/lib/args.mjs';
-import { readInput, out } from '../scripts/lib/hookio.mjs';
+import { readInput, out, appendEnvLines } from '../scripts/lib/hookio.mjs';
 import { loadConfig } from '../scripts/lib/config.mjs';
 import { check, plan, apply, addonsConfig } from '../scripts/setup/addons.mjs';
 
@@ -44,12 +43,7 @@ export function cloudAddons(cwd, env = process.env, home = os.homedir()) {
   const steps = plan(check(root, cfg, env, home), cfg, { only: tools, platform: 'linux', env });
   const done = steps.length ? apply(root, steps, { env, home }) : [];
   // Once per env file: a resume runs this hook again, and each line ran before every Bash command.
-  if (env.CLAUDE_ENV_FILE) {
-    const line = `export PATH="${path.join(home, '.local', 'bin')}:$PATH"`;
-    let have = '';
-    try { have = fs.readFileSync(env.CLAUDE_ENV_FILE, 'utf8'); } catch {}
-    if (!have.split(/\r?\n/).includes(line)) fs.appendFileSync(env.CLAUDE_ENV_FILE, `${line}\n`);
-  }
+  appendEnvLines(env.CLAUDE_ENV_FILE, [`export PATH="${path.join(home, '.local', 'bin')}:$PATH"`]);
   const failed = done.filter((s) => !s.ok);
   return failed.length ? `- Cloud add-ons: ${failed.map((s) => `${s.addon} ${s.kind} failed`).join(', ')}. The environment's network may block the download; checking-health says how to fix it.` : done.length ? `- Cloud add-ons ready for this session: ${[...new Set(done.map((s) => s.addon))].join(', ')}.` : null;
 }

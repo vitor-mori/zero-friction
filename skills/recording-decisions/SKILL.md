@@ -36,12 +36,12 @@ The flow, not the person, notices that a record is due:
 - **A delivery that starts a series.** A tool swap or migration that will reach more than one project (a builder, a linter, a test runner, a framework major), or a workspace convention set by one delivery, gets its ADR in that first delivery, whatever its size. Such a swap passes test 2 by definition: it is hard to reverse across projects, a newcomer asks why, and the tool it replaced is the trade-off. The deliveries after it link the same ADR instead of writing their own. `handling-requests` names it in the path line ("…and a decision record, since the other libraries follow"). Two parallel deliveries of the same series agree on which one writes it, like any shared file (`status.mjs` lists the siblings).
 - **A decision already in place with no record.** When a delivery, setup or a review meets a workspace-wide choice that passes test 2 and has no ADR (two linters split by what each covers, a builder every library uses), offer the ADR once, as a suggestion with its cost (one file, written from what the code and the config show, with the reason asked only if the code cannot tell). It is written after the yes and never blocks the delivery.
 - **A gap in another repository of the organization.** When the work needs something a package from another repository of the same organization lacks (`checks/component-home.mjs` says `organization`), the workaround the project uses meanwhile and the issue asked for there go in one decision record, superseded when the issue lands. It follows the same yes as any record nobody asked for.
-- **Who decided.** The ADR names the person as having decided only the choices they made in their own words (an answer to a numbered question, a request). A choice the session made while working (a token's access, which branches use a service, a count or a timeout) is written as "proposed, to confirm" and asked before the delivery closes; never attribute it to the person.
+- **Who decided.** The ADR names the person as having decided only the choices they made in their own words (an answer to a numbered question, a request). A choice the session made while working (a token's access, which branches use a service, a count or a timeout) is written with `Status: proposed`; never attribute it to the person. `ready.mjs` lists it as the person's item when the delivery writes it or names it on the Decisions line, until it is `accepted` or `rejected`, or the plan says `Decided: <adr> stays proposed (<who>, date)`; a later delivery whose spec only links it gets a check, not the question again. A `Kept proposed: <who>, <date>` line in the ADR answers it for every delivery.
 - **Where each part goes.** Why it was decided: the ADR. How to use it day to day: the stack skill's "This project" section, which links the ADR. The minimum version a decision depends on goes in that ADR's Consequences ("requires Nx 24.2+"). The installed version lives only in the manifest and lockfile; stack skills and specs copy neither, since a version copied into prose goes stale (a skill that still said "Nx 24.1" in a workspace on 24.2.1 led two deliveries to the wrong executor).
 
 ## Writing the ADR
 
-1. Find the folder and the next number. The folder is `decisions` from `config.mjs for <a file the decision touches>`: a published library with decisions of its own can set its own `decisions` in its project entry; every other project uses the global `paths.decisions` (default `docs/adr`). List that folder and take the highest `NNNN` plus one, four digits. Check no other file already uses that number; duplicated numbers make links ambiguous.
+1. Find the folder and the next number: `node "${CLAUDE_PLUGIN_ROOT}/scripts/docs/spec-layout.mjs" next-adr --for <a file the decision touches>` prints both (a published library may set its own `decisions`; every other project uses `paths.decisions`, default `docs/adr`), counting the working tree and every local branch, and names a number used twice.
 2. Copy `${CLAUDE_PLUGIN_ROOT}/scripts/docs/templates/decision.md` to `<paths.decisions>/NNNN-<kebab-title>.md`.
 3. Fill it in the language of `languages.specs` (section titles included):
    - Context: why a decision was needed, naming the subjects it crosses.
@@ -62,11 +62,12 @@ A project-preference spec (for example `project/conventions/spec.md`) gets the r
 
 ## Changing a past decision
 
-ADRs are not edited after they are accepted. Write a new ADR whose Context says which one it replaces, and change only the old one's `Status:` line to `superseded by NNNN`. The affected specs get History rows pointing to the new ADR.
+ADRs are not edited after they are accepted. Write a new ADR whose Context says which one it replaces, and change only the old one's `Status:` line to `superseded by NNNN`. The affected specs get History rows pointing to the new ADR, and every spec and skill that states or cites the old rule is updated in the same change.
 
 ## Verify
 
-- The ADR file exists with a unique number and every affected spec links it from "Related" and has a History row linking it.
+- The ADR file exists with a unique number (`next-adr` names none used twice) and every affected spec links it from "Related" and has a History row linking it.
+- `records.mjs` shows no `decision link` item missing (the links the ADR and its specs owe each other) and each `decision follow-up` item (a spec or skill that links or cites a changed ADR) read and updated where its text no longer holds.
 - The ADR names the alternatives it weighed and passes the three checks of test 2.
 - No ADR was written for a single subject: `Grep` the new ADR's Consequences; one subject listed means it should have been a History row.
 

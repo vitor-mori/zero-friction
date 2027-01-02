@@ -16,11 +16,11 @@ import path from 'node:path';
 import { loadConfig, loadConfigFromRef, gitRoot, projectConfigFile } from './config.mjs';
 import { git, tryGit, gitNet, sh, zList, excludeLocally } from './run.mjs';
 import { matches } from './glob.mjs';
-import { portsFor, nextSlot, writeSlot } from './worktrees.mjs';
+import { portsFor, nextSlot, writeSlot, warmNxGraph } from './worktrees.mjs';
 import { addonsConfig } from '../setup/addons.mjs';
 import { readBase, staleBase } from './worktree-base.mjs';
 import { canonicalPath, repeatInstalls } from './plugin-scope.mjs';
-import { worktreesDir, worktreeDirs, mainCheckoutRoot, isInside, listWorktreeEntries } from './worktree-paths.mjs';
+import { worktreesDir, worktreeDirs, mainCheckoutRoot, isInside, listWorktreeEntries, linkedWorktreeOf } from './worktree-paths.mjs';
 import { recordStart, currentBranch } from './branch-start.mjs';
 import { copyTrust } from './claude-trust.mjs';
 
@@ -39,8 +39,7 @@ export function defaultBranch(root, config) {
 export function localBase(root, config) {
   const set = readBase(root);
   if (set) return { ref: set.ref, why: `the base set with worktree-base.mjs (${set.ref})` };
-  const gitFile = path.join(root, '.git');
-  const linked = fs.existsSync(gitFile) && fs.statSync(gitFile).isFile();
+  const linked = !!linkedWorktreeOf(root);
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD'], root);
   if (linked && branch && branch !== 'HEAD' && ![config.gitHost?.baseBranch, defaultBranch(root, config)].includes(branch)) return { ref: branch, why: `the branch of the worktree it was made from (${branch})` };
   return null;
@@ -323,6 +322,8 @@ export function prepareWorktree(root, wt, config, { note = '', external = '', in
     const r = sh(install, wt, Math.min(600000, left() - 10000));
     process.stderr.write(r.output);
     if (!r.ok) process.stderr.write(`zero-friction: install failed in ${wt}; the worktree exists but dependencies may be missing.\n`);
+    // Nx's boundaries lint rule skips itself until the project graph is cached, so a new worktree warms it once.
+    if (r.ok && left() >= 15000) { const g = warmNxGraph(wt, { timeoutMs: Math.min(120000, left() - 10000) }); if (g.note) process.stderr.write(`${g.note}\n`); }
   }
   // Plugins installed with project or local scope are recorded per folder, so the worktree gets its own install.
   const plugins = config.worktree?.plugins !== false ? repeatInstalls(root, wt) : [];

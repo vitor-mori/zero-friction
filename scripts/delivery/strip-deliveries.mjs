@@ -97,8 +97,11 @@ function parse(argv) {
 const isMain = () => { try { return fs.realpathSync(SELF) === fs.realpathSync(process.argv[1]); } catch { return false; } };
 
 if (isMain()) {
+  const usage = 'Usage: strip-deliveries.mjs [--dry-run] [--branch <name>] [--commit "<message>"] [--json] | --install [--dry-run] | --installed';
+  // Asking for help is no usage error.
+  if (process.argv.slice(2).some((a) => a === '--help' || a === '-h')) { console.log(usage); process.exit(0); }
   const flags = parse(process.argv.slice(2));
-  if (!flags) { console.error('Usage: strip-deliveries.mjs [--dry-run] [--branch <name>] [--commit "<message>"] [--json] | --install [--dry-run] | --installed'); process.exit(2); }
+  if (!flags) { console.error(usage); process.exit(2); }
   const root = gitRoot();
   if (!root) { console.error('Not inside a git repository.'); process.exit(2); }
   const say = (v, text) => console.log(flags.json ? JSON.stringify(v, null, 2) : text);

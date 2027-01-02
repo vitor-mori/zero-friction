@@ -141,11 +141,15 @@ Grouped by context. The first five folders are where Claude Code looks for plugi
 
 ```text
 .claude-plugin/      plugin.json, marketplace.json (Codex reads the marketplace too) and icon.png, the listing icon
+README.md            this page
+package.json         the dev scripts (test, test:mods, lint:skills, validate); the plugin itself has no dependencies
+.gitattributes       LF line ends everywhere, PNG as binary; .gitignore keeps EDD output and Claude Code's --plugin-dir files out
 PRIVACY.md           what the opt-in failure report sends, where, and how to have it removed
 LICENSE              Apache-2.0
 CREDITS.md           ideas it builds on, and the licenses of the tools it installs or recommends
 .github/FUNDING.yml  the Sponsor button
-.github/workflows/   ci.yml: tests on Node 20 and 22, skill lint and plugin validation on every pull request and on main
+.github/workflows/   ci.yml: tests on Node 22 and 24; skill lint, plugin validation (also with the directory's profile) and the
+                     mods tests, on every pull request and on main
 .codex-plugin/       plugin.json for Codex
 .claude/CLAUDE.md    rules for sessions that work on this repository
 agents/              implementer, reviewer, researcher
@@ -155,37 +159,44 @@ hooks/               hooks.json, the hook scripts (telemetry.mjs records the opt
                      subagent-start.mjs, into each subagent); write-guard/ holds one module per write rule, exit-gate/
                      the files it answers for, the check run and notes/ with one module per note; mods.json, mods.jsx and mods/,
                      the mods for Claude Code, in a file of their own because Codex reads hooks.json
+types/               index.d.ts: what the mods keep in the session's state (named by "types" in plugin.json)
 stacks/              16 packs setup copies into a project's .claude/skills/: 6 stack packs (Nx, Angular, Spring Boot,
                      Flutter, lint and format, component workshops) and 10 domain packs (accessibility, screen
                      composition, web performance, API design over HTTP, gRPC and realtime, security, database
                      access, database migrations, observability, running costs, AI features); a stack with no pack
                      gets a project skill researched by setup, with its caveats and a check for each
 scripts/             what skills and hooks run, by context (see scripts/README.md)
-  config/            get, for, list, where, set, projects, validate (three layers); templates/config.json and config.schema.json
-  setup/             workspace projects, stack packs, add-ons (addons/: one module per add-on, check, plan, apply), auto-update,
-                     permissions, tokens, hooks that run on one system only, WSL, Codex and Gemini CLI; templates/ for the
-                     AGENTS.md block, .worktreeinclude, zf.mjs and the Gemini extension's hook runner
+  config/            get, for, list, where, set, projects, validate (three layers); js-defaults.mjs fills the JavaScript commands
+                     older project files left out; templates/config.json and config.schema.json
+  setup/             workspace projects, stack packs, what no pack covers (detect-context/: manifests and signals), add-ons
+                     (addons/: one module per add-on, check, plan, apply), auto-update, plugin install records across
+                     worktrees (plugin-sync.mjs), permissions, tokens, hooks that run on one system only, servers that ignore
+                     {port}, WSL, Codex and Gemini CLI; templates/ for the AGENTS.md block, a researched stack skill,
+                     .worktreeinclude, zf.mjs and the Gemini extension's hook runner
   worktree/          wt.mjs: create, list, move, remove, finish, align plugins and set up worktrees in worktree.dir, for any agent;
-                     open-editor.mjs opens a checkout in the person's editor (Remote - WSL from a distro)
+                     open-editor.mjs opens a checkout in the person's editor (Remote - WSL from a distro); open-pr.mjs opens
+                     a pull request on this machine (its branch in a folder, installed, in the editor, its page served)
   delivery/          plans, blocks, backlog, records (records/: one producer per kind of record), ready, branches, push
                      with its checks, ports per service, released-or-not, Bitbucket, a PR's pipeline read once (pr-pipeline.mjs),
                      the delivery folders stripped by a merge pipeline (strip-deliveries.mjs, copied into the repository);
                      templates/plan.md, block.md and backlog.md
   docs/              spec layout, docs detection and migration, what was already decided (decided.mjs); templates/ for spec, subject glossary, glossary, decision
   reuse/             reuse scan and generators list
-  evidence/          screenshots, video with scenes and music, recorder check, evidence check, note, review page, attach
-  ui/                capture, design-token comparison, contrast ratio, axe accessibility scan, serve (serve/: units,
-                     probe, process) for the servers left running for the person's review
+  evidence/          screenshots, video with scenes and music, recorder check, evidence check, the files that count as a
+                     visual change, collect into the delivery's folder, note, review page, attach
+  ui/                capture, browser check (check-browser.mjs), design-token comparison, contrast ratio, axe accessibility
+                     scan, serve (serve/: units, probe, process) for the servers left running for the person's review, and
+                     open-page.mjs to open a page in the person's own browser
   friction/          skill lint, repeated work, feedback to the plugin, mirrored folders
   mods/              what the mods read: branch, worktree and delivery (facts.mjs), most used commands (top-commands.mjs)
   memory/            machine memory found and promoted into the project
   tracker/           what is written to the issue a delivery works on, per event
   commits/           the commit convention and changelog source in use (commit-convention/: detect, settings, resolve,
                      check, build, suggest); commit (one commit per branch when the project lands that way) and a local
-                     commit-msg hook; templates/changelog-renderer.cjs
-  checks/            13 scripts: affected, angular-typecheck, cache-flags, changed-lines, component-home, fix-size, full-check,
-                     gates, known-failures, new-units, on-base, reinvented, unstable; affected/ and full-check/ hold their units (the uncommitted tree, nx affected and cache summary,
-                     items skipped after a failed build)
+                     commit-msg hook; changelog-renderer.mjs puts templates/changelog-renderer.cjs in an Nx project
+  checks/            14 scripts: affected, angular-typecheck, cache-flags, changed-lines, ci-config, component-home, fix-size,
+                     full-check, gates, known-failures, new-units, on-base, reinvented, unstable; affected/, ci-config/, fix-size/ and full-check/ hold their units (the uncommitted tree, nx affected and cache summary,
+                     the test beside a fix, items skipped after a failed build)
   evals/             EDD runners for a project's skills and MCP servers
   telemetry/         telemetry.mjs: the opt-in failure report (status, preview, list, flush, purge); telemetry/ holds its units
                      (consent, sanitize, record, classify, store, report, payload, github, send)
@@ -215,7 +226,7 @@ claude plugin eval . --eval-dir dev/evals/cases  # needs a signed-in Claude Code
 node dev/evals/run-local.mjs prepare all  # without one; rounds go to the work folder (dev/README.md)
 ```
 
-Requires Node 20 or newer. The scripts have no dependencies.
+Requires Node 22 or newer. The scripts have no dependencies.
 
 Installed copies update only when `version` goes up: `node dev/release.mjs <version> "<change>"` writes it in `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `package.json` and adds the history row to `dev/SPEC.md` (a test checks they match; `--check` says so too). CI runs the tests, the skill lint and the validation on every pull request; after a release, `node dev/telemetry-relay/deploy.mjs` deploys the failure report relay ([dev/telemetry-relay/README.md](dev/telemetry-relay/README.md)).
 

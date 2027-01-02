@@ -1,17 +1,17 @@
 {
   "name": "zero-friction",
-  "version": "0.59.0",
+  "version": "0.60.0",
   "private": true,
   "type": "module",
   "description": "Claude Code plugin: size-aware delivery flow with living specs, delivery plans and quality hooks.",
   "scripts": {
-    "test": "node --test dev/tests/*.test.mjs",
+    "test": "node --test --test-timeout=120000 dev/tests/*.test.mjs",
     "test:mods": "claude plugin test .",
     "lint:skills": "node scripts/friction/lint-skill.mjs skills agents stacks",
     "validate": "claude plugin validate . --strict"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "license": "Apache-2.0"
 }

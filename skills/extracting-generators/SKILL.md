@@ -7,7 +7,7 @@ description: Turns a shape copied by hand three times into a shared base or a ge
 
 Repetition is cheapest to fix at the third copy: by then the shape is known, and a generator or a shared base removes the next ten copies. Before that, the shape is a guess, and an abstraction built on a guess is the wrong one, which is more expensive than the copies (Sandi Metz). This skill decides between a generator, a shared base and leaving the copies alone. A generator is a new tool for the team, so it waits for the person's yes. A shared base for code the current request is already writing is part of doing that request well, so it is done in the same change, as long as the public API and behavior of the existing copies stay the same; the report says so in one line, and the person can ask to undo it.
 
-A shared base for the third copy is extracted without asking when the public API stays the same (base rule 2), a generator after a yes. Not for one or two copies, or copies that change for different reasons.
+Not for one or two copies, or copies that change for different reasons.
 
 ## 1. Confirm the pattern
 

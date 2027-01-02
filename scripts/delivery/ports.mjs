@@ -7,6 +7,7 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { loadConfig, gitRoot } from '../lib/config.mjs';
 import { portsOf, testPortsOf, writeSlot, fillPorts, playgroundUrl } from '../lib/worktrees.mjs';
 import { gitCommonDir } from '../lib/run.mjs';
+import { linkedWorktreeOf } from '../lib/worktree-paths.mjs';
 
 // The slot comes from .zf-slot; its ports are computed again from the current config, so a service added to
 // worktree.ports after the worktree was made still gets its port.
@@ -16,7 +17,7 @@ export function currentPorts(cwd = process.cwd()) {
   const { config } = loadConfig(cwd);
   if (fs.existsSync(f)) { const s = JSON.parse(fs.readFileSync(f, 'utf8')); return { ...s, ports: portsOf(s.slot, config) }; }
   const common = gitCommonDir(top);
-  const linked = fs.existsSync(path.join(top, '.git')) && fs.statSync(path.join(top, '.git')).isFile();
+  const linked = !!linkedWorktreeOf(top);
   if (linked && common) return writeSlot(path.dirname(common), top, config, { adopted: true });
   return { slot: 0, ports: portsOf(0, config) };
 }

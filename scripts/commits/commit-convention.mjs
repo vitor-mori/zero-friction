@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { loadConfig, findProjectRoot } from '../lib/config.mjs';
 import { resolve, scopesFor } from './commit-convention/resolve.mjs';
 import { checkMessage } from './commit-convention/check.mjs';
 import { buildMessage } from './commit-convention/build.mjs';
@@ -28,9 +28,21 @@ export { resolve, scopesFor, checkMessage, buildMessage, recommend };
 if (isMain(import.meta.url)) {
   const { _, flags } = parseArgs(process.argv.slice(2), ['json']);
   const cmd = _[0];
-  const { root, config } = loadConfig();
-  const r = resolve(root, config);
-  const scopes = scopesFor(config, r);
+  // A config that does not parse must not refuse every commit through the commit-msg hook: the check falls back to
+  // what the repository shows (config {}), and when even that fails it says so in one line and lets the commit through.
+  let root; let config; let r; let scopes;
+  try { ({ root, config } = loadConfig()); } catch (e) {
+    console.error(`zero-friction: ${String(e.message || e).split('\n')[0]}; going by what the repository shows.`);
+    config = {};
+  }
+  try {
+    root ||= findProjectRoot();
+    r = resolve(root, config);
+    scopes = scopesFor(config, r);
+  } catch (e) {
+    console.error(`zero-friction: commit convention not read (${String(e.message || e).split('\n')[0]}); nothing checked.`);
+    process.exit(cmd === 'check' ? 0 : 2);
+  }
   const str = (v) => (typeof v === 'string' ? v : '');
   if (cmd === 'detect') {
     const rec = recommend(root, config, r);

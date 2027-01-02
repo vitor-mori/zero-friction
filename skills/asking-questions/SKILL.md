@@ -40,7 +40,7 @@ A tool or build migration always leaves some of these open; check each against t
 - scope: one project per PR, or every project that uses the old tool, and whether the old tool leaves the repository once the last one moves;
 - the path: the orchestrator's executor and converter (found in the installed plugin, as `handling-requests` step 1.8 says) or the tool's own builder, and the official migration or hand edits; recommend the one the installed packages offer;
 - what consumers get: each difference the before and after package comparison shows (a dependency gone, new manifest fields, a changed file layout), asked as whether it may ship without a changelog entry;
-- shared files another checkout on the same base also changes (`status.mjs`): who owns them.
+- shared files another checkout on the same base also changes (`status.mjs`): who owns them, only when both change the same lines or the rebase would conflict; otherwise the path line says it (`handling-requests` step 1.6).
 
 Details decided without asking are not lost: write each one in the plan (or the spec) as `Assumed: … (YYYY-MM-DD)`, so the person sees it while reviewing and can overturn it with a word. Never present an assumption as something the person decided.
 

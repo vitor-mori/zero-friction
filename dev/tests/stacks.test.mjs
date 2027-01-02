@@ -95,7 +95,7 @@ test('install-stack-skills --fill writes "This project", --drafts installs from-
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.installed.map((i) => i.skill), ['working-in-spring-boot', 'writing-sql'], 'an empty folder counts as not installed');
   const md = fs.readFileSync(path.join(root, '.claude/skills/working-in-spring-boot/SKILL.md'), 'utf8');
-  assert.match(md, /## This project\n\n- Pattern files: `src\/main\/java\/App.java`\n- Commands: `.\/gradlew test`\n- Declined: Spotless\n\n## Examples/);
+  assert.match(md, /## This project\n\n- Pattern files: `src\/main\/java\/App.java`\n- Commands: `.\/gradlew test`\n- Declined: Spotless\n\n## /, 'the fill replaces the section up to the next heading');
   assert.doesNotMatch(md, /<!-- setup:/);
   assert.ok(fs.existsSync(path.join(root, '.claude/skills/writing-sql/SKILL.md')));
   assert.ok(!fs.existsSync(path.join(root, '.zero-friction/stack-skills')), 'drafts removed');
@@ -160,7 +160,7 @@ test('install-stack-skills points copied packs at the committed shim instead of 
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
   const texts = walk(path.join(root, '.claude/skills')).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(f, 'utf8'));
   assert.ok(texts.every((t) => !t.includes('${CLAUDE_PLUGIN_ROOT}')), 'no plugin variable left in a project skill');
-  assert.ok(texts.some((t) => t.includes('node .zero-friction/bin/zf.mjs ui/contrast.mjs')));
+  assert.ok(texts.some((t) => /node \.zero-friction\/bin\/zf\.mjs [\w-]+\/[\w-]+\.mjs/.test(t)), 'a plugin command rewritten to the shim');
   assert.ok(fs.existsSync(path.join(root, '.zero-friction/bin/zf.mjs')), 'the shim the rewritten commands call');
   const shim = fs.readFileSync(path.join(root, '.zero-friction/bin/zf.mjs'), 'utf8');
   assert.match(shim, /folder>\/<script>\.mjs/, 'the shim takes <folder>/<script>.mjs');

@@ -37,7 +37,7 @@ The agent returns findings as `[blocker|suggestion] path:line — problem — fi
 
 ## Using the findings
 
-- **Blockers** on the person's own change: fix them (in session for small, or one fix round in the workflow), then run the affected tests again.
+- **Blockers** on the person's own change: fix them (in session for small, or one fix round in the workflow); `push.mjs` runs the affected tests again.
 - **Suggestions:** apply the ones that are clearly right and cheap; mention the rest in one line only if they need the person's choice.
 - **Pending decisions:** ask with `asking-questions`, all at once.
 - **Findings "none":** say nothing about the review and move to the next step (base rule 7).
@@ -47,10 +47,10 @@ Verify each blocker before acting on it: open the file at the line and confirm t
 
 ## After the fixes
 
-A request to review and fix ("review it and fix what you find") asks for the change to reach ready, not for a list of what is left. When the review led to fixes, in the same turn:
+A behaviour bug a finding names is a bug like any other: its reproducing test is written and seen failing before the fix, and committed apart, first, when the project's TDD rule asks for separate commits. A request to review and fix ("review it and fix what you find") asks for the change to reach ready, not for a list of what is left. When the review led to fixes, in the same turn:
 
-1. When the fixes changed code, run the `reviewer` again on what they changed, with the same lenses, and fix its blockers. Skip it when the fixes are small and touch only what the findings named: `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/fix-size.mjs" --findings "<path:line>,<path:line>"` (the findings' lines; `--from <commit>` when the fixes are committed) exits 0 for under 20 changed lines, each within 5 lines of a named line, with no new or deleted file. Say in the report that the second review was skipped and why (`fix-size.mjs`: N lines next to the findings). After a skipped review, `ready.mjs reviewed <id>` records the first one, since nothing beyond its findings changed.
-2. Carry the change to ready as `delivering` step 1 says: the affected tests, the checks the push asks for (`push.mjs --dry-run`), the records, and for a delivery `ready.mjs <id>` until it exits 0; for a visible change, the evidence (`capturing-evidence`) and the plan's manual test list, with the servers running (`delivering` step 6).
+1. When the fixes changed code, run the `reviewer` again on what they changed, with the same lenses, and fix its blockers. Skip it when the fixes are small and touch only what the findings named: `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/fix-size.mjs" --findings "<path:line>,<path:line>"` (the findings' lines; `--from <commit>` when the fixes are committed) exits 0 for under 20 changed lines, each within 5 lines of a named line, with no new or deleted file; a test beside a named file (the finding's regression test) counts as confined, under `--max-tests`. Say in the report that the second review was skipped and why (`fix-size.mjs`: N lines next to the findings). After a skipped review, `ready.mjs reviewed <id>` records the first one, since nothing beyond its findings changed.
+2. Carry the change to ready as `delivering` step 1 says: the checks and tests the push runs and asks for (`push.mjs --dry-run`), the records, and for a delivery `ready.mjs <id>` until it exits 0; for a visible change, the evidence (`capturing-evidence`) and the plan's manual test list, with the servers running (`delivering` step 6).
 3. Only then report: what the review found, what changed, what each check gave, and last what needs the person (a pending decision, a check only they can do). None of the steps above is a next step to list or to ask leave for (base rule 7).
 
 A review of someone else's PR, or one the person asked for without fixes, stops at the findings.

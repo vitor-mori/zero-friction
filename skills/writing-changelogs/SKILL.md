@@ -1,6 +1,6 @@
 ---
 name: writing-changelogs
-description: Writes the changelog entry that tells a package's users what changed and how to migrate; in a library also the release summary. Use for "changelog", "release notes", "release summary" or "migration guide", or after a breaking change is approved. Not for the reason behind a change (writing-specs).
+description: Writes the changelog entry that tells a package's users what changed and how to migrate; in a library also the release summary. Use for "changelog", "CHANGES.md", "Unreleased", "release notes", "release summary" or "migration guide", or after a breaking change is approved. Not for the reason behind a change (writing-specs).
 ---
 
 # Writing changelogs
@@ -43,7 +43,7 @@ A library often keeps three texts that look alike but serve different readers, a
 - **`RELEASE-SUMMARY.md`:** a short human summary, reused in Storybook, issue comments and announcements. It follows the migration buffer entry by entry (section 5), not only at release.
 - **The migration buffer or guide** (such as `CHANGES.md`, frozen per version): the steps that consumers' agents follow to migrate, shipped where those agents read them, because consumers who install the package never see the repository's `CHANGELOG.md`.
 
-For a buffer, use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Add to the unreleased part and leave frozen version sections untouched, because users and tools link to them. Follow the file's existing headings and order.
+For a buffer, use the changelog that already exists: the `CHANGELOG.md` of each affected package in a monorepo, or the root one. Many libraries keep an "Unreleased" section (or a separate buffer file) that is frozen under the version number at release. Leave frozen version sections untouched, because users and tools link to them. The unreleased part is not a stack of entries: on each entry, rewrite it to the net change against the last release, dropping or merging an entry a later change undid or reshaped, and calling nothing breaking for a name that was never released (`node "${CLAUDE_PLUGIN_ROOT}/scripts/delivery/published.mjs" <file> --symbol <name>` says "not in <tag>"). Follow the file's existing headings and order.
 
 Write entries for people, in the `languages.release` language.
 

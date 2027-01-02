@@ -8,11 +8,17 @@
 //                             words that several subjects define differently
 //   spec-layout.mjs retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>]
 //                             moves a subject's folder to <area>/_retired/<subject>/ with a History row, and refreshes the index
+//   spec-layout.mjs next-adr [--for <file>]
+//                             prints the next free decision record number (NNNN) and its folder: paths.decisions, or the
+//                             project's own `decisions` for the file given; counts the working tree and every local
+//                             branch, and names numbers used twice (spec-layout/next-adr.mjs)
 // Add --json for machine output.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, isMain } from '../lib/args.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { loadConfig, configFor } from '../lib/config.mjs';
+import { matches } from '../lib/glob.mjs';
+import { nextAdrNumber } from './spec-layout/next-adr.mjs';
 import { HEADINGS, SPEC_FILE, GLOSSARY_FILE, RETIRED_DIR, sectionRange, appendHistoryRow } from '../lib/specs.mjs';
 import { relPosix } from '../lib/run.mjs';
 
@@ -185,9 +191,17 @@ if (isMain(import.meta.url)) {
     try { r = retireSubject(root, config, _[1] || '', { reason: flags.reason, replacedBy: flags['replaced-by'] }); }
     catch (e) { console.error(e.message); process.exit(1); }
   }
-  else { console.error('Usage: spec-layout.mjs plan | migrate | index | retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>] [--json]'); process.exit(2); }
+  else if (cmd === 'next-adr') {
+    const dir = typeof flags.for === 'string' ? configFor(config, flags.for.replace(/\\/g, '/'), matches).decisions : (config.paths?.decisions || 'docs/adr');
+    r = nextAdrNumber(root, dir);
+  }
+  else { console.error('Usage: spec-layout.mjs plan | migrate | index | retire <area>/<subject> --reason "<why>" [--replaced-by <area>/<subject>] | next-adr [--for <file>] [--json]'); process.exit(2); }
   if (flags.json) console.log(JSON.stringify(r, null, 2));
   else if (cmd === 'index') console.log(`${r.terms} term(s) in the index of ${r.file}${r.sameWord.length ? `; defined differently by several subjects: ${r.sameWord.join(', ')}` : ''}`);
+  else if (cmd === 'next-adr') {
+    console.log(`${r.next} in ${r.dir}/ (${r.highest ? `highest in use: ${r.highest}` : 'the folder has none yet'}): ${r.dir}/${r.next}-<kebab-title>.md`);
+    for (const d of r.duplicates) console.log(`number ${d.number} is used twice: ${d.files.map((f) => `${f.file}${f.where === 'working tree' ? '' : ` (on ${f.where})`}`).join(', ')}; renumber the newer one and fix its links`);
+  }
   else if (cmd === 'retire') {
     console.log(`moved ${r.from} -> ${r.to}`);
     if (r.stillLinkedFrom.length) console.log(`still linked from (update or keep on purpose): ${r.stillLinkedFrom.join(', ')}`);

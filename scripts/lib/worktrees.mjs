@@ -8,3 +8,4 @@ export { removeWorktree, porcelainPath, removeLinkOnly, dropBranch } from './wor
 export { worktreeWork, markFinished, finishWorktree, lastTouched, sweepWorktrees, finishedWorktrees } from './worktrees/finish.mjs';
 export { worktreeOfBranch, lockedWorktrees } from './worktrees/list.mjs';
 export { syncWorktreePlugins } from './worktrees/plugins.mjs';
+export { nxExec, warmNxGraph } from './worktrees/nx-graph.mjs';

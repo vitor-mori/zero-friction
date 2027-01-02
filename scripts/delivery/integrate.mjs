@@ -18,7 +18,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { git, tryGit } from '../lib/run.mjs';
 import { worktreeOfBranch, finishWorktree } from '../lib/worktrees.mjs';
 import { mainCheckoutRoot, samePath } from '../lib/worktree-paths.mjs';
-import { resolve as commitSettings } from '../commits/commit-convention.mjs';
+import { resolve as commitSettings, buildMessage } from '../commits/commit-convention.mjs';
 import { ownBaseOf, resolveStart, integrationBase } from '../lib/branch-start.mjs';
 import { defaultBranch, localBase } from '../lib/worktree-create.mjs';
 
@@ -28,6 +28,21 @@ export function defaultIntegrationBase(root, config, branch) {
 }
 
 const count = (root, range) => Number(tryGit(['rev-list', '--count', range], root) || 0);
+
+// The message when none is given, in the project's convention (commit-convention/build.mjs), so a commit-msg hook
+// that checks it lets it through: "feat: deliver ACME-100" with Conventional Commits (the issue key where the
+// settings put it, a change line where the project lists them), "Deliver ACME-100" without a convention.
+export function defaultMessage(branch, { convention, settings }) {
+  const id = branch.replace(/^delivery\//, '');
+  if (convention !== 'conventional') return `Deliver ${id}`;
+  const type = ['feat', 'chore'].find((t) => settings.types.includes(t)) || settings.types[0];
+  const issue = /^[A-Z][A-Z0-9]+-\d+$/.test(id) ? id : '';
+  const subject = `deliver ${issue && settings.issueKey === 'subject' ? 'the change' : id}`;
+  // A required scope the project fixes to one name (particles) is that name; otherwise none is guessed.
+  const list = settings.scopeList || [];
+  const scope = settings.requireScope && list.length === 1 ? list[0] : undefined;
+  return buildMessage({ type, ...(scope ? { scope } : {}), subject, issue, changes: settings.changeLines ? [{ type, text: subject }] : [] }, { convention, settings }).trimEnd();
+}
 
 // Whether the delivery folds into the base's one commit: landing single, a base that is a branch of its own, and a
 // commit of its own on it.
@@ -49,10 +64,11 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   const ahead = count(root, `${start}..${branch}`);
   const behind = count(root, `${branch}..${base}`);
   const files = (tryGit(['diff', '--name-only', start, branch], root) || '').split('\n').filter(Boolean);
-  const landing = commitSettings(root, config).settings.landing;
+  const convention = commitSettings(root, config);
+  const landing = convention.settings.landing;
   const { fold, baseCommits } = foldPlan(root, config, base, landing);
   const planned = { branch, base, ahead, behind, files, landing, action: fold ? 'amend' : 'commit', ...(baseCommits !== undefined ? { baseCommits } : {}),
-    message: message || (fold ? '' : `Deliver ${branch.replace(/^delivery\//, '')}`) };
+    message: message || (fold ? '' : defaultMessage(branch, convention)) };
   const notes = [];
   if (fold && baseCommits > 1) notes.push(`${base} has ${baseCommits} commits of its own and lands one: the delivery is folded into the last; join them with commit.mjs squash`);
   if (fold && !message) notes.push(`${base}'s commit message is kept; add the delivery's lines with commit.mjs --amend yes --file <message> in ${base}'s checkout`);
@@ -85,8 +101,12 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
   // The delivery's own work as one commit on top of its start, then picked onto the base: the change since the start,
   // three-way merged with the base as it is now.
   const squashed = git(['commit-tree', `${branch}^{tree}`, '-p', start, '-m', `zero-friction: ${branch} as one change`], root);
+  // Only a conflict of the pick itself is fixed by a rebase; a refused commit (the commit-msg hook, a pre-commit
+  // check) says why in git's own words.
+  let picking = true;
   try {
     git(['cherry-pick', '--no-commit', squashed], where);
+    picking = false;
     if (!tryGit(['diff', '--cached', '--name-only'], where)) throw new Error(`${base} already has every change of ${branch}`);
     if (fold) git(['commit', '-q', '--amend', ...(message ? ['-m', message] : ['--no-edit'])], where);
     else git(['commit', '-q', '-m', planned.message], where);
@@ -94,7 +114,8 @@ export function integrate(root, branch, base, message, confirm, config = {}, { c
     tryGit(['cherry-pick', '--abort'], where);
     tryGit(['reset', '-q', '--merge'], where);
     restore();
-    throw new Error(`Integration failed (rebase ${branch} on ${base} first): ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+    const why = String(e.stderr || e.message).trim();
+    throw new Error(picking ? `Integration failed (rebase ${branch} on ${base} first): ${why.split('\n')[0]}` : `Integration failed, the commit on ${base} was refused: ${why.split('\n').slice(0, 6).join(' ')}`);
   }
   const restored = restore();
   if (restored === false) notes.push(`the main checkout ${main} stays on ${base}: switching back to ${original} failed`);

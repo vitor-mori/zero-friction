@@ -11,7 +11,7 @@ Not for delivery plans (planning-deliveries) or the library changelog (writing-c
 
 ## Find the spec first
 
-The subject is the thing, not the request: "Button", not "Button accessibility"; "Text field", not "Outline border ticket". Before writing, look for the subject's spec in three ways (the same search `handling-requests` uses):
+The subject is the thing, not the request: "Button", not "Button accessibility"; "Text field", not "Outline border ticket". Before writing, look for the subject's spec in three ways (the one list; `handling-requests` and `picking-up-issues` link here):
 
 1. By file: `node "${CLAUDE_PLUGIN_ROOT}/scripts/config/config.mjs" for <file>` lists in `specs` every spec whose `targets` match a file the change touches, with its glossary. This is the fastest and surest search when the specs declare targets.
 2. By name: `Glob` `<paths.specs>/**/*<subject>*/spec.md`, and Grep the specs folder for the subject name, the file and folder names and the exported symbols the change touches.

@@ -27,7 +27,8 @@
 // Opening, commenting, rerunning and merging are visible to other people: run them only after the person's yes.
 // Stopping a pipeline that a newer push of the same branch made useless needs none (pr-pipeline.mjs does it).
 // Options: --workspace <w> --repo <slug> (instead of the remote), --json.
-// Exit 0 ok; 1 Bitbucket refused (status and message printed); 2 usage, no credentials or no Bitbucket remote.
+// Exit 0 ok; 1 Bitbucket refused (status and message printed) or did not answer within 30 seconds; 2 usage, no
+// credentials or no Bitbucket remote.
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
@@ -35,6 +36,8 @@ import { parseArgs, isMain } from '../lib/args.mjs';
 import { withCredentials } from '../lib/plugin-options.mjs';
 
 export const API = 'https://api.bitbucket.org/2.0';
+// How long one REST call may take before it counts as not read (a timeout error, `timeout: true`).
+export const TIMEOUT_MS = 30000;
 // Scopes of an Atlassian API token for Bitbucket that these commands use (from the OpenAPI security entries).
 export const SCOPES = {
   read: ['read:repository:bitbucket', 'read:pullrequest:bitbucket', 'read:pipeline:bitbucket'],
@@ -73,8 +76,15 @@ export function client({ workspace, repo }, env = withCredentials(process.env), 
   const auth = `Basic ${Buffer.from(`${env.ZF_API_USER}:${env.ZF_GIT_HOST_TOKEN}`).toString('base64')}`;
   const base = `${API}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repo)}`;
   const call = async (method, p, body, { text = false } = {}) => {
-    const r = await fetchImpl(`${base}${p}`, { method, headers: { Authorization: auth, Accept: text ? 'text/plain' : 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    const raw = await r.text();
+    // A Bitbucket that never answers would hold the caller (pr-pipeline.mjs, a session polling) until its own limit.
+    let r; let raw;
+    try {
+      r = await fetchImpl(`${base}${p}`, { method, headers: { Authorization: auth, Accept: text ? 'text/plain' : 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      raw = await r.text();
+    } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw Object.assign(new Error(`Bitbucket did not answer within ${TIMEOUT_MS / 1000} seconds (${method} ${p.split('?')[0]}); read again later`), { timeout: true });
+      throw e;
+    }
     let data = raw;
     if (!text) { try { data = raw ? JSON.parse(raw) : {}; } catch { /* keep text */ } }
     if (!r.ok) throw Object.assign(new Error(`Bitbucket answered HTTP ${r.status}${data?.error?.message ? `: ${data.error.message}` : ''}`), { status: r.status });

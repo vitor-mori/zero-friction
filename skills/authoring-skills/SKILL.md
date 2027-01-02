@@ -1,6 +1,6 @@
 ---
 name: authoring-skills
-description: Writes and reviews Claude Code skills and agent files (plugin, stack and usage skills), checked by lint-skill.mjs. Use to create, edit, shorten or fix a skill, a SKILL.md, an agent or a usage skill, or when a description never triggers. Not for measuring behavior alone (running-evals).
+description: Writes and reviews Claude Code skills and agent files (plugin, stack and usage skills), checked by lint-skill.mjs. Use to create, edit, shorten or fix a skill, a SKILL.md, an agent or a usage skill, or to fix or rewrite a description that never triggers. Not for measuring behavior or a trigger rate alone (running-evals).
 ---
 
 # Authoring skills

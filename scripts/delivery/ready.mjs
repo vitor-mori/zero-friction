@@ -8,7 +8,8 @@
 //
 // Each item is `missing` or `check`, and has an owner: `agent` for what a script or the session can do (the review,
 // the full check, records, evidence, the manual test list, blocks and plan items), which is done now and never handed
-// on as "still open"; `person` for what only the person can give (a pending decision, the OK for a break). A delivery
+// on as "still open"; `person` for what only the person can give (a pending decision, the OK for a break, a decision
+// record still Status: proposed that the delivery's specs link or the change edits: ready/proposed-decisions.mjs). A delivery
 // is reported as not ready only with person items left (a session once fixed a review's findings and stopped with the
 // review, evidence, manual test and full check listed as "still missing before the PR"). An item of the agent's that
 // cannot be done here (no browser starts, a service it cannot reach) goes to the person with its reason through a
@@ -24,6 +25,9 @@
 //   ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <delivery folder>]
 //     records the final review in the plan's State (run-delivery calls it after its review; the main session after
 //     its own reviewer agent)
+//   ready.mjs overlaps <id> [--dir <delivery folder>] [--json]
+//     the blocks that may run in parallel (no Depends on path between them) and whose Files globs reach the same
+//     file (ready/block-overlap.mjs); exit 1 when there is one. planning-deliveries runs it after writing the blocks
 //   ready.mjs blocked <id> <kind> --why "<reason>" [--dir <delivery folder>]   (--clear removes it)
 //     the agent's items of that kind (review, full check, record, evidence, manual test, files, plan) cannot be done
 //     here: they become the person's, with the reason
@@ -43,6 +47,8 @@ import { newUnits } from '../checks/new-units.mjs';
 import { checkEvidence } from '../evidence/check.mjs';
 import { fullCheckItems, fullCheckStatus, workingChanges, untrackedFiles, untrackedNote } from '../checks/full-check.mjs';
 import { isUnchecked, onlyUnchecked } from '../lib/unchecked.mjs';
+import { proposedDecisions } from './ready/proposed-decisions.mjs';
+import { deliveryOverlaps, describeOverlap } from './ready/block-overlap.mjs';
 
 // A Decided line that names the breaking change: the person's OK, in the plan, where the next session reads it.
 const BREAK_OK = /^\s*-?\s*Decided:.*\b(break|breaking|quebra|quebrar|quebrando|rompe|ruptura|incompatib|public api|api p[uú]blica)/im;
@@ -237,6 +243,8 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
   const notDone = d.blocks.filter((b) => b.status !== 'done');
   const waiting = notDone.filter((b) => /decision|blocked/.test(b.status));
   const toFinish = notDone.filter((b) => !waiting.includes(b));
+  // Blocks still to run that may run in parallel and reach the same file (ready/block-overlap.mjs).
+  if (toFinish.length) { try { for (const o of deliveryOverlaps(root, dir)) add('check', 'plan', describeOverlap(o), `set "Depends on: ${o.a}" in ${o.b} (or the reverse), or merge the two blocks, before they run`); } catch {} }
   if (toFinish.length) add('missing', 'plan', `block(s) not done: ${toFinish.map((b) => `${b.name} (${b.status})`).join(', ')}`, 'finish them (implementing, or run-delivery for the blocks left), then merge their state into the plan');
   if (waiting.length) add('missing', 'plan', `block(s) waiting on the person: ${waiting.map((b) => `${b.name} (${b.status})`).join(', ')}`, 'ask the decision the block names, then finish it', 'person');
   if (d.blocks.some((b) => b.publicApiChanged) && !BREAK_OK.test(plan)) add('missing', 'decision', 'a block changed the public API and the plan has no "Decided:" line with the person\'s OK for the break', 'ask for the OK (base rule 4), then write "Decided: <what breaks> → OK (<who>, date)" in the plan', 'person');
@@ -270,6 +278,12 @@ export function readiness(root, config, id, { dir = deliveryDir(root, id), since
   // The specs and decision records the change edits are named in the plan, so the History rows, the review and the
   // next session see them (a plan once left out an ADR and a spec the work changed, and went stale).
   for (const u of unlisted(config, own, plan, d.specs)) add('missing', 'plan', u.what, u.fix);
+  // A decision the session proposed and the person has not confirmed: a rule the delivery follows only on their word.
+  try {
+    // Only a record this delivery writes or names asks the person; one a spec merely links (answered in an earlier
+    // delivery, or kept proposed in the record itself) is named as a check, so the same question does not come back.
+    for (const p of proposedDecisions(root, config, { files: own, subjects: d.specs, plan })) if (p.from !== 'the change' && p.from !== 'the plan') add('check', 'decision', `${p.adr} is still Status: proposed and ${p.from} links it`, 'the spec follows a rule not yet confirmed: say so in the report; ask only when this change depends on the choice'); else add('missing', 'decision', `${p.adr} is still Status: proposed and ${p.from === 'the change' ? 'the change edits it' : p.from === 'the plan' ? 'the plan\'s Decisions line names it' : `${p.from} links it`}`, `ask the person to confirm or reject it (with its Decision in one line and your recommendation); on a yes set Status: accepted, on a no Status: rejected and take its rule out of the specs that follow it; to keep it proposed, write "Decided: ${path.posix.basename(p.adr, '.md')} stays proposed (<who>, date)" in the plan`, 'person');
+  } catch {}
   try { if (own.length) for (const u of newUnits(root, config, { only }).items) add(u.status, 'files', `${u.kind}: ${u.file}`, u.why); } catch {}
   const settings = evidenceSettings(config);
   const ui = config.ui?.storybookUrl || (config.ui?.playgrounds || []).length;
@@ -345,14 +359,21 @@ if (isMain(import.meta.url)) {
   const { root, config } = loadConfig();
   const reviewed = _[0] === 'reviewed';
   const blocked = _[0] === 'blocked';
-  const id = reviewed || blocked ? _[1] : _[0];
-  if (!id || (blocked && !_[2])) { console.error('Usage: ready.mjs <id> [--dir <folder>] [--since <commit>] [--json] | ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <folder>] | ready.mjs blocked <id> <kind> --why "<reason>" [--clear] [--dir <folder>]'); process.exit(2); }
+  const overlaps = _[0] === 'overlaps';
+  const id = reviewed || blocked || overlaps ? _[1] : _[0];
+  if (!id || (blocked && !_[2])) { console.error('Usage: ready.mjs <id> [--dir <folder>] [--since <commit>] [--json] | ready.mjs reviewed <id> [--by <who>] [--findings <n>] [--dir <folder>] | ready.mjs overlaps <id> [--dir <folder>] [--json] | ready.mjs blocked <id> <kind> --why "<reason>" [--clear] [--dir <folder>]'); process.exit(2); }
   const dir = typeof flags.dir === 'string' ? path.resolve(flags.dir) : deliveryDir(root, id);
   try {
     if (blocked) {
       const line = markBlocked(path.join(dir, 'plan.md'), _.slice(2).join(' '), { why: typeof flags.why === 'string' ? flags.why : '', clear: !!flags.clear });
       console.log(flags.json ? JSON.stringify({ id, line }) : line);
       process.exit(0);
+    }
+    if (overlaps) {
+      if (!fs.existsSync(path.join(dir, 'plan.md'))) throw new Error(`No delivery ${id} at ${dir}`);
+      const o = deliveryOverlaps(root, dir);
+      console.log(flags.json ? JSON.stringify({ id, overlaps: o }, null, 2) : o.length ? o.map((x) => `${describeOverlap(x)}: set Depends on, or merge them`).join('\n') : `${id}: no two blocks that run in parallel share a file.`);
+      process.exit(o.length ? 1 : 0);
     }
     if (reviewed) {
       const line = markReviewed(path.join(dir, 'plan.md'), { by: typeof flags.by === 'string' ? flags.by : 'reviewer', findings: flags.findings !== undefined ? String(flags.findings) : undefined, tree: workTree(root) || '' });

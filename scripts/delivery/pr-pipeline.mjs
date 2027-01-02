@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // One read of the pipeline of a PR's head commit, for delivering step 4: whether it passed, failed or still runs,
-// the failing steps with the command that reads each log, and whether Nx Cloud's Self-Healing CI proposed a fix.
+// the failing steps with the command that reads each log, whether Nx Cloud's Self-Healing CI proposed a fix, and a
+// warning when the logs of the jobs that passed show Nx Cloud refusing to write the cache (pr-pipeline/nx-cloud-logs.mjs).
 // The session calls it again (a minute or two apart) while it is pending.
 // It changes one thing by default, without asking (gitHost.stopSuperseded, true unless the project sets it false; a
 // session once kept asking whether to stop an old run while it went on for over an hour): once the head commit has
@@ -27,7 +28,8 @@
 // Bitbucket Pipelines posts one build status per pipeline on the commit, so after a green rerun the red one of the
 // earlier run is still there: only the newest status of each key is read, and of Pipelines' own statuses ("Pipeline
 // #N for <branch>", or a link to a pipeline's results) only those of the newest pipeline.
-// Exit 0 passed; 1 failed; 3 still running, or no run for this commit yet; 2 usage, another host, no credentials.
+// Exit 0 passed; 1 failed; 3 still running, no run for this commit yet, or the host did not answer in time (gh 60 s,
+// Bitbucket 30 s a call: read again); 2 usage, another host, no credentials.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -37,6 +39,7 @@ import { tryGit } from '../lib/run.mjs';
 import { client as bitbucketClient, repoOf as bitbucketRepo } from './bitbucket.mjs';
 import { remoteName } from './push.mjs';
 import { nxCloudConnected } from '../checks/cache-flags.mjs';
+import { nxCloudWrite, nxCloudWriteLines } from './pr-pipeline/nx-cloud-logs.mjs';
 
 const FIX_ID = /\bnx(?:-cloud)?\s+apply-locally\s+([A-Za-z0-9_-]{3,64})(?![A-Za-z0-9_-])/;
 const NX_CLOUD_AUTHOR = /nx[\s-]?cloud/i;
@@ -122,7 +125,15 @@ export async function readGithub({ repo, commit, pr = '', gh }) {
   for (const s of status.statuses || []) items.push({ name: s.context, state: s.state === 'pending' ? 'pending' : s.state === 'success' ? 'passed' : 'failed', result: s.state, url: s.target_url || '' });
   let number = pr;
   if (!number) { const prs = (await gh(['api', `repos/${repo}/commits/${commit}/pulls`])) || []; number = prs[0]?.number || ''; }
-  const comments = number ? ((await gh(['api', `repos/${repo}/issues/${number}/comments?per_page=100`])) || []).map((c) => ({ author: c.user?.login || '', type: c.user?.type || '', text: c.body || '', updated: c.updated_at || c.created_at || '' })) : [];
+  // Every page of the PR's comments (oldest first, 100 a page): on a long PR the newest Nx Cloud comment is past the
+  // first one. At most 20 pages.
+  const raw = [];
+  for (let page = 1; number && page <= 20; page++) {
+    const got = (await gh(['api', `repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`])) || [];
+    raw.push(...got);
+    if (got.length < 100) break;
+  }
+  const comments = raw.map((c) => ({ author: c.user?.login || '', type: c.user?.type || '', text: c.body || '', updated: c.updated_at || c.created_at || '' }));
   return { items, since, pr: number ? String(number) : '', comments };
 }
 
@@ -206,7 +217,7 @@ export function remoteBranch(root, config) {
   return b && b !== 'HEAD' ? remoteName(b, config) : '';
 }
 
-export async function prPipeline(root, config, { host = config.gitHost?.kind, branch = '', commit = '', pr = '', gh, bb, keepOlder = false } = {}) {
+export async function prPipeline(root, config, { host = config.gitHost?.kind, branch = '', commit = '', pr = '', gh, bb, keepOlder = false, readLog = null } = {}) {
   branch = branch || remoteBranch(root, config);
   commit = commit || tryGit(['rev-parse', 'HEAD'], root) || '';
   if (!branch || !commit) throw Object.assign(new Error('No branch or commit: pass --branch and --commit.'), { usage: true });
@@ -236,12 +247,17 @@ export async function prPipeline(root, config, { host = config.gitHost?.kind, br
     ...(read.stopFailed?.length ? { stopFailed: read.stopFailed } : {}),
     nxCloud: nxCloudConnected(root),
     selfHealing: selfHealing(read.comments, { since: read.since }),
+    ...(await nxCloudWrite(root, { host, state, items: read.items, pipeline: read.pipeline, gh, bb, readLog })),
   };
 }
 
+// How long one gh call may take before the read counts as not done (exit 3, read again).
+const GH_TIMEOUT_MS = 60000;
+
 function ghCli(cwd) {
   return async (args) => {
-    const r = spawnSync('gh', args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    const r = spawnSync('gh', args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: GH_TIMEOUT_MS });
+    if (r.error?.code === 'ETIMEDOUT') throw Object.assign(new Error(`gh ${args.slice(0, 2).join(' ')} did not answer within ${GH_TIMEOUT_MS / 1000} seconds; read again later.`), { timeout: true });
     if (r.error) throw Object.assign(new Error(`gh not found (${r.error.code || r.error.message}); install the GitHub CLI and run gh auth login.`), { usage: true });
     if (r.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')} failed: ${(r.stderr || '').trim().split('\n')[0]}`);
     return r.stdout ? JSON.parse(r.stdout) : null;
@@ -261,6 +277,7 @@ export function describe(r) {
   else if (s.comment && s.stale) lines.push('- Nx Cloud comment older than this run: wait for the new one');
   else if (s.comment) lines.push('- Nx Cloud commented without a fix id: read it with the Nx MCP (ci_information)');
   else if (r.nxCloud && r.state === 'failed') lines.push('- Nx Cloud is connected and no Self-Healing comment yet: read again in a minute or two, or ask the Nx MCP (ci_information)');
+  lines.push(...nxCloudWriteLines(r));
   return lines.join('\n');
 }
 
@@ -271,5 +288,5 @@ if (isMain(import.meta.url)) {
     const r = await prPipeline(root, config, { branch: flags.branch || '', commit: flags.commit || '', pr: flags.pr || '', keepOlder: !!flags['keep-older'] });
     console.log(flags.json ? JSON.stringify(r, null, 2) : describe(r));
     process.exit(r.state === 'passed' ? 0 : r.state === 'failed' ? 1 : 3);
-  } catch (e) { console.error(e.message); process.exit(e.usage ? 2 : 1); }
+  } catch (e) { console.error(e.message); process.exit(e.usage ? 2 : e.timeout ? 3 : 1); }
 }

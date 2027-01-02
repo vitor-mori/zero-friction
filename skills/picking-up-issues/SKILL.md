@@ -27,7 +27,7 @@ The SessionStart hook does not read the tracker; this skill runs when the person
 
 ## 3. Propose, all at once
 
-For each remaining issue, read its title and description, find the subject and its existing spec (same search as `writing-specs`), and recommend one of:
+For each remaining issue, read its title and description, find the subject and its existing spec ([writing-specs, "Find the spec first"](../writing-specs/SKILL.md#find-the-spec-first)), and recommend one of:
 
 - **Edit an existing spec:** the subject has a spec; the issue changes it.
 - **New spec:** a subject with no spec that the issue builds or changes substantially.

@@ -169,7 +169,8 @@ export function verifyAffected(root, config, files, { dryRun = false, testBudget
     if (t.failures.length) return { ok: false, how: 'ran', ran, tested: testsRan, problem: `the affected tests failed on HEAD's tree (the pipeline would fail the same way):\n${t.failures.join('\n')}` };
     if (t.skipped.length) {
       untested = t.skipped;
-      note = `the affected tests ${untested.join(', ')} did not finish within the push's ${Math.round(testBudget / 60000)} minutes and did not run here; the PR pipeline runs them`;
+      const reason = (c) => t.why?.[c] || `did not finish within the push's ${Math.round(testBudget / 60000)} minutes`;
+      note = `the affected tests did not run here (${untested.map((c) => `${c}: ${reason(c)}`).join('; ')}); the PR pipeline runs them`;
     }
   }
   // The tests' pass is recorded only when every one of them ran.

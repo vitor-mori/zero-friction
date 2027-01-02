@@ -7,18 +7,9 @@
 // This plugin's agents (zero-friction:<agent>) always get the rules; the agents the run-delivery workflow starts
 // without an agent type (its prepare, check, fix and finalize steps run as general-purpose) get them in a project
 // set up with zero-friction, the only place the workflow runs.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isMain } from '../scripts/lib/args.mjs';
-import { readInput, out, READ_ONLY_BUILTIN, PLUGIN_AGENT_PREFIX } from '../scripts/lib/hookio.mjs';
+import { readInput, out, readCore, READ_ONLY_BUILTIN, PLUGIN_AGENT_PREFIX } from '../scripts/lib/hookio.mjs';
 import { loadConfig } from '../scripts/lib/config.mjs';
-
-// The same file and switch as session-start.mjs (an eval run that measures a skill alone sets ZF_CORE_RULES=off).
-function readCore(env) {
-  if (env.ZF_CORE_RULES === 'off') return '';
-  try { return fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'core.md'), 'utf8').trim(); } catch { return ''; }
-}
 
 const SKIP = [...READ_ONLY_BUILTIN, 'web-fetch', 'statusline-setup', 'claude-code-guide', 'output-style-setup'];
 
