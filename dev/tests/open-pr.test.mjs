@@ -189,12 +189,23 @@ test('a lockfile changed by commits from elsewhere is installed again, and the s
   } finally { await stop({ root: r.folder, slot: slot(), all: true }); }
 });
 
-test('the install record: no lockfile is never a change; none recorded yet is one', () => {
+test('the install record: no lockfile is never a change; none recorded yet is one only without node_modules', () => {
   const root = repo({});
   assert.equal(lockChanged(root), false);
   write(root, 'pnpm-lock.yaml', 'a');
-  assert.equal(lockChanged(root), true);
+  assert.equal(lockChanged(root), true, 'no record and no node_modules: the install is owed');
   recordInstall(root);
   assert.equal(lockChanged(root), false);
   assert.ok(fs.existsSync(path.join(root, '.git', 'zero-friction-install.json')), 'in the git folder, never in the tree');
+  write(root, 'pnpm-lock.yaml', 'b');
+  assert.equal(lockChanged(root), true, 'another lockfile than the recorded one');
+
+  const old = repo({});
+  write(old, 'pnpm-lock.yaml', 'a');
+  fs.mkdirSync(path.join(old, 'node_modules'));
+  const file = path.join(old, '.git', 'zero-friction-install.json');
+  assert.equal(lockChanged(old), false, 'a folder installed before the record is taken as current');
+  assert.ok(fs.existsSync(file), 'and its hash is recorded now');
+  write(old, 'pnpm-lock.yaml', 'b');
+  assert.equal(lockChanged(old), true, 'a later change is seen');
 });

@@ -64,6 +64,15 @@ function portNoteOnce(root, slot, u) {
   return portNote(u);
 }
 
+// A server this call did not start. In a worktree whose start never passes {port}, the port it answers on is its
+// default (its URL's), where the main checkout's or another worktree's server listens: said plainly, with the fix.
+export function reusedNote(slot, u) {
+  if (slot === 0 || u.ownPort || !u.start) return 'not started by serve.mjs: left as it is';
+  const fixed = u.slotPort && u.port && u.port !== u.slotPort;
+  const who = fixed ? `another checkout's server (the main checkout's or another worktree's) answers on port ${u.port}, not this worktree's code: left as it is` : 'not started by serve.mjs: left as it is';
+  return `${who}; ${portNote(u)}`;
+}
+
 async function bring(root, slot, u, deadline, timeoutMs) {
   const base = { name: u.name, kind: u.kind, url: u.url || (u.port ? `localhost:${u.port}` : ''), port: u.port };
   if (u.error) return { ...base, state: 'failed', note: u.error };
@@ -76,7 +85,7 @@ async function bring(root, slot, u, deadline, timeoutMs) {
   if (listening || rec) {
     const w = await waitUp(u, { log: rec?.log, pid: rec?.pid, deadline, seconds: timeoutMs / 1000 });
     const state = rec ? 'running' : 'reused';
-    if (w.ok) return { ...base, state, pid: rec?.pid ?? null, log: rec?.log ?? null, note: rec ? '' : 'not started by serve.mjs: left as it is' };
+    if (w.ok) return { ...base, state, pid: rec?.pid ?? null, log: rec?.log ?? null, note: rec ? '' : reusedNote(slot, u) };
     if (rec && w.late) return { ...base, state: 'starting', pid: rec.pid, log: rec.log, note: `started earlier, still starting: ${AGAIN(u.name)}` };
     return { ...base, state: 'failed', pid: rec?.pid ?? null, log: rec?.log ?? null, note: `${rec ? 'started earlier' : 'its port takes connections'} but ${w.why}`, tail: rec ? tail(rec.log) : '' };
   }
@@ -157,19 +166,33 @@ export async function stop({ root, slot, names = [], all = false }) {
 
 // Stops the named units' own processes (as stop does) and starts them again (as serve does), with what they need.
 // `all`: every unit this checkout recorded. A name the config does not have throws before anything is stopped.
-export async function restart({ root, config, slot, ports, names = [], all = false, timeoutMs = DEFAULT_TIMEOUT_S * 1000 }) {
+// After the stop, each stopped unit's port must be free before the start (bounded by `freeWaitMs`): a child that
+// outlived its group leader and still holds the port would otherwise answer, and the restart would report `reused`.
+// A port still held is reported as failed, with what to do.
+export async function restart({ root, config, slot, ports, names = [], all = false, timeoutMs = DEFAULT_TIMEOUT_S * 1000, freeWaitMs = 10000 }) {
   const units = unitsOf(config, ports);
   const pick = all ? records(root, slot).map((r) => r.name).filter((n) => units.has(n)) : names;
   waves(units, pick);
   const stopped = new Map((await stop({ root, slot, names: pick })).results.map((x) => [x.name, x]));
   if (!pick.length) return { slot, results: [], ok: true, pending: false };
+  const held = new Set();
+  await Promise.all(pick.filter((n) => stopped.get(n)?.state === 'stopped' && units.get(n)?.port).map(async (n) => {
+    const port = units.get(n).port;
+    const until = Date.now() + freeWaitMs;
+    while (await portOpen(port)) {
+      if (Date.now() > until) { held.add(n); return; }
+      await pause(200);
+    }
+  }));
   const r = await serve({ root, config, slot, ports, names: pick, timeoutMs });
   const said = { stopped: 'restarted: its process was stopped first', left: 'not started by serve.mjs, so not stopped' };
   r.results = r.results.map((x) => {
+    if (held.has(x.name)) return { ...x, state: 'failed', pid: null, note: `its process was stopped, but port ${x.port} was still taken ${Math.round(freeWaitMs / 1000)} s later (a child process that outlived it, or another program), so what answers there is not a new start: stop the process on port ${x.port}, then serve.mjs restart ${x.name}` };
     const s = stopped.get(x.name);
     const why = s?.state === 'refused' ? s.note : s?.state === 'left' && x.state !== 'reused' ? '' : said[s?.state] || '';
     return why ? { ...x, note: [why, x.note].filter(Boolean).join('; ') } : x;
   });
+  if (held.size) { r.ok = false; r.pending = false; }
   return r;
 }
 

@@ -129,11 +129,18 @@ export function lockHash(wt) {
   for (const f of LOCKFILES) { try { h.update(`${f}\0`).update(fs.readFileSync(path.join(wt, f))); any = true; } catch {} }
   return any ? h.digest('hex') : '';
 }
-// True when the folder has a lockfile and it is not the one recorded at the last install (or none was recorded).
+// True when the folder has a lockfile and it is not the one recorded at the last install. With no record (a folder
+// from before the record, or installed by hand), one with node_modules has its install taken as current and recorded
+// now, so the first run after an upgrade does not install again and restart in every folder; one without is owed.
 export function lockChanged(wt) {
   const now = lockHash(wt);
   if (!now) return false;
-  try { return JSON.parse(fs.readFileSync(installFile(wt), 'utf8')).lockHash !== now; } catch { return true; }
+  let rec = null;
+  try { rec = JSON.parse(fs.readFileSync(installFile(wt), 'utf8')); } catch {}
+  if (rec) return rec.lockHash !== now;
+  if (!fs.existsSync(path.join(wt, 'node_modules'))) return true;
+  try { recordInstall(wt); } catch {}
+  return false;
 }
 export const recordInstall = (wt) => fs.writeFileSync(installFile(wt), `${JSON.stringify({ lockHash: lockHash(wt), at: new Date().toISOString() })}\n`);
 

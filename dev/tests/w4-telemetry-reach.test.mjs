@@ -63,8 +63,16 @@ test('the sender tells a relay that was never reached from one that refused', as
   assert.deepEqual(await dns.sendAll(p), [{ error: 'endpoint unreachable (network or proxy): ENOTFOUND', unreachable: true }]);
   const proxy = relayTransport({ endpoint: 'https://r.example.dev', fetchImpl: async () => ({ ok: false, status: 403, json: async () => { throw new Error('html'); } }) });
   assert.equal((await proxy.sendAll(p))[0].unreachable, true);
-  const shape = relayTransport({ endpoint: 'https://r.example.dev', fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: 'schema 1 with 1 to 5 reports' }) }) });
-  assert.equal((await shape.sendAll(p))[0].refused, true);
+  const answer = (status, error) => relayTransport({ endpoint: 'https://r.example.dev', fetchImpl: async () => ({ ok: false, status, json: async () => ({ error }) }) });
+  for (const code of [403, 407]) assert.equal((await answer(code, 'forbidden').sendAll(p))[0].unreachable, true, `a proxy's ${code} with JSON is not the relay`);
+  for (const [code, error] of [[400, 'schema 1 with 1 to 5 reports'], [400, 'no client address'], [415, 'content-type must be application/json']]) {
+    const r = (await answer(code, error).sendAll(p))[0];
+    assert.equal(r.refused, undefined, `${code} ${error}: an answer to the whole post refuses no group`);
+    assert.equal(r.error, error);
+  }
+  const big = (await answer(413, 'too large').sendAll(p))[0];
+  assert.deepEqual([big.tooBig, big.refused], [true, undefined]);
+  assert.match(big.error, /^batch too big \(HTTP 413/);
   const busy = relayTransport({ endpoint: 'https://r.example.dev', fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ error: 'too many reports' }) }) });
   assert.equal((await busy.sendAll(p))[0].refused, undefined, 'too many is only for now');
 });
@@ -104,4 +112,25 @@ test('a refusal because the relay lags is tried again after two days, not only a
   assert.equal((await flush({ cwd: root, env, now: t0 + day, fetchImpl: lag, version: '0.59.0' })).skipped, 'nothing to report');
   await flush({ cwd: root, env, now: t0 + 3 * day, fetchImpl: lag, version: '0.59.0' });
   assert.equal(calls, 2);
+});
+
+test('a batch too big (413) makes the next send take half as many; a single report too big is refused', async () => {
+  const root = repo();
+  const env = machine();
+  for (const n of [1, 2, 3, 4]) record({ kind: 'crash', source: 'scripts/delivery/push.mjs', signature: `TypeError: x${n} is undefined` }, { cwd: root, env, session: 'a' });
+  const sizes = [];
+  const tooBig = async (url, init) => { sizes.push(JSON.parse(init.body).reports.length); return { ok: false, status: 413, json: async () => ({ error: 'too large' }) }; };
+  const day = 86400000; const t0 = Date.parse('2027-01-02T10:00:00Z');
+  const r1 = await flush({ cwd: root, env, now: t0, fetchImpl: tooBig, version: '0.59.0' });
+  assert.ok(r1.errors.every((e) => !e.refused), 'no group refused for a batch too big');
+  const first = sizes[0];
+  assert.ok(first > 1);
+  assert.equal(readState(env).batch.max, Math.floor(first / 2));
+  await flush({ cwd: root, env, now: t0 + day, fetchImpl: tooBig, version: '0.59.0' });
+  assert.equal(sizes[1], Math.floor(first / 2), 'fewer the next day');
+  while (sizes.at(-1) > 1) await flush({ cwd: root, env, now: t0 + sizes.length * day + day, fetchImpl: tooBig, version: '0.59.0' });
+  await flush({ cwd: root, env, now: t0 + 20 * day, fetchImpl: tooBig, version: '0.59.0' });
+  const st = readState(env);
+  assert.equal(Object.values(st.groups).filter((g) => g.refused).length >= 1, true, 'one report alone too big is refused');
+  assert.match(Object.values(st.groups).find((g) => g.refused).refused.why, /batch too big/);
 });

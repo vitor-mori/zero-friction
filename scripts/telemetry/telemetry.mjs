@@ -36,12 +36,18 @@ export function refusedNow(entry, { version = pluginVersion(), now = Date.now() 
   return !!r && r.version === version && (!r.until || now < Date.parse(r.until));
 }
 
+// After the relay answered 413 (the batch too big), the sends of this plugin version take half as many reports.
+export function batchLimit(state, version = pluginVersion()) {
+  const b = state?.batch;
+  return b && b.version === version && Number.isInteger(b.max) && b.max > 0 ? Math.min(b.max, MAX_PER_SEND) : MAX_PER_SEND;
+}
+
 export function pending({ env = process.env, version = pluginVersion(), now = Date.now() } = {}) {
   const state = readState(env);
   const groups = groupEvents(readEvents(env));
   const vocab = vocabularyOf();
   const open = groups.filter((g) => !refusedNow(state.groups[g.fp], { version, now }));
-  const due = reportable(open, state, { limit: Infinity }).map((g) => payloadOf(g, state)).filter((p) => !checkReport(p, { vocab })).slice(0, MAX_PER_SEND);
+  const due = reportable(open, state, { limit: Infinity }).map((g) => payloadOf(g, state)).filter((p) => !checkReport(p, { vocab })).slice(0, batchLimit(state, version));
   return { state, groups, due, refused: groups.length - open.length };
 }
 
@@ -105,6 +111,12 @@ export async function flush({ cwd = process.cwd(), env = process.env, force = fa
       state.groups[p.fp] = { reported: countOf[p.fp] ?? p.count, number, url: String(r.url), at: at.slice(0, 10), ...(r.action === 'stopped' ? { stopped: true } : {}) };
       sent.push({ fp: p.fp, action: r.action || 'sent', url: r.url });
     });
+    // A batch too big: the next send takes half as many; a single report too big is refused as the relay's own
+    // refusal of one report is.
+    if (errors.length && errors.length === due.length && results.every((r) => r?.tooBig)) {
+      if (due.length > 1) state.batch = { version, max: Math.max(1, Math.floor(due.length / 2)) };
+      else state.groups[due[0].fp] = { ...state.groups[due[0].fp], refused: { version, why: errors[0].error, at: at.slice(0, 10) } };
+    }
     if (sent.length) state.lastSend = at;
     const reach = sent.length ? null : errors.length && errors.every((e) => e.unreachable) ? 'unreachable' : errors.length && errors.every((e) => e.refused) ? 'refused' : 'failed';
     writeState({ ...state, lastTry: at, lastTryFailed: !sent.length, lastTryWhy: errors.length ? [...new Set(errors.map((e) => e.error))].join('; ').slice(0, 300) : null, lastTryReach: reach }, env);

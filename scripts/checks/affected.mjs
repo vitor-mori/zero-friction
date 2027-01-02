@@ -55,10 +55,12 @@ function parts(cmd, own) {
 }
 
 // Runs the affectedTests of `files`, grouped as above (push.mjs, before a push a PR pipeline checks: a test that fails
-// there costs a pipeline round trip). Each command gets at most `each` ms and all of them `total` ms; a command with
-// no time left is named in `skipped`. A failure whose every error line the person accepted (known-failures.mjs)
+// there costs a pipeline round trip). Each command gets at most `each` ms and all of them `total` ms (8 minutes by
+// default, so the push stays under the 10 minutes a Bash call may take); a command with no time left, or one that ran
+// out of it, is named in `skipped`. A failure whose every error line the person accepted (known-failures.mjs)
 // passes, as in the exit gate. Returns { ran, failures, accepted, skipped }.
-export function runAffectedTests({ root, config, files, each = 600000, total = 1200000, now = Date.now }) {
+export const TEST_BUDGET = 480000;
+export function runAffectedTests({ root, config, files, each = TEST_BUDGET, total = TEST_BUDGET, now = Date.now }) {
   const groups = affectedGroups(config, files, 'affectedTests');
   const deadline = now() + total;
   const ran = []; const failures = []; const accepted = []; const skipped = [];

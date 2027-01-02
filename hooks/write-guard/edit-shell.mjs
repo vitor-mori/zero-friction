@@ -57,7 +57,8 @@ function cdTarget(seg) {
   }
   if (t[0].w === 'popd' || t.length !== 2 || seg.op !== '&&') return null;
   const x = t[1];
-  if (x.unknown) return null;
+  // A glob or a brace list picks its folder when the shell expands it (cd /tmp/* can land anywhere under /tmp).
+  if (x.unknown || (!x.quoted && /[*?[]|\{[^}]*(,|\.\.)/.test(x.w))) return null;
   let dir = x.w;
   if (!x.quoted && (dir === '~' || dir.startsWith('~/'))) dir = path.join(os.homedir(), dir.slice(1));
   return path.isAbsolute(dir) && !dir.startsWith('~') ? path.resolve(dir) : null;
@@ -80,14 +81,34 @@ function words(segment) {
 const REDIRECT = /^(?:\d*|&)(?:>>?|<<?|>&|<&)(.*)$/;
 // A sed program that writes or runs on its own (the w and W commands, the s flag w, e): it reaches files other than
 // its targets, so the call is never "only scratch files".
-const SED_WRITES = /(?:^|[;{}\n]|\s)\s*[\d,$!]*\s*[wWe](?:\s|$)|(?:^|[;{}\n\s])s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gpIiMm\d]*[we]/;
+export const SED_WRITES = /(?:^|[;{}\n]|\s)\s*[\d,$!]*\s*[wWe](?:\s|$)|(?:^|[;{}\n\s])s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gpIiMm\d]*[we]/;
 const PERL_WRITES = /\bopen\b|\bsystem\b|\bexec\b|`|\bqx\b|\brename\b|\bunlink\b/;
 
 // The path a target resolves to, links followed (a link in the system temp to a file of the checkout edits that file).
-export function realTarget(cwd, w) {
-  const abs = path.resolve(cwd, w);
-  try { return fs.realpathSync(abs); } catch {}
-  try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return abs; }
+// Resolved one part at a time, as the system does: a `..` after a link climbs from the link's target, not from the
+// folder that holds the link, and a part that does not exist yet (a new file, a folder made later in the same command)
+// keeps the links of the parts before it resolved. A link that points nowhere yet is followed too: writing to it
+// creates its target.
+export function realTarget(cwd, w, depth = 0) {
+  const joined = path.isAbsolute(w) ? String(w) : `${cwd}${path.sep}${w}`;
+  const { root } = path.parse(joined);
+  const parts = joined.slice(root.length).split(/[\\/]+/).filter(Boolean);
+  let cur = root;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p === '.') continue;
+    if (p === '..') { cur = path.dirname(cur); continue; }
+    const next = path.join(cur, p);
+    let link = null;
+    try { if (fs.lstatSync(next).isSymbolicLink()) link = fs.readlinkSync(next); } catch {}
+    if (link !== null && depth < 40) {
+      const rest = parts.slice(i + 1).join(path.sep);
+      const target = path.isAbsolute(link) ? link : `${cur}${path.sep}${link}`;
+      return realTarget('/', rest ? `${target}${path.sep}${rest}` : target, depth + 1);
+    }
+    cur = next;
+  }
+  return cur;
 }
 
 // Each command of a command line with the folder it runs in: { text, op, dir, cd } (dir null when the guard cannot

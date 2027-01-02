@@ -62,8 +62,30 @@ export function packHash(dir) {
 }
 // format 2: stack packs carry `paths` in their frontmatter; an older copy counts as outdated so --update adds it.
 export const MARKER_FORMAT = 2;
-const writeMarker = (dir, pack) => fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ pack: pack.skill, hash: packHash(pack.dir), format: MARKER_FORMAT }, null, 2) + '\n');
+// `written`: the files the plugin wrote into the installed skill (not the project's own, kept by an update) and the
+// hash of their text as written, SKILL.md's "This project" body left out, so a later session can tell whether the
+// project changed the generic part since (asWritten) before it updates the skill without asking.
+export function writtenHash(dir, files) {
+  const h = crypto.createHash('sha1');
+  for (const rel of files) {
+    let text = fs.readFileSync(path.join(dir, rel), 'utf8').replace(/\r\n/g, '\n');
+    if (rel === 'SKILL.md') text = fillThisProject(text, '') ?? text;
+    h.update(`${rel}\n${text}\n`);
+  }
+  return h.digest('hex').slice(0, 16);
+}
+const writeMarker = (dir, pack, extra = []) => {
+  const files = packFiles(dir).filter((rel) => !extra.includes(rel));
+  fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ pack: pack.skill, hash: packHash(pack.dir), format: MARKER_FORMAT, written: { hash: writtenHash(dir, files), files } }, null, 2) + '\n');
+};
 export function readMarker(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8')); } catch { return null; } }
+// Whether the plugin's part of an installed skill is still as the plugin wrote it: true or false, null when its
+// marker does not record it (written by an older plugin). A file of it missing counts as changed.
+export function asWritten(dir) {
+  const w = readMarker(dir)?.written;
+  if (!w || typeof w.hash !== 'string' || !Array.isArray(w.files)) return null;
+  try { return writtenHash(dir, w.files) === w.hash; } catch { return false; }
+}
 
 const normDir = (p) => String(p).replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '');
 const CLAUDE_SKILLS = '.claude/skills';
@@ -117,7 +139,7 @@ export function updateStackSkills(root, { skills = [], dryRun = false, stacksDir
       fs.writeFileSync(path.join(d, 'SKILL.md'), fillThisProject(named, own) ?? named);
       if (localizeDir(d)) writeShim(root);
       addPaths(d, pack, skillFolders(config, skill));
-      writeMarker(d, pack);
+      writeMarker(d, pack, extra);
     }, dir);
     done.push({ skill, pack: packName, kept: extra });
   }

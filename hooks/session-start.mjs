@@ -17,7 +17,7 @@ import { exportOptions, OPTIONS } from '../scripts/lib/plugin-options.mjs';
 import { pendingSummary } from '../scripts/memory/machine-memory.mjs';
 import { listItems } from '../scripts/delivery/backlog.mjs';
 import { siblingWork, describeSiblings } from '../scripts/lib/sibling-work.mjs';
-import { outdatedPacks, updateStackSkills, mirrorSkills, skillsHome } from '../scripts/setup/install-stack-skills.mjs';
+import { outdatedPacks, updateStackSkills, mirrorSkills, skillsHome, asWritten } from '../scripts/setup/install-stack-skills.mjs';
 import { spawnSync } from 'node:child_process';
 import { hookState, hookScript } from '../scripts/commits/git-hook.mjs';
 import { resolve as commitConvention } from '../scripts/commits/commit-convention/resolve.mjs';
@@ -83,12 +83,15 @@ export function restorable(root, rel, { run = (args) => spawnSync('git', ['-C', 
   return !!status && !status.error && status.status === 0 && !String(status.stdout).trim();
 }
 
-// Stack skills copied from an older pack: the ones git can bring back are updated (and their mirrors refreshed), the
-// others are left. Returns { updated: [{ skill, pack, kept }], left: [{ skill, pack }] }.
-export function refreshStackSkills(root, { config, old = outdatedPacks(root, { config }), update = updateStackSkills, mirror = mirrorSkills, canRestore = restorable } = {}) {
+// Stack skills copied from an older pack: in the main checkout, the ones whose plugin part is still as the plugin
+// wrote it (asWritten: the project never edited it) and that git can bring back are updated (and their mirrors
+// refreshed); the others are left, to be offered. In a linked worktree none is updated, so a delivery's worktree gets
+// no change it did not make. Returns { updated: [{ skill, pack, kept }], left: [{ skill, pack }], worktree }.
+export function refreshStackSkills(root, { config, old = outdatedPacks(root, { config }), update = updateStackSkills, mirror = mirrorSkills, canRestore = restorable, unedited = asWritten, linked = !samePath(checkoutRoot(root), path.resolve(mainCheckoutRoot(root))) } = {}) {
   if (!old.length) return { updated: [], left: [] };
+  if (linked) return { updated: [], left: old, worktree: true };
   const home = skillsHome(root, config);
-  const safe = old.filter((o) => canRestore(root, `${home}/${o.skill}`));
+  const safe = old.filter((o) => unedited(path.join(root, home, o.skill)) === true && canRestore(root, `${home}/${o.skill}`));
   const updated = safe.length ? update(root, { skills: safe.map((o) => o.skill), config }) : [];
   if (updated.length) { try { mirror(root); } catch {} }
   return { updated, left: old.filter((o) => !updated.some((u) => u.skill === o.skill)) };
@@ -186,13 +189,13 @@ export function stateLines(cwd, now = Date.now(), { budgetMs = 4000, started = D
     });
     // Stack skills copied from an older pack: their generic facts (versions, executors, migrations) may be behind the
     // plugin's, as a copy that still said "Nx 24.1" and "whether Nx adopts the new builder is not confirmed" was.
-    // The update keeps "This project" and the files the project added, and a skill committed with no changes of its own
-    // comes back with git, so it runs without asking; only a skill git could not bring back is left to the person.
+    // The update keeps "This project" and the files the project added, and a skill the project never edited, committed
+    // with no changes of its own, comes back with git, so it runs without asking; any other is left to the person.
     part('stack skill versions', () => {
-      const { updated, left } = refreshStackSkills(root, { config });
+      const { updated, left, worktree } = refreshStackSkills(root, { config });
       const home = skillsHome(root, config);
       if (updated.length) lines.push(`- Updated stack skill(s) ${updated.map((u) => u.skill).join(', ')} to this plugin's packs; their "This project" section and the project's own files in them were kept. The change is uncommitted in ${home}/: commit it on its own (or with this work), or undo it with \`git checkout -- ${updated.map((u) => `${home}/${u.skill}`).join(' ')}\`. Tell the person in one line.`);
-      if (left.length) lines.push(`- Stack skills older than this plugin's packs: ${left.map((o) => o.skill).join(', ')}. For their generic part (versions, executors, migrations, commands) read the plugin's copy, ${path.join(PLUGIN_ROOT, 'stacks')}/<pack>/, and trust the installed packages over either copy; the project's "This project" section still holds. They were not updated because git could not bring them back (not committed, or changed since): offer once \`node "${path.join(PLUGIN_ROOT, 'scripts', 'setup', 'install-stack-skills.mjs')}" --update\` (it keeps "This project").`);
+      if (left.length) lines.push(`- Stack skills older than this plugin's packs: ${left.map((o) => o.skill).join(', ')}. For their generic part (versions, executors, migrations, commands) read the plugin's copy, ${path.join(PLUGIN_ROOT, 'stacks')}/<pack>/, and trust the installed packages over either copy; the project's "This project" section still holds. ${worktree ? 'This is a linked worktree, where they are not updated (the main checkout\'s session does it): offer it in the main checkout' : 'They were not updated because the project changed their generic part, their marker predates the record of what the plugin wrote, or git could not bring them back (not committed, or changed since): offer once'} \`node "${path.join(PLUGIN_ROOT, 'scripts', 'setup', 'install-stack-skills.mjs')}" --update\` (it keeps "This project").`);
     });
     part('docs detection', () => {
       const other = detectDocs(root).formats.filter((f) => !['zero-friction'].includes(f.format) && !(config.docsKeptAsReference || []).includes(f.format));

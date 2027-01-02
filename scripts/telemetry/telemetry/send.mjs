@@ -29,10 +29,14 @@ export function relayTransport({ endpoint, version, fetchImpl = globalThis.fetch
         const body = await res.json().catch(() => null);
         // The relay always answers JSON: a refusal without it is a proxy or a network page in between.
         if (!res.ok && (!body || typeof body !== 'object')) return payloads.map(() => unreachable(`HTTP ${res.status} not from the relay`));
+        // A proxy that wants a sign-in or forbids the host (403, 407) may answer JSON too: the relay never sends these.
+        if ([403, 407].includes(res.status)) return payloads.map(() => unreachable(`HTTP ${res.status} from a proxy`));
         if (!res.ok) {
-          // A 4xx with a reason refuses the whole post (its shape or size); too many or timed out is only for now.
-          const refused = res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status) && !!body.error;
-          return payloads.map(() => ({ error: String(body.error || `HTTP ${res.status}`).slice(0, 200), status: res.status, ...(refused ? { refused: true } : {}) }));
+          // An answer to the whole post refuses no report of its own: 413 means the batch was too big (the next send
+          // takes fewer), anything else (a missing client address, too many, not configured) is tried again when due.
+          // Only a result of one report ("report refused: ...") keeps that group out until the version changes.
+          const why = String(body.error || `HTTP ${res.status}`).slice(0, 200);
+          return payloads.map(() => ({ error: res.status === 413 ? `batch too big (HTTP 413: ${why})`.slice(0, 200) : why, status: res.status, ...(res.status === 413 ? { tooBig: true } : {}) }));
         }
         return payloads.map((p) => classifyResult((body?.results || []).find((r) => r.fp === p.fp) || { error: 'not in the answer' }));
       } catch (e) {

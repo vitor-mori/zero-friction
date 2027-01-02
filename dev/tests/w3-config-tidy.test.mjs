@@ -42,3 +42,12 @@ test('a project key the user file sets to another value stays: the project value
   assert.deepEqual(r.json.keys, []);
   assert.deepEqual(run('config/config.mjs', { args: ['tidy', '--json'], cwd: root }).json.keys.map((k) => k.key), ['languages.specs'], 'without that user value it goes');
 });
+
+test('telemetry stays: consent reads the project file itself, and its enabled: false is a veto', () => {
+  const raw = { telemetry: { enabled: false }, paths: { specs: 'docs/specs' } };
+  const keys = tidyKeys(raw, { telemetry: { enabled: false }, paths: { specs: 'docs/specs' } });
+  assert.deepEqual(keys.map((k) => k.key), ['paths.specs']);
+  assert.deepEqual(tidied(raw, keys), { telemetry: { enabled: false } });
+  const root = repo({ version: 1, telemetry: { enabled: false } });
+  assert.deepEqual(run('config/config.mjs', { args: ['tidy', '--json'], cwd: root }).json.keys, []);
+});

@@ -294,3 +294,44 @@ test('serve: in a worktree, the note on a start without {port} says what to chan
     assert.match(c.note, /never passes \{port\}/, 'a new command is said once more');
   } finally { await stop({ root, slot: 1, all: true }); }
 });
+
+test('serve: in a worktree, a server on a start\'s default port is said to be another checkout\'s, with the {port} fix', async () => {
+  const { serve: start, stop } = await import('../../scripts/ui/serve.mjs');
+  const [fixed, slotPort] = [await freePort(), await freePort()];
+  const root = repo({});
+  write(root, 'srv.mjs', SERVER);
+  const config = { ui: { playgrounds: [{ name: 'web', url: `http://localhost:${fixed}/`, start: `${node} srv.mjs ${fixed} web` }] } };
+  const main = spawn(process.execPath, ['srv.mjs', String(fixed), 'main'], { cwd: root, stdio: 'ignore' });
+  try {
+    while (!(await get(fixed))) await new Promise((r) => setTimeout(r, 100));
+    const r = (await start({ root, config, slot: 1, ports: { app: slotPort }, timeoutMs: 20000 })).results[0];
+    assert.equal(r.state, 'reused');
+    assert.match(r.note, new RegExp(`another checkout's server .* port ${fixed}.*--port=\\{port\\}`));
+    const home = (await start({ root, config, slot: 0, ports: { app: slotPort }, timeoutMs: 20000 })).results[0];
+    assert.equal(home.note, 'not started by serve.mjs: left as it is', 'the main checkout keeps the plain note');
+  } finally { main.kill(); await stop({ root, slot: 1, all: true }); }
+});
+
+test('serve restart: a child that outlived its process and still holds the port is reported, not taken as the new start', { skip: process.platform === 'win32' && 'process groups' }, async () => {
+  const { serve: start, restart, stop } = await import('../../scripts/ui/serve.mjs');
+  const port = await freePort();
+  const root = repo({});
+  write(root, 'srv.mjs', SERVER);
+  write(root, 'orphan.mjs', `import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const c = spawn(process.execPath, ['srv.mjs', process.argv[2], 'child'], { detached: true, stdio: 'ignore' }); c.unref();
+fs.writeFileSync('child.pid', String(c.pid)); setInterval(() => {}, 1000);
+`);
+  const config = { ui: { playgrounds: [{ name: 'web', url: 'http://localhost:{port}/', start: `${node} orphan.mjs {port}` }] } };
+  const ports = { web: port };
+  try {
+    const first = (await start({ root, config, slot: 0, ports, timeoutMs: 20000 })).results[0];
+    assert.equal(first.state, 'started', JSON.stringify(first));
+    const r = await restart({ root, config, slot: 0, ports, names: ['web'], timeoutMs: 20000, freeWaitMs: 1000 });
+    assert.equal(r.ok, false);
+    assert.equal(r.results[0].state, 'failed');
+    assert.match(r.results[0].note, new RegExp(`port ${port} was still taken 1 s later`));
+  } finally {
+    try { process.kill(Number(fs.readFileSync(path.join(root, 'child.pid'), 'utf8'))); } catch {}
+    await stop({ root, slot: 0, all: true });
+  }
+});

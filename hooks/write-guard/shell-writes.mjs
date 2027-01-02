@@ -16,5 +16,20 @@ const WRITE_SHELL = [
   /\bfind\b[^|;&]*\s-(exec|execdir|ok|okdir)\s+(?:\S*\/)?(rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|truncate|dd|unlink|shred|sed|perl|tee|git|sh|bash|zsh|node|python3?)\b/,
   /\b(npm|pnpm|yarn|bun)\s+(i|install|add|remove|uninstall|update|ci|publish|link)\b/,
   /\bpip3?\s+install\b/, /\bgh\s+pr\s+(create|merge|close|comment|review)\b/,
+  // xargs (or parallel) running a command that writes on each name it reads, the command last on the line too.
+  /\b(xargs|parallel)\b[^|;&\n]*?\s(?:\S*\/)?(rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|truncate|dd|unlink|shred|sed|perl|tee|install|patch|sh|bash|zsh|tar|unzip)(\s|$)/,
+  // An archive unpacked or written (tar other than listing, unzip other than listing or testing).
+  { test: (c) => tarWrites(c) },
+  /(^|[\s;&|(])unzip\s(?!(?:[^;&|\n]*\s)?-[a-zA-Z]*[lvtZp])/,
 ];
+// tar changes files unless it only lists (t, --list) or prints its version or help.
+function tarWrites(c) {
+  for (const m of String(c).matchAll(/(?:^|[\s;&|(])(?:bsd)?tar\s+([^;&|\n]*)/g)) {
+    const w = m[1].trim().split(/\s+/);
+    if (w.some((x) => /^--(list|version|help)$/.test(x))) continue;
+    if (/^-?[a-zA-Z]*t[a-zA-Z]*$/.test(w[0] || '') && !/[xcruA]/.test((w[0] || '').replace(/^-/, ''))) continue;
+    return true;
+  }
+  return false;
+}
 export function isWriteShell(cmd) { return WRITE_SHELL.some((rx) => rx.test(cmd || '')); }

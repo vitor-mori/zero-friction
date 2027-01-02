@@ -5,7 +5,9 @@ import { isWriteShell } from './shell-writes.mjs';
 import { unquoted, packageCalls, pluginScripts, inlineCode } from './command-parts.mjs';
 import { editShell } from './edit-shell.mjs';
 import { scriptRun, EXEMPT, checkoutsOf } from './scratch.mjs';
-import { scratchWork, tempRoots } from './scratch-work.mjs';
+import { scratchWork, tempRoots, gitSettings } from './scratch-work.mjs';
+import { isScratch, outsideAll } from './scratch.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 // More ways a command writes, held only for the read-only agents (a project's own sessions run them on purpose):
@@ -38,6 +40,28 @@ const toolName = (pkg) => ({ '@biomejs/biome': 'biome', '@playwright/test': 'pla
 // the writes for every session).
 const NODE_CHANGES = /\b(?:rm|unlink|mkdir|rmdir|rename|copyFile|cp|symlink|link|truncate|chmod|chown|utimes|write|writeFile|appendFile)(?:Sync)?\s*\(|\bcreateWriteStream\b|\bchild_process\b/;
 
+// Python given inline (python -c) that changes files or runs commands.
+const PY_CHANGES = /\bopen\s*\([^)]*['"][wax]\+?b?['"]|\bos\.(remove|unlink|rename|replace|mkdir|makedirs|rmdir|removedirs|system|popen|chmod|chown|symlink|link|truncate|write|chdir|exec\w*|spawn\w*)\b|\bshutil\.|\bsubprocess\b|\.write_(text|bytes)\b|\.(unlink|rmdir|mkdir|touch|rename|replace|symlink_to|hardlink_to)\(/;
+// A script that writes files or runs other commands (a child process can be a git commit as well as anything else).
+const SCRIPT_CHANGES = /\bchild_process\b|\b(execSync|execFileSync|spawnSync|execFile|spawn|fork)\s*\(|\bsubprocess\b|\bos\.(system|popen|exec\w*|spawn\w*)\b|\b(writeFileSync|appendFileSync|writeFile|appendFile|renameSync|copyFileSync|copyFile|cpSync|rmSync|rm|unlinkSync|unlink|mkdirSync|symlinkSync|linkSync|truncateSync|createWriteStream|write_text|write_bytes)\b|\bopen\([^)]*['"][wax]|\bshutil\./;
+// git settings and folders given through the environment of one command (GIT_CONFIG_COUNT with an alias runs any
+// program; GIT_DIR points git at another repository), and git grep's pager option, which runs a program.
+const GIT_ENV_SET = /(^|[\s;&|(])(export\s+|env\s+)?(GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+|GLOBAL|SYSTEM)|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|EXTERNAL_DIFF|PAGER|EDITOR|SEQUENCE_EDITOR|SSH_COMMAND|SSH|ASKPASS|EXEC_PATH|PROXY_COMMAND))=/;
+const GIT_GREP_PAGER = /\bgit\b[^;&|\n]*\sgrep\b[^;&|\n]*\s(-O|--open-files-in-pager)/;
+
+// A script that writes or runs commands, run from outside every checkout and the plugin (a scratch script), or null:
+// the scratch rule (scratch-work.mjs) then decides whether it only works in a scratch folder.
+function scratchScriptChanges(cmd, checkouts, exempt, cwd) {
+  for (const m of String(cmd || '').matchAll(/(?:^|[;&|(\s])(?:node|python3?|bun|deno\s+run|tsx|ts-node)\s+(?:-[\w-]+(?:=\S+)?\s+)*("[^"]+"|'[^']+'|[^\s;&|]+\.(?:mjs|cjs|js|ts|mts|cts|py))/g)) {
+    const file = path.resolve(cwd, m[1].replace(/^["']|["']$/g, ''));
+    if (/[\\/]node_modules[\\/]/.test(file) || !outsideAll(file, checkouts) || !isScratch(file, checkouts, exempt)) continue;
+    let text = '';
+    try { const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(200000); const n = fs.readSync(fd, buf, 0, buf.length, 0); fs.closeSync(fd); text = buf.subarray(0, n).toString('utf8'); } catch { continue; }
+    if (SCRIPT_CHANGES.test(text)) return file;
+  }
+  return null;
+}
+
 // Why a command would write, for a read-only agent, or null. Also catches what the edit checks catch for everyone
 // (`node -e` writing files, a scratch script that writes).
 export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts = [], exempt = [] } = {}) {
@@ -48,6 +72,14 @@ export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts
   const edit = editShell(c);
   if (edit) return `${edit} writes files`;
   if (inlineCode(c, 'node', '-e|--eval|-p|--print|-pe').some((x) => NODE_CHANGES.test(x))) return 'node changing files';
+  if (inlineCode(c, 'python3?', '-c').some((x) => PY_CHANGES.test(x))) return 'python changing files or running commands';
+  if (GIT_ENV_SET.test(u)) return 'git settings or folders set through the environment can run programs or reach another repository';
+  if (GIT_GREP_PAGER.test(u)) return '`git grep -O` runs a program';
+  for (const seg of u.split(/[;&|\n]+/)) {
+    const g = gitSettings(seg.trim().split(/\s+/));
+    if (g.unsafe) return g.unsafe;
+    if (g.write) return '`git config` changes the repository\'s settings';
+  }
   const hit = READ_ONLY_WRITES.find(([rx]) => rx.test(u));
   if (hit) return hit[1];
   for (const p of packageCalls(u)) {
@@ -77,6 +109,8 @@ export function readOnlyWrite(cmd, { cwd = process.cwd(), root = null, checkouts
   // The plugin's scripts were judged above, by name.
   const script = scriptRun(c, cwd, root, { exempt: [...exempt, PLUGIN_ROOT], checkouts });
   if (script) return `${script} writes files`;
+  const runs = scratchScriptChanges(c, checkouts, [...exempt, PLUGIN_ROOT], cwd);
+  if (runs) return `${runs} writes files or runs commands`;
   return null;
 }
 
@@ -113,7 +147,7 @@ export function readOnlyRule(agent, tool, cwd, command, { writes }) {
     // Work on a copy in a scratch folder (git init, a commit, a plugin script run on it) reproduces a finding and
     // changes no checkout: it goes through when the guard can follow every path of it (scratch-work.mjs).
     const scratch = why && tool === 'Bash' && scratchWork(command, cwd, { checkouts: kept, exempt: EXEMPT(), isRead: (seg, dir) => !readOnlyWrite(seg, { ...opts, cwd: dir }) });
-    if (why && !scratch) deny(`The ${agent} agent is read-only; ${why}. Use read-only commands: git diff, git log, git show, cat, grep, the project's test, lint and check scripts without --fix, --write or --update, through npx or dlx only ${READ_ONLY_TOOLS.join(', ')}, and the plugin's read-only scripts (${READ_ONLY_SCRIPTS.join(', ')}). To reproduce something, work on a copy in the system temp: \`cd /tmp/<folder> && <commands joined by &&>\`, with literal paths (no variables), naming no path in a checkout except as what cp or git clone copies from.`);
+    if (why && !scratch) deny(`The ${agent} agent is read-only; ${why}. Use read-only commands: git diff, git log, git show, cat, grep, the project's test, lint and check scripts without --fix, --write or --update, through npx or dlx only ${READ_ONLY_TOOLS.join(', ')}, and the plugin's read-only scripts (${READ_ONLY_SCRIPTS.join(', ')}). To reproduce something, work on a copy in the system temp: \`cd /tmp/<folder> && <commands joined by &&>\`, with literal paths (no variables, globs or links), naming no path in a checkout except as what cp or git clone copies from; copy a repository with git clone (a cp of a checkout keeps its link to the real repository), and put code in a script file there rather than node -e.`);
   }
   process.exit(0);
 }

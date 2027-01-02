@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repo, write, run, git, tmp, DATA } from './helpers.mjs';
 import { recordAffectedPass, affectedPassed, readAffectedPass } from '../../scripts/checks/affected/pass.mjs';
+import { verifyAffected } from '../../scripts/delivery/push.mjs';
+import { loadConfig } from '../../scripts/lib/config.mjs';
 
 process.env.CLAUDE_PLUGIN_DATA = DATA;
 
@@ -23,7 +25,8 @@ function project(log, { tests = `${logs(log, 'test')} {files}`, checks = `${logs
   return root;
 }
 const change = (root, file) => { write(root, file, 'export const a = 1;\n'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'work'); };
-const push = (root) => run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
+const push = (root) => run('delivery/push.mjs', { args: ['--json'], cwd: root });
+const dryRun = (root) => run('delivery/push.mjs', { args: ['--json', '--dry-run'], cwd: root });
 
 test('push.mjs runs the affected tests with the checks, records them and does not run them again', () => {
   const log = path.join(tmp('zf-log-'), 'ran.log');
@@ -71,4 +74,29 @@ test('a pass the exit gate recorded (checks only) still runs the tests; with no 
   change(none, 'src/a.js');
   assert.equal(push(none).code, 0);
   assert.deepEqual(ran(log2), ['check src/a.js'], 'no affectedTests: only the checks');
+});
+
+test('a dry run runs the checks but only lists the tests, and records no test pass', () => {
+  const log = path.join(tmp('zf-log-'), 'ran.log');
+  const root = project(log);
+  change(root, 'src/a.js');
+  const r = dryRun(root);
+  assert.equal(r.code, 0, JSON.stringify(r.json));
+  assert.deepEqual(ran(log), ['check src/a.js'], 'the tests did not run');
+  assert.equal(r.json.verified.untested.length, 1);
+  assert.match(r.json.verified.note, /dry run does not run the affected tests/);
+  assert.match(r.json.verified.summary, /dry run/);
+  assert.ok(!affectedPassed(root, git(root, 'rev-parse', 'HEAD^{tree}'), ['src/a.js'], { tests: true }));
+});
+
+test('tests with no time left do not hold the push: they are named, the pipeline runs them, and no test pass is recorded', () => {
+  const log = path.join(tmp('zf-log-'), 'ran.log');
+  const root = project(log);
+  change(root, 'src/a.js');
+  const v = verifyAffected(root, loadConfig(root).config, ['src/a.js'], { testBudget: 1000 });
+  assert.equal(v.ok, true, v.problem);
+  assert.deepEqual(ran(log), ['check src/a.js']);
+  assert.equal(v.untested.length, 1);
+  assert.match(v.note, /did not finish within the push's .* did not run here; the PR pipeline runs them/);
+  assert.ok(!affectedPassed(root, git(root, 'rev-parse', 'HEAD^{tree}'), ['src/a.js'], { tests: true }));
 });

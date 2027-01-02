@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      # Some tests read the identity with `git config user.email`, which the env above does not answer.
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
       - run: npm test
       - run: node scripts/friction/lint-skill.mjs skills agents stacks
 

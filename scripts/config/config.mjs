@@ -108,9 +108,10 @@ export function validateConfig(root, fileRaw, { layer = 'project', userRaw } = {
 // The project file's keys whose value is the template's: setup leaves them out (setting-up-projects, "a key equal
 // to the template's stays out"), so a later change of the template still reaches the project; a session once wrote
 // two node -e diffs to find them. Kept: $schema and version, commands (setup writes every key, empty ones included)
-// and projects (the project's own list), and a key the person's user file sets to another value, which the project
-// value overrides. [{ key, parts, value }], leaves only (a list or an empty object is a leaf).
-export const TIDY_KEEP = ['$schema', 'version', 'commands', 'projects'];
+// and projects (the project's own list), telemetry (telemetry/consent.mjs reads the project file itself, and its
+// enabled: false there is a veto whatever the template says), and a key the person's user file sets to another value,
+// which the project value overrides. [{ key, parts, value }], leaves only (a list or an empty object is a leaf).
+export const TIDY_KEEP = ['$schema', 'version', 'commands', 'projects', 'telemetry'];
 export function tidyKeys(projectRaw, template, userRaw = {}) {
   const out = [];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
