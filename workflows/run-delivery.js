@@ -27,7 +27,9 @@ const RESOLVE_REPORT = {
   },
   required: ['pluginRoot'],
 };
+let resolved = false;
 if (!input.pluginRoot) {
+  resolved = true;
   const id = input.delivery;
   const found = await agent([
     `Find the arguments of the run-delivery workflow for delivery ${id}. Change nothing; only read and run what is named here, from the checkout this session works in.`,
@@ -51,6 +53,17 @@ for (const b of blocks) for (const n of [b.name, ...b.dependsOn]) if (!isId(n)) 
 const base = input.baseBranch || 'main';
 if (!isBranch(base)) throw new Error(`Base branch ${JSON.stringify(base)} is not a valid branch name`);
 if (input.branchPrefix && !isBranch(`${input.branchPrefix}x`)) throw new Error(`branchPrefix ${JSON.stringify(input.branchPrefix)} is not valid in a branch name`);
+// Called with other arguments but no mode, the config's gitHost.mode decides (a project set to pr once got a
+// delivery branch and no PR because the caller left mode out).
+if (!input.mode && !resolved) {
+  const where = input.deliveryDir ? `in ${input.deliveryDir.replace(/[\\/]\.zero-friction[\\/]deliveries[\\/][^\\/]+[\\/]?$/, '')}` : 'in the checkout this session works in';
+  const read = await agent([
+    `Run node "${pluginRoot}/scripts/config/config.mjs" get gitHost.mode ${where}. Change nothing.`,
+    'Return the JSON: ok true, and note with the value it printed (pr, branch-only or staged), or ok false with why.',
+  ].join('\n'), { schema: { type: 'object', properties: { ok: { type: 'boolean' }, note: { type: 'string' } }, required: ['ok'] }, label: 'read mode' });
+  const value = read && read.ok && String(read.note || '').trim().replace(/^"|"$/g, '');
+  if (['pr', 'branch-only', 'staged'].includes(value)) input = { ...input, mode: value };
+}
 const mode = input.mode || 'branch-only';
 if (!['pr', 'branch-only', 'staged'].includes(mode)) throw new Error(`mode ${JSON.stringify(mode)} is not pr, branch-only or staged`);
 const MAX_PARALLEL = input.maxParallel >= 1 ? input.maxParallel | 0 : 4;
@@ -288,7 +301,7 @@ if (!check.passed || blockers.length) {
     `From ${pluginRoot}/agents/implementer.md, follow "While writing" (the files to touch are the ones the items below need) and the first paragraph of "Finishing" (the checks). There is no block file: write none, and do not write plan.md.`,
     failing.length ? `Failing checks:\n${failing.map((f) => `- ${f.command}: ${f.summary}`).join('\n')}` : '',
     blockers.length ? `Review blockers:\n${blockers.map((f) => `- ${f.file || ''}${f.line ? `:${f.line}` : ''} ${f.problem} → ${f.fix || ''}`).join('\n')}` : '',
-    'Fix only these. If a fix needs the person, return it as a pending decision.',
+    'Fix only these. A blocker that is a behaviour bug gets its reproducing test first, seen failing, and committed before the fix when the project asks for separate test commits (TDD). If a fix needs the person, return it as a pending decision.',
     'Return the JSON report: status (done only when every item above is fixed and committed), summary, pendingDecisions, from, files.',
   ].filter(Boolean).join('\n'), { schema: FIX_REPORT, label: 'fix' });
   for (const d of (fixed && fixed.pendingDecisions) || []) result.decisions.push({ block: 'fix', decision: d });

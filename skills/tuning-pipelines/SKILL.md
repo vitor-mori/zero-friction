@@ -13,7 +13,7 @@ A pipeline is tuned with numbers, not with a list of best practices. Measure fir
 
 ## 1. Measure
 
-Collect, for the last 10 to 20 runs on the main branch and on PRs:
+First `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks/ci-config.mjs"`: what the files alone show costs runs (a pipeline that runs twice per PR commit, no concurrency group, tracked build outputs, a root config the cache does not read), each with its fix. Then collect, for the last 10 to 20 runs on the main branch and on PRs:
 
 - duration per stage and per job, and queue time;
 - cost (billed minutes times the runner's rate, or the service's own cost report);

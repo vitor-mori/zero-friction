@@ -55,6 +55,7 @@ Suggest these where the project does not follow them yet, each with its cost; do
 
 - **Story tests:** `vitest --project=storybook`. Related only: `vitest related --run --project=storybook {files}` follows static imports from the changed files to the stories that use them. Storybook 11 also has `npx storybook tools test run --changed` (CLI marked experimental).
 - **Accessibility** runs inside the same story tests when the a11y addon is set to `'error'`.
+- **The pointer carries over** between browser-mode and story tests, so a hover test depends on order: park it in `beforeEach` (`await userEvent.hover(document.body)` or `page.mouse.move(0, 0)`). Check: `--sequence.shuffle` passes.
 - **Widgetbook** has no runner of its own: widget and golden tests stay in `flutter test`; use-cases are for looking.
 - **Visual testing** compares screenshots with approved baselines. Suggest it only after a visual regression actually slipped through, because every option has a cost:
 
@@ -103,11 +104,11 @@ Storybook ships `@storybook/addon-mcp` (free; `npx storybook add @storybook/addo
 
 ## Suggestions from real projects
 
-Collected from a real Nx + Angular library workspace in December 2026 and kept only where they are not specific to it. Each is a suggestion: offer it with its cost, record in "This project" whether the person accepted or declined it, and skip the ones the project already follows.
+From a real Nx + Angular library workspace (December 2026). Each is a suggestion: offer it with its cost, record in "This project" whether the person accepted or declined it, and skip the ones the project already follows.
 
 - **Story tests in a real browser:** the Vitest addon with the Playwright provider and headless Chromium, and `storybookUrl` set in the `storybookTest` plugin options so a failure links to the story. Cost: a browser download in CI.
 - **A play function asserts.** Query by role (`getByRole`, `getByLabelText`) and end with `expect`; a play without an assertion only proves the story renders. Cost: none.
-- **Opting a story out of tests is written down:** `tags: ['!test']` with a comment saying why, so the exclusion is reviewed like any other exception. Cost: none.
+- **Opting a story out of tests is written down:** `tags: ['!test']` with a comment saying why, reviewed like any exception. Cost: none.
 - **End-to-end tests start their own server:** Playwright's `webServer` runs the dev server (in Nx, `npx nx serve <app>` or the Storybook target) with `reuseExistingServer: !process.env.CI`. Cost: none.
 - **Coverage floors per project,** set in each project's test config instead of one number for the whole repo, so a new library starts with its own floor and an old one is not held to a number it never met. Cost: one setting per project, and someone owns raising it.
 - **No hard-coded ports.** Check that the port is free before starting a server, and derive ports from a base plus an offset (an environment variable), so parallel worktrees and agents do not collide. Cost: a small script or variable.
@@ -135,5 +136,5 @@ Collected from a real Nx + Angular library workspace in December 2026 and kept o
   - [Connect your agent](https://storybook.js.org/docs/ai/connect): six skills and the files the install writes. Claude Code plugin commands from [InfoQ](https://infoq.com/news/2026/12/storybook-11-agent-skills) (2026-12-21), Storybook 11+.
   - Histoire: npm latest 1.0.0-beta.7 (2026-12-14), needs Node 22.12+, Vite 7 or 8, Vitest ^4.1.10 or ^5.1.1; `histoire dev -p/--port`, the MCP server on 6007 (`--no-mcp`, `--mcp-port`), `histoire mcp`, `test` and `visual` read from `@histoire/cli@1.0.0-beta.7` `dist/cli.js`; 0.17.17 (2024-04-09) is the last 0.17. Ladle 5.1.1 (2025-11-04). Widgetbook 3.25.0 (2026-06-25) and 4.0.0-beta.16 (2026-12-10), from npm and pub.dev.
   - [Chromatic pricing](https://www.chromatic.com/pricing) and [Widgetbook pricing](https://www.widgetbook.io/pricing): the figures in the visual testing table and in setup.
-- Known limits, not confirmed: that `vitest related` reaches story files through the Storybook plugin (Vitest documents `related`, Storybook does not); the Widgetbook 4.0 setup (docs show template versions); the `npx storybook automigrate skills` command was read on 2026-12-12 and not run again; the Nx 24.2 migration was read, not run; `npx storybook tools` and `storybook skills` are marked experimental.
+- Known limits, not confirmed: that `vitest related` reaches story files through the Storybook plugin (Storybook does not document it); the Widgetbook 4.0 setup; `npx storybook automigrate skills` (read 2026-12-12, not run) and the Nx 24.2 migration (read, not run); `npx storybook tools` and `storybook skills` are experimental.
 - On a Storybook major: re-check Node, TypeScript, Vitest and framework minimums, whether `@nx/storybook` supports it, CSF format, the test-runner/Vitest story, the `build --test` options, the MCP server, its version line and agent skills, and the prices in the visual testing table.

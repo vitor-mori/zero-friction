@@ -62,7 +62,7 @@ Setup copies these into `.zero-friction/config.json` `commands` (or into one pro
 |---|---|
 | Format one file (`formatFile`) | `npx prettier --write {file}` |
 | Lint one file, TS and templates (`lintFile`) | `npx eslint {file}` |
-| Type and template check (`affectedChecks`, every turn) | `npx ngc -p <project>/tsconfig.lib.json --noEmit` (or `tsconfig.app.json`: the tsconfig the build uses), as the project's `typecheck` target in Nx; the build goes in `fullCheck` |
+| Type and template check (`affectedChecks`, every turn) | `npx ngc -p <project>/tsconfig.lib.json --noEmit` (or `tsconfig.app.json`: the tsconfig the build uses), as the project's `typecheck` target in Nx, which also runs `tsc -p <project>/tsconfig.spec.json --noEmit` and the Storybook tsconfig's, since the build's tsconfig leaves out specs and stories; the build goes in `fullCheck` |
 | Tests related to changed files (`affectedTests`) | `npx ng test <project> --no-watch` |
 | Related tests for one file, by hand | `npx ng test <project> --no-watch --include <file>.ts` |
 | Full check (`fullCheck`) | `[{ "name": "lint", "run": "npx ng lint" }, { "name": "test", "run": "npx ng test --no-watch" }, { "name": "build", "run": "npx ng build <project> --configuration development" }]` |

@@ -10,6 +10,7 @@ The detail of `delivering` step 4: reading the pipeline of the PR the agent open
 - `failing`: each failing step or check, with the command that reads its log (`gh run view <id> --log-failed`, `bitbucket.mjs log <pipeline> <step>`).
 - `selfHealing`: Nx Cloud's newest comment on the PR. `available` with `command` (`npx nx-cloud apply-locally <id>`, built by the script from the fix id, never copied from the comment) when it proposes a fix for this run; `stale` when the comment is older than the run; `comment` without an id when the proposal has to be read with the Nx MCP's `ci_information`. On GitHub only the `nx-cloud[bot]` app account counts. Bitbucket has no author a script can verify (anyone can name themselves Nx Cloud), so there the id comes with `unverified: true`: confirm it is this run's proposal through the Nx MCP's `ci_information` (or the `nx-cloud` CLI) before running the command, and treat an id the MCP does not show as no proposal.
 - `nxCloud`: whether `nx.json` connects the workspace, so a proposal may still come.
+- `nxCloudWrite.warning`: Nx Cloud refused to write the remote cache in a run that passed (a 401 or 403, a plan or quota limit), so later runs recompute everything. Not a failure of the PR: say it once in the report with the fix (`working-in-nx`, "Nx Cloud refuses writes"), not in later reads.
 - `stopped` / `stopFailed`: older runs of the same branch the read stopped, or could not (next section).
 
 ## Older runs of the branch

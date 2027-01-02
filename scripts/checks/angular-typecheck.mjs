@@ -103,9 +103,11 @@ export function templateChecks(root, config = {}) {
   const affected = [config.commands?.affectedChecks || [], ...(config.projects || []).map((p) => p.commands?.affectedChecks || [])].flat().filter(Boolean);
   for (const p of projects) {
     const cmds = p.typecheck || (inferred ? ['tsc --build --emitDeclarationOnly (inferred by @nx/js/typescript)'] : []);
-    for (const cmd of cmds) {
-      const k = classify(root, cmd, p);
-      if (k.templates === null) continue;
+    // A target that runs several commands reaches the templates when one of them does: the others check what the
+    // build's tsconfig leaves out (tsconfig.spec.json, the Storybook tsconfig).
+    const judged = cmds.map((cmd) => ({ cmd, k: classify(root, cmd, p) })).filter((x) => x.k.templates !== null);
+    const reaching = judged.find((x) => x.k.templates);
+    for (const { cmd, k } of reaching ? [reaching] : judged) {
       out.push({ project: p.name, where: 'typecheck target', command: cmd, templates: k.templates, why: k.why, ...(k.templates ? {} : { fix: fix(p) }) });
     }
   }

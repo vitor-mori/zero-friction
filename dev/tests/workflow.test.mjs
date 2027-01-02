@@ -406,3 +406,14 @@ test('hooks see this plugin\'s agents by their plugin name', () => {
   const types = [...SRC.matchAll(/agentType: '([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(types)].sort(), ['zero-friction:implementer', 'zero-friction:reviewer']);
 });
+
+test('with no mode in the arguments, the config\'s gitHost.mode decides, and an unreadable one falls back to branch-only', async () => {
+  const { mode, ...noMode } = base;
+  const pr = await runWorkflow(noMode, answer({ 'read mode': { ok: true, note: 'pr' } }));
+  assert.match(pr.calls.find((c) => c.label === 'read mode').prompt, /config\.mjs" get gitHost\.mode/);
+  assert.ok(pr.calls.some((c) => c.label === 'open PR'), 'pr from the config opens the PR');
+  const unread = await runWorkflow(noMode, answer({ 'read mode': { ok: false, note: 'no config' } }));
+  assert.ok(!unread.calls.some((c) => c.label === 'open PR'), 'branch-only when the config says nothing');
+  const given = await runWorkflow(base, answer({}));
+  assert.ok(!given.calls.some((c) => c.label === 'read mode'), 'a mode in the arguments needs no read');
+});

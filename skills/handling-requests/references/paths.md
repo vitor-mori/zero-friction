@@ -25,7 +25,7 @@ Each step names the skill that does it. A step that is not listed for a size doe
 Runs in the main session, with no plan, no worktree and no reviewer.
 
 1. Show the path line.
-2. `implementing`: create the branch, edit, let the PostToolUse hook lint and format each edited file, run `commands.affectedTests` of each changed file's project (`config.mjs for <file>`) on the changed files.
+2. `implementing`: create the branch, edit, let the PostToolUse hook lint and format each edited file; `push.mjs` runs the affected tests (`implementing` step 4).
 3. If something visual changed, the evidence is what `capturing-evidence` "What to show" gives for it: the story link alone for one value, one screenshot for one component's look (no manual test list, video or servers left running unless the person asks), the full set otherwise; `checking-ui` takes the shot and gives the direct link. An open delivery in the checkout does not ask the small change for its own evidence set.
 4. `writing-specs`: one row in the History table of the existing subject spec, only if the behaviour, the API, the build or a default changed; an internal refactor writes none. If no spec exists for the subject, write none; a small change does not justify describing a whole subject.
 5. If a public API changed in a library project (`project.type` from `config.mjs for <file>`): `writing-changelogs`.

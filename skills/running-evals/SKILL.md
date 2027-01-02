@@ -1,6 +1,6 @@
 ---
 name: running-evals
-description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the plugin. Use to "measure", "eval", "benchmark", "compare versions", check a skill triggers, or prove a change helps. Not for unit or e2e tests of ordinary code.
+description: Runs eval-driven development (EDD, test-driven development for AI behavior) for skills, agents, MCP servers, prompts and the plugin. Use to "measure", "eval", "benchmark", "compare versions", measure a skill's trigger rate, or prove a change helps. Not for fixing a description (authoring-skills) or unit or e2e tests of ordinary code.
 ---
 
 # Running evals
